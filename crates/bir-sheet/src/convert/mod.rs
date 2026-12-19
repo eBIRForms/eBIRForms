@@ -29,6 +29,80 @@ fn conversion_error(message: impl Into<String>) -> SheetDataError {
     SheetDataError::Validation(message.into())
 }
 
+/// Zero-based source positions of rendered caption and field-value elements.
+/// Inputs inside `<template>` row prototypes are skipped: a template is not a
+/// rendered source element. The frozen sheet replaces inputs with spans in
+/// place, so this input-document ordering is the printed document ordering.
+fn scan_source_order(html: &str) -> Result<BTreeMap<String, u32>, SheetDataError> {
+    let mut order = BTreeMap::new();
+    let mut next = 0u32;
+    let mut template_depth = 0usize;
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        rest = &after[end + 1..];
+        if tag.starts_with("<script") {
+            let Some(close) = rest.find("</script>") else {
+                break;
+            };
+            rest = &rest[close + "</script>".len()..];
+            continue;
+        }
+        if tag.starts_with("<template") {
+            template_depth += 1;
+            continue;
+        }
+        if tag.starts_with("</template") {
+            template_depth = template_depth.saturating_sub(1);
+            continue;
+        }
+        if template_depth > 0 || tag.starts_with("</") || tag.starts_with("<!") {
+            continue;
+        }
+        let list = attrs(tag);
+        let classes: Vec<_> = attr(&list, "class")
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect();
+        let is_caption = tag.starts_with("<div") && classes.contains(&"t");
+        let is_field_input = tag.starts_with("<input") && classes.contains(&"fi");
+        if !is_caption && !is_field_input {
+            continue;
+        }
+        let id = attr(&list, "id").unwrap_or_default();
+        if id.is_empty() {
+            return Err(conversion_error(
+                "rendered caption or field input without an id",
+            ));
+        }
+        if order.insert(id.to_string(), next).is_some() {
+            return Err(conversion_error(format!(
+                "duplicate rendered text element id {id}"
+            )));
+        }
+        next = next
+            .checked_add(1)
+            .ok_or_else(|| conversion_error("too many rendered text elements"))?;
+    }
+    Ok(order)
+}
+
+fn source_index(
+    order: &BTreeMap<String, u32>,
+    id: &str,
+    context: &str,
+) -> Result<u32, SheetDataError> {
+    order.get(id).copied().ok_or_else(|| {
+        conversion_error(format!(
+            "{context}: rendered text element {id} has no source order"
+        ))
+    })
+}
+
 #[derive(Deserialize)]
 struct Rule6LayoutScriptDoc {
     pages: Vec<Rule6LayoutScriptPage>,
@@ -139,6 +213,7 @@ pub fn convert(
     let writer_cells = writer_cells_data(slug, writers)?;
     let rule6_layouts = scan_rule6_layouts(input_html)?;
     let input_html = promote_empty_joined_cells(input_html, &writer_cells);
+    let source_order = scan_source_order(&input_html)?;
     let (scanned, page_sizes) = scan_inputs(&input_html);
     let css = sheet_css(html);
     let mut bands = scan_bands(&input_html, &css)?;
@@ -160,8 +235,8 @@ pub fn convert(
                 let all_inputs: Vec<InputData> = scanned_cell
                     .inputs
                     .iter()
-                    .map(|input| input_data(input, &css))
-                    .collect();
+                    .map(|input| input_data(input, &css, &source_order))
+                    .collect::<Result<_, _>>()?;
                 let mut inputs: Vec<InputData> = scanned_cell
                     .inputs
                     .iter()
@@ -281,6 +356,38 @@ pub fn convert(
                         .collect(),
                 });
             }
+            let mut rules: Vec<RuleData> = page.rules.iter().map(rule_data).collect();
+            let captions: Vec<TextData> = page
+                .texts
+                .iter()
+                .map(|text| text_data(text, &source_order))
+                .collect::<Result<_, _>>()?;
+            crate::ops::place_peso_strikes(&mut rules, &captions);
+            // A continuation-row template repeats its static row's slots.
+            for id in
+                crate::comb_marks::put_combs_on_drawn_marks(&mut cells, &rules, page.transform[0])
+            {
+                let Some(moved) = cells.iter().find(|cell| cell.id == id) else {
+                    continue;
+                };
+                for (_, band) in bands
+                    .iter_mut()
+                    .filter(|(band_page, _)| *band_page == global_page as u32)
+                {
+                    let Some(template) = band.template.as_mut() else {
+                        continue;
+                    };
+                    for template_cell in template.cells.iter_mut().filter(|cell| cell.id == id) {
+                        template_cell.comb.clone_from(&moved.comb);
+                        for (template_slot, slot) in
+                            template_cell.comb_slots.iter_mut().zip(&moved.comb_slots)
+                        {
+                            template_slot.x = slot.x;
+                            template_slot.w = slot.w;
+                        }
+                    }
+                }
+            }
             pages.push(FormPageData {
                 width: page_sizes
                     .get(global_page.saturating_sub(1))
@@ -293,8 +400,8 @@ pub fn convert(
                     .filter(|h| *h > 0.0)
                     .unwrap_or_else(|| page_height(page)),
                 transform: page.transform,
-                rules: page.rules.iter().map(rule_data).collect(),
-                captions: page.texts.iter().map(text_data).collect(),
+                rules,
+                captions,
                 cells,
                 bands: bands
                     .iter()
@@ -502,9 +609,13 @@ fn caption_baseline_y(face: &str, size: f64, line_height: f64, line_box_top: f64
     line_box_top + baseline_px * 0.75
 }
 
-fn text_data(text: &sheetdoc::Text) -> TextData {
-    TextData {
+fn text_data(
+    text: &sheetdoc::Text,
+    source_order: &BTreeMap<String, u32>,
+) -> Result<TextData, SheetDataError> {
+    Ok(TextData {
         id: text.id.clone(),
+        source_index: Some(source_index(source_order, &text.id, "caption")?),
         text: text.text.clone(),
         x: text.x,
         y: text.y,
@@ -530,7 +641,7 @@ fn text_data(text: &sheetdoc::Text) -> TextData {
         wrap: text.wrap,
         clip: false,
         font_fallback: text.font_fallback,
-    }
+    })
 }
 
 fn legacy_text(text: &TextData) -> sheetdoc::Text {
@@ -1196,7 +1307,11 @@ fn is_rate_cell(key: &str, caption: Option<&str>) -> bool {
         || caption_lower.ends_with(" rate")
 }
 
-fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
+fn input_data(
+    input: &ScannedInput,
+    css: &sheetdoc::SheetCss,
+    source_order: &BTreeMap<String, u32>,
+) -> Result<InputData, SheetDataError> {
     let style = &input.style;
     let fh = input
         .classes
@@ -1222,8 +1337,13 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
         .filter(|v| *v > 0.0)
         .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
         .unwrap_or(size * 1.2);
-    InputData {
+    Ok(InputData {
         id: input.id.clone(),
+        source_index: if input.id.is_empty() {
+            None
+        } else {
+            Some(source_index(source_order, &input.id, "input")?)
+        },
         name: input.name.clone(),
         max_length: input.maxlength.map(|n| n as u32),
         inset: {
@@ -1280,7 +1400,7 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
                     .map(String::as_str),
             ),
         },
-    }
+    })
 }
 
 #[derive(Clone)]
@@ -1841,7 +1961,7 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
         date_joins,
         xbox_joins,
         derived_joins: donor_estate_joins(slug),
-        rewrites: donor_estate_rewrites(slug),
+        rewrites: print_rewrites(slug),
         not_joined: rows("not_joined")
             .iter()
             .map(|row| NotJoined {
@@ -1900,12 +2020,15 @@ fn band_rect(row: &Value, context: &str) -> Result<BandRectData, SheetDataError>
     })
 }
 
-fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData {
+fn template_cell_data(
+    cell: &ScannedCell,
+    css: &sheetdoc::SheetCss,
+) -> Result<CellData, SheetDataError> {
     let all_inputs: Vec<InputData> = cell
         .inputs
         .iter()
-        .map(|input| input_data(input, css))
-        .collect();
+        .map(|input| input_data(input, css, &BTreeMap::new()))
+        .collect::<Result<_, _>>()?;
     let mut inputs: Vec<InputData> = cell
         .inputs
         .iter()
@@ -1914,7 +2037,7 @@ fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData 
         .map(|(_, input)| input.clone())
         .collect();
     inputs.sort_by(|a, b| a.id.cmp(&b.id));
-    CellData {
+    Ok(CellData {
         id: cell.id.clone(),
         writer_key: String::new(),
         field_name: cell.field_name.clone(),
@@ -1946,12 +2069,15 @@ fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData 
                 }
             })
             .collect(),
-    }
+    })
 }
 
 /// Parse every real `<template ...>` row prototype. The frozen scripts also
 /// mention `<template>` in comments; real prototype tags always carry attrs.
-fn scan_templates(html: &str, css: &sheetdoc::SheetCss) -> BTreeMap<String, RowTemplateData> {
+fn scan_templates(
+    html: &str,
+    css: &sheetdoc::SheetCss,
+) -> Result<BTreeMap<String, RowTemplateData>, SheetDataError> {
     let mut out = BTreeMap::new();
     let mut rest = html;
     while let Some(at) = rest.find("<template") {
@@ -1990,13 +2116,13 @@ fn scan_templates(html: &str, css: &sheetdoc::SheetCss) -> BTreeMap<String, RowT
                     cells: cells
                         .iter()
                         .map(|cell| template_cell_data(cell, css))
-                        .collect(),
+                        .collect::<Result<_, _>>()?,
                 },
             );
         }
         rest = &after[inner_start + close + "</template>".len()..];
     }
-    out
+    Ok(out)
 }
 
 fn scan_bands(
@@ -2019,7 +2145,7 @@ fn scan_bands(
         Ok(_) => return Err(conversion_error("formgen-bands JSON is not an array")),
         Err(_) => return Err(conversion_error("formgen-bands JSON is invalid")),
     };
-    let templates = scan_templates(html, css);
+    let templates = scan_templates(html, css)?;
     rows.iter()
         .enumerate()
         .map(|(band_at, band)| {
@@ -2352,7 +2478,7 @@ fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {
     out
 }
 
-fn donor_estate_rewrites(slug: &str) -> Vec<WriterRewriteData> {
+fn print_rewrites(slug: &str) -> Vec<WriterRewriteData> {
     let rows: &[(&str, &str, WriterRewrite)] = &[
         (
             "1800-2018",
@@ -2374,6 +2500,21 @@ fn donor_estate_rewrites(slug: &str) -> Vec<WriterRewriteData> {
             "1801-2018",
             "frm1801v2018:txtBranchCodeE",
             WriterRewrite::ZeroPad { width: 5 },
+        ),
+        // The two "Others (specify)" tax code boxes print "XG" themselves.
+        (
+            "2200an-2018",
+            "frm2200ANv2018:txtXGOthers1",
+            WriterRewrite::WithoutPrefix {
+                prefix: "XG".to_string(),
+            },
+        ),
+        (
+            "2200an-2018",
+            "frm2200ANv2018:txtXGOthers2",
+            WriterRewrite::WithoutPrefix {
+                prefix: "XG".to_string(),
+            },
         ),
     ];
     rows.iter()
@@ -2452,6 +2593,25 @@ mod tests {
     }
 
     #[test]
+    fn source_order_interleaves_captions_and_inputs_and_skips_templates() {
+        let order = scan_source_order(
+            r#"<div class="t" id="p1t0"></div>
+               <input class="fi fh3" id="p1c0-i">
+               <div class="t note" id="p1t1"></div>
+               <template><input class="fi fh3" id="template-input"></template>
+               <script>document.write('<input class="fi fh3" id="script-input">')</script>
+               <input class="fi fh3" id="p1c1-i">"#,
+        )
+        .expect("source order");
+        assert_eq!(order.get("p1t0"), Some(&0));
+        assert_eq!(order.get("p1c0-i"), Some(&1));
+        assert_eq!(order.get("p1t1"), Some(&2));
+        assert_eq!(order.get("p1c1-i"), Some(&3));
+        assert!(!order.contains_key("template-input"));
+        assert!(!order.contains_key("script-input"));
+    }
+
+    #[test]
     fn input_data_folds_padding_into_the_effective_content_inset() {
         let style =
             decls("inset:1pt 2pt 3pt 4pt;text-align:right;padding-right:2pt;padding-left:1pt");
@@ -2464,8 +2624,15 @@ mod tests {
             style,
             slot_index: None,
         };
-        let converted = input_data(&input, &sheetdoc::SheetCss::default());
+        let source_order = BTreeMap::from([("p1c1-i".to_string(), 7)]);
+        let converted = input_data(&input, &sheetdoc::SheetCss::default(), &source_order)
+            .expect("input converts");
+        assert_eq!(converted.source_index, Some(7));
         assert_eq!(converted.inset, [1.0, 4.0, 3.0, 5.0]);
         assert_eq!(converted.style.align, TextAlign::Right);
+        assert!(
+            input_data(&input, &sheetdoc::SheetCss::default(), &BTreeMap::new()).is_err(),
+            "a rendered input without a source index is an error"
+        );
     }
 }

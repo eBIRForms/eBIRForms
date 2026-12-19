@@ -150,7 +150,7 @@ unsafe fn present(path: &Path, done: mpsc::Sender<bool>) -> Result<(), String> {
 ///
 /// # Safety
 /// Main thread only.
-unsafe fn top_view_controller() -> Option<Retained<AnyObject>> {
+pub(crate) unsafe fn top_view_controller() -> Option<Retained<AnyObject>> {
     // SAFETY: documented UIKit getters, on the main thread (the caller's contract).
     unsafe {
         let application: Option<Retained<AnyObject>> = msg_send![AnyClass::get(c"UIApplication")?, sharedApplication];

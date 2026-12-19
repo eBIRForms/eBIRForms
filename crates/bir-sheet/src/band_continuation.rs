@@ -22,7 +22,10 @@ use crate::fill::{
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
-use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
+use crate::ops::{
+    PAPER_HEIGHT_PT, PAPER_WIDTH_PT, VALUE_INK_CLEAR_PT, ink_under_baseline, lowest_value_baseline,
+    page_fit_transform, writer_visible_clip_rect,
+};
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
 const SECTION_GAP_PT: f64 = 10.0;
@@ -997,13 +1000,14 @@ fn input_text_data(
 ) -> TextData {
     let style = &input.style;
     TextData {
+        source_index: input.source_index,
         id: format!("{}-run", input.id),
         text: value.into(),
         x,
         y,
         w,
         h,
-        face: style.face.clone(),
+        face: "Arimo".to_string(),
         size: default_input_size(data, input),
         weight: style.weight,
         italic: style.italic,
@@ -1071,7 +1075,7 @@ fn filled_amount_rect_cell(
         };
     };
     let measure = TextMeasure {
-        face: Face::of_name(&input.style.face),
+        face: Face::Arimo,
         word_spacing_pt: word_spacing_for_slug(&data.slug),
         letter_spacing_pt: input.style.letter_spacing,
     };
@@ -1114,6 +1118,93 @@ fn filled_cell_with_format_key(
     format_key: Option<&str>,
     events: &mut Vec<BandFitEvent>,
 ) -> FilledCell {
+    filled_cell_on_side(
+        data,
+        cell,
+        value,
+        right_align_comb,
+        format_key,
+        false,
+        events,
+    )
+}
+
+/// In one continuation table every peso amount sits on the same side of its
+/// box: where a figure of its row or of its column prints on the right, the
+/// amount follows, and the amounts of its own row and column follow it in
+/// turn. A column runs through every sheet of the schedule, its total included.
+fn align_schedule_amounts(
+    data: &SheetData,
+    strips: &mut [FlowStrip],
+    events: &mut Vec<BandFitEvent>,
+) {
+    let half_points = |value: f64| (value * 2.0).round() as i64;
+    let figure_side = |cell: &FilledCell, with_centavos: bool| -> Option<TextAlign> {
+        let [run] = cell.runs.as_slice() else {
+            return None;
+        };
+        let text = &run.text.text;
+        (run.slot_index.is_none()
+            && run.text.align != TextAlign::Center
+            && (is_formatted_money_amount(text)
+                || (!with_centavos && is_formatted_whole_peso_amount(text)))
+            && !is_identifier_cell(&cell.cell.writer_key, None))
+        .then_some(run.text.align)
+    };
+    // Every pass moves at least one amount to the right for good.
+    let amounts: usize = strips.iter().map(|strip| strip.cells.len()).sum();
+    for _ in 0..amounts {
+        let mut right_rows = BTreeSet::new();
+        let mut right_columns = BTreeSet::new();
+        for (sheet, strip) in strips.iter().enumerate() {
+            for cell in &strip.cells {
+                if figure_side(cell, false) == Some(TextAlign::Right) {
+                    let cell = &cell.cell;
+                    right_rows.insert((sheet, half_points(cell.y), half_points(cell.h)));
+                    right_columns.insert((half_points(cell.x), half_points(cell.w)));
+                }
+            }
+        }
+        let mut moved = false;
+        for (sheet, strip) in strips.iter_mut().enumerate() {
+            for cell in strip.cells.iter_mut() {
+                let row = (sheet, half_points(cell.cell.y), half_points(cell.cell.h));
+                let column = (half_points(cell.cell.x), half_points(cell.cell.w));
+                if figure_side(cell, true).is_some_and(|side| side != TextAlign::Right)
+                    && (right_rows.contains(&row) || right_columns.contains(&column))
+                {
+                    let value = cell.runs[0].text.text.clone();
+                    *cell = filled_cell_on_side(
+                        data,
+                        cell.cell.clone(),
+                        &value,
+                        false,
+                        None,
+                        true,
+                        events,
+                    );
+                    moved = true;
+                }
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
+/// `amount_on_right`: a peso amount with centavos prints on the right of its
+/// box, whatever its field's own alignment.
+#[allow(clippy::too_many_arguments)]
+fn filled_cell_on_side(
+    data: &SheetData,
+    cell: CellData,
+    value: &str,
+    right_align_comb: bool,
+    format_key: Option<&str>,
+    amount_on_right: bool,
+    events: &mut Vec<BandFitEvent>,
+) -> FilledCell {
     let mut runs = Vec::new();
     let key = format_key.unwrap_or(&cell.writer_key);
     let mut print = Cow::Borrowed(value);
@@ -1127,6 +1218,15 @@ fn filled_cell_with_format_key(
         && print.len() < cell.comb_slots.len()
     {
         print = Cow::Owned(format!("{print:0>width$}", width = cell.comb_slots.len()));
+    }
+    // A market value typed without separators prints like the amounts
+    // beside it, as on the form's own pages.
+    if cell.comb_slots.is_empty()
+        && crate::fill::is_typed_market_value_key(key)
+        && let Some(amount) =
+            crate::fill::typed_amount_print(key, print.as_ref(), data.negative_style)
+    {
+        print = Cow::Owned(amount);
     }
     let value = print.as_ref();
     if !cell.comb_slots.is_empty() {
@@ -1233,20 +1333,33 @@ fn filled_cell_with_format_key(
             && !center_short_code
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
-                || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value)));
+                || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value))
+                || (amount_on_right
+                    && is_formatted_money_amount(value)
+                    && !is_identifier_cell(key, caption)));
         let figure = right_align_numeric
             || (!is_rate
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
             || is_identifier_cell(key, caption);
         let unpadded_input =
             input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
-        let fitting_input = if right_align_numeric {
-            input
-        } else {
-            unpadded_input.as_ref().unwrap_or(input)
+        // An amount that follows its table to the right fits the box it is
+        // drawn in, 2 pt from the edge where the box has the room.
+        let follows_to_right =
+            right_align_numeric && !crate::fill::writer_statically_right_aligned(key, caption);
+        let padded_draw_input = right_align_numeric.then(|| {
+            let padded = input_with_writer_value_padding(data, key, caption, input, &cell);
+            if follows_to_right {
+                crate::fill::input_following_to_right(data, &cell, padded, display)
+            } else {
+                padded
+            }
+        });
+        let fitting_input = match &padded_draw_input {
+            Some(padded) if follows_to_right => padded,
+            Some(_) => input,
+            None => unpadded_input.as_ref().unwrap_or(input),
         };
-        let padded_draw_input = right_align_numeric
-            .then(|| input_with_writer_value_padding(data, key, caption, input, &cell));
         let draw_input = if right_align_numeric {
             padded_draw_input
                 .as_ref()
@@ -1737,6 +1850,7 @@ fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextDa
     let size = 7.5;
     let line_height = size * 1.2;
     TextData {
+        source_index: None,
         id,
         text: value,
         x,
@@ -1879,6 +1993,74 @@ fn copy_header(
     }
 }
 
+/// The line the form draws under the rows of `band`, and the row top it is
+/// drawn at: the band's template line where that stands between two rows,
+/// else the line under the row continued rows are cloned from. A band's first
+/// line can be the heavier line under its heading, its last the table's
+/// bottom edge.
+fn row_line(band: &BandTemplateData) -> (&[BandRectData], f64) {
+    let at = |index: usize| {
+        let rects = band.boundaries.get(index)?;
+        (!rects.is_empty()).then_some((rects.as_slice(), *band.row_y.get(index)?))
+    };
+    let template = band.template_boundary as usize;
+    let between_rows = template > 0 && template + 1 < band.boundaries.len();
+    between_rows
+        .then(|| at(template))
+        .flatten()
+        .or_else(|| at(band.template_row as usize + 1))
+        .or_else(|| at(template))
+        .unwrap_or((&[], 0.0))
+}
+
+/// The height of a continued row of `band`: that of the form's row it is
+/// cloned from, never the band's shortest row, and tall enough that the
+/// lowest ink of an amount at the row's size (its comma, or the bracket of a
+/// negative amount) stays `VALUE_INK_CLEAR_PT` above the line under
+/// the row wherever the pixel grid puts its baseline.
+fn continued_row_pitch(data: &SheetData, page: &FormPageData, band: &BandTemplateData) -> f64 {
+    let template = band.template_row as usize;
+    let (Some(&row_top), Some(row)) = (band.row_y.get(template), band.rows.get(template)) else {
+        return band.row_pitch;
+    };
+    let own_height = band
+        .row_y
+        .get(template + 1)
+        .map_or(band.row_pitch, |bottom| bottom - row_top);
+    let (line, line_row_top) = row_line(band);
+    let amount_marks = match data.negative_style {
+        NegativeStyle::Minus => "0123456789,.-",
+        NegativeStyle::Parentheses => "0123456789,.()",
+    };
+    let mut pitch = band.row_pitch.max(own_height);
+    for cell_ref in &row.cells {
+        let Some(cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
+            continue;
+        };
+        if !cell.comb_slots.is_empty() {
+            continue;
+        }
+        // How far under its row's top the form draws the line under this box.
+        let Some(line_drop) = line
+            .iter()
+            .filter(|rect| rect.x < cell.x + cell.w && rect.x + rect.w > cell.x)
+            .map(|rect| rect.y - line_row_top)
+            .min_by(f64::total_cmp)
+        else {
+            continue;
+        };
+        let amount = filled_cell(data, cell.clone(), "0.00", false, &mut Vec::new());
+        let [run] = amount.runs.as_slice() else {
+            continue;
+        };
+        let lowest_ink =
+            lowest_value_baseline(&run.text) + ink_under_baseline(&run.text, amount_marks);
+        pitch = pitch.max(lowest_ink - row_top + VALUE_INK_CLEAR_PT - line_drop);
+    }
+    // Sheet geometry is kept to a hundredth of a point.
+    (pitch * 100.0 - 1e-6).ceil() / 100.0
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_band_rows(
     strip: &mut FlowStrip,
@@ -1887,6 +2069,7 @@ fn emit_band_rows(
     matched: &MatchedBand<'_>,
     rows: &[crate::continuation::OverflowRow],
     band_top_y: f64,
+    pitch: f64,
     band_index: usize,
     schedule_index: usize,
     continuation_page_index: usize,
@@ -1909,7 +2092,6 @@ fn emit_band_rows(
             band.row_y.len()
         ));
     };
-    let pitch = band.row_pitch;
     let row_count = rows.len();
     let band_bottom_y = band_top_y + row_count as f64 * pitch;
 
@@ -1923,9 +2105,17 @@ fn emit_band_rows(
         .get(band.template_boundary as usize)
         .copied()
         .unwrap_or(template_y);
+    // The table's top line is the band's template line; every row is ruled
+    // off with the line the form draws under its own rows.
+    let (row_rule, row_rule_base_y) = row_line(band);
     for index in 0..=row_count {
-        let dy = (band_top_y + index as f64 * pitch) - boundary_base_y;
-        for rect in &template_boundary {
+        let (rects, base_y) = if index == 0 {
+            (template_boundary.as_slice(), boundary_base_y)
+        } else {
+            (row_rule, row_rule_base_y)
+        };
+        let dy = (band_top_y + index as f64 * pitch) - base_y;
+        for rect in rects {
             strip.rules.push(band_rect_rule(rect, dy));
         }
     }
@@ -1948,20 +2138,16 @@ fn emit_band_rows(
         for rect in &template_row.rules {
             strip.rules.push(band_rect_rule(rect, dy));
         }
+        // A continued row prints its row number; the template row's other
+        // marks (decimal dots, % signs, slashes) are not repeated.
         for text in &template_row.texts {
-            if text.role == Some(BandTextRole::Enumerated) {
-                if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id) {
-                    strip
-                        .captions
-                        .push(ordinal_text_data(caption, row.row_number, dy));
-                }
-            } else if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id)
-            {
-                let mut copied = shift_text(caption, dy);
-                if !copied.id.is_empty() {
-                    copied.id = format!("{}-r{}", copied.id, row.row_number);
-                }
-                strip.captions.push(copied);
+            if text.role != Some(BandTextRole::Enumerated) {
+                continue;
+            }
+            if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id) {
+                strip
+                    .captions
+                    .push(ordinal_text_data(caption, row.row_number, dy));
             }
         }
 
@@ -2289,7 +2475,12 @@ fn render_band_schedule_strips(
                 .map(|cell| cell.h + 6.0)
         })
         .unwrap_or(0.0);
-    let per_row_height: f64 = plan.bands.iter().map(|band| band.band.row_pitch).sum();
+    let pitches: Vec<f64> = plan
+        .bands
+        .iter()
+        .map(|matched| continued_row_pitch(data, page, matched.band))
+        .collect();
+    let per_row_height: f64 = pitches.iter().sum();
     let max_rows_per_page = if per_row_height > 0.1 {
         ((usable_height - fixed_headers_height - total_height) / per_row_height)
             .floor()
@@ -2323,8 +2514,8 @@ fn render_band_schedule_strips(
         if !header_has_identity {
             cursor_y = emit_identity_strip(&mut strip, data, fields, cursor_y);
         }
-        for (band_index, (matched, (header_top, header_bottom))) in
-            plan.bands.iter().zip(&ranges).enumerate()
+        for (band_index, ((matched, (header_top, header_bottom)), pitch)) in
+            plan.bands.iter().zip(&ranges).zip(&pitches).enumerate()
         {
             let header_height = (header_bottom - header_top).max(0.0);
             let dy_header = cursor_y - header_top;
@@ -2356,16 +2547,13 @@ fn render_band_schedule_strips(
             });
             let has_attach_note = header_texts
                 .iter()
-                .any(|text| text.text.to_ascii_lowercase().contains("attach additional"));
+                .any(|text| is_additional_sheet_note(&text.text));
             let sched_lower = sched.heading.to_ascii_lowercase();
             let mut marked_continued = already_continued;
             for text in header_texts {
                 let mut copied = shift_text(text, dy_header);
-                if !marked_continued
-                    && has_attach_note
-                    && text.text.to_ascii_lowercase().contains("attach additional")
-                {
-                    copied.text = "(continued)".to_string();
+                if !marked_continued && has_attach_note && is_additional_sheet_note(&text.text) {
+                    copied.text = continued_note(&text.text);
                     marked_continued = true;
                 } else if !marked_continued
                     && !has_attach_note
@@ -2388,12 +2576,13 @@ fn render_band_schedule_strips(
                 matched,
                 rows,
                 band_top_y,
+                *pitch,
                 band_index,
                 schedule_index,
                 continuation_page_index,
                 events,
             )?;
-            cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
+            cursor_y = band_top_y + rows.len() as f64 * pitch + SECTION_GAP_PT;
         }
         if is_last_page && let Some(total) = &total_join {
             copy_total_strip(
@@ -2411,6 +2600,7 @@ fn render_band_schedule_strips(
         row_offset = row_end;
         continuation_page_index += 1;
     }
+    align_schedule_amounts(data, &mut strips, events);
     Ok(strips)
 }
 
@@ -2454,6 +2644,30 @@ pub fn continuation_flow_strips_for_report(
         height,
     )?);
     Ok(strips)
+}
+
+/// The header's note asking for more sheets ("attach additional sheet/s",
+/// "use additional sheet/s, if necessary"). On a continuation sheet it reads
+/// "(continued)" in the note's own place, so the heading keeps its width.
+fn is_additional_sheet_note(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("attach additional") || lower.contains("use additional")
+}
+
+/// The continuation sheet's form of a caption carrying the additional-sheet
+/// note: the note becomes "(continued)" and any heading before it stays.
+fn continued_note(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let heading = lower
+        .find("attach additional")
+        .or_else(|| lower.find("use additional"))
+        .and_then(|at| text[..at].rfind('('))
+        .map_or("", |open| text[..open].trim_end());
+    if heading.is_empty() {
+        "(continued)".to_string()
+    } else {
+        format!("{heading} (continued)")
+    }
 }
 
 fn printed_label_for_writer_key(data: &SheetData, writer_key: &str) -> Option<String> {
@@ -2595,4 +2809,162 @@ pub fn build_band_continuation_strips(
         fallback_schedules,
         truncated_entries,
     })
+}
+
+#[cfg(test)]
+mod continued_row_height_tests {
+    use super::{continued_row_pitch, form_pages};
+
+    /// Every band of the 44 forms: a continued row is at least as tall as the
+    /// form's row it is cloned from and as the band's own pitch; the bands
+    /// the ink floor makes taller than that are the tightest tables, on page
+    /// 2 of 1801, 2550M, 2550Q and 2552 (height in points of the form's
+    /// frame, before and after).
+    #[test]
+    fn the_ink_floor_makes_only_the_tightest_tables_taller_than_the_forms_row() {
+        let mut bands = 0_usize;
+        let mut taller = Vec::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            for (_, page) in form_pages(&sheet) {
+                for band in &page.bands {
+                    bands += 1;
+                    let template = band.template_row as usize;
+                    let own = band
+                        .row_y
+                        .get(template + 1)
+                        .map_or(band.row_pitch, |bottom| bottom - band.row_y[template])
+                        .max(band.row_pitch);
+                    let pitch = continued_row_pitch(&sheet, page, band);
+                    assert!(
+                        pitch > own - 0.005,
+                        "{slug} {}: {pitch} under {own}",
+                        band.id
+                    );
+                    if pitch > own + 0.005 {
+                        taller.push(format!("{slug} {} {own:.2} -> {pitch:.2}", band.id));
+                    }
+                }
+            }
+        }
+        assert_eq!(bands, 76);
+        assert_eq!(
+            taller,
+            [
+                "1801-2018 p2g0 8.88 -> 9.64",
+                "1801-2018 p2g1 8.88 -> 9.64",
+                "1801-2018 p2g2 8.76 -> 9.58",
+                "1801-2018 p2g3 8.76 -> 9.58",
+                "1801-2018 p2g4 8.76 -> 9.58",
+                "1801-2018 p2g5 8.88 -> 9.64",
+                "1801-2018 p2g6 9.12 -> 10.00",
+                "2550m-2007 p2g0 10.08 -> 10.81",
+                "2550m-2007 p2g1 10.08 -> 10.81",
+                "2550m-2007 p2g2 10.08 -> 10.81",
+                "2550m-2007 p2g3 10.08 -> 10.81",
+                "2550m-2007 p2g4 10.08 -> 10.81",
+                "2550m-2007 p2g5 10.08 -> 10.81",
+                "2550m-2007 p2g6 10.08 -> 10.81",
+                "2550q-2024 p2g0 8.50 -> 9.68",
+                "2550q-2024 p2g1 9.21 -> 10.04",
+                "2550q-2024 p2g2 8.50 -> 9.68",
+                "2552-2018 p2g0 10.80 -> 11.15",
+                "2552-2018 p2g1 10.80 -> 11.15",
+                "2552-2018 p2g2 10.80 -> 11.15",
+                "2552-2018 p2g4 10.80 -> 11.15",
+                "2552-2018 p2g5 10.80 -> 11.15",
+                "2552-2018 p2g6 10.80 -> 11.15",
+            ]
+        );
+    }
+}
+
+#[cfg(test)]
+mod continued_heading_tests {
+    use crate::metrics::Face;
+    use crate::{TextAlign, TextData};
+
+    /// The extent of a caption along its line from the regular-weight
+    /// advances: no wider than the printed text, so an overlap found here
+    /// is one the print shows.
+    fn extent(text: &TextData) -> (f64, f64) {
+        let width = Face::of_name(&text.face).ems(text.text.trim_end()) * text.size;
+        let start = match text.align {
+            TextAlign::Center => text.x + (text.w - width) / 2.0,
+            TextAlign::Right => text.x + text.w - width,
+            _ => text.x,
+        };
+        (start, start + width)
+    }
+
+    #[test]
+    fn the_additional_sheet_note_becomes_continued_and_its_heading_stays() {
+        use super::continued_note;
+        assert_eq!(
+            continued_note(
+                "VAT Withheld on Sales to Government (Attach additional sheets, if necessary)"
+            ),
+            "VAT Withheld on Sales to Government (continued)"
+        );
+        assert_eq!(
+            continued_note("(use additional sheet/s, if necessary)"),
+            "(continued)"
+        );
+        assert_eq!(
+            continued_note("Attach additional sheet/s, if necessary) "),
+            "(continued)"
+        );
+    }
+
+    #[test]
+    fn a_continued_heading_never_runs_into_a_caption_on_its_line() {
+        let mut headings = 0usize;
+        let mut hits = Vec::new();
+        let mut continued_2000 = 0usize;
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+                for heading in strip
+                    .captions
+                    .iter()
+                    .filter(|caption| caption.text.contains("(continued)"))
+                {
+                    headings += 1;
+                    if sample.sample == "2000-062025" {
+                        continued_2000 += 1;
+                    }
+                    let (start, end) = extent(heading);
+                    let hit = strip.captions.iter().find(|other| {
+                        if std::ptr::eq(*other, heading)
+                            || other.text.trim().is_empty()
+                            || (other.y - heading.y).abs() >= 2.0
+                        {
+                            return false;
+                        }
+                        let (other_start, other_end) = extent(other);
+                        other_start < end - 0.5 && other_end > start + 0.5
+                    });
+                    if let Some(other) = hit {
+                        hits.push(format!(
+                            "{} {}: {:?} at {:.1},{:.1} w{:.1} {:?} runs into {:?} at {:.1},{:.1} w{:.1} {:?}",
+                            sample.sample, strip.id, heading.text, heading.x, heading.y, heading.w, heading.align,
+                            other.text, other.x, other.y, other.w, other.align
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(headings > 0, "the samples continue some headings");
+        assert!(
+            continued_2000 > 0,
+            "the 2000 sample continues its schedule headings beside their notes"
+        );
+        assert!(
+            hits.is_empty(),
+            "{} continued headings collide:\n{}",
+            hits.len(),
+            hits.join("\n")
+        );
+    }
 }

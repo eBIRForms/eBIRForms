@@ -1,4 +1,4 @@
-# eBIRForms on Windows
+# Buwiz Forms on Windows
 
 Status: built and tested in CI nightly and whenever a `test/...` push or a
 manual run asks for Windows ([CI.md](../CI.md)): the `NSH app
@@ -125,10 +125,12 @@ there, but nobody has run it on that platform.
 ## Print and export
 
 - Print preview opens in the app's own window: each sheet is laid out by
-  Blitz (stylo, taffy, parley) and painted by `vello_cpu` into a picture
-  (`nsh/src/print.rs`, `nsh/src/sheets.rs`); no browser is involved.
-- The PDF and the printout come from the web engine: a hidden WebView2
-  prints with `PrintToPdf` (`nsh/src/print.rs`).
+  `bir-sheet` into committed `PageOps` and drawn on the native `SheetCanvas`
+  (`nsh/src/print.rs`, `nsh/screens/print/SheetCanvas.tsx`); no browser or
+  WebView2 is involved.
+- Save as PDF writes the native `bir-sheet` PDF (`write_pdf` +
+  `finalize_native_pdf`), and Print sends banded 600-dpi rasters from
+  `bir-sheet` directly to Win32 GDI (`nsh/src/print/windows.rs`).
 - Opening a file removes its `Zone.Identifier` stream (Mark of the Web) and
   uses backslashes, to avoid the Windows security prompt.
 - Export dialogs use the native Windows dialogs: Settings → Transfer →
@@ -173,7 +175,6 @@ The test steps are collected in the Windows verification issue
 ## Unverified
 
 - Everything in this page that is marked "untested" in the matrix.
-- Whether the WebView2 runtime must be installed separately.
 - The exact `instance.port` path on Windows.
 
 ## Notifications

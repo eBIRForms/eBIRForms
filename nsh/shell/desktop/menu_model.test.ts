@@ -39,23 +39,23 @@ function shape(s: MenuState, menu: string): string[] {
 
 test("macOS signed in: the same menus, items and accelerators as the old native menu bar", () => {
   const s = state("macos");
-  expect(titles(s)).toEqual(["eBIRForms", "File", "Edit", "View", "Window", "Help", "Profiles"]);
-  expect(shape(s, "eBIRForms")).toEqual([
-    "About eBIRForms",
+  expect(titles(s)).toEqual(["Buwiz Forms", "File", "Edit", "View", "Window", "Help", "Profiles"]);
+  expect(shape(s, "Buwiz Forms")).toEqual([
+    "About Buwiz Forms",
     "-",
     "Settings…",
     "-",
-    "Hide eBIRForms",
+    "Hide Buwiz Forms",
     "role:hideOthers",
     "role:showAll",
     "-",
     "Sign Out",
     "-",
-    "Quit eBIRForms",
+    "Quit Buwiz Forms",
   ]);
-  expect(linesOf(s, "eBIRForms")).toContain("Settings…  mod+,");
-  expect(linesOf(s, "eBIRForms")).toContain("Hide eBIRForms  mod+h");
-  expect(linesOf(s, "eBIRForms")).toContain("Quit eBIRForms  mod+q");
+  expect(linesOf(s, "Buwiz Forms")).toContain("Settings…  mod+,");
+  expect(linesOf(s, "Buwiz Forms")).toContain("Hide Buwiz Forms  mod+h");
+  expect(linesOf(s, "Buwiz Forms")).toContain("Quit Buwiz Forms  mod+q");
   expect(shape(s, "File")).toEqual(["New tax profile…", "New Return…", "-", "Close Window"]);
   expect(linesOf(s, "File")).toEqual(["New tax profile…", "New Return…  mod+n", "Close Window  mod+w"]); // Cmd+N stays New Return…
   expect(shape(s, "Edit")).toEqual(["role:undo", "role:redo", "-", "role:cut", "role:copy", "role:paste", "-", "role:selectAll"]);
@@ -68,38 +68,38 @@ test("macOS signed in: the same menus, items and accelerators as the old native 
     "Command Palette…  mod+k",
   ]);
   expect(shape(s, "Window")).toEqual(["role:minimize", "role:zoom", "-", "Bring All to Front"]);
-  expect(shape(s, "Help")).toEqual(["Check for Updates…", "Contact Support…", "eBIRForms Website"]);
+  expect(shape(s, "Help")).toEqual(["Check for Updates…", "Contact Support…", "Buwiz Forms Website"]);
   // AppKit adds its own Enter Full Screen to View: ours would show it twice.
   expect(flatten(menusOf(s)).some((l) => l.path.includes("Full Screen"))).toBe(false);
 });
 
-test("Windows and Linux signed in: the eBIRForms menu first, File holds the app commands, Help holds About, View has Full Screen on F11", () => {
+test("Windows and Linux signed in: the Buwiz Forms menu first, File holds the app commands, Help holds About, View has Full Screen on F11", () => {
   const win = state("windows");
-  expect(titles(win)).toEqual(["eBIRForms", "File", "Edit", "View", "Window", "Help", "Profiles"]);
-  expect(shape(win, "File")).toEqual(["New tax profile…", "New Return…", "-", "Settings…", "Sign Out", "-", "Hide eBIRForms", "-", "Quit eBIRForms"]);
+  expect(titles(win)).toEqual(["Buwiz Forms", "File", "Edit", "View", "Window", "Help", "Profiles"]);
+  expect(shape(win, "File")).toEqual(["New tax profile…", "New Return…", "-", "Settings…", "Sign Out", "-", "Hide Buwiz Forms", "-", "Quit Buwiz Forms"]);
   expect(linesOf(win, "File")).toContain("Settings…  mod+,");
-  // Hide and Quit keep their keys in the eBIRForms menu (Ctrl+Q quits on Windows too); File's copies carry none.
-  expect(linesOf(win, "File")).toContain("Quit eBIRForms");
-  expect(linesOf(win, "File")).toContain("Hide eBIRForms");
-  expect(linesOf(win, "eBIRForms")).toContain("Quit eBIRForms  mod+q");
+  // Hide and Quit keep their keys in the Buwiz Forms menu (Ctrl+Q quits on Windows too); File's copies carry none.
+  expect(linesOf(win, "File")).toContain("Quit Buwiz Forms");
+  expect(linesOf(win, "File")).toContain("Hide Buwiz Forms");
+  expect(linesOf(win, "Buwiz Forms")).toContain("Quit Buwiz Forms  mod+q");
   expect(shape(win, "Edit")).not.toContain("Settings…");
-  expect(shape(win, "Help")).toEqual(["About eBIRForms", "-", "Check for Updates…", "Contact Support…", "eBIRForms Website"]);
+  expect(shape(win, "Help")).toEqual(["About Buwiz Forms", "-", "Check for Updates…", "Contact Support…", "Buwiz Forms Website"]);
   expect(linesOf(win, "View")).toContain("Enter Full Screen  f11");
   expect(shape(win, "Window")).toEqual(["role:minimize", "role:zoom"]);
 
   const linux = state("linux");
-  expect(titles(linux)).toEqual(["eBIRForms", "File", "Edit", "View", "Window", "Help", "Profiles"]);
-  expect(shape(linux, "File")).toEqual(["New tax profile…", "New Return…", "-", "Close Window", "Hide eBIRForms", "-", "Sign Out", "Quit eBIRForms"]);
-  expect(linesOf(linux, "File")).toContain("Quit eBIRForms");
-  expect(linesOf(linux, "eBIRForms")).toContain("Quit eBIRForms  mod+q");
-  expect(linesOf(linux, "eBIRForms")).toContain("Hide eBIRForms  mod+h");
+  expect(titles(linux)).toEqual(["Buwiz Forms", "File", "Edit", "View", "Window", "Help", "Profiles"]);
+  expect(shape(linux, "File")).toEqual(["New tax profile…", "New Return…", "-", "Close Window", "Hide Buwiz Forms", "-", "Sign Out", "Quit Buwiz Forms"]);
+  expect(linesOf(linux, "File")).toContain("Quit Buwiz Forms");
+  expect(linesOf(linux, "Buwiz Forms")).toContain("Quit Buwiz Forms  mod+q");
+  expect(linesOf(linux, "Buwiz Forms")).toContain("Hide Buwiz Forms  mod+h");
   expect(shape(linux, "Edit").slice(-2)).toEqual(["-", "Settings…"]);
   expect(linesOf(linux, "Edit")).toContain("Settings…  mod+,");
 });
 
 test("an install its store updates has no Check for Updates: a Mac App Store build, a Microsoft Store package", () => {
-  expect(shape(state("macos", { masBuild: true }), "Help")).toEqual(["Contact Support…", "eBIRForms Website"]);
-  expect(shape(state("windows", { storeManaged: true }), "Help")).toEqual(["About eBIRForms", "-", "Contact Support…", "eBIRForms Website"]);
+  expect(shape(state("macos", { masBuild: true }), "Help")).toEqual(["Contact Support…", "Buwiz Forms Website"]);
+  expect(shape(state("windows", { storeManaged: true }), "Help")).toEqual(["About Buwiz Forms", "-", "Contact Support…", "Buwiz Forms Website"]);
 });
 
 test("with no taxpayer the items that need one are there but disabled; nothing else changes", () => {
@@ -143,22 +143,22 @@ test("locked (first-run setup, sign-in, the account gate): only About, the macOS
     expect(lines.some((l) => l.path.includes("About"))).toBe(true);
     expect(lines.some((l) => l.path.includes("Quit"))).toBe(true);
     // A locked app still hides and quits with its keys.
-    expect(linesOf(state(os, { unlocked: false }), "eBIRForms")).toEqual(os === "macos" ? ["About eBIRForms", "Hide eBIRForms  mod+h", "role:hideOthers", "role:showAll", "Quit eBIRForms  mod+q"] : ["About eBIRForms", "Hide eBIRForms  mod+h", "Quit eBIRForms  mod+q"]);
+    expect(linesOf(state(os, { unlocked: false }), "Buwiz Forms")).toEqual(os === "macos" ? ["About Buwiz Forms", "Hide Buwiz Forms  mod+h", "role:hideOthers", "role:showAll", "Quit Buwiz Forms  mod+q"] : ["About Buwiz Forms", "Hide Buwiz Forms  mod+h", "Quit Buwiz Forms  mod+q"]);
     expect(lines.filter((l) => l.disabled)).toEqual([]);
   }
   const mac = state("macos", { unlocked: false });
-  expect(titles(mac)).toEqual(["eBIRForms", "Edit"]);
-  expect(shape(mac, "eBIRForms")).toEqual(["About eBIRForms", "-", "Hide eBIRForms", "role:hideOthers", "role:showAll", "-", "Quit eBIRForms"]);
+  expect(titles(mac)).toEqual(["Buwiz Forms", "Edit"]);
+  expect(shape(mac, "Buwiz Forms")).toEqual(["About Buwiz Forms", "-", "Hide Buwiz Forms", "role:hideOthers", "role:showAll", "-", "Quit Buwiz Forms"]);
   expect(shape(mac, "Edit")).toContain("role:paste");
-  expect(titles(state("windows", { unlocked: false }))).toEqual(["eBIRForms", "File", "Edit", "Help"]);
-  expect(titles(state("linux", { unlocked: false }))).toEqual(["eBIRForms", "File", "Edit", "Help"]);
+  expect(titles(state("windows", { unlocked: false }))).toEqual(["Buwiz Forms", "File", "Edit", "Help"]);
+  expect(titles(state("linux", { unlocked: false }))).toEqual(["Buwiz Forms", "File", "Edit", "Help"]);
   for (const os of ["windows", "linux"] as Os[]) {
-    expect(shape(state(os, { unlocked: false }), "eBIRForms")).toEqual(["About eBIRForms", "-", "Hide eBIRForms", "-", "Quit eBIRForms"]);
+    expect(shape(state(os, { unlocked: false }), "Buwiz Forms")).toEqual(["About Buwiz Forms", "-", "Hide Buwiz Forms", "-", "Quit Buwiz Forms"]);
     expect(titles(state(os, { unlocked: false }))).not.toContain("Profiles");
   }
   expect(titles(mac)).not.toContain("Profiles");
-  expect(shape(state("windows", { unlocked: false }), "File")).toEqual(["Hide eBIRForms", "Quit eBIRForms"]);
-  expect(shape(state("linux", { unlocked: false }), "Help")).toEqual(["About eBIRForms"]);
+  expect(shape(state("windows", { unlocked: false }), "File")).toEqual(["Hide Buwiz Forms", "Quit Buwiz Forms"]);
+  expect(shape(state("linux", { unlocked: false }), "Help")).toEqual(["About Buwiz Forms"]);
   expect(shape(state("linux", { unlocked: false }), "Edit")).not.toContain("Settings…");
 });
 
@@ -179,7 +179,7 @@ test("every state has a tidy menu: no stray separators, no shortcut used twice, 
           }
           const shortcuts = flatten(menusOf(s)).flatMap((l) => (l.shortcut ? [chord(os, l.shortcut)] : []));
           expect(new Set(shortcuts).size).toBe(shortcuts.length);
-          expect(flatten(menusOf(s)).some((l) => l.path === "eBIRForms > Quit eBIRForms")).toBe(true);
+          expect(flatten(menusOf(s)).some((l) => l.path === "Buwiz Forms > Quit Buwiz Forms")).toBe(true);
           }
         }
       }
@@ -191,11 +191,11 @@ test("each item runs the action its label says", () => {
   const ran: MenuAction[] = [];
   const lines = flatten(menusOf(state("macos"), (a) => ran.push(a)));
   const want: Record<string, MenuAction> = {
-    "eBIRForms > About eBIRForms": "about",
-    "eBIRForms > Settings…": "settings",
-    "eBIRForms > Hide eBIRForms": "hide",
-    "eBIRForms > Sign Out": "sign-out",
-    "eBIRForms > Quit eBIRForms": "quit",
+    "Buwiz Forms > About Buwiz Forms": "about",
+    "Buwiz Forms > Settings…": "settings",
+    "Buwiz Forms > Hide Buwiz Forms": "hide",
+    "Buwiz Forms > Sign Out": "sign-out",
+    "Buwiz Forms > Quit Buwiz Forms": "quit",
     "File > New tax profile…": "new-tax-profile",
     "File > New Return…": "new-return",
     "Profiles > New tax profile…": "new-tax-profile",
@@ -208,7 +208,7 @@ test("each item runs the action its label says", () => {
     "Window > Bring All to Front": "bring-all-to-front",
     "Help > Check for Updates…": "check-updates",
     "Help > Contact Support…": "support",
-    "Help > eBIRForms Website": "website",
+    "Help > Buwiz Forms Website": "website",
   };
   for (const [path, action] of Object.entries(want)) {
     ran.length = 0;
@@ -219,8 +219,8 @@ test("each item runs the action its label says", () => {
   }
   // The editing and window items are the platform's own (roles): nothing of ours runs.
   expect(lines.filter((l) => l.select === null).map((l) => l.path)).toEqual([
-    "eBIRForms > role:hideOthers",
-    "eBIRForms > role:showAll",
+    "Buwiz Forms > role:hideOthers",
+    "Buwiz Forms > role:showAll",
     "Edit > role:undo",
     "Edit > role:redo",
     "Edit > role:cut",
@@ -236,9 +236,9 @@ test("each item runs the action its label says", () => {
 test("the tray menu is Show, Hide and Quit on every platform; Show or Hide is disabled to match the window", () => {
   const ran: MenuAction[] = [];
   const up = flatten(buildTrayMenu((a) => ran.push(a), true));
-  expect(up.map((l) => l.path)).toEqual(["Show eBIRForms", "Hide eBIRForms", "Quit eBIRForms"]);
-  expect(printMenu(buildTrayMenu(() => {}, true))).toEqual(["Show eBIRForms  (disabled)", "Hide eBIRForms", "Quit eBIRForms"]);
-  expect(printMenu(buildTrayMenu(() => {}, false))).toEqual(["Show eBIRForms", "Hide eBIRForms  (disabled)", "Quit eBIRForms"]);
+  expect(up.map((l) => l.path)).toEqual(["Show Buwiz Forms", "Hide Buwiz Forms", "Quit Buwiz Forms"]);
+  expect(printMenu(buildTrayMenu(() => {}, true))).toEqual(["Show Buwiz Forms  (disabled)", "Hide Buwiz Forms", "Quit Buwiz Forms"]);
+  expect(printMenu(buildTrayMenu(() => {}, false))).toEqual(["Show Buwiz Forms", "Hide Buwiz Forms  (disabled)", "Quit Buwiz Forms"]);
   for (const line of up) line.select?.();
   expect(ran).toEqual(["show", "hide", "quit"]);
   // Quit is never disabled and carries no shortcut (the application menu has the keys).
@@ -257,16 +257,16 @@ test("the close policy per platform: macOS hides (the Dock icon goes), Windows a
   }
   // Apple review: out of the box Cmd+Q is a real quit, and every platform's menu has a Quit item with it.
   for (const os of OSES) {
-    const quit = flatten(menusOf(state(os))).find((l) => l.path === "eBIRForms > Quit eBIRForms");
+    const quit = flatten(menusOf(state(os))).find((l) => l.path === "Buwiz Forms > Quit Buwiz Forms");
     expect(quit?.shortcut).toBe("mod+q");
     const ran: MenuAction[] = [];
-    flatten(menusOf(state(os), (a) => ran.push(a))).find((l) => l.path === "eBIRForms > Quit eBIRForms")?.select?.();
+    flatten(menusOf(state(os), (a) => ran.push(a))).find((l) => l.path === "Buwiz Forms > Quit Buwiz Forms")?.select?.();
     expect(ran).toEqual(["quit"]);
   }
   // Super+Q is off on Linux until the recorder binds it.
   expect(flatten(menusOf(state("linux"))).some((l) => l.shortcut !== null && chord("linux", l.shortcut) === "cmd+q")).toBe(false);
   const superQ = state("linux", { keys: { quit: "cmd+q", hide: "mod+h" } });
-  expect(linesOf(superQ, "eBIRForms")).toContain("Quit eBIRForms  cmd+q");
+  expect(linesOf(superQ, "Buwiz Forms")).toContain("Quit Buwiz Forms  cmd+q");
 });
 
 test("the stored choices are read back, and anything unknown is the default", () => {
@@ -279,17 +279,17 @@ test("the stored choices are read back, and anything unknown is the default", ()
 
 test("remapped keys show in the menu: Cmd+Q hides and Option+Cmd+Q quits", () => {
   const keys = { quit: "alt+cmd+q", hide: "cmd+q" };
-  expect(linesOf(state("macos", { keys }), "eBIRForms")).toContain("Hide eBIRForms  cmd+q");
-  expect(linesOf(state("macos", { keys }), "eBIRForms")).toContain("Quit eBIRForms  alt+cmd+q");
-  // The same on the locked app menu, and on Windows and Linux in the eBIRForms menu.
-  expect(linesOf(state("macos", { keys, unlocked: false }), "eBIRForms")).toEqual(["About eBIRForms", "Hide eBIRForms  cmd+q", "role:hideOthers", "role:showAll", "Quit eBIRForms  alt+cmd+q"]);
+  expect(linesOf(state("macos", { keys }), "Buwiz Forms")).toContain("Hide Buwiz Forms  cmd+q");
+  expect(linesOf(state("macos", { keys }), "Buwiz Forms")).toContain("Quit Buwiz Forms  alt+cmd+q");
+  // The same on the locked app menu, and on Windows and Linux in the Buwiz Forms menu.
+  expect(linesOf(state("macos", { keys, unlocked: false }), "Buwiz Forms")).toEqual(["About Buwiz Forms", "Hide Buwiz Forms  cmd+q", "role:hideOthers", "role:showAll", "Quit Buwiz Forms  alt+cmd+q"]);
   const win = { quit: "ctrl+shift+q", hide: "ctrl+q" };
   for (const os of ["windows", "linux"] as Os[]) {
-    expect(linesOf(state(os, { keys: win }), "eBIRForms")).toContain("Hide eBIRForms  ctrl+q");
-    expect(linesOf(state(os, { keys: win }), "eBIRForms")).toContain("Quit eBIRForms  ctrl+shift+q");
+    expect(linesOf(state(os, { keys: win }), "Buwiz Forms")).toContain("Hide Buwiz Forms  ctrl+q");
+    expect(linesOf(state(os, { keys: win }), "Buwiz Forms")).toContain("Quit Buwiz Forms  ctrl+shift+q");
   }
   // No key: the item stays, with no shortcut.
-  expect(linesOf(state("macos", { keys: { quit: "mod+q", hide: "" } }), "eBIRForms")).toContain("Hide eBIRForms");
+  expect(linesOf(state("macos", { keys: { quit: "mod+q", hide: "" } }), "Buwiz Forms")).toContain("Hide Buwiz Forms");
   // The policy carries the same keys.
   expect(closePolicy("macos", { keys, close: "ask" })).toEqual({ close: "hide", hideTakesDockIcon: true, quitShortcut: "alt+cmd+q", hideShortcut: "cmd+q" });
 });
@@ -305,8 +305,8 @@ test("while a recorder listens, Quit and Hide carry the platform's own quit and 
 
 test("a key another item, the platform, the frame or the global hotkey holds is refused; a free one is taken", () => {
   expect(keyHolder("macos", "hide", "cmd+k")).toBe("Command Palette…");
-  expect(keyHolder("macos", "hide", "mod+q")).toBe("Quit eBIRForms");
-  expect(keyHolder("macos", "quit", "cmd+h")).toBe("Hide eBIRForms");
+  expect(keyHolder("macos", "hide", "mod+q")).toBe("Quit Buwiz Forms");
+  expect(keyHolder("macos", "quit", "cmd+h")).toBe("Hide Buwiz Forms");
   expect(keyHolder("macos", "quit", "cmd+w")).toBe("Close Window");
   expect(keyHolder("macos", "quit", "cmd+c")).toBe("Copy");
   expect(keyHolder("macos", "quit", "cmd+m")).toBe("Minimize");
@@ -335,20 +335,20 @@ test("the warning before quitting while returns are still sending", () => {
   expect(sendingWarning(2)?.title).toBe("2 returns are still sending");
 });
 
-test("Windows and Linux: the eBIRForms menu is About, Settings…, Hide, Sign Out, Quit; Hide and Quit show their keys", () => {
+test("Windows and Linux: the Buwiz Forms menu is About, Settings…, Hide, Sign Out, Quit; Hide and Quit show their keys", () => {
   for (const os of ["windows", "linux"] as Os[]) {
     const s = state(os);
-    expect(shape(s, "eBIRForms")).toEqual(["About eBIRForms", "-", "Settings…", "-", "Hide eBIRForms", "-", "Sign Out", "-", "Quit eBIRForms"]);
+    expect(shape(s, "Buwiz Forms")).toEqual(["About Buwiz Forms", "-", "Settings…", "-", "Hide Buwiz Forms", "-", "Sign Out", "-", "Quit Buwiz Forms"]);
     // File (Windows) and Edit (Linux) keep Settings' shortcut; Hide's and Quit's are here, and File's copies carry none: never bound twice.
-    expect(linesOf(s, "eBIRForms")).toEqual(["About eBIRForms", "Settings…", "Hide eBIRForms  mod+h", "Sign Out", "Quit eBIRForms  mod+q"]);
+    expect(linesOf(s, "Buwiz Forms")).toEqual(["About Buwiz Forms", "Settings…", "Hide Buwiz Forms  mod+h", "Sign Out", "Quit Buwiz Forms  mod+q"]);
     // About, Settings and Quit show twice (the owner accepted it); each runs the same action.
     const ran: MenuAction[] = [];
     const lines = flatten(menusOf(s, (a) => ran.push(a)));
-    lines.find((l) => l.path === "eBIRForms > Settings…")?.select?.();
-    lines.find((l) => l.path === "eBIRForms > Quit eBIRForms")?.select?.();
-    lines.find((l) => l.path === "eBIRForms > Hide eBIRForms")?.select?.();
-    lines.find((l) => l.path === "eBIRForms > About eBIRForms")?.select?.();
-    lines.find((l) => l.path === "eBIRForms > Sign Out")?.select?.();
+    lines.find((l) => l.path === "Buwiz Forms > Settings…")?.select?.();
+    lines.find((l) => l.path === "Buwiz Forms > Quit Buwiz Forms")?.select?.();
+    lines.find((l) => l.path === "Buwiz Forms > Hide Buwiz Forms")?.select?.();
+    lines.find((l) => l.path === "Buwiz Forms > About Buwiz Forms")?.select?.();
+    lines.find((l) => l.path === "Buwiz Forms > Sign Out")?.select?.();
     expect(ran).toEqual(["settings", "quit", "hide", "about", "sign-out"]);
   }
 });

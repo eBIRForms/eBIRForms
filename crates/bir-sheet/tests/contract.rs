@@ -19,6 +19,7 @@ fn input_style() -> InputStyle {
 fn caption() -> TextData {
     TextData {
         id: "p1t0".to_owned(),
+        source_index: Some(0),
         text: "TINY FORM".to_owned(),
         x: 20.0,
         y: 30.0,
@@ -100,6 +101,7 @@ fn tiny_sheet() -> SheetData {
                     hit_box: None,
                     inputs: vec![InputData {
                         id: "p1c0-i".to_owned(),
+                        source_index: Some(1),
                         name: "name".to_owned(),
                         max_length: Some(20),
                         inset: [1.0, 1.0, 1.0, 1.0],
@@ -138,6 +140,7 @@ fn tiny_sheet() -> SheetData {
 fn value_run() -> TextData {
     TextData {
         id: String::new(),
+        source_index: Some(0),
         text: "JUANA".to_owned(),
         x: 41.0,
         y: 51.0,
@@ -390,6 +393,7 @@ fn tiny_sheet_lays_out_to_known_ops() {
     assert_eq!(value.box_x, 41.0);
     assert_eq!(value.box_y, 51.0);
     assert!(value.clip);
+    // A value that may wrap onto more lines keeps the exact centre of its box.
     assert_eq!(value.anchor_y, 56.0);
     assert_eq!(value.anchor, TextAnchor::Middle);
     assert_eq!(value.pivot, [90.0, 56.0]);
@@ -413,8 +417,8 @@ fn page_rule_scale_and_placement_match_the_writer_css() {
     assert_eq!(fit_scale(400.0, 500.0).expect("small scale"), 1.0);
 
     for (height, scale, left) in [
-        (792.0, 0.94, 9.75),
-        (936.0, 0.8781, 29.25),
+        (792.0, 0.94, 10.125),
+        (936.0, 0.8781, 28.875),
         (1008.0, 0.8154, 48.0),
     ] {
         let transform = page_fit_transform(595.28, 841.89, 612.0, height).expect("page transform");
@@ -423,7 +427,7 @@ fn page_rule_scale_and_placement_match_the_writer_css() {
         assert_eq!(transform[2], 0.0);
         assert_eq!(transform[3], scale, "{height} scale");
         assert_eq!(transform[4], left, "{height} left");
-        assert_eq!(transform[5], 9.75);
+        assert_eq!(transform[5], 10.125);
     }
 }
 
@@ -447,8 +451,9 @@ fn writer_reference_page_fit(native_width: f64, native_height: f64) -> [f64; 6] 
     };
     let scale = css4(raw_scale);
     let left = css4(raw_left);
-    let snapped_left = (left / 0.75).round() * 0.75;
-    [scale, 0.0, 0.0, scale, snapped_left, 9.75]
+    // WebKit on a 2x Mac lays the page's origin on 0.375 pt device pixels.
+    let snapped_left = (left / 0.375).round() * 0.375;
+    [scale, 0.0, 0.0, scale, snapped_left, 10.125]
 }
 
 #[test]
@@ -478,22 +483,22 @@ fn page_fit_transform_matches_the_writer_f32_arithmetic_over_a_size_sweep() {
 }
 
 #[test]
-fn page_fit_offsets_land_on_the_css_pixel_grid() {
+fn page_fit_offsets_land_on_the_device_pixel_grid() {
     for (paper, page) in [
         ((595.28, 841.89), (612.0, 936.0)),
         ((595.28, 841.89), (595.28, 841.89)),
     ] {
         let transform = page_fit_transform(paper.0, paper.1, page.0, page.1).expect("page fit");
         for offset in [transform[4], transform[5]] {
-            let units = offset / 0.75;
+            let units = offset / 0.375;
             assert!(
                 (units - units.round()).abs() < 1e-9,
-                "offset {offset} is not on the 0.75 pt grid"
+                "offset {offset} is not on the 0.375 pt grid"
             );
         }
     }
     let folio = page_fit_transform(595.28, 841.89, 612.0, 936.0).expect("folio fit");
-    assert_eq!([folio[4], folio[5]], [29.25, 9.75]);
+    assert_eq!([folio[4], folio[5]], [28.875, 10.125]);
 }
 
 #[test]
@@ -602,6 +607,7 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
 fn strip_text() -> TextData {
     TextData {
         id: "strip".to_owned(),
+        source_index: None,
         text: "TEST".to_owned(),
         x: 0.0,
         y: 0.0,
@@ -754,6 +760,7 @@ fn unknown_fields_are_rejected_on_data_types() {
 fn comb_cell() -> CellData {
     let input = |index: u32| InputData {
         id: format!("comb-i{index}"),
+        source_index: Some(2 + index),
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
@@ -1291,6 +1298,7 @@ fn field_kind_agrees_with_comb_slots_and_inputs() {
     sheet.papers[0].pages[0].cells.push(comb_cell());
     sheet.papers[0].pages[0].cells[1].inputs.push(InputData {
         id: "direct-comb-input".to_owned(),
+        source_index: Some(20),
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
@@ -1397,6 +1405,25 @@ fn schema_validator(path: &str) -> jsonschema::Validator {
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("schema file"))
         .expect("schema json");
     jsonschema::validator_for(&schema).expect("valid schema")
+}
+
+#[test]
+fn committed_text_sources_require_unique_source_indexes() {
+    assert!(validate_sheet(&tiny_sheet()).is_ok());
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].source_index = None;
+    let error = validate_sheet(&sheet)
+        .expect_err("a caption without a source index is invalid")
+        .to_string();
+    assert!(error.contains("missing source index"), "{error}");
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].inputs[0].source_index = Some(0);
+    let error = validate_sheet(&sheet)
+        .expect_err("a duplicate caption/input source index is invalid")
+        .to_string();
+    assert!(error.contains("duplicates"), "{error}");
 }
 
 #[test]
@@ -1576,6 +1603,7 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
+        source_index: None,
         style: input_style(),
     });
 

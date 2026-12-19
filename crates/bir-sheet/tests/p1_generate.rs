@@ -939,7 +939,42 @@ fn band_and_derived_inventory_is_committed() {
     assert_eq!(bands, 76, "committed repeating-row bands");
     assert_eq!(templates, 61, "committed row templates");
     assert_eq!(derived_joins, 13, "committed donor/estate derived joins");
-    assert_eq!(rewrites, 5, "committed donor/estate print rewrites");
+    assert_eq!(rewrites, 7, "committed print rewrites");
+}
+
+#[test]
+fn source_indexes_pin_interleaved_print_document_order() {
+    let (data, _) = converted("1707a-2021");
+    let page = &data.papers[1].pages[0];
+    let caption_index = |id: &str| {
+        page.captions
+            .iter()
+            .find(|caption| caption.id == id)
+            .unwrap_or_else(|| panic!("missing caption {id}"))
+            .source_index
+            .expect("caption source index")
+    };
+    let input_index = |id: &str| {
+        page.cells
+            .iter()
+            .flat_map(|cell| {
+                cell.inputs.iter().chain(
+                    cell.comb_slots
+                        .iter()
+                        .filter_map(|slot| slot.input.as_ref()),
+                )
+            })
+            .find(|input| input.id == id)
+            .unwrap_or_else(|| panic!("missing input {id}"))
+            .source_index
+            .expect("input source index")
+    };
+    assert_eq!(input_index("p2c17-i"), 821);
+    assert_eq!(caption_index("p2t20"), 822);
+    assert_eq!(input_index("p2c19-s0"), 823);
+    assert_eq!(input_index("p2c76-i"), 897);
+    assert_eq!(caption_index("p2t48"), 898);
+    assert_eq!(input_index("p2c78-s0"), 899);
 }
 
 #[test]
@@ -982,6 +1017,7 @@ fn one_form_structurally_matches_the_html_oracle() {
 #[test]
 fn every_form_structurally_matches_the_html_oracle() {
     let mut failures = Vec::new();
+    let mut peso_strikes: BTreeMap<String, usize> = BTreeMap::new();
     for slug in slugs() {
         let (data, oracle) = converted(&slug);
         let rebuilt = sheetdoc_from_data(&data);
@@ -1083,6 +1119,26 @@ fn every_form_structurally_matches_the_html_oracle() {
                         && left_rule.stroke_width == right_rule.stroke_width
                         && left_rule.fill_rule == right_rule.fill_rule
                         && left_rule.matrix == right_rule.matrix;
+                    // A peso sign's strike sits on its P as the sheet prints it
+                    // (`ops::place_peso_strikes`): only its left edge and
+                    // width differ from the oracle's.
+                    let placed_peso_strike = same_kind
+                        && !same_paint
+                        && !left_rule.image
+                        && left_rule.path.is_empty()
+                        && left_rule.y == right_rule.y
+                        && left_rule.h == right_rule.h
+                        && left_rule.h <= 1.0
+                        && left_rule.w.max(right_rule.w) <= 12.0
+                        && (left_rule.x - right_rule.x).abs() <= 7.0
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.stroke == right_rule.stroke
+                        && left_rule.stroke_width == right_rule.stroke_width
+                        && left_rule.matrix == right_rule.matrix;
+                    if placed_peso_strike {
+                        *peso_strikes.entry(slug.clone()).or_default() += 1;
+                        continue;
+                    }
                     if !same_kind || (!same_paint && !same_path) {
                         failures.push(format!(
                             "{slug}: sheet {sheet_index} page {page_index} rule {rule_index}"
@@ -1105,6 +1161,15 @@ fn every_form_structurally_matches_the_html_oracle() {
             "
 "
         )
+    );
+    assert_eq!(
+        peso_strikes,
+        BTreeMap::from([
+            ("1701-2018".to_string(), 2),
+            ("1701a-2018".to_string(), 2),
+            ("1701q-2018".to_string(), 4),
+        ]),
+        "peso-sign strikes placed on their P"
     );
 }
 

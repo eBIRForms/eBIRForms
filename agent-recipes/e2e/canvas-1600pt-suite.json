@@ -32,7 +32,8 @@
   },
   {
    "name": "guide-1600pt",
-   "file": "canvas-1600pt-guide.json",
+   "linux": "canvas-1600pt-guide.json",
+   "android": "canvas-1600pt-guide.json",
    "required": true
   }
  ]

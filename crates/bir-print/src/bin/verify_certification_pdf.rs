@@ -4,7 +4,7 @@
 //! candidate-certification verifier can later compare the exact bytes. This is
 //! an operator-only verifier: it cannot register evidence or promote a form.
 
-use bir_print::html_output::{validate_pdf_file, PdfExpectation};
+use bir_print::pdf_output::{validate_pdf_file, PdfExpectation};
 use lopdf::Document;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -213,7 +213,7 @@ mod tests {
     use super::{
         canonical_sha256, run, CertificationPlatform, HEIGHT_POINTS, PAGE_COUNT, WIDTH_POINTS,
     };
-    use bir_print::html_output::{create_pdf_export_temp, finalize_pdf_export, PdfExpectation};
+    use bir_print::pdf_output::{finalize_native_pdf, PdfExpectation};
     use lopdf::{dictionary, Document, Object, Stream};
 
     #[test]
@@ -230,7 +230,6 @@ mod tests {
     fn validates_a_real_owned_two_page_export() {
         let directory = tempfile::tempdir().expect("temporary PDF directory");
         let destination = directory.path().join("export.pdf");
-        let temporary = create_pdf_export_temp(&destination).expect("export temporary path");
         let mut document = Document::with_version("1.7");
         let pages_id = document.new_object_id();
         let mut page_ids = Vec::new();
@@ -259,7 +258,8 @@ mod tests {
             "Pages" => pages_id,
         });
         document.trailer.set("Root", catalog_id);
-        document.save(&temporary).expect("raw PDF should save");
+        let mut raw = Vec::new();
+        document.save_to(&mut raw).expect("raw PDF should save");
         let envelope_hash = "d".repeat(64);
         let expectation = PdfExpectation {
             form_code: "2551Q".to_string(),
@@ -269,8 +269,9 @@ mod tests {
             width_points: WIDTH_POINTS,
             height_points: HEIGHT_POINTS,
         };
-        finalize_pdf_export(&temporary, &destination, &expectation)
-            .expect("owned PDF should finalize");
+        let (stamped, _) =
+            finalize_native_pdf(&raw, &expectation).expect("owned PDF should finalize");
+        std::fs::write(&destination, stamped).expect("stamped PDF should write");
 
         let report = run(&destination, &envelope_hash).expect("owned verifier should pass");
 

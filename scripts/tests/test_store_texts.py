@@ -1,0 +1,173 @@
+"""Store-text and privacy-policy guards for the 1.0.2 account claims."""
+
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+STORES = ROOT / "docs" / "stores"
+FORBIDDEN = ("independent software", "not affiliated with the BIR", "official forms at bir.gov.ph")
+
+
+def text(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+class StoreTextTests(unittest.TestCase):
+    def test_the_removed_affiliation_sentence_has_no_replacement(self):
+        for path in [ROOT / "PRIVACY_POLICY.md", *STORES.rglob("*")]:
+            if not path.is_file():
+                continue
+            body = path.read_text(encoding="utf-8").lower()
+            for phrase in FORBIDDEN:
+                self.assertNotIn(phrase.lower(), body, f"{path}: {phrase}")
+
+    def test_app_name_and_exact_microsoft_keywords(self):
+        for store in ("apple", "google", "microsoft"):
+            listing = text(f"docs/stores/{store}/listing.md")
+            self.assertIn("## App name\n\nBuwiz Forms", listing)
+            self.assertNotIn("## App name\n\neBIRForms", listing)
+        microsoft = text("docs/stores/microsoft/listing.md")
+        keywords = microsoft.split("## Search keywords (exact)", 1)[1].strip()
+        self.assertEqual(keywords.split(", "), ["BIR", "eBIRForms", "Philippines", "tax", "returns", "filing", "2551Q"])
+        self.assertIn("44 BIR forms", microsoft)
+        self.assertNotIn("1701Q", keywords)
+        self.assertNotIn("1601C", keywords)
+        self.assertNotIn("accounting", keywords)
+
+    def test_store_field_lengths(self):
+        apple = text("docs/stores/apple/listing.md")
+        promo = apple.split("## Promotional text (170 characters max)", 1)[1].split("## Description", 1)[0].strip()
+        apple_description = apple.split("## Description", 1)[1].split("## Keywords", 1)[0].strip()
+        apple_keywords = apple.split("## Keywords (100 characters max, comma-separated, no spaces needed)", 1)[1].strip()
+        self.assertLessEqual(len(promo), 170)
+        self.assertLessEqual(len(apple_description), 4000)
+        self.assertLessEqual(len(apple_keywords), 100)
+        google = text("docs/stores/google/listing.md")
+        short = google.split("## Short description (80 characters max)", 1)[1].split("## Full description", 1)[0].strip()
+        google_full = google.split("## Full description", 1)[1].strip()
+        self.assertLessEqual(len(short), 80)
+        self.assertLessEqual(len(google_full), 4000)
+        microsoft = text("docs/stores/microsoft/listing.md")
+        microsoft_description = microsoft.split("## Description", 1)[1].split("## Search keywords", 1)[0].strip()
+        self.assertLessEqual(len(microsoft_description), 4000)
+        self.assertLessEqual(len(text("docs/stores/apple/review-notes-plain.txt")), 4000)
+
+    def test_whats_new_texts_fit_the_store_limits_and_shipped_features(self):
+        apple = text("docs/stores/apple/whats-new.md")
+        ios = apple.split("## iPhone and iPad", 1)[1].split("## Mac", 1)[0].strip()
+        mac = apple.split("## Mac", 1)[1].strip()
+        self.assertLessEqual(len(ios), 4000)
+        self.assertLessEqual(len(mac), 4000)
+        google = text("docs/stores/google/whats-new.md").split("```text", 1)[1].split("```", 1)[0].strip()
+        microsoft = text("docs/stores/microsoft/whats-new.md").split("```text", 1)[1].split("```", 1)[0].strip()
+        self.assertLessEqual(len(google), 500)
+        self.assertLessEqual(len(microsoft), 1500)
+        for body in (ios, mac, google, microsoft):
+            lower = body.lower()
+            for phrase in ("natively", "no embedded web view", "save as pdf", "bir form 2307"):
+                self.assertIn(phrase, lower)
+            self.assertNotIn("confirmation", lower)
+            self.assertNotIn("copy", lower)
+        self.assertIn("follows your edits live", mac)
+        self.assertIn("follows your edits live", microsoft)
+        self.assertNotIn("follows your edits live", ios)
+
+    def test_store_texts_describe_the_102_account_features(self):
+        google = text("docs/stores/google/listing.md")
+        google_full = google.split("## Full description", 1)[1]
+        self.assertIn("Prepare, check, print and file Philippine BIR tax returns.", google)
+        self.assertIn("eBIRForms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.", google_full)
+        for phrase in ("sync", "verification", "Sharing", "Buwiz confirmation address", "copy"):
+            self.assertNotIn(phrase, google_full, f"google listing keeps the original description: {phrase}")
+        for store in ("apple", "microsoft"):
+            listing = text(f"docs/stores/{store}/listing.md")
+            for phrase in ("sync", "verification", "Sharing"):
+                self.assertIn(phrase, listing, f"{store}: {phrase}")
+            for phrase in ("Buwiz confirmation address", "account feed", "24-hour safety wait"):
+                self.assertNotIn(phrase, listing, f"{store} keeps the server-dark feature out of the listing: {phrase}")
+        for store in ("apple", "google", "microsoft"):
+            notes = text(f"docs/stores/{store}/review-notes.md")
+            self.assertIn("This is a practice account: Buwiz never reviews its papers.", notes)
+            self.assertIn("Unlock Buwiz Forms", notes)
+            self.assertIn("Print preview", notes)
+            self.assertIn("Cancel queue", notes)
+            self.assertIn("reserved test TIN rows", notes)
+            self.assertIn("makes the return a draft again", notes)
+            self.assertNotIn("stay Queued", notes)
+            self.assertNotIn("Unlock eBIRForms", notes)
+            self.assertNotIn("Skip for now", notes)
+            self.assertNotIn("Sign-in code:", notes)
+            self.assertNotIn("Email:", notes)
+        microsoft_notes = text("docs/stores/microsoft/review-notes.md")
+        self.assertLessEqual(len(microsoft_notes.strip()), 2000)
+        for phrase in ("uses no camera", "Choose files", "phone link", "refuses papers and sharing"):
+            self.assertIn(phrase, microsoft_notes)
+        microsoft_data = text("docs/stores/microsoft/data-safety.md").lower()
+        for phrase in ("photos", "files and documents", "tax-profile registration details synced", "owner-approved share"):
+            self.assertIn(phrase, microsoft_data)
+        plain = text("docs/stores/apple/review-notes-plain.txt")
+        apple_md = text("docs/stores/apple/review-notes.md").split("## Paste-ready source", 1)[1].strip()
+        self.assertEqual(apple_md, plain.strip())
+        self.assertIn("This is a practice account: Buwiz never reviews its papers.", plain)
+        self.assertIn("On iPhone and iPad, tapping a paper tile opens the camera", plain)
+        self.assertIn("system file/photo picker", plain)
+        self.assertNotIn("Sign-in code:", plain)
+        self.assertNotIn("Email:", plain)
+
+    def test_privacy_policy_covers_the_102_account_facts(self):
+        policy = text("PRIVACY_POLICY.md")
+        for phrase in (
+            "drafts: they do not reach the review queue",
+            "30 days after they were\n  uploaded",
+            "sealed with AES-256-GCM",
+            "invite",
+            "Ask to file",
+            "Practice accounts",
+            "at most 400 days",
+            "24 hours after confirmation",
+            "the mail service deletes its copy",
+            "keeps no copy",
+            "refuses a practice account before any ticket is issued",
+            "one send already under way may still arrive once",
+            "including after\nconfirmation, until that record is deleted 30 days",
+            "synced profile details",
+            "sharing invitations, requests and grants",
+            "when the account service turns that",
+            "This section applies only when the account service turns the Buwiz confirmation address",
+            "Queue is simulated for a practice account",
+            "ever sent to the BIR",
+            "last three root digits",
+        ):
+            self.assertIn(phrase, policy)
+        self.assertNotIn("TINs do\n  appear in them", policy)
+        self.assertNotIn("No sale or sharing of personal data.", policy)
+        self.assertNotIn("owner's profile details", policy.lower())
+        self.assertNotIn("copied by account sync to the devices", policy.lower())
+        self.assertIn("or for a TIN another account has shared with yours for filing", policy)
+
+    def test_claim_audits_and_readmes_are_102(self):
+        for store in ("apple", "google", "microsoft"):
+            self.assertIn("1.0.2", text(f"docs/stores/{store}/README.md"))
+            audit = text(f"docs/stores/{store}/claim-audit.md")
+            self.assertIn("be097c22", audit)
+            lower = audit.lower()
+            for phrase in ("account sync", "verification", "sharing", "buwiz confirmation", "copy"):
+                self.assertIn(phrase, lower, f"{store}: {phrase}")
+            self.assertIn("44 bir forms in this release", lower)
+            self.assertIn("2307", lower)
+        microsoft_readme = text("docs/stores/microsoft/README.md")
+        self.assertIn("Partner Center signs the Store package", microsoft_readme)
+        self.assertNotIn("signed `.msix`", microsoft_readme)
+
+    def test_diagnostics_answers_match_the_ios_privacy_manifest(self):
+        expected = "Other diagnostic data is collected for app functionality, linked pseudonymously, and not used for tracking"
+        for path in (
+            "docs/stores/apple/privacy-answers.md",
+            "docs/stores/google/data-safety.md",
+            "docs/stores/microsoft/data-safety.md",
+        ):
+            self.assertIn(expected, text(path))
+
+
+if __name__ == "__main__":
+    unittest.main()

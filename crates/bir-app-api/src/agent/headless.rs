@@ -173,7 +173,7 @@ fn run_cli() -> Result<(), ExitCode> {
 }
 
 /// What `bir-headless serve` answers when there is no saved sign-in, or no room for it.
-pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
+pub const NOT_SIGNED_IN: &str = "Sign in in the Buwiz Forms app first.";
 
 /// The database `bir-headless serve` opens (accounts-and-lock PLAN §A.2, decided), in
 /// `db::app_database_path`'s order:
@@ -874,17 +874,51 @@ fn refuse_waiting_posts(mailbox: &AgentMailbox) {
     }
 }
 
+struct CronWorker {
+    stop: bir_core::background_cron::CronStop,
+    thread: Option<thread::JoinHandle<()>>,
+    done: std::sync::mpsc::Receiver<()>,
+}
+
+const CRON_CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+impl CronWorker {
+    fn stop_and_join(&mut self) {
+        self.stop_and_join_within(CRON_CLOSE_JOIN_TIMEOUT);
+    }
+
+    fn stop_and_join_within(&mut self, timeout: Duration) {
+        self.stop.stop();
+        if let Some(thread) = self.thread.take() {
+            match self.done.recv_timeout(timeout) {
+                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    let _ = thread.join();
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    redacted_eprintln!(
+                        "headless cron worker did not stop within {} ms; closing without waiting for it",
+                        timeout.as_millis()
+                    );
+                    drop(thread);
+                }
+            }
+        }
+    }
+}
+
 fn close_for_account_change(
     host: &Arc<Mutex<Session>>,
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
+    cron_worker: &mut CronWorker,
 ) {
     close_and_stop(
         host,
         room_slot,
         shutdown,
         mailbox,
+        cron_worker,
         "the signed-in account changed; bir serve has stopped",
     );
 }
@@ -897,6 +931,7 @@ fn close_and_stop(
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
+    cron_worker: &mut CronWorker,
     final_line: &str,
 ) {
     // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
@@ -921,8 +956,10 @@ fn close_and_stop(
     // N14: the line says what already happened, so it prints only now that the close is
     // running and the wait for the in-flight send has ended — never before the 30 s wait.
     eprintln!("{final_line}");
-    // 2. mail and the generic jobs stop with the room.
+    // 2. mail and the generic jobs stop with the room. Join the worker before
+    //    the handles drop: its shutdown is what aborts a detached feed read.
     bir_core::background_cron::request_shutdown();
+    cron_worker.stop_and_join();
     // 3. every handle to the room drops.
     host.lock().expect("host").rebuild();
     *room_slot
@@ -1099,11 +1136,15 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         // and a test's device-folder override is thread-local — pass it down, as the session's
         // own claim threads do. In production there is no override and this is a pass-through.
         let cron_device = bir_core::platform::capture_device_dir_override();
-        thread::spawn(move || {
+        let cron_stop = bir_core::background_cron::CronStop::new();
+        let cron_stop_in_thread = cron_stop.clone();
+        let (cron_done, cron_done_rx) = std::sync::mpsc::channel();
+        let cron_thread = thread::spawn(move || {
             cron_device.run(|| {
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
                     rt.block_on(async move {
-                        bir_core::background_cron::start_cron_jobs(cron_source).await;
+                        bir_core::background_cron::run_cron_jobs(cron_source, cron_stop_in_thread)
+                            .await;
                     });
                 } else {
                     redacted_eprintln!(
@@ -1111,7 +1152,13 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                     );
                 }
             });
+            let _ = cron_done.send(());
         });
+        let mut cron_worker = CronWorker {
+            stop: cron_stop,
+            thread: Some(cron_thread),
+            done: cron_done_rx,
+        };
         if let Some((owner, _)) = expected_account.as_ref() {
             spawn_revocation_watch(
                 owner.clone(),
@@ -1191,7 +1238,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             // THE RULING: the first refusal from the worker's tick — or right here below —
             // runs the one shared close and the daemon exits.
             if account_close.load(std::sync::atomic::Ordering::SeqCst) {
-                close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
+                close_for_account_change(&host, &room_slot, &shutdown, &mailbox, &mut cron_worker);
                 // N13: an account-change exit is a failure, never a clean zero.
                 return Err(ExitCode::from(3));
             }
@@ -1201,7 +1248,13 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
                     BatchVerdict::RefusedFatal => {
-                        close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
+                        close_for_account_change(
+                            &host,
+                            &room_slot,
+                            &shutdown,
+                            &mailbox,
+                            &mut cron_worker,
+                        );
                         // N13: an account-change exit is a failure, never a clean zero.
                         return Err(ExitCode::from(3));
                     }
@@ -1219,6 +1272,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                                 &room_slot,
                                 &shutdown,
                                 &mailbox,
+                                &mut cron_worker,
                                 "the saved sign-in cannot be read; bir serve has stopped",
                             );
                             return Err(ExitCode::from(4));
@@ -1339,6 +1393,28 @@ mod tests {
                 assert_eq!(super::test_panic_on_start_armed(), None);
             },
         );
+    }
+
+    #[test]
+    fn the_cron_worker_close_join_has_a_deadline() {
+        let stop = bir_core::background_cron::CronStop::new();
+        let (done, done_rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = done.send(());
+        });
+        let mut worker = super::CronWorker {
+            stop,
+            thread: Some(thread),
+            done: done_rx,
+        };
+        let started = std::time::Instant::now();
+        worker.stop_and_join_within(std::time::Duration::from_millis(20));
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(400),
+            "the close waited for the stuck worker instead of reaching its deadline"
+        );
+        assert!(worker.thread.is_none());
     }
 
     static REVOCATION_WATCH_ENDS: std::sync::atomic::AtomicUsize =

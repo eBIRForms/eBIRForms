@@ -76,7 +76,7 @@ jobs:
           sudo bash scripts/ci/apt_update.sh
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config perl python3 clang libclang-dev \
-            libgtk-4-dev libwebkitgtk-6.0-dev \
+            libgtk-4-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             libdbus-1-dev libssl-dev xvfb xauth at-spi2-core libxtst6 rpm zstd
@@ -106,19 +106,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: Check out formgen scripts from buwiz-forms-html
-        uses: actions/checkout@v4
-        with:
-          repository: hexuria/buwiz-forms-html
-          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
-          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
-          path: buwiz-forms/.ci-html
-          persist-credentials: false
-      - name: Verify frozen HTML and write build identity
-        run: |
-          python3 .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-          python3 .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
-          python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision ${{ github.sha }} --out assets/form-renderer-build-identity.json
       - name: Resolve package version
         id: version
         env:

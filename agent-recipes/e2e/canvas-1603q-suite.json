@@ -37,7 +37,8 @@
   },
   {
    "name": "guide-1603q",
-   "file": "canvas-1603q-guide.json",
+   "linux": "canvas-1603q-guide.json",
+   "android": "canvas-1603q-guide.json",
    "required": true
   }
  ]

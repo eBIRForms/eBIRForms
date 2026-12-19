@@ -710,13 +710,13 @@ impl PageFit {
                 margin[0],
                 margin[1],
                 margin[2],
-                crate::ops::snap_css_px(margin[3]),
+                crate::ops::snap_device_px(margin[3]),
             ],
             PageFit::Zoom(zoom) => [
                 0.0,
                 0.0,
                 -(1.0 - zoom) * page_h,
-                crate::ops::snap_css_px(((sheet_w - page_w * zoom) / 2.0).max(0.0)),
+                crate::ops::snap_device_px(((sheet_w - page_w * zoom) / 2.0).max(0.0)),
             ],
         }
     }
@@ -964,7 +964,7 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
         .filter(|v| *v > 0.0)
         .unwrap_or(840.89);
     let pad_top =
-        crate::ops::snap_css_px(css.sheet.get("padding-top").map(|v| pt(v)).unwrap_or(0.0));
+        crate::ops::snap_device_px(css.sheet.get("padding-top").map(|v| pt(v)).unwrap_or(0.0));
     let fit = PageFit::from_rule(&css.page_fit);
 
     let mut at = 0usize;

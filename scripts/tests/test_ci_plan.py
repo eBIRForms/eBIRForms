@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 NSH = (ROOT / ".github/workflows/nsh.yml").read_text(encoding="utf-8")
+POPPLER_ACTION = (ROOT / ".github/actions/poppler/action.yml").read_text(encoding="utf-8")
 
 spec = importlib.util.spec_from_file_location("ci_plan", ROOT / "scripts/ci_plan.py")
 ci_plan = importlib.util.module_from_spec(spec)
@@ -286,10 +287,13 @@ class QuickLaneTests(unittest.TestCase):
         self.assert_quick(pr("crates/bir-cli/src/main.rs"), check=True, nsh_check=False)
 
     def test_a_crate_the_app_is_built_on_also_runs_the_nsh_type_check(self):
-        for path in ("crates/bir-core/src/lib.rs", "crates/bir-app-api/src/lib.rs", "Cargo.lock", "forms/1601C.json",
+        for path in ("crates/bir-core/src/lib.rs", "crates/bir-app-api/src/lib.rs",
+                     "crates/bir-sheet/src/lib.rs", "sheets/2551q-2018.sheet.json",
+                     "Cargo.lock", "forms/1601C.json",
                      "justfile", "nsh/src/print.rs", "nsh/Cargo.toml"):
             with self.subTest(path=path):
                 self.assert_quick(pr(path), check=True, nsh_check=True, nsh_agent_check=(path == "nsh/Cargo.toml"))
+                self.assertTrue(ci_plan.what_changed([path])["nsh"], path)
 
     def test_nsh_ui_and_screen_tests_run_only_the_nsh_type_check(self):
         for path in ("nsh/screens/home/Home.tsx", "nsh/screens/home/Home.test.tsx", "nsh/tests/agent.rs"):
@@ -579,6 +583,14 @@ class TestLaneTests(unittest.TestCase):
                 self.assertTrue(plan["screens"])
                 self.assertTrue(ci_plan.NSH_INPUTS.match(path))
 
+    def test_the_blank_oracle_inputs_run_the_macos_nsh_suite(self):
+        for path in ("html-frozen/2551q-2018/index.html", "docs/proof/print-oracle/blank-v2-manifest.json"):
+            with self.subTest(path=path):
+                plan = push_to("test/macos/x", path)
+                self.assertEqual(plan["nsh_systems"], ["macos"])
+                self.assertTrue(plan["screens"])
+                self.assertTrue(ci_plan.NSH_INPUTS.match(path))
+
     def test_only_screen_tests_run_only_the_screen_tests(self):
         plan = push_to("test/linux/x", "nsh/screens/form/Form.test.tsx", "nsh/lib/dates.test.ts", "docs/x.md")
         self.assertEqual(plan["check_systems"], [])
@@ -835,6 +847,43 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("(matrix.tests || success())", setup)
         display = self.step(check, "Start virtual display")
         self.assertIn("matrix.tests && !cancelled()", display)
+
+    def test_poppler_is_pinned_and_only_installed_for_rendered_parity(self):
+        check = job(CI, "check")
+        self.assertNotIn("poppler", self.step(check, "Install Linux Dependencies").lower())
+
+        install = self.step(check, "Install Poppler for rendered parity tests")
+        self.assertIn("matrix.tests && !cancelled()", install)
+        self.assertNotIn("(matrix.tests || success())", install)
+        self.assertEqual(install.count("uses: ./.github/actions/poppler"), 1)
+
+        self.assertIn("if: runner.os == 'Linux'", POPPLER_ACTION)
+        self.assertIn("if: runner.os == 'Windows'", POPPLER_ACTION)
+        self.assertIn("if: runner.os == 'macOS'", POPPLER_ACTION)
+        self.assertIn("poppler-utils=22.02.0-2ubuntu0.15", POPPLER_ACTION)
+        self.assertIn("--version 0.89.0", POPPLER_ACTION)
+        self.assertIn("version=26.12.0", POPPLER_ACTION)
+        self.assertIn("bottle_sha256=22deacd14681f3a323f86b53f20a8e09c150327610156e982b7b7b46ccc311bb", POPPLER_ACTION)
+        self.assertNotIn("brew install poppler", POPPLER_ACTION)
+
+        workspace_test_files = []
+        for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            lines = workflow.read_text(encoding="utf-8").splitlines()
+            commands = [index for index, line in enumerate(lines)
+                        if "cargo test --locked --workspace" in line and not line.lstrip().startswith("#")]
+            if not commands:
+                continue
+            with self.subTest(workflow=workflow.name):
+                for command in commands:
+                    containing_job = workflow_job(lines, command)
+                    self.assertIn("uses: ./.github/actions/poppler", containing_job,
+                                  "workspace tests run without the pinned Poppler install")
+                    self.assertLess(containing_job.index("uses: ./.github/actions/poppler"),
+                                    containing_job.index("cargo test --locked --workspace"),
+                                    "the pinned Poppler install is after the workspace tests")
+            workspace_test_files.append(workflow.name)
+        self.assertEqual(workspace_test_files,
+                         ["ci.yml", "html-candidate-certification.yml", "release-macos.yml", "release.yml"])
 
     def test_windows_script_tests_are_planned_for_script_inputs_and_count_in_the_gates(self):
         changes = job(CI, "changes")

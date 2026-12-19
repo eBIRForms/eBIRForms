@@ -1,6 +1,6 @@
 [package]
 name = "nsh-app-ebirforms"
-version = "1.0.1"
+version = "1.0.3"
 edition = "2024"
 publish = false
 
@@ -25,6 +25,7 @@ bir-core = { path = "../crates/bir-core", default-features = false }
 # Object keys keep their order (the host functions rely on it); bir-app-api turns it on, this states it.
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
 tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
@@ -32,6 +33,7 @@ tracing-core = "0.1"
 open = "5.3.4"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
+# Committed sheet geometry and the one PageOps path the preview, PDF and print paths share.
 bir-sheet = { path = "../crates/bir-sheet" }
 lopdf = "0.34"
 uuid = { version = "1.29.2", features = ["v4"] }
@@ -48,59 +50,48 @@ libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+ndk-context = "0.1.1"
+# The presenting activity for the system print preview (src/print_android.rs), NSH's supported surface hook.
+nsh-platform-android = { path = "../../nsh/crates/nsh-platform-android" }
 # The window's own control plane on Android is the plug's nsh-gpui-agent-android crate, linked for the
 # constructor it self-installs with; same rev as the other platform crates.
-nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22", optional = true }
 
 # The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
 # USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
 # already holds.
-# The print preview's sheets as pictures (src/sheets.rs): Blitz lays the static sheet HTML out and vello_cpu paints it
-# on the CPU, so the preview needs no web view and no GPU. The versions the retired app used.
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-blitz-dom = "=0.3.0-beta.3"
-blitz-html = "=0.3.0-beta.3"
-blitz-paint = "=0.3.0-beta.3"
-blitz-traits = "=0.3.0-beta.3"
-anyrender = "0.14"
-anyrender_vello_cpu = { version = "0.18", features = ["multithreading"] }
-peniko = "0.6"
-base64 = "0.22"
-png = "0.17"
-
-# Print and Save as PDF on Linux (src/print.rs): WebKitGTK's print operation on GTK's main thread, the GTK and WebKit
-# nsh's Linux backend links (the versions of nsh's workspace, so one copy of each is built).
+# Print and Save as PDF on Linux (src/print.rs): GTK's Unix print dialog/jobs on GTK's main thread,
+# the GTK nsh's Linux backend links (the version of nsh's workspace, so one copy is built).
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk4 = { version = "0.11", features = ["v4_14"] }
-webkit6 = "0.6"
+base64 = "0.22"
+png = "0.17"
 # The window's own control plane on Linux is the plug's, in nsh-gpui-agent-linux: the same surface hook as the
 # macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
 # Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
 # resolve twice.
-nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
-# Print preview on Windows (src/print.rs): a hidden WebView2 of the app's own makes the PDF (PrintToPdf) and prints
-# (Print) after the system's print dialog (PrintDlgEx). The versions nsh's Windows backend uses.
-webview2-com = "0.39"
-windows = { version = "0.62", features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+# Native print dialog, banded GDI/XPS printing, and Windows.Data.Pdf proof rendering on Windows (src/print/windows.rs).
+windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Security_Credentials_UI", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows", default-features = false }
 # Windows Hello for "Use this computer's login" (src/os_login/windows.rs): the IAsyncOperation the interop call
 # returns lives in windows-future, which windows 0.62 uses but does not re-export.
 windows-future = "0.3"
 # The window's own control plane on Windows is the plug's, in nsh-gpui-agent-windows; same rev as the other
 # platform crates.
-nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22", optional = true }
 
 # Touch ID / the account password and Windows Hello (admin recovery, `mac_login`): the old host's crate and version
 # (the retired shell's Cargo.toml). Used by src/auth.rs.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 robius-authentication = { version = "0.1.1", features = ["async"] }
 
-# Print preview on macOS (src/print.rs): the hidden WKWebView that makes the PDF and the system print panel, reached
-# through objc2 as the reference app and nsh do (same versions as nsh's workspace).
-# The PDF of the print preview (src/print.rs): a hidden WKWebView on macOS and iOS; PDFKit (macOS) or
-# UIPrintInteractionController (iOS) prints it.
+# Print output on macOS and iOS (src/print.rs), reached through objc2 as the reference app and nsh do (same
+# versions as nsh's workspace). macOS hands the final native PDF to PDFKit; iOS hands it to
+# UIPrintInteractionController. The hidden WKWebView capture compiles only under `print-oracle`.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSData", "NSArray", "NSGeometry", "NSError", "NSNotification", "NSObject", "NSOperation"] }
@@ -110,7 +101,7 @@ dispatch2 = "0.3.1"
 # and LAError only. robius-authentication's 0.2 copy goes when B3 removes `mac_login`.
 objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "LAError", "LABiometryType", "block2"] }
 
-# CGRect for the hidden web view on iOS (objc2-foundation names it NSRect on macOS only). Already in the lock.
+# CGRect/CGSize for the iOS privacy cover and UIKit geometry (objc2-foundation names them NSRect/NSSize on macOS only).
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFCGTypes"] }
 # The native privacy cover (src/phone_ios.rs): a UIWindow above every presented sheet while the app is inactive.
@@ -123,23 +114,33 @@ nsh-platform-apple = { path = "../../nsh/crates/nsh-platform-apple" }
 ctor = "1"
 # The window's own control plane on iOS is the plug's `nsh-gpui-agent` crate's ios feature (the driver lives in
 # the shared crate; same rev as the other platform crates).
-nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", features = ["ios"], optional = true }
+nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22", features = ["ios"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFRunLoop"] }
 # The window's own control plane (semantic tree, press, type, paste, scroll, screenshot) is the plug's, in
 # nsh-gpui-agent-macos: its default `dev-agent`, the strict adapter every other platform uses (a debug build only,
 # which nsh-run-agent is). Not `gpui-agent-server`, the older in-process listener: it lists no `press`, `paste` or
 # `scroll`, and each `type` or `key` presses the box again, which moved the caret in a filled money box. Only under
 # `agent`; see nsh/AGENTS.md "Agent remote control". The plug's NSH pin is redirected to this app's checkout by the
 # [patch] below.
-nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22", optional = true }
+
+[[bin]]
+name = "print-oracle"
+path = "src/bin/print-oracle.rs"
+required-features = ["print-oracle"]
 
 [features]
 default = []
+# WKWebView print-oracle capture tooling. This is evidence tooling only; release builds leave it and its fixtures out.
+print-oracle = ["bir-app-api/print-oracle", "bir-print/print-oracle"]
 mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
 agent = ["bir-app-api/agent", "dep:gpui-agent", "dep:nsh-gpui-agent-macos", "dep:nsh-gpui-agent-linux", "dep:nsh-gpui-agent-windows", "dep:nsh-gpui-agent", "dep:nsh-gpui-agent-android"]
+# The generated agent/e2e host alone enables fixture actions. Never on in a build that ships.
+test-support = ["bir-app-api/test-support", "bir-core/test-support"]
 
 # The module uses the published upstream crates so the generated workspace can patch them to this checkout. Give
 # direct cargo builds the same one-kit rule here; otherwise Linux links a second nsh-core through nsh-global-menu.
@@ -198,8 +199,13 @@ nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
 
 [dev-dependencies]
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
+bir-app-api = { path = "../crates/bir-app-api", default-features = false, features = ["print-oracle"] }
 bir-core = { path = "../crates/bir-core", default-features = false, features = ["test-support"] }
+bir-print = { path = "../crates/bir-print", default-features = false, features = ["print-oracle"] }
 futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
 temp-env = "0.3"
 tempfile = "3"
+tokio = { version = "1", features = ["rt"] }
 tracing-subscriber = "0.3"
+zip = { version = "2.6", default-features = false, features = ["deflate-flate2"] }

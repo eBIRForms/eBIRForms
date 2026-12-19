@@ -29,8 +29,8 @@ pub use fetcher::{
 };
 pub use google_error::{BROWSER_NOT_OPENED_MESSAGE, BrowserNotOpened};
 pub use inbox::{
-    EmailPollPlan, plan_email_poll_for_address, resolve_inbox_fetch_profile,
-    select_imap_auth_profile,
+    EmailPollPlan, plan_email_poll_for_address, plan_email_poll_for_address_scoped,
+    resolve_inbox_fetch_profile, select_imap_auth_profile,
 };
 
 /// Mask IMAP/TLS/server detail carried by a mail error for the alert or other

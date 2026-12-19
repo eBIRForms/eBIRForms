@@ -1,5 +1,5 @@
 import { describe, expect, test } from "nsh/test";
-import { baseName, formIdentity, pageSummary, previewTitle, windowId } from "./titles";
+import { baseName, fitZoom, formIdentity, pageSummary, previewTitle, windowId } from "./titles";
 
 describe("window title", () => {
   test("the title is the form number and period, never a taxpayer name or TIN", () => {
@@ -54,6 +54,15 @@ describe("which return a route shows", () => {
     );
     expect(formIdentity({ view: "home", params: {} })).toBeNull();
     expect(formIdentity({ view: "form", params: {} })).toBeNull();
+  });
+});
+
+describe("fit zoom", () => {
+  test("Fit width's zoom is the page's width less 48, over the sheet's, between 0.3 and 2.5", () => {
+    // An A4 sheet (595.28 pt, 793.71 CSS pixels) in a page 940 wide: 892 / 793.71.
+    expect(Math.round(fitZoom(940, (595.28 * 4) / 3) * 10000)).toBe(11238);
+    expect(fitZoom(100, 793.71)).toBe(0.3);
+    expect(fitZoom(4000, 793.71)).toBe(2.5);
   });
 });
 

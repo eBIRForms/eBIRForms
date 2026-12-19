@@ -10,6 +10,7 @@ use std::cell::RefCell;
 
 use bir_core::db::{self, Database};
 use bir_core::forms::FORM_REGISTRY;
+#[cfg(test)]
 use bir_core::forms::dry_run::is_dry_run;
 use bir_core::forms::queueable::QueueableForm as _;
 use gpui_shell::{HostError, HostModule, HostObject, HostResult, HostValue};
@@ -223,9 +224,17 @@ fn database_has_lock_configured(db: &Database, legacy: bool) -> Result<bool, Hos
         return Ok(false);
     }
     if let Some(mode) = &mode {
-        let credentials = admin_credentials(db, mode)?;
-        if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() {
-            return Ok(true);
+        match read_admin_credentials(db, mode)? {
+            AdminCredentialRead::Present(credentials)
+                if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() =>
+            {
+                return Ok(true);
+            }
+            // The setup already chose solo and named its administrator. If that row is
+            // gone, the state is corrupt and the room stays locked; absence of the row is
+            // never proof that the file was unlocked.
+            AdminCredentialRead::MissingSolo(_) => return Ok(true),
+            AdminCredentialRead::Present(_) => {}
         }
     }
     for taxpayer in db.list_taxpayers().map_err(db_error)? {
@@ -289,6 +298,16 @@ static LIVE_HANDLES: std::sync::Mutex<Vec<std::sync::Weak<std::sync::Mutex<Datab
     std::sync::Mutex::new(Vec::new());
 static SUBMISSION_WORKER_REFUSED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+/// The boot generation of the process's door engines. `prepare_engine` advances it, so a quit
+/// fence can end with the engine whose quit raised it instead of refusing every later engine.
+static SUBMISSION_WORKER_GENERATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+/// The quit watermark: starts whose initiating generation is this or older are terminal. It is
+/// written under SUBMISSION_WORKER, the same section that advances the boot generation, so a start
+/// either inserts before quit's take (and is taken) or is at or behind the watermark and refuses;
+/// there is no replacement-worker gap between the two. Zero means no quit fence.
+static SUBMISSION_WORKER_QUIT_WATERMARK: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// How long an engine's end waits for its worker to stop before it drops
@@ -309,6 +328,9 @@ thread_local! {
     /// This engine's number (0 until asked). No destructor, so the engine's
     /// end can read it while the thread's other locals are going.
     static ENGINE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The boot generation this engine's worker starts belong to. A reused OS thread gets a new
+    /// one in prepare_engine, unlike its engine number.
+    static ENGINE_WORKER_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// [`shutdown_for_quit`] already ran for the handle this engine opened
     /// last. Cleared when the engine opens a new handle.
     static ENGINE_SHUT_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -441,8 +463,11 @@ pub fn submission_worker_refused() -> bool {
 pub(crate) static LOG_MAINTENANCE_RUNS: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
-pub(crate) fn ensure_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
-    start_submission_worker(db.clone());
+pub(crate) fn ensure_worker_in_generation(
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+    generation: u64,
+) {
+    start_submission_worker_in_generation(db.clone(), generation);
     // Item 9: launch log maintenance runs here, at the machine's commit, not only at the
     // launch's open — in rooms mode the launch's is_unlocked check is false until the commit,
     // so the maintenance never started. Same shape as launch_on's.
@@ -533,6 +558,19 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
     })
 }
 
+pub(crate) fn worker_start_generation() -> u64 {
+    ENGINE_WORKER_GENERATION
+        .try_with(|generation| generation.get())
+        .ok()
+        .filter(|generation| *generation != 0)
+        .unwrap_or_else(|| SUBMISSION_WORKER_GENERATION.load(std::sync::atomic::Ordering::SeqCst))
+}
+
+fn worker_start_refused_for_quit(generation: u64) -> bool {
+    let quitting = SUBMISSION_WORKER_QUIT_WATERMARK.load(std::sync::atomic::Ordering::SeqCst);
+    quitting != 0 && generation <= quitting
+}
+
 /// Start `bir_core::background_cron` — queued submissions, their retries,
 /// confirmation-inbox polls and scheduled jobs — on a Tokio runtime of its
 /// own, owned by this engine. Nothing happens while a worker runs already
@@ -540,6 +578,14 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
 /// the one owner-locked connection, rather than opening a second.
 /// `BIR_SFTP_DRY_RUN` is read by the worker's transport, unchanged.
 fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
+    let generation = worker_start_generation();
+    start_submission_worker_in_generation(db, generation);
+}
+
+fn start_submission_worker_in_generation(
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+    start_generation: u64,
+) {
     if SUBMISSION_WORKER_REFUSED.load(std::sync::atomic::Ordering::SeqCst) {
         tracing::warn!("submission worker not started: the host refused sending in this process");
         return;
@@ -548,6 +594,10 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
         let mut slot = SUBMISSION_WORKER
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if worker_start_refused_for_quit(start_generation) {
+            tracing::info!("submission worker not started: its engine is quitting");
+            return;
+        }
         if let Some(live) = slot.as_ref().filter(|worker| !worker.loop_ended()) {
             tracing::info!(
                 engine = live.engine,
@@ -577,6 +627,11 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     let mut slot = SUBMISSION_WORKER
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if worker_start_refused_for_quit(start_generation) {
+        tracing::info!("submission worker not started: its engine is quitting");
+        runtime.shutdown_background();
+        return;
+    }
     if slot.is_some() {
         // Another engine started one while this one built its runtime.
         tracing::info!("submission worker not started: another engine started one meanwhile");
@@ -620,10 +675,7 @@ pub(crate) enum TakenWorker {
 /// `engine`'s (an engine's end), or with `None` whichever runs (a quit or an
 /// update's restart ends the process's sending, whoever started it). Another
 /// engine's worker stays. Does not log (see [`shutdown_at_engine_end`]).
-fn take_worker(engine: Option<u64>) -> TakenWorker {
-    let mut slot = SUBMISSION_WORKER
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+fn take_worker_locked(slot: &mut Option<SubmissionWorker>, engine: Option<u64>) -> TakenWorker {
     match (slot.as_ref(), engine) {
         (None, _) => TakenWorker::None,
         (Some(other), Some(engine)) if other.engine != engine => TakenWorker::Others(other.engine),
@@ -635,6 +687,13 @@ fn take_worker(engine: Option<u64>) -> TakenWorker {
             None => TakenWorker::None,
         },
     }
+}
+
+fn take_worker(engine: Option<u64>) -> TakenWorker {
+    let mut slot = SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    take_worker_locked(&mut slot, engine)
 }
 
 /// Wait for a taken worker to stop and drop it (see [`SubmissionWorker::stop_and_drop`]).
@@ -694,7 +753,7 @@ pub fn shutdown_for_quit() {
         return;
     }
     LAUNCH_PENDING.with(|pending| pending.set(false));
-    finish_worker(take_worker(None), this_engine());
+    finish_worker(take_submission_worker_for_quit(), this_engine());
     release_taken(take_database_slot());
     // F9: the rooms-mode slot and the device guard go too — an update relaunch must not meet
     // this process's device guard or room lock.
@@ -768,6 +827,16 @@ pub fn shutdown_at_engine_end() {
 /// first used after it (a launch that found the database held, opened by Try
 /// again) would be gone already, and the guard could not close it.
 pub fn prepare_engine() {
+    // The door calls this once as each engine boots. Advancing inside the worker slot's section
+    // orders the boot against a quit take: a boot before the quit is inside its watermark, while a
+    // boot after it gets a generation the watermark does not refuse.
+    let generation = {
+        let _slot = SUBMISSION_WORKER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        SUBMISSION_WORKER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    };
+    ENGINE_WORKER_GENERATION.with(|slot| slot.set(generation));
     DATABASE.with(|_| ());
     READER.with(|_| ());
 }
@@ -959,6 +1028,32 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
 /// ordered after this worker's finish.
 pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
+}
+
+/// Take the worker for quit and refuse starts initiated at or before the current generation. The
+/// watermark and the take are one SUBMISSION_WORKER section: a concurrent start either inserts first
+/// and is the worker taken here, or reaches its insertion check after this section and refuses. A
+/// later engine boot advances the generation, so its own starts are not refused.
+pub(crate) fn take_submission_worker_for_quit() -> TakenWorker {
+    let mut slot = SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let generation = worker_start_generation();
+    SUBMISSION_WORKER_QUIT_WATERMARK.fetch_max(generation, std::sync::atomic::Ordering::SeqCst);
+    take_worker_locked(&mut slot, None)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_submission_worker_quitting_for_test() {
+    SUBMISSION_WORKER_QUIT_WATERMARK.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(test)]
+pub(crate) fn submission_worker_installed_for_test() -> bool {
+    SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some()
 }
 
 /// Finish a worker taken by [`take_submission_worker_for_close`] after SESSION is released.
@@ -1790,18 +1885,63 @@ fn taxpayer_credentials(
     db.taxpayer_credentials(tin_root).map_err(db_error)
 }
 
+enum AdminCredentialRead {
+    Present(bir_core::tax_profile::TaxpayerCredentials),
+    /// The mode names a solo administrator whose row is gone. That is corrupt
+    /// lock state, never proof that no lock was configured.
+    MissingSolo(bir_core::tax_profile::TaxProfileError),
+}
+
+fn read_admin_credentials(
+    db: &Database,
+    mode: &AccessMode,
+) -> Result<AdminCredentialRead, HostError> {
+    match mode {
+        AccessMode::Solo(root) => match db.taxpayer_credentials(root) {
+            Ok(credentials) => Ok(AdminCredentialRead::Present(credentials)),
+            Err(error @ bir_core::tax_profile::TaxProfileError::NotFound(_)) => {
+                Ok(AdminCredentialRead::MissingSolo(error))
+            }
+            Err(error) => Err(db_error(error)),
+        },
+        AccessMode::Helpdesk => Ok(AdminCredentialRead::Present(
+            bir_core::tax_profile::TaxpayerCredentials {
+                pin_hash: setting(db, ADMIN_PIN_HASH)?,
+                totp_secret: setting(db, ADMIN_TOTP_SECRET)?,
+            },
+        )),
+    }
+}
+
 /// The admin's PIN hash and authenticator secret under `mode`.
 fn admin_credentials(
     db: &Database,
     mode: &AccessMode,
 ) -> Result<bir_core::tax_profile::TaxpayerCredentials, HostError> {
-    match mode {
-        AccessMode::Solo(root) => taxpayer_credentials(db, root),
-        AccessMode::Helpdesk => Ok(bir_core::tax_profile::TaxpayerCredentials {
-            pin_hash: setting(db, ADMIN_PIN_HASH)?,
-            totp_secret: setting(db, ADMIN_TOTP_SECRET)?,
-        }),
+    match read_admin_credentials(db, mode)? {
+        AdminCredentialRead::Present(credentials) => Ok(credentials),
+        AdminCredentialRead::MissingSolo(error) => Err(db_error(error)),
     }
+}
+
+/// The lock page's display read: `(PIN hash, authenticator configured, corrupt solo
+/// administrator row)`. The corrupt row is not a credential kind anyone can verify, but it
+/// still counts as a credential for the page's locked/set choice: the display tolerates it
+/// without turning it into “no lock”, and the verdict itself stays fail-closed in
+/// `database_has_lock_configured`.
+pub(crate) fn filing_admin_lock_kinds_for_display()
+-> Result<(Option<String>, bool, bool), HostError> {
+    with_lock_database(|db| match access_mode(db)? {
+        Some(mode) => match read_admin_credentials(db, &mode)? {
+            AdminCredentialRead::Present(credentials) => Ok((
+                credentials.pin_hash,
+                credentials.totp_secret.is_some(),
+                false,
+            )),
+            AdminCredentialRead::MissingSolo(_) => Ok((None, false, true)),
+        },
+        None => Ok((None, false, false)),
+    })
 }
 
 /// Where a PIN hash lives in the room file, for its rehash to Argon2id.
@@ -3143,16 +3283,19 @@ fn keep_stored_trigger_flag(
     Ok(())
 }
 
-/// `submitted_dry_run` and `submitted_via_relay` are the submission worker's (bir-core
-/// `background_cron`, at the moment it marks a return Submitted): a save
-/// never stores a client's. Whatever this save writes did not come from
-/// the worker's send (a stored return that left Draft cannot be saved over).
+/// `submitted_dry_run`, `submitted_via_relay` and `confirmation_owner_only`
+/// are the submission worker's (bir-core `background_cron`, at the moment it
+/// marks a return Submitted): a save never stores a client's. Whatever this
+/// save writes did not come from the worker's send (a stored return that left
+/// Draft cannot be saved over).
 pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     let Some(object) = data.as_object_mut() else {
         return;
     };
     object.remove("submitted_dry_run");
     object.remove("submitted_via_relay");
+    object.remove("confirmation_owner_only");
+    object.remove("confirmation_owner_unknown");
     // The shapes that keep their lifecycle in a `lifecycle` object.
     if let Some(lifecycle) = object
         .get_mut("lifecycle")
@@ -3160,6 +3303,8 @@ pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     {
         lifecycle.remove("submitted_dry_run");
         lifecycle.remove("submitted_via_relay");
+        lifecycle.remove("confirmation_owner_only");
+        lifecycle.remove("confirmation_owner_unknown");
     }
 }
 
@@ -3239,22 +3384,34 @@ fn list_queued() -> HostResult {
 }
 
 /// Re-resolve a queueing return's confirmation email against the current
-/// profile. A drafted email that IS the TIN root's Buwiz address was
-/// profile-derived and follows the row: the profile's own email once the
-/// account no longer carries the address. A typed email is never overwritten.
+/// profile. A Buwiz address in an email box the filer did not edit on the
+/// return was profile-derived and follows the row: the row's current address
+/// while one belongs to this TIN, otherwise the profile's own email. A value
+/// in an edited email box is never overwritten, even when it names another
+/// TIN root at `buwiz.com`.
 fn reresolve_queue_email(
     db: &bir_core::db::Database,
     tin: &str,
     year: u16,
     email: &mut String,
+    edited_on_return: bool,
 ) -> Result<(), HostError> {
     if let Some(profile) = db
         .get_profile_for_year(tin, year)
         .map_err(|error| HostError::new(error.to_string()))?
     {
-        *email = profile.reresolve_confirmation_email(email);
+        *email = profile.reresolve_confirmation_email(email, edited_on_return);
     }
     Ok(())
+}
+
+/// The provenance the screen keeps on the draft: whether its email profile
+/// box was edited on this return. A serialization failure is treated as
+/// unedited, the same state every draft saved before `profile_edits` had.
+fn email_edited_on_return<T: serde::Serialize>(form_code: &str, draft: &T) -> bool {
+    serde_json::to_value(draft).is_ok_and(|draft| {
+        crate::screen_form_module::email_profile_box_edited_on_return(form_code, &draft)
+    })
 }
 
 /// Move a saved draft into the queue. Generic forms go through
@@ -3294,7 +3451,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     // Validate (`filing_errors`).
                     let _ = draft.reconcile_with_effective_profile(&profile);
                 }
-                reresolve_queue_email(db, &tin, year, &mut draft.email)?;
+                let edited_email = email_edited_on_return("2551Q", &draft);
+                reresolve_queue_email(db, &tin, year, &mut draft.email, edited_email)?;
                 // A tax fact not set that changes what it files (decision 3).
                 crate::screen_form_module::refuse_unset_facts_of(db, "2551Q", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
@@ -3316,7 +3474,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     .get_1601c_draft(&tin, year, month)
                     .map_err(|error| HostError::new(error.to_string()))?
                     .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
-                reresolve_queue_email(db, &tin, year, &mut draft.email_address)?;
+                let edited_email = email_edited_on_return("1601C", &draft);
+                reresolve_queue_email(db, &tin, year, &mut draft.email_address, edited_email)?;
                 crate::screen_form_module::refuse_unset_facts_of(db, "1601C", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
                     HostError::new(
@@ -3344,7 +3503,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     {
                         let current = draft.submission_email().to_owned();
                         let mut resolved = current.clone();
-                        reresolve_queue_email(db, &tin, year, &mut resolved)?;
+                        let edited_email = email_edited_on_return(&form_code, &draft);
+                        reresolve_queue_email(db, &tin, year, &mut resolved, edited_email)?;
                         if resolved != current {
                             *draft.submission_email_mut() = resolved;
                         }
@@ -3436,7 +3596,7 @@ fn cancel_queued(arguments: &gpui_shell::HostArguments) -> HostResult {
 const NOT_WAITING_FOR_AN_ANSWER: &str =
     "This return is not waiting for your answer about the BIR's email.";
 /// The sentence while this process's worker is sending the return.
-const SENDING_NOW: &str = "eBIRForms is sending this return now. Wait until it finishes.";
+const SENDING_NOW: &str = "Buwiz Forms is sending this return now. Wait until it finishes.";
 /// The sentence when the stored return moved on while the person answered.
 const CHANGED_WHILE_ANSWERING: &str =
     "This return changed while you answered. Open it again to see where it is.";
@@ -3794,8 +3954,8 @@ fn receipt_authentication_line(receipt: &bir_core::db::SubmissionReceipt) -> Opt
 fn receipt_page_from_row(
     receipt: &bir_core::db::SubmissionReceipt,
     mailbox: &str,
-) -> bir_print::frozen_html::ReceiptPage {
-    bir_print::frozen_html::ReceiptPage {
+) -> bir_sheet::ReceiptPage {
+    bir_sheet::ReceiptPage {
         filename: receipt.filename.clone(),
         subject: "Tax Return Receipt Confirmation".to_string(),
         from: receipt
@@ -3824,12 +3984,13 @@ pub(crate) fn receipt_page(
     db: &Database,
     receipt_id: Option<i64>,
     mailbox: &str,
-) -> Option<bir_print::frozen_html::ReceiptPage> {
+) -> Option<bir_sheet::ReceiptPage> {
     let receipt_id = receipt_id?;
     let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
+#[cfg(test)]
 fn receipt_belongs_to_printed_send(
     receipt: &bir_core::db::SubmissionReceipt,
     authorized_at: Option<&str>,
@@ -3862,6 +4023,7 @@ fn receipt_belongs_to_printed_send(
 /// person open it while the return stays Submitted. The filename is not enough on an
 /// amendment: the original and amendment share it, so the fallback also applies the
 /// same generation check that keeps the original's mail from confirming the amendment.
+#[cfg(test)]
 fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
@@ -3869,7 +4031,7 @@ fn receipt_page_for_send(
     authorized_at: Option<&str>,
     submitted_at: Option<&str>,
     mailbox: &str,
-) -> Option<bir_print::frozen_html::ReceiptPage> {
+) -> Option<bir_sheet::ReceiptPage> {
     if let Some(page) = receipt_page(db, receipt_id, mailbox) {
         return Some(page);
     }
@@ -3883,18 +4045,19 @@ fn receipt_page_for_send(
 }
 
 /// The stored draft's print field map (writer key -> value) and, for a
-/// confirmed return, its receipt page: what `form_print_html` fills the
-/// frozen sheet with.
+/// Test-only helper: resolves the period-keyed draft fields and receipt page for audit parity tests.
+#[cfg(test)]
 type PrintFieldsResult = Result<
     (
         std::collections::BTreeMap<String, String>,
-        Option<bir_print::frozen_html::ReceiptPage>,
+        Option<bir_sheet::ReceiptPage>,
         bool,
         Option<i64>,
     ),
     HostError,
 >;
 
+#[cfg(test)]
 pub(crate) fn print_fields(
     db: &Database,
     tin: &str,
@@ -3980,20 +4143,7 @@ pub(crate) fn print_fields(
     }
 }
 
-fn sheet_receipt_facts(receipt: &bir_print::frozen_html::ReceiptPage) -> bir_sheet::ReceiptPage {
-    bir_sheet::ReceiptPage {
-        filename: receipt.filename.clone(),
-        subject: receipt.subject.clone(),
-        from: receipt.from.clone(),
-        to: receipt.to.clone(),
-        received_at: receipt.received_at.clone(),
-        email_received_at: receipt.email_received_at.clone(),
-        authentication_line: receipt.authentication_line.clone(),
-        body_text: receipt.body_text.clone(),
-        body_html: receipt.body_html.clone(),
-    }
-}
-
+#[cfg(any(test, feature = "print-oracle"))]
 fn html_receipt_facts(receipt: &bir_sheet::ReceiptPage) -> bir_print::frozen_html::ReceiptPage {
     bir_print::frozen_html::ReceiptPage {
         filename: receipt.filename.clone(),
@@ -4023,74 +4173,54 @@ pub(crate) fn print_state_for(
     slug: &str,
     revision: u64,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> Result<bir_sheet::PrintState, bir_sheet::PrintStateError> {
-    bir_sheet::PrintState::new(
-        slug,
-        revision,
-        fields.clone(),
-        receipt.map(sheet_receipt_facts),
-        test_send,
-    )
+    bir_sheet::PrintState::new(slug, revision, fields.clone(), receipt.cloned(), test_send)
 }
 
-/// Transitional HTML for platform print lanes that still consume the old
+/// Transitional HTML for oracle/test paths that still compare against the old
 /// writer. The structured state is the input; this is a downstream rendering
 /// adapter, not the preview transport.
+#[cfg(any(test, feature = "print-oracle"))]
 #[doc(hidden)]
 pub fn html_document_for_print_state(state: &bir_sheet::PrintState) -> Result<String, String> {
-    let receipt = state.receipt().map(html_receipt_facts);
     preview_document(
         state.slug(),
         state.print_map(),
-        receipt.as_ref(),
+        state.receipt(),
         state.test_send(),
     )
 }
 
-/// Fill the form's print sheet input and hand it to the preview host. This is
-/// the legacy shell print entry; `open_in_system_browser` below remains only for
-/// that shell's non-window fallback.
-fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
-    let tin = arguments.string(0)?.to_owned();
-    let form_code = arguments.string(1)?.to_owned();
-    let year = arguments.integer(2)? as u16;
-    let quarter = optional_quarter(arguments, 3)?;
-    let slug = print_slug_for(&form_code)
-        .ok_or_else(|| HostError::new(format!("Form {form_code} has no print sheet")))?;
-    with_database(|db| {
-        let (fields, receipt, test_send, draft_id) =
-            print_fields(db, &tin, &form_code, year, quarter)?;
-        let preview_key = print_preview_key(&form_code, draft_id);
-        open_print_preview(
-            slug,
-            &form_code,
-            year,
-            &preview_key,
-            &fields,
-            receipt.as_ref(),
-            test_send,
-        )
-    })
-}
-
 /// The static print-preview document for `slug`'s filled sheet. A test send is never confirmed and never carries a
 /// receipt; the sheet itself says nothing reached the BIR.
-pub(crate) fn preview_document(
+#[cfg(any(test, feature = "print-oracle"))]
+pub(crate) fn preview_document_parts(
     slug: &str,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
-) -> Result<String, String> {
+) -> Result<(String, String), String> {
+    let html_receipt = receipt.map(html_receipt_facts);
     let html = if test_send {
         bir_print::frozen_html::filled_document_test_send(slug, fields)
     } else {
-        bir_print::frozen_html::filled_document_with_receipt(slug, fields, receipt)
+        bir_print::frozen_html::filled_document_with_receipt(slug, fields, html_receipt.as_ref())
     }?;
-    Ok(crate::static_html::staticize(
-        &crate::print_sheet::prepare_html_for(slug, &html, true),
-    ))
+    let editable = crate::print_sheet::prepare_html_for(slug, &html, true);
+    let static_html = crate::static_html::staticize(&editable);
+    Ok((editable, static_html))
+}
+
+#[cfg(any(test, feature = "print-oracle"))]
+pub(crate) fn preview_document(
+    slug: &str,
+    fields: &std::collections::BTreeMap<String, String>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
+    test_send: bool,
+) -> Result<String, String> {
+    preview_document_parts(slug, fields, receipt, test_send).map(|(_, static_html)| static_html)
 }
 
 /// The preview window's whole title: the form number only. A taxpayer's name stays inside the sheet, never in a
@@ -4130,6 +4260,49 @@ pub(crate) fn preview_unique_name() -> String {
     )
 }
 
+/// Makes `dir` (and any folder above it that is missing) readable by this user only (0700 where modes exist). A folder that
+/// is there already must be a real folder of this user (not a link someone left at the predictable name); it is made 0700 too.
+#[cfg(test)]
+pub(crate) fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        builder.mode(0o700);
+        builder.create(dir)?;
+        let meta = std::fs::symlink_metadata(dir)?;
+        // SAFETY: geteuid only reads the process's own id.
+        if !meta.file_type().is_dir() || meta.uid() != unsafe { libc::geteuid() } {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("{} is not a folder of this user", dir.display()),
+            ));
+        }
+        if meta.mode() & 0o777 != 0o700 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    builder.create(dir)
+}
+
+/// Writes `bytes` to a NEW file at `path` that only this user can read (0600 where modes exist): `create_new`, so a
+/// name someone else made first — or a link left at it — is an error, never a file written through.
+#[cfg(test)]
+pub(crate) fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)?.write_all(bytes)
+}
+
 /// `{ render_key, preview_key }`. No HTML file is written: the host receives
 /// the structured print input and renders it from committed sheet data.
 pub(crate) fn open_print_preview(
@@ -4138,7 +4311,7 @@ pub(crate) fn open_print_preview(
     _year: u16,
     preview_key: &str,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> HostResult {
     let revision = next_print_revision();
@@ -4151,39 +4324,6 @@ pub(crate) fn open_print_preview(
         .field("render_key", render_key)
         .field("preview_key", preview_key)
         .into())
-}
-
-/// Launch the platform's default HTML viewer on `path` — detached, so the
-/// host call returns immediately like the painted preview window does.
-#[allow(dead_code)]
-fn open_in_system_browser(path: &std::path::Path) -> Result<(), HostError> {
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        let mut cmd = std::process::Command::new("cmd");
-        cmd.args([
-            "/c",
-            "start",
-            "",
-            path.as_os_str().to_string_lossy().as_ref(),
-        ]);
-        cmd
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut cmd = std::process::Command::new("open");
-        cmd.arg(path);
-        cmd
-    };
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut command = {
-        let mut cmd = std::process::Command::new("xdg-open");
-        cmd.arg(path);
-        cmd
-    };
-    command
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| HostError::new(error.to_string()))
 }
 
 /// Close the live connection — used before a database-replace import so the
@@ -5817,7 +5957,6 @@ pub fn module() -> HostModule {
         .function("undo_last_import", undo_last_import)
         .function("import_safety_copy_status", import_safety_copy_status)
         .async_function("export_profile", export_profile)
-        .function("form_print_html", form_print_html)
         .function("list_background_jobs", |_| list_background_jobs())
         .function("delete_background_job", delete_background_job)
         .function("archive_background_job", archive_background_job)
@@ -5827,6 +5966,7 @@ pub fn module() -> HostModule {
         .function("agent_take", |_| agent_take())
         .function("pull_device_filings", |_| pull_device_filings())
         .function("shell_set_chrome", shell_set_chrome);
+    let module = crate::account_confirmations_module::register(module);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
     let module = crate::cloud_pin_reset::register(module);
@@ -5842,7 +5982,8 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}",
+            crate::account_confirmations_module::DECLARATIONS,
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
             crate::cloud_pin_reset::DECLARATIONS,
@@ -6072,7 +6213,6 @@ export interface PrintPreview {
     render_key: string;
     preview_key: string;
 }
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;
@@ -6665,6 +6805,276 @@ mod tests {
         .unwrap();
     }
 
+    fn account_row_with_confirmation(
+        confirmation_email: Option<&str>,
+    ) -> bir_core::bir_submit::AccountTin {
+        bir_core::bir_submit::AccountTin {
+            id: "claim-2551q".into(),
+            key: bir_core::bir_submit::TinKey::parse(TIN).unwrap(),
+            registered_name: "Example Trading Corp".into(),
+            status: bir_core::bir_submit::TinStatus::Approved,
+            can_send: true,
+            next: bir_core::bir_submit::Next::Send,
+            message: None,
+            test_only: false,
+            reasons: Vec::new(),
+            note: None,
+            action_url: None,
+            owned_elsewhere: false,
+            access_request: None,
+            shared: None,
+            details: None,
+            details_version: None,
+            details_updated_at: None,
+            confirmation_email: confirmation_email.map(str::to_owned),
+            copy: None,
+        }
+    }
+
+    fn file_shared_row_with_confirmation(
+        confirmation_email: Option<&str>,
+    ) -> bir_core::bir_submit::AccountTin {
+        let mut row = account_row_with_confirmation(confirmation_email);
+        row.shared = Some(bir_core::bir_submit::tins::SharedAccess {
+            role: bir_core::bir_submit::tins::ShareRole::File,
+            since: Some(1),
+        });
+        row
+    }
+
+    /// Save a queueable 2551Q whose email box carries `email` with edit
+    /// provenance. The lent row is present first, so the loss paths have
+    /// something to retire.
+    fn save_2551q_with_email_and_row(email: &str, row: bir_core::bir_submit::AccountTin) {
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            bir_core::account_profile_sync::sync_account_profiles(db, std::slice::from_ref(&row))
+                .map_err(db_error)?;
+            let profile = db
+                .get_profile(TIN)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("profile missing"))?;
+            let mut draft =
+                bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+            draft.item_13_election = bir_core::forms::form_2551q::Item13Election::NotApplicable;
+            draft.schedule_1[0].taxable_amount = 1_000.0;
+            draft.recompute(None);
+            draft.email = email.into();
+            draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+            db.save_2551q_draft(&draft).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn save_2551q_with_email(email: &str) {
+        save_2551q_with_email_and_row(
+            email,
+            account_row_with_confirmation(Some("123456788@buwiz.com")),
+        );
+    }
+
+    fn save_file_shared_2551q_with_email(email: &str) {
+        save_2551q_with_email_and_row(
+            email,
+            file_shared_row_with_confirmation(Some("123456788@buwiz.com")),
+        );
+    }
+
+    fn save_typed_2551q_draft() {
+        save_2551q_with_email("filings@example.com");
+    }
+
+    fn queue_saved_2551q() -> String {
+        queue_form_draft(&args(vec![
+            s(TIN),
+            s("2551Q"),
+            HostValue::Number(2026.0),
+            HostValue::Number(1.0),
+        ]))
+        .unwrap_or_else(|error| panic!("2551Q queues: {}", error.message()));
+        with_database(|db| {
+            db.get_2551q_draft(TIN, 2026, 1)
+                .map_err(db_error)?
+                .map(|draft| draft.email)
+                .ok_or_else(|| HostError::new("queued 2551Q missing"))
+        })
+        .unwrap()
+    }
+
+    /// A grant loss must not make a typed email look profile-derived either:
+    /// the row is gone at the next account read, and Queue still keeps it.
+    #[test]
+    fn grant_loss_then_queue_keeps_a_typed_2551q_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        save_typed_2551q_draft();
+        with_database(|db| {
+            bir_core::account_profile_sync::sync_account_profiles(db, &[]).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(queue_saved_2551q(), "filings@example.com");
+    }
+
+    /// A carried row that stops lending its address — here a file grant
+    /// re-roled to view, whose row no longer carries the confirmation
+    /// address — retires the stale lent value's provenance too. Queue then
+    /// falls back to the profile's own email instead of filing through the
+    /// address the row no longer lends.
+    #[test]
+    fn view_role_then_queue_replaces_a_stale_own_lent_2551q_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        save_file_shared_2551q_with_email("123456788@buwiz.com");
+        with_database(|db| {
+            let mut view_row = account_row_with_confirmation(None);
+            view_row.shared = Some(bir_core::bir_submit::tins::SharedAccess {
+                role: bir_core::bir_submit::tins::ShareRole::View,
+                since: Some(2),
+            });
+            bir_core::account_profile_sync::sync_account_profiles(db, &[view_row])
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(queue_saved_2551q(), "office@example.com");
+    }
+
+    /// Queue a saved 1601C whose email is a nine-digit Buwiz address, with the
+    /// screen's email edit provenance present or absent as `edited` says, and
+    /// return the email the queued row carries.
+    fn queued_1601c_email(edited: bool) -> String {
+        setup();
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let mut draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, 3);
+            draft.any_taxes_withheld = false;
+            draft.email_address = "987654321@buwiz.com".into();
+            if edited {
+                draft.profile_edits = vec!["txtEmail".into()];
+            }
+            db.save_1601c_draft(&draft).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        queue_form_draft(&args(vec![
+            s(TIN),
+            s("1601C"),
+            HostValue::Number(2026.0),
+            HostValue::Number(3.0),
+        ]))
+        .unwrap_or_else(|error| panic!("1601C queues: {}", error.message()));
+        with_database(|db| {
+            db.get_1601c_draft(TIN, 2026, 3)
+                .map_err(db_error)?
+                .map(|draft| draft.email_address)
+                .ok_or_else(|| HostError::new("queued 1601C missing"))
+        })
+        .unwrap()
+    }
+
+    /// A different TIN root's Buwiz address typed into the return's email box
+    /// is the filer's value: Queue does not silently replace it.
+    #[test]
+    fn queueing_a_1601c_keeps_an_edited_other_root_buwiz_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        assert_eq!(queued_1601c_email(true), "987654321@buwiz.com");
+    }
+
+    /// The same address without the return's edit provenance is a stale
+    /// profile-derived value and still re-resolves to the person's own email.
+    #[test]
+    fn queueing_a_1601c_replaces_an_unedited_stale_buwiz_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        assert_eq!(queued_1601c_email(false), "office@example.com");
+    }
+
+    /// Moving the TIN retires only the email box's edit provenance: a lent
+    /// address typed for the old root follows the moved row, while the other
+    /// typed profile boxes still keep theirs.
+    #[test]
+    fn moving_a_tin_clears_only_email_provenance_and_queue_uses_the_new_rows_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let moved_tin = "12345678900000";
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let mut draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, 3);
+            draft.any_taxes_withheld = false;
+            draft.email_address = "123456788@buwiz.com".into();
+            draft.profile_edits = vec!["txtEmail".into(), "frm1601c:txtRDOCode".into()];
+            db.save_1601c_draft(&draft).map_err(db_error)?;
+            db.move_taxpayer_tin("123456788", "123456789")
+                .map_err(db_error)?;
+            let mut moved_profile = db
+                .get_profile(moved_tin)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("moved profile missing"))?;
+            moved_profile.confirmation_email = Some("123456789@buwiz.com".into());
+            db.save_profile(moved_profile).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+
+        queue_form_draft(&args(vec![
+            s(moved_tin),
+            s("1601C"),
+            HostValue::Number(2026.0),
+            HostValue::Number(3.0),
+        ]))
+        .unwrap_or_else(|error| panic!("moved 1601C queues: {}", error.message()));
+        with_database(|db| {
+            let draft = db
+                .get_1601c_draft(moved_tin, 2026, 3)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("queued moved 1601C missing"))?;
+            assert_eq!(draft.email_address, "123456789@buwiz.com");
+            assert_eq!(draft.profile_edits, vec!["frm1601c:txtRDOCode".to_string()]);
+            Ok(())
+        })
+        .unwrap();
+    }
+
     /// 2307 is a certificate handed to the payee and never filed with the BIR:
     /// every filing entry point a form code can reach refuses it with the
     /// certificate's own reason, never the "not yet" wording of the other forms.
@@ -6802,6 +7212,32 @@ mod tests {
         assert_eq!(print_preview_title("2551Q"), "BIR Form 2551Q");
         assert_eq!(print_preview_title("1701Q"), "BIR Form 1701Q");
         assert!(!print_preview_title("2551Q").contains("Example"));
+    }
+
+    #[test]
+    fn write_preview_private_refuses_an_existing_name() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("bir-preview-test-{}", preview_unique_name()));
+        preview_private_dir(&dir).unwrap();
+        let path = dir.join("one.html");
+        write_preview_private(&path, b"a").unwrap();
+        write_preview_private(&path, b"b")
+            .expect_err("an exclusive create never follows or replaces");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            assert_eq!(
+                std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -12889,6 +13325,10 @@ mod tests {
     impl Drop for EngineEnd {
         fn drop(&mut self) {
             shutdown_for_quit();
+            // A test engine's end stands for the process end; the next test engine is a new
+            // process. Production lifts the fence by booting another door engine, which these
+            // direct engine launches do not model.
+            reset_submission_worker_quitting_for_test();
         }
     }
 
@@ -13369,6 +13809,8 @@ mod tests {
                 );
                 assert!(owner_lock_released(), "month {month}: closed");
                 assert!(owner_lock_is_free(), "month {month}: the lock is free");
+                // This direct launch stands for a fresh process rather than a door engine boot.
+                reset_submission_worker_quitting_for_test();
             }
         });
         std::fs::write(scratch.join("child-done"), "ok").unwrap();

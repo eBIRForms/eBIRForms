@@ -1,4 +1,4 @@
-# eBIRForms on Linux
+# Buwiz Forms on Linux
 
 Status: fully tested. Back to the [README](../../README.md). The same matrix
 for all platforms is in [FEATURES.md](../FEATURES.md).
@@ -19,7 +19,7 @@ there, but nobody has run it on that platform.
 | Global show/hide hotkey | partial | Super+Shift+E suggestion. Hiding uses `xdotool`, which is X11 only. Wayland: unverified. |
 | Single-instance guard | ✓ | Loopback ping only (`instance.port`). The platform hook is an empty stub. |
 | Window size and position memory | ✓ | Restoring the position under Wayland: unverified. |
-| Print preview | partial | In-app window: one picture per sheet drawn on the CPU by Blitz + `vello_cpu` (`nsh/src/print.rs`, `nsh/src/sheets.rs`). The PDF/print path uses WebKitGTK's print operation (GTK's "Print to File"). |
+| Print preview | partial | In-app window: each sheet is drawn from committed sheet data as native canvas operations (`nsh/screens/print/SheetCanvas.tsx`). Print and Save as PDF use the native PDF; printing uses GTK's Unix print dialog/job path, with a raster draw-page fallback for printers that do not accept PDF. |
 | Export profile (Settings → Transfer) and Save as PDF (print preview) | partial | Needs `xdg-desktop-portal` or `zenity`. Otherwise files go to `~/Documents/eBIRForms/exports`. |
 | PIN or authenticator app lock | ✓ |  |
 | In-app notifications drawer and toasts | ✓ | Notifications panel (Ctrl+Shift+N) and in-app toasts. |
@@ -69,8 +69,8 @@ sudo zypper --no-gpg-checks install --allow-unsigned-rpm ./eBIRForms-Linux-x64-<
 sudo pacman -U ./eBIRForms-Linux-x64-<version>.pkg.tar.zst
 ```
 
-The `.deb` and `.rpm` install `/usr/bin/ebirforms`, the app's `nsh/` bundle and
-`print-overrides/` under `/usr/share/ebirforms/`, a desktop entry, and five
+The `.deb` and `.rpm` install `/usr/bin/ebirforms`, the app's `nsh/` bundle
+under `/usr/share/ebirforms/`, a desktop entry, and five
 hicolor icon sizes. The package metadata declares runtime libraries; RPM
 dependencies are detected from the binary's linked shared libraries.
 
@@ -78,9 +78,9 @@ dependencies are detected from the binary's linked shared libraries.
 
 Use `--tarball` with the installer or download the `.tar.gz` release asset. To
 install manually, extract it and run `./install-desktop-entry.sh`; launch with
-`./bir`. The tarball contains `bir`, `nsh/`, `print-overrides/`, `assets/`,
+`./bir`. The tarball contains `bir`, `nsh/`, `assets/`,
 and the desktop-entry installer at its top level; the app resolves `nsh/`
-and `print-overrides/` beside the binary.
+beside the binary.
 
 ### Runtime requirements
 
@@ -111,7 +111,7 @@ sudo apt-get install -y \
   libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
   libwayland-client0 libasound2-dev libudev-dev libvulkan-dev \
   libfontconfig1-dev libfreetype-dev libssl-dev libpolkit-gobject-1-dev \
-  libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev \
+  libgtk-3-dev libxdo-dev \
   mesa-vulkan-drivers libappindicator3-dev librsvg2-dev patchelf xvfb \
   fonts-noto-core fonts-noto-color-emoji
 ```
@@ -176,11 +176,13 @@ sudo apt-get install -y \
 
 ## Print and export
 
-- Print preview opens in the app's own window: each sheet is laid out by
-  Blitz (stylo, taffy, parley) and painted by `vello_cpu` into a picture
-  (`nsh/src/print.rs`, `nsh/src/sheets.rs`); no browser is involved.
-- The PDF and the printout go through WebKitGTK's print operation (GTK's
-  "Print to File" printer and the GTK print dialog, `nsh/src/print.rs`).
+- Print preview opens in the app's own window: each sheet is drawn from
+  committed sheet data as native canvas operations (`nsh/screens/print/`). No
+  browser or web view is involved.
+- Save as PDF writes the native PDF. Print opens GTK's Unix print dialog: a
+  printer that accepts PDF (including "Print to File") receives that PDF as the
+  job's source file; otherwise GTK's draw-page operation paints the page
+  rasters (`nsh/src/print.rs`).
 - Export dialogs use `rfd`. A dialog exists when the
   `org.freedesktop.portal.Desktop` name is on the session bus or `zenity` is on
   `PATH`. Otherwise the export goes to `~/Documents/eBIRForms/exports/<name>`

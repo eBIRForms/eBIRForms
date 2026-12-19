@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "bir-app-api"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "anyhow",
  "bir-core",
@@ -487,7 +487,7 @@ dependencies = [
 
 [[package]]
 name = "bir-cli"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bir-app-api",
  "bir-core",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "bir-core"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -564,11 +564,11 @@ dependencies = [
 
 [[package]]
 name = "bir-host-shim"
-version = "1.0.1"
+version = "1.0.3"
 
 [[package]]
 name = "bir-mcp"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bir-core",
  "gpui-agent",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "bir-pdf-compare"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bir-sheet",
  "hayro",
@@ -592,7 +592,7 @@ dependencies = [
 
 [[package]]
 name = "bir-print"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bir-core",
  "bir-sheet",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "bir-rules"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "num-bigint 0.4.8",
  "serde",
@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "bir-rules-codegen"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bir-rules",
  "bir-rules-platform",
@@ -634,11 +634,11 @@ dependencies = [
 
 [[package]]
 name = "bir-rules-platform"
-version = "1.0.1"
+version = "1.0.3"
 
 [[package]]
 name = "bir-sheet"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "bir-core",
@@ -655,6 +655,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "skrifa 0.42.1",
+ "tempfile",
  "thiserror",
  "vello_common",
  "vello_cpu",
@@ -662,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "bir-sheet-test-fixtures"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bir-core",
  "bir-sheet",
@@ -675,7 +676,7 @@ dependencies = [
 
 [[package]]
 name = "bir-submit"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "base64 0.22.1",
  "chrono",

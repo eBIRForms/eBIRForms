@@ -140,9 +140,9 @@ test("section summaries", () => {
 
 test("the inbox check never says confirmed without having looked, and a return past the window stays Submitted in words", () => {
   expect(checkText({ ok: true, still_pending: false, looked: false, error: null })).toBe(
-    "Every return sent is confirmed or was a test send, so the inbox was not searched.",
+    "No email-tracked return needs an inbox check.",
   );
-  expect(checkText({ ok: true, still_pending: false, looked: true, error: null })).toBe("Checked. Everything submitted is confirmed.");
+  expect(checkText({ ok: true, still_pending: false, looked: true, error: null })).toBe("Checked. Every email-tracked return is confirmed.");
   expect(checkText({ ok: true, still_pending: true, looked: true, error: null })).toBe("Checked. A submitted return is still waiting for its confirmation.");
   // #508 review: an older return the search did not match is not called confirmed.
   expect(
@@ -150,7 +150,7 @@ test("the inbox check never says confirmed without having looked, and a return p
   ).toBe("Checked. An older return is not confirmed by a BIR email yet: it stays Submitted.");
   expect(
     checkText({ ok: true, still_pending: false, looked: true, error: null, state: { past_window: false, window_days: 30 } }),
-  ).toBe("Checked. Everything submitted is confirmed.");
+  ).toBe("Checked. Every email-tracked return is confirmed.");
   expect(checkText({ ok: false, still_pending: true, looked: true, error: "IMAP authentication failed" })).toBe("IMAP authentication failed");
 
   const on = { tracking_enabled: true, window_days: 30 };

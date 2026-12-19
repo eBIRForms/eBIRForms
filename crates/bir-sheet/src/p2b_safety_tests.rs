@@ -331,7 +331,15 @@ fn continuation_exact_failures(
             if native_id != oracle_id {
                 mismatch.push(format!("id native {native_id}, oracle {oracle_id}"));
             }
-            if native_text != oracle_text {
+            // A market value typed without separators prints like the amounts
+            // beside it, grouped in thousands (`fill::typed_amount_tests`
+            // pins the print); the HTML sheet shows the digits as typed.
+            let oracle_print = if crate::fill::is_typed_market_value_key(native_key) {
+                grouped_in_thousands(oracle_text)
+            } else {
+                oracle_text.clone()
+            };
+            if *native_text != oracle_print {
                 mismatch.push(format!(
                     "text native {native_text:?}, oracle {oracle_text:?}"
                 ));
@@ -359,6 +367,27 @@ fn continuation_exact_failures(
         }
     }
     failures
+}
+
+/// `12345.00` as `12,345.00`; any other text unchanged.
+fn grouped_in_thousands(text: &str) -> String {
+    let (whole, cents) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(cents) {
+        return text.to_string();
+    }
+    let mut grouped = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    if text.contains('.') {
+        grouped.push('.');
+        grouped.push_str(cents);
+    }
+    grouped
 }
 
 fn html_continuation_counts(html: &str) -> (usize, usize) {

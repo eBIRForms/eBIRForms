@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "name": "ios-native-print-handoff-1701q_2025q2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "exact-bytes",
+   "op": "invoke",
+   "name": "test.assert_native_print_handoff",
+   "args": {
+    "key": "ios-native-print-1701q"
+   }
+  },
+  {
+   "id": "panel-up",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   },
+   "needs": [
+    "exact-bytes"
+   ]
+  },
+  {
+   "id": "cancel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel",
+   "needs": [
+    "panel-up"
+   ]
+  },
+  {
+   "id": "panel-closed",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   },
+   "needs": [
+    "cancel"
+   ]
+  }
+ ]
+}

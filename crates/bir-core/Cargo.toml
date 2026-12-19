@@ -3,7 +3,7 @@ name = "bir-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Shared eBIRForms models, database, and form XML."
+description = "Shared Buwiz Forms models, database, and form XML."
 repository = "https://github.com/eBIRForms/eBIRForms"
 build = "build.rs"
 
@@ -41,6 +41,8 @@ mock-bir = []
 # Never on in a build that ships, like `mock-bir`.
 mock-relay = []
 mock-account = []
+# Evidence-only print oracle determinism. No production host enables this.
+print-oracle = []
 # Filing with the BIR itself: the dispatcher client in src/transport.rs, SFTP
 # to a host that is not loopback, and the `sftp_harness` binary. Never on in a
 # build that ships: without it the app has nowhere to send a return but a dry
@@ -81,7 +83,7 @@ path = "src/bin/legacy_fixture.rs"
 required-features = ["test-support"]
 
 [dependencies]
-bir-rules = { path = "../bir-rules", version = "1.0.1" }
+bir-rules = { path = "../bir-rules", version = "1.0.3" }
 bir-submit = { path = "../bir-submit" }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -183,6 +185,6 @@ tokio = { workspace = true, features = ["test-util"] }
 # The rendered print parity test (tests/sample_payloads/rendered_print_parity.rs)
 # prints each official sample on its frozen sheet. A dev-dependency only: the
 # library never depends on bir-print.
-bir-print = { path = "../bir-print", default-features = false }
+bir-print = { path = "../bir-print", default-features = false, features = ["print-oracle"] }
 # The isolation guard reads every Cargo.toml (already in Cargo.lock; parse only, nothing new to fetch).
 toml_edit = { version = "0.25", default-features = false, features = ["parse"] }

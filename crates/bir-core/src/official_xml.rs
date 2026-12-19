@@ -236,6 +236,32 @@ pub fn primary_layout_id_for_form_code(form_code: &str) -> Option<&'static str> 
         .find(|id| id.starts_with(&prefix))
 }
 
+/// The exact printed writer keys whose official BIR HTA control default is
+/// `"0.00"` or `"0"`. This is the RULES 7 zero-default key set: unprinted
+/// and internal keys are never in it.
+#[cfg(feature = "print-oracle")]
+pub fn print_zero_default_keys(
+    form_code: &str,
+    printed_keys: &BTreeMap<String, bool>,
+) -> BTreeSet<String> {
+    let mut keys = BTreeSet::new();
+    let Some(layout_id) = primary_layout_id_for_form_code(form_code) else {
+        return keys;
+    };
+    let Ok(layout) = layout(layout_id) else {
+        return keys;
+    };
+    for entry in &layout.entries {
+        if let Entry::Value { key, default, .. } = entry
+            && matches!(default.as_str(), "0.00" | "0")
+            && printed_keys.contains_key(key)
+        {
+            keys.insert(key.clone());
+        }
+    }
+    keys
+}
+
 /// RULES 7: ensure every printed box whose official BIR HTA control defaults to
 /// `"0.00"` or `"0"` prints that official zero when the print map leaves it
 /// blank or absent, and clear bogus `"0"` / `"0.00"` placeholders on printed
@@ -796,8 +822,16 @@ mod tests {
         apply_print_zero_defaults("1601C", &printed_1601c, &mut f1601c);
         assert_eq!(f1601c["frm1601c:sched1:txtTaxPaid0"], "0.00");
         assert_eq!(f1601c["frm1601c:sched1:txtAdjustments0"], "0.00");
-        // Unprinted keys must never be inserted.
+        // Unprinted keys must never be inserted or cataloged.
         assert!(!f1601c.contains_key("frm1601c:sched1:txtTaxPaid1"));
+        #[cfg(feature = "print-oracle")]
+        {
+            let zero_keys = print_zero_default_keys("1601C", &printed_1601c);
+            assert_eq!(zero_keys.len(), 2);
+            assert!(zero_keys.contains("frm1601c:sched1:txtTaxPaid0"));
+            assert!(zero_keys.contains("frm1601c:sched1:txtAdjustments0"));
+            assert!(!zero_keys.contains("frm1601c:sched1:txtTaxPaid1"));
+        }
 
         // 1600PT: unused typed tax base stays blank; computed tax withheld gets "0.00".
         let mut printed_1600pt = BTreeMap::new();

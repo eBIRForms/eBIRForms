@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "name": "ios-native-print-open-1702rt_122025_more",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1702RT-122025-more",
+    "key": "ios-native-print-1702rt"
+   }
+  }
+ ]
+}

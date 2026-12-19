@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "name": "android-native-print-leave-not-shown",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "leave-not-shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   }
+  }
+ ]
+}

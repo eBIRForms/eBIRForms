@@ -304,7 +304,7 @@ fn continuation_strip_carries_header_columns_rows_and_subtotal() {
     assert_eq!(strips[0].transform, expected_transform);
     assert_eq!(
         [expected_transform[4], expected_transform[5]],
-        [29.25, 9.75]
+        [28.875, 10.125]
     );
     let mut filled = FilledSheet::empty(&data);
     filled.papers[0].strips.extend(strips.clone());
@@ -590,8 +590,8 @@ fn form_2550m_continuation_period_matches_the_writer_year_only() {
         font_size_pt: 6.5,
     }];
     for (height, expected_transform) in [
-        (1008.0, [0.8154, 0.0, 0.0, 0.8154, 48.0, 9.75]),
-        (936.0, [0.8781, 0.0, 0.0, 0.8781, 29.25, 9.75]),
+        (1008.0, [0.8154, 0.0, 0.0, 0.8154, 48.0, 10.125]),
+        (936.0, [0.8781, 0.0, 0.0, 0.8781, 28.875, 10.125]),
     ] {
         let strips = plain_continuation_strips(
             &sheet("2550m-2007"),

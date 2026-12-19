@@ -1,0 +1,39 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2307-open",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "print-btn",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "print-btn"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  }
+ ]
+}

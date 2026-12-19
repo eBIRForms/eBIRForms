@@ -192,6 +192,18 @@ pub fn plan_email_poll_for_address(
     email_address: &str,
     now: chrono::DateTime<chrono::Utc>,
 ) -> EmailPollPlan {
+    plan_email_poll_for_address_scoped(db, email_address, now, None)
+}
+
+/// The same plan with the listed TINs and waiting state limited to one TIN
+/// root. Credential choice still uses every profile sharing the inbox: one
+/// sibling's grant can read mail that confirms another sibling's return.
+pub fn plan_email_poll_for_address_scoped(
+    db: &Database,
+    email_address: &str,
+    now: chrono::DateTime<chrono::Utc>,
+    visible_tin_root: Option<&str>,
+) -> EmailPollPlan {
     let profiles = db.list_profiles().unwrap_or_default();
     let mut matching_tins = Vec::new();
     let mut still_pending = false;
@@ -202,19 +214,22 @@ pub fn plan_email_poll_for_address(
         if !inbox_emails_match(profile.inbox_email(), email_address) {
             continue;
         }
-        matching_tins.push(profile.tin.full());
-        // A dry run waits for no email: only a real send keeps the poll on.
-        if db
-            .has_return_awaiting_bir_email(&profile.tin.full(), now)
-            .unwrap_or(false)
-        {
-            still_pending = true;
-        }
-        if db
-            .has_return_past_bir_email_window(&profile.tin.full(), now)
-            .unwrap_or(false)
-        {
-            past_window = true;
+        let visible = visible_tin_root.is_none_or(|root| profile.tin.full().starts_with(root));
+        if visible {
+            matching_tins.push(profile.tin.full());
+            // A dry run waits for no email: only a real send keeps the poll on.
+            if db
+                .has_return_awaiting_bir_email(&profile.tin.full(), now)
+                .unwrap_or(false)
+            {
+                still_pending = true;
+            }
+            if db
+                .has_return_past_bir_email_window(&profile.tin.full(), now)
+                .unwrap_or(false)
+            {
+                past_window = true;
+            }
         }
         matching_profiles.push(profile);
     }

@@ -1,4 +1,4 @@
-# eBIRForms NSH app: platforms
+# Buwiz Forms NSH app: platforms
 
 The NSH (TSX) app in `nsh/`, updated 2026-11-24. Plan and hard rules: [docs/plans/nsh-tsx-migration.md](../plans/nsh-tsx-migration.md) (a dated migration plan, kept as a record). Working notes and commands:
 [nsh/AGENTS.md](../../nsh/AGENTS.md). The other pages here ([macos.md](macos.md), [windows.md](windows.md), [linux.md](linux.md)) describe this app.
@@ -39,7 +39,7 @@ on those platforms.
 | Database guard: never opens the owner's data folders | built and tested (home folder from the password database; folders also known by device and inode) | built and tested (profile folder from the process's token, never `USERPROFILE`; folders and files also known by volume and file index) | written (the macOS code); names compared case-sensitively; never run |
 | OS sign-in for admin recovery (Touch ID or password; Windows Hello) | written; no test shows the real prompt (a test environment answers "no" without asking) | written (`robius-authentication`), never run | stub: answers "no" (`this platform has no OS sign-in prompt`). PIN, authenticator and recovery key work as everywhere |
 | Print preview window | built and tested | the TSX side is shared; never opened | the same |
-| Print and Save as PDF | built and tested (WebKit makes the PDF, the system print panel prints) | built (WebView2 makes the PDF, tested in a desktop session; the system print dialog, then WebView2 prints) | stub: "Print and Save as PDF are available on macOS and Windows only for now." |
+| Print and Save as PDF | built and tested (native `bir-sheet` PDF, PDFKit print panel) | built and tested (native `bir-sheet` PDF, Win32 GDI banded 600-dpi print) | built and tested (native `bir-sheet` PDF, GTK print dialog) |
 | One copy per database (a second launch brings the first forward) | built and tested | written (std file lock and a loopback port); never run | the same |
 | App menu, tray, hide to tray, global hotkey, updater driver | built; a test cannot click the system menu bar or tray | not tried: NSH's `nsh/desktop` decides what exists there | not tried |
 | Agent remote control (cargo feature `agent`) | built and tested; the window control plane comes from hexuria/nsh-gpui-agent on every native platform | data plane only; type-checks | the same |

@@ -556,7 +556,10 @@ impl Form1601CDraft {
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,
@@ -829,6 +832,7 @@ mod tests {
     fn test_profile() -> TaxpayerProfile {
         TaxpayerProfile {
             confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Test Corp".into(),
             tin: Tin {

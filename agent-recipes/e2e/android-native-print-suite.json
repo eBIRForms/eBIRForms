@@ -1,0 +1,90 @@
+{
+ "v": 1,
+ "description": "Android native print proof: a real form opens the system print preview through the packaged PrintDocumentAdapter; cancelling it releases the preview, opening again works, a second request replaces the preview that is up, and leaving the return dismisses it. The adapter's byte-for-byte PDF write for every page range and its cache-file cleanup are proved separately on the emulator (nsh/android/test). No recipe presses Home, Recents or the screen lock over the preview and expects to continue: the app then ends the preview and removes its own task (Recents keeps no picture of the form), which also ends the e2e agent's connection to that task, so that path is proved with adb by hand. A preview kept for the print UI (the file picker or the printer list on top) closes the first time the app is started again more than 5 minutes after the first keep: Android freezes the app in the background, so nothing closes it there.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "2307"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-2307",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-open",
+   "file": "android-native-print-open.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-shown-cancel",
+   "file": "android-native-print-shown-cancel.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-cancel-ended",
+   "file": "android-native-print-cancel-ended.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-cancel-not-shown",
+   "file": "android-native-print-cancel-not-shown.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-open-again",
+   "file": "android-native-print-open-again.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-shown-again",
+   "file": "android-native-print-shown-again.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-replace",
+   "file": "android-native-print-replace.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-replaced",
+   "file": "android-native-print-replaced.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-one-shown-leave",
+   "file": "android-native-print-one-shown-leave.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-leave-ended",
+   "file": "android-native-print-leave-ended.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-leave-not-shown",
+   "file": "android-native-print-leave-not-shown.json",
+   "plane": "data",
+   "required": true
+  }
+ ]
+}

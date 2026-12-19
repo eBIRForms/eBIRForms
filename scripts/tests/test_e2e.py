@@ -67,6 +67,13 @@ def clean_env(**updates):
     return env
 
 
+class TinEvidenceTests(unittest.TestCase):
+    def test_details_steps_log_only_a_tin_suffix_never_the_number(self):
+        self.assertEqual(E2E.tin_log_label("000-222-333-00000"), "TIN ending 0000")
+        self.assertEqual(E2E.tin_log_label("12"), "an unprinted TIN")
+        self.assertNotIn("000-222-333-00000", E2E.tin_log_label("000-222-333-00000"))
+
+
 class WindowsPortabilityTests(unittest.TestCase):
     """The run()-shaped tests must keep the home and shell variables Windows needs."""
 
@@ -274,6 +281,52 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertIn(str(shot), result["capture_warnings"][0]["warning"])
             self.assertIn("1150x750", result["capture_warnings"][0]["warning"])
 
+    def test_a_passing_recipe_records_a_pathless_missing_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "wait_until home --screenshot\n")
+            receipt = {"ok": True, "steps": [{"id": "s1", "ok": True, "screenshot": {"ok": True}}]}
+            folder = root / "evidence"
+            folder.mkdir()
+            log = E2E.RunLog(root / "run.log", echo=False)
+            result = E2E.finish_recipe(
+                {"name": "shot"}, {"name": "shot"}, recipe, 0, "", "", receipt, None, 0,
+                {"target": "macos", "form_factor": "desktop", "env": {}, "out": root},
+                None, log, folder)
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(result["capture_warnings"], [
+                {"step": "s1", "capture": None, "warning": "capture is missing"}])
+
+    def test_failing_and_known_gap_recipes_record_capture_warnings(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        for entry, expected in (({"name": "shot"}, "fail"),
+                                ({"name": "shot", "known_gap": {"desktop": "gap 1"}}, "known gap")):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                recipe = write(root, "shot.wants", "wait_until home --screenshot\nclick missing\n")
+                receipt = {"ok": False, "steps": [
+                    {"id": "s1", "ok": True, "screenshot": {"ok": True}},
+                    {"id": "s2", "ok": False, "error": "missing", "error_code": "host_error"}]}
+                folder = root / "evidence"
+                folder.mkdir()
+                log = E2E.RunLog(root / "run.log", echo=False)
+                result = E2E.finish_recipe(
+                    {"name": "shot"}, entry, recipe, 1, "", "", receipt, None, 0,
+                    {"target": "macos", "form_factor": "desktop", "env": {}, "out": root},
+                    FakeDriver(), log, folder)
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["capture_warnings"], [
+                    {"step": "s1", "capture": None, "warning": "capture is missing"}])
+
     def test_a_flagged_capture_with_the_wrong_viewport_pixel_size_is_named(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -387,6 +440,27 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("1440x900", problems[0]["problem"])
 
+    def test_an_explicit_and_flagged_capture_uses_the_in_folder_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png",
+                 "screenshot": True}]}))
+            scratch = root / "scratch.png"
+            evidence = root / "01-recipe" / "001-shot-print.png"
+            evidence.parent.mkdir()
+            self.write_png(scratch, 1, 1)
+            self.write_png(evidence, 1440, 900)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(scratch)},
+                                  "screenshot": {"path": str(evidence), "ok": True}}]}
+            self.assertEqual(proof_checks.capture_problems(
+                recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}), [])
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(scratch)},
+                                  "screenshot": {"ok": True}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+
     def test_a_non_dict_receipt_result_does_not_abort_the_capture_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -421,7 +495,7 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("missing, unreadable, or not a PNG", problems[0]["problem"])
 
-    def test_android_captures_are_skipped(self):
+    def test_android_capture_presence_is_checked_but_size_is_not(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
@@ -429,6 +503,15 @@ class ProofCaptureSizeTests(unittest.TestCase):
                 {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
             shot = root / "001-shot-main.png"
             shot.write_bytes(b"not a png")
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {}, target="android")
+            self.assertEqual(len(problems), 1)
+            self.assertIn("unreadable", problems[0]["problem"])
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"ok": True}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {}, target="android")
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+            self.write_png(shot, 1, 1)
             receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
             self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="android"), [])
 
@@ -1044,11 +1127,25 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(out["BIR_PRINT_PREVIEW_SIZE"], "1440x900")
         self.assertIn("BIR_PRINT_PREVIEW_SIZE", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
 
+    def test_a_suite_print_save_path_is_inside_the_evidence_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = E2E.launch_env({}, "tok", "127.0.0.1:1")
+            out = E2E.apply_suite_launch_env(
+                env,
+                {"launch_env": {"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}},
+                out=folder,
+            )
+            self.assertEqual(out["BIR_PRINT_SAVE_PATH"], str(Path(folder) / "BIR Form 2551Q.pdf"))
+            self.assertIn("BIR_PRINT_SAVE_PATH", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
+
     def test_check_suite_validates_a_suite_launch_env(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
             for launch, wanted in (
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440x900"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/../proof.pdf"}, ["must match"]),
+                ({"BIR_PRINT_SAVE_PATH": "/tmp/proof.pdf"}, ["must match"]),
                 ({"PATH": "/bin"}, ["may not name PATH"]),
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440"}, ["must match"]),
             ):
@@ -1082,7 +1179,7 @@ class SafetyTests(unittest.TestCase):
         self.assertIn('keep="$keep BUWIZ_TRUST_KEYS"', recipe)
         self.assertIn('keep="$keep BUWIZ_RELAY_SEND"', recipe)
         self.assertLess(recipe.index('keep="$keep BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        launch = 'exec "${NSH_RUN[@]}" nsh run --target'
+        launch = 'exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target'
         self.assertIn(launch, recipe)
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
@@ -1118,7 +1215,7 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn('nsh-run-agent: no $WRAPPER', recipe)
         # an empty NSH_RUN is the native path, and the launch line tolerates it
         self.assertIn('NSH_RUN=()', recipe)
-        self.assertIn('exec "${NSH_RUN[@]}" nsh run --target', recipe)
+        self.assertIn('exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target', recipe)
 
     def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
         """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
@@ -1235,6 +1332,56 @@ class AccountsMockTests(unittest.TestCase):
         plain, plain_folder = E2E.default_database("macos", "20261128-010203", home=home)
         self.assertEqual(plain, home / "BuwizNsh" / "agents" / "e2e-macos-20261128-010203.db")
         self.assertIsNone(plain_folder)
+
+    def test_device_root_flag_and_e2e_agents_dir_override_mock_bypass_and_default_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / "home"
+            env_root = base / "env-agents"
+            flag_root = base / "flag-agents"
+
+            # Neither set -> today's ~/BuwizNsh defaults.
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", env={}, home=home),
+                home.resolve() / "BuwizNsh" / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
+            # E2E_AGENTS_DIR overrides mock device folder, bypass db, and default --out.
+            env = {E2E.E2E_AGENTS_DIR_ENV: str(env_root)}
+            mock_db, mock_dir = E2E.default_database(
+                "macos", "20261217-010203", accounts="mock", home=home, unique="u", env=env
+            )
+            self.assertEqual(mock_dir, env_root.resolve() / "e2e-macos-20261217-010203-u")
+            self.assertEqual(mock_db, mock_dir / "bir_data.db")
+            bypass_db, bypass_dir = E2E.default_database(
+                "macos", "20261217-010203", accounts="bypass", home=home, env=env
+            )
+            self.assertEqual(bypass_db, env_root.resolve() / "e2e-macos-20261217-010203.db")
+            self.assertIsNone(bypass_dir)
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", env=env, home=home),
+                env_root.resolve() / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
+            # --device-root wins over E2E_AGENTS_DIR for all three.
+            parsed = E2E.parse_args(["macos", "print-mac-guards", "--accounts", "mock", "--device-root", str(flag_root)])
+            self.assertEqual(parsed.device_root, str(flag_root))
+            mock_db2, mock_dir2 = E2E.default_database(
+                "macos", "20261217-010203", accounts="mock", home=home, unique="u",
+                device_root=parsed.device_root, env=env,
+            )
+            self.assertEqual(mock_dir2, flag_root.resolve() / "e2e-macos-20261217-010203-u")
+            self.assertEqual(mock_db2, mock_dir2 / "bir_data.db")
+            bypass_db2, bypass_dir2 = E2E.default_database(
+                "macos", "20261217-010203", accounts="bypass", home=home,
+                device_root=parsed.device_root, env=env,
+            )
+            self.assertEqual(bypass_db2, flag_root.resolve() / "e2e-macos-20261217-010203.db")
+            self.assertIsNone(bypass_dir2)
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", device_root=parsed.device_root, env=env, home=home),
+                flag_root.resolve() / "evidence" / "e2e" / "macos-20261217-010203",
+            )
 
     def test_accounts_mock_refuses_every_non_loopback_account_url(self):
         for name in E2E.ACCOUNT_VARS:
@@ -1484,6 +1631,40 @@ class AccountsMockTests(unittest.TestCase):
         else:
             E2E.stop_mock_account(proc, log)
             proc.send_signal.assert_called_once_with(getattr(E2E.signal, "CTRL_BREAK_EVENT", E2E.signal.SIGTERM))
+
+    @unittest.skipUnless(os.name == "posix", "the RANLIB block is in the [unix] nsh-run-agent; Windows runs the PowerShell recipe")
+    def test_nsh_run_agent_gives_the_android_build_the_ndk_ranlib(self):
+        text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
+        unix = text[text.index("[unix]\nnsh-run-agent"):text.index("[windows]\nnsh-run-agent")]
+        start = unix.index("# NSH's CLI sets CC and AR for Android but not RANLIB")
+        block = unix[start:unix.index('android_dev_env="EBIR_TEST_ENV=1"', start)]
+        self.assertGreater(start, unix.index('if [ "{{target}}" = android ]; then'))
+        with tempfile.TemporaryDirectory() as home:
+            bin_dir = Path(home, "sdk", "ndk", "29.0.1", "toolchains", "llvm", "prebuilt", "host", "bin")
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "llvm-ranlib").write_text("")
+            names = ("RANLIB_aarch64_linux_android", "RANLIB_armv7_linux_androideabi", "RANLIB_x86_64_linux_android")
+            report = "".join(f'echo "{name}=${{{name}:-unset}}"\n' for name in names)
+            env = {"PATH": os.environ["PATH"], "HOME": home}
+            found = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
+                                   env={**env, "ANDROID_HOME": str(Path(home, "sdk"))},
+                                   capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(found, [f"{name}={bin_dir / 'llvm-ranlib'}" for name in names])
+            kept = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
+                                  env={**env, "ANDROID_HOME": str(Path(home, "sdk")),
+                                       "RANLIB_aarch64_linux_android": "/own/ranlib"},
+                                  capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(kept[0], "RANLIB_aarch64_linux_android=/own/ranlib")
+            no_ndk = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
+                                    env={**env, "ANDROID_HOME": str(Path(home, "none"))},
+                                    capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(no_ndk, [f"{name}=unset" for name in names])
+            # An SDK whose NDK has no llvm-ranlib, and an ANDROID_NDK_HOME without one: nothing set, the recipe goes on.
+            Path(home, "bare", "ndk", "29.0.1").mkdir(parents=True)
+            for extra in ({"ANDROID_HOME": str(Path(home, "bare"))}, {"ANDROID_NDK_HOME": str(Path(home, "bare", "ndk", "29.0.1"))}):
+                bare = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report], env={**env, **extra},
+                                      capture_output=True, text=True, check=True).stdout.split()
+                self.assertEqual(bare, [f"{name}=unset" for name in names])
 
     def test_nsh_run_agent_keeps_the_gate_on_for_accounts_mock(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
@@ -2727,6 +2908,15 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("0 problem(s)", out.getvalue())
             self.assertNotIn("FAIL", out.getvalue())
 
+    def test_check_in_test_mode_validates_a_planted_mock_suite_as_mock(self):
+        suite = ROOT / "agent-recipes" / "e2e" / "lock-close-reopen-mock.json"
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdout", out):
+            self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="test"), 0)
+        self.assertIn("cannot run in --accounts test: it needs --accounts mock", out.getvalue())
+        self.assertIn("0 problem(s)", out.getvalue())
+        self.assertNotIn("FAIL", out.getvalue())
+
     def test_check_in_test_mode_still_fails_a_mock_suite_with_a_real_problem(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
@@ -2813,13 +3003,14 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), infer_entry_modes=True), [])
 
     def test_runner_account_params_win_over_suite_and_entry_values(self):
-        context = {"params": E2E.mock_account_params()}
-        suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000"}}
+        context = {"params": {**E2E.mock_account_params(), "out": "/evidence/run"}}
+        suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000", "out": "$out"}}
         entry = {"set": {"account_b": "real@example.net"}}
         params = E2E.recipe_params(suite, entry, context)
         self.assertEqual(params["account_a"], "account-a@example.com")
         self.assertEqual(params["account_b"], "account-b@example.com")
         self.assertEqual(params["tin"], "12345678800000")
+        self.assertEqual(params["out"], "/evidence/run")
 
     def test_android_points_at_the_mock_the_scripts_way_and_cleans_up(self):
         class Done:
@@ -3940,6 +4131,20 @@ class FileTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
             self.assertIn("unknown runner step", problems)
 
+    def test_foreground_wait_is_only_tin_read_on_a_mock_recipe_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.json", json.dumps({"v": 1, "steps": [{"id": "x", "op": "click", "target": "x"}]}))
+            entry = {"name": "return", "file": "one.json", "accounts": "mock", "foreground_wait": "tin-read"}
+            suite = suite_of(folder, [entry])
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            suite["recipes"][0]["foreground_wait"] = "settle"
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn('foreground_wait may only be "tin-read"', problems)
+            suite["recipes"][0]["foreground_wait"] = "tin-read"
+            suite["recipes"][0]["accounts"] = "bypass"
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn('foreground_wait "tin-read" needs a mock recipe entry', problems)
+
     def test_the_relay_positive_control_step_needs_the_relay_and_counts_inbox_files(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
@@ -5024,6 +5229,24 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(E2E.summary(results), "1 pass, 1 setup failure")
         self.assertNotIn("setup", E2E.SUCCESS_STATUSES)
 
+    def test_a_failure_without_a_receipt_reports_stderr_before_no_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            recipe = Path(write(folder, "r.wants", "invoke test.open_print_state\n"))
+            log = E2E.RunLog(out / "run.log", secrets_=[], echo=False)
+            context = {"target": "macos", "form_factor": "desktop", "launched": False}
+            with mock.patch.object(E2E, "capture_failure_evidence"):
+                shown = E2E.finish_recipe(
+                    {"name": "r"}, {"name": "r"}, recipe, 2, "",
+                    "error: invoke 'test.open_print_state' not in schema registry\n",
+                    None, "", 0.0, context, None, log, out)
+                empty = E2E.finish_recipe(
+                    {"name": "r"}, {"name": "r"}, recipe, 2, "", "",
+                    None, "", 0.0, context, None, log, out)
+            self.assertEqual(shown["status"], "fail")
+            self.assertIn("not in schema registry", shown["error"])
+            self.assertEqual(empty["error"], "no receipt")
+
 
 LATE_FAKE_CLI = r'''
 import json, sys
@@ -5146,6 +5369,7 @@ class RunEntryTests(unittest.TestCase):
                        "allow_send": False, "env": {}}
             result = E2E.run_entry(1, entry, suite, context, None, log, out)
             self.assertEqual(result["status"], "refused")
+            self.assertEqual(result["evidence_folder"], "01-m")
             self.assertIn("plain.wants", result["error"])
 
     def test_a_failed_recipe_reports_its_step_screenshot_and_tree(self):
@@ -5470,6 +5694,14 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("account-a@example.com", flattened)
         self.assertIn("--stdin", flattened)
+        owner_pin = E2E.mock_account_params()["owner_pin"]
+        self.assertEqual(sum(call[1] == owner_pin for call in calls), 2)
+        self.assertNotIn(owner_pin, flattened)
+        self.assertEqual(calls[6][0], ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"))
+        self.assertEqual(calls[7][0], ("type", "set-pin-first", "--stdin", "--no-read-back"))
+        self.assertEqual(calls[8][0], ("type", "set-pin-again", "--stdin", "--no-read-back"))
+        self.assertEqual(calls[9][0], ("click", "set-pin-done"))
+        self.assertEqual(calls[10][0], ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"))
         self.assertIn("setup-solo", flattened)
         self.assertIn("wait-until", flattened)
         self.assertNotIn("wait_until", flattened)
@@ -6124,17 +6356,17 @@ class KeybindingResolveTests(unittest.TestCase):
 
     def test_keybinding_catalog_resolves_a_listed_chord_to_its_binding_id(self):
         agent = self.CatalogAgent([
-            {"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"},
-            {"id": "menu.eBIRForms/Quit eBIRForms#56", "chord": "cmd-q"},
+            {"id": "menu.Buwiz Forms/Hide Buwiz Forms#57", "chord": "cmd-h"},
+            {"id": "menu.Buwiz Forms/Quit Buwiz Forms#56", "chord": "cmd-q"},
         ])
         value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
                                              E2E.RunLog(None, echo=False))
-        self.assertEqual(value, "menu.eBIRForms/Quit eBIRForms#56")
+        self.assertEqual(value, "menu.Buwiz Forms/Quit Buwiz Forms#56")
         self.assertIsNone(node)
         self.assertEqual(why, "no keybinding has chord cmd-q/ctrl-q")
 
     def test_keybinding_catalog_miss_names_every_requested_chord(self):
-        agent = self.CatalogAgent([{"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"}])
+        agent = self.CatalogAgent([{"id": "menu.Buwiz Forms/Hide Buwiz Forms#57", "chord": "cmd-h"}])
         value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
                                              E2E.RunLog(None, echo=False))
         self.assertIsNone(value)
@@ -6206,6 +6438,429 @@ class AccountsModeEntryTests(unittest.TestCase):
     def test_the_accounts_field_names_only_known_modes(self):
         self.assertTrue(E2E.account_mode_applies({"accounts": ["mock", "test"]}, "mock"))
         self.assertFalse(E2E.account_mode_applies({"accounts": "mock"}, "bypass"))
+
+
+class ExternalSystemTests(unittest.TestCase):
+    def test_windows_android_and_ios_foreground_steps_are_external_until_the_host_lists_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            for target in ("windows", "android", "ios", "macos"):
+                with self.subTest(target=target):
+                    context = {"target": target, "features": []}
+                    self.assertEqual(E2E.external_system_positions(path, context), [0])
+                    context = {"target": target, "features": ["system.foreground"]}
+                    self.assertEqual(E2E.external_system_positions(path, context), [])
+            self.assertEqual(E2E.external_system_positions(path, {"target": "linux", "features": []}), [])
+
+    def test_static_check_accepts_android_foreground_because_the_runner_performs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            recipe = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            suite = suite_of(folder, [{"name": "return", "phone": recipe.name}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertNotIn("system.foreground", problems)
+
+    def test_android_foreground_starts_the_existing_single_task_activity_without_force_stopping_it(self):
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            output = ""
+            if "dumpsys" in command:
+                output = ("topResumedActivity=ActivityRecord{u0 "
+                          "com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t1}")
+            return subprocess.CompletedProcess(command, 0, output, "")
+
+        with mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.android_system_foreground(FakeLog()))
+        start = next(command for command in calls if "am" in command)
+        self.assertIn("com.longbridge.nsh.host/com.longbridge.nsh.DevActivity", start)
+        self.assertNotIn("-S", start)
+
+    def test_windows_foreground_minimizes_before_restore_and_waits_for_focus_return(self):
+        class FakeUser32:
+            def __init__(self):
+                self.calls = []
+                self.iconic = False
+                self.foreground = 77
+
+            def ShowWindow(self, hwnd, command):
+                self.calls.append(("show", hwnd, command))
+                if command == 11:
+                    self.iconic = True
+                    self.foreground = 999
+                elif command == 9:
+                    self.iconic = False
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def GetForegroundWindow(self):
+                return self.foreground
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("foreground", hwnd))
+                self.foreground = hwnd
+                return True
+
+            def keybd_event(self, *args):
+                self.calls.append(("key", args))
+
+        user32 = FakeUser32()
+        log = FakeLog()
+        marks = []
+
+        def return_started():
+            marks.append(list(user32.calls))
+
+        with mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.windows_defocus_refocus(
+                user32, 77, "eBIRForms", log, return_started=return_started))
+        self.assertEqual(marks, [[("show", 77, 11)]])
+        shows = [call for call in user32.calls if call[0] == "show"]
+        self.assertEqual(shows, [("show", 77, 11), ("show", 77, 9)])
+        self.assertIn(("foreground", 77), user32.calls)
+        self.assertEqual([line[1] for line in log.lines], ["defocus", "foreground"])
+
+    def test_windows_restore_gets_its_own_deadline_after_a_slow_minimize(self):
+        class FakeUser32:
+            def __init__(self):
+                self.iconic = False
+                self.foreground = 77
+
+            def ShowWindow(self, hwnd, command):
+                if command == 11:
+                    self.iconic = True
+                    self.foreground = 999
+                elif command == 9:
+                    self.iconic = False
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def GetForegroundWindow(self):
+                return self.foreground
+
+            def SetForegroundWindow(self, hwnd):
+                self.foreground = hwnd
+                return True
+
+            def keybd_event(self, *args):
+                pass
+
+        with mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 9.9, 9.95, 10.0]):
+            self.assertIsNone(E2E.windows_defocus_refocus(FakeUser32(), 77, "Buwiz Forms", FakeLog(), timeout=10))
+
+    def test_windows_host_process_image_is_the_exe_never_the_window_title(self):
+        self.assertTrue(E2E.windows_host_process_image(
+            r"C:\target\debug\nsh-app-nsh-app-ebirforms-d97e3e8f-windows-host.exe"))
+        self.assertFalse(E2E.windows_host_process_image(r"C:\target\debug\eBIRForms.exe"))
+        self.assertFalse(E2E.windows_host_process_image(r"C:\target\debug\cargo.exe"))
+
+    def test_windows_foreground_fails_when_the_window_never_defocuses(self):
+        class NeverMinimizes:
+            def __init__(self):
+                self.calls = []
+
+            def ShowWindow(self, hwnd, command):
+                self.calls.append(("show", hwnd, command))
+
+            def IsIconic(self, hwnd):
+                return False
+
+            def GetForegroundWindow(self):
+                return 77
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("foreground", hwnd))
+                return True
+
+            def keybd_event(self, *args):
+                self.calls.append(("key", args))
+
+        user32 = NeverMinimizes()
+        with mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20]):
+            failure = E2E.windows_defocus_refocus(user32, 77, "eBIRForms", FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not defocus", failure)
+        self.assertNotIn(("foreground", 77), user32.calls)
+
+    def test_mock_tin_read_count_excludes_details_and_posts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log_path = Path(folder) / "mock-account.log"
+            log_path.write_text(
+                "[mock-account] GET /api/tax-profiles\n"
+                "[mock-account] GET /api/tax-profiles/claim-1/details\n"
+                "[mock-account] POST /api/tax-profiles\n"
+                "[mock-account] GET /api/tax-profiles\n",
+                encoding="utf-8")
+            self.assertEqual(E2E.mock_tax_profile_reads(log_path), 2)
+
+    def test_wait_for_mock_tin_read_polls_until_a_new_read_is_logged(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(E2E, "mock_tax_profile_reads", side_effect=[1, 1, 2]) as reads, \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.wait_for_mock_tin_read(
+                {"out": Path(folder)}, FakeLog(), 1, "windows-system"))
+        self.assertEqual(reads.call_count, 3)
+
+    def test_wait_for_mock_tin_read_times_out_without_one(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(E2E, "mock_tax_profile_reads", return_value=1), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 1, 11]):
+            failure = E2E.wait_for_mock_tin_read({"out": Path(folder)}, FakeLog(), 1, "windows-system", timeout=10)
+        self.assertIn("did not re-read", failure)
+
+    def test_external_foreground_waits_for_the_declared_mock_tin_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "mock-account.log").write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+            def marked(*_args, **kwargs):
+                kwargs["return_started"]()
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=marked), \
+                    mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+            waited.assert_called_once()
+            self.assertEqual(waited.call_args.args[2], 1)
+
+    def test_external_foreground_wait_ignores_a_read_started_before_the_return_began(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            log_path = out / "mock-account.log"
+            log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+
+            def before_return(*_args, **kwargs):
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("[mock-account] GET /api/tax-profiles\n")
+                kwargs["return_started"]()
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=before_return), \
+                    mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+            self.assertEqual(waited.call_args.args[2], 2)
+
+    def test_external_foreground_wait_counts_a_fast_read_inside_the_foreground_poll(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            log_path = out / "mock-account.log"
+            log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+
+            def fast_read(*_args, **kwargs):
+                kwargs["return_started"]()
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("[mock-account] GET /api/tax-profiles\n")
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=fast_read):
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+
+    def test_external_foreground_wait_is_a_mock_foreground_contract_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "mock-account.log").write_text("", encoding="utf-8")
+            mock_context = {"target": "windows", "accounts": "mock", "out": out}
+            failure = E2E.perform_external_system("background", mock_context, FakeLog(), foreground_wait="tin-read")
+            self.assertIn("cannot use foreground_wait", failure)
+            bypass_context = {"target": "windows", "accounts": "bypass", "out": out}
+            failure = E2E.perform_external_system("foreground", bypass_context, FakeLog(), foreground_wait="tin-read")
+            self.assertIn("needs the loopback mock account server", failure)
+
+    def test_static_check_accepts_macos_foreground_because_the_runner_performs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            returning = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            staying = write(folder, "stay.json", json.dumps({"v": 1, "steps": [
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            suite = suite_of(folder, [{"name": "return", "desktop": returning.name, "linux": staying.name}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertNotIn("system.foreground", problems)
+            linux_also_returns = suite_of(folder, [{"name": "return", "desktop": returning.name}])
+            problems = "\n".join(E2E.check_suite(linux_also_returns))
+            self.assertIn("linux", problems, "a foreground step in the file linux runs must still fail")
+
+    def test_macos_foreground_activates_the_one_host_process_by_its_unix_id(self):
+        calls = []
+        frontmost = {"value": False}
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            script = command[-1]
+            if script.startswith('tell application "System Events" to set frontmost'):
+                frontmost["value"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return subprocess.CompletedProcess(command, 0, "true" if frontmost["value"] else "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.macos_system_foreground(FakeLog()))
+        activations = [call[-1] for call in calls if call[0] == "/usr/bin/osascript"
+                       and "set frontmost" in call[-1]]
+        self.assertTrue(activations, "System Events was never asked to foreground the process")
+        for script in activations:
+            self.assertIn("unix id is 4242", script)
+        checks = [call[-1] for call in calls if call[0] == "/usr/bin/osascript" and "AXMain" in call[-1]]
+        self.assertTrue(checks, "the key window was never verified")
+        for script in checks:
+            self.assertIn("frontmost of p", script)
+            self.assertIn('attribute "AXMain"', script)
+
+    def test_macos_foreground_defocuses_an_already_frontmost_host_before_activating_it(self):
+        calls = []
+        state = {"frontmost": True, "key": False}
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            script = command[-1]
+            if 'name is "Finder"' in script:
+                state["frontmost"] = False
+                state["key"] = False
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if "set frontmost" in script and "unix id is 4242" in script:
+                state["frontmost"] = True
+                state["key"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if "return frontmost of p" in script:
+                return subprocess.CompletedProcess(command, 0, "true" if state["frontmost"] else "false", "")
+            return subprocess.CompletedProcess(
+                command, 0, "true" if state["frontmost"] and state["key"] else "false", "")
+
+        log = FakeLog()
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.macos_system_foreground(log))
+        scripts = [call[-1] for call in calls if call[0] == "/usr/bin/osascript"]
+        defocused = next(index for index, script in enumerate(scripts) if 'name is "Finder"' in script)
+        activated = next(index for index, script in enumerate(scripts)
+                         if "set frontmost" in script and "unix id is 4242" in script)
+        self.assertLess(defocused, activated)
+        self.assertEqual([line[1] for line in log.lines], ["defocus", "foreground"])
+
+    def test_macos_foreground_times_out_when_frontmost_has_no_key_window(self):
+        state = {"frontmost": False, "key": False}
+
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            script = command[-1]
+            if "set frontmost" in script and "unix id is 4242" in script:
+                state["frontmost"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if "return frontmost of p" in script:
+                return subprocess.CompletedProcess(command, 0, "true" if state["frontmost"] else "false", "")
+            return subprocess.CompletedProcess(
+                command, 0, "true" if state["frontmost"] and state["key"] else "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20]):
+            failure = E2E.macos_system_foreground(FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not foreground", failure)
+        self.assertTrue(state["frontmost"], "the process did come to the front; only the key window was missing")
+
+    def test_macos_foreground_a_ps_timeout_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, 10)
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("could not scan the host processes", failure)
+
+    def test_macos_foreground_without_a_host_process_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("no running app host process", failure)
+
+    def test_macos_foreground_with_several_host_processes_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(
+                    command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n"
+                                "4343 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("several host processes", failure)
+
+    def test_macos_host_scan_ignores_shells_and_keeps_a_host_path_with_a_space_whole(self):
+        def fake_run(command, **kwargs):
+            lines = (
+                # `comm` names the process executable without its arguments: the launch chain's shells are not the app.
+                "4100 bash\n"
+                "4101 /bin/bash\n"
+                # The one real host, installed below a directory whose name contains a space.
+                "4242 /Users/x/target folder/debug/nsh-app-y-macos-host\n"
+            )
+            return subprocess.CompletedProcess(command, 0, lines, "")
+
+        with mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            self.assertEqual(E2E.macos_host_pids(), [4242])
+
+    def test_macos_foreground_an_osascript_refusal_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            return subprocess.CompletedProcess(command, 1, "", "not allowed assistive access")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("not allowed assistive access", failure)
+
+    def test_macos_foreground_times_out_when_the_process_stays_in_the_background(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            return subprocess.CompletedProcess(command, 0, "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20, 20, 30, 30, 40]):
+            failure = E2E.macos_system_foreground(FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not foreground", failure)
 
 
 class FakeLog:

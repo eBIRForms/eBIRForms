@@ -357,6 +357,10 @@
           "type": "string",
           "default": ""
         },
+        "source_index": {
+          "type": "integer",
+          "minimum": 0
+        },
         "text": {
           "type": "string"
         },
@@ -659,6 +663,10 @@
         "id": {
           "type": "string",
           "default": ""
+        },
+        "source_index": {
+          "type": "integer",
+          "minimum": 0
         },
         "name": {
           "type": "string",
@@ -1758,6 +1766,23 @@
             "width": {
               "type": "integer",
               "minimum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prefix"
+          ],
+          "properties": {
+            "type": {
+              "const": "without_prefix"
+            },
+            "prefix": {
+              "type": "string",
+              "minLength": 1
             }
           }
         }

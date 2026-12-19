@@ -1,4 +1,4 @@
-// F8-7: the menu's Sign Out (eBIRForms > Sign Out) is Settings › Account's sign-out: the Buwiz session closes, the account gate comes
+// F8-7: the menu's Sign Out (Buwiz Forms > Sign Out) is Settings › Account's sign-out: the Buwiz session closes, the account gate comes
 // back and every screen's state is put back for the next session (app.lockCloud runs the session-change resets). It used to only set
 // the gate flag, so a half-typed Settings search outlived the sign-out. DesktopDemo with a sign-out that needs no network.
 import { expect, open, test } from "nsh/test";
@@ -15,7 +15,7 @@ test("desktop: the menu's Sign Out brings the gate back and leaves nothing half 
   await app.waitFor("text:settings search=juana");
   expect(app.shows("text:gate=open")).toBe(true);
 
-  await app.press("id:run:eBIRForms > Sign Out");
+  await app.press("id:run:Buwiz Forms > Sign Out");
   await app.waitFor("text:gate=closed");
   // The gate opens on its first page (the sign-in starts over whichever way the gate came back).
   await app.waitFor("id:gate-start");

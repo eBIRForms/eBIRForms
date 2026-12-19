@@ -1,0 +1,64 @@
+{
+ "v": 1,
+ "accounts": "mock",
+ "description": "macOS native print sheet guards: double-present no-op while NSPrintOperation sheet is attached, and sheet dismissal when the app locks with a print sheet attached. Run with `just e2e macos print-mac-guards` in the runner's dry-run test environment.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 3,
+  "code": "2551Q"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-2551q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2551q",
+   "file": "print-apple-fill.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-mac-double-present",
+   "macos": "print-mac-double-present.json",
+   "required": true
+  },
+  {
+   "name": "print-mac-cancel",
+   "macos": "print-mac-cancel.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-mac-panel-absent-after-cancel",
+   "macos": "print-mac-panel-absent.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-mac-lock-dismiss",
+   "macos": "print-mac-lock-dismiss.json",
+   "required": true
+  },
+  {
+   "name": "print-mac-panel-absent-after-lock",
+   "macos": "print-mac-panel-absent.json",
+   "plane": "data",
+   "required": true
+  }
+ ]
+}

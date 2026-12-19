@@ -104,8 +104,8 @@ pub(crate) fn isolate() -> bool {
         + &String::from_utf8_lossy(&output.stderr);
     assert!(
         output.status.success() && log.contains("1 passed"),
-        "child run of {name} failed or never ran: {}",
-        log.lines().last().unwrap_or_default()
+        "child run of {name} failed or never ran (status: {})\n{log}",
+        output.status
     );
     true
 }

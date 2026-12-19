@@ -28,12 +28,14 @@ use skrifa::MetadataProvider as _;
 use crate::ops::{Op, PageOps};
 use crate::{TextAlign, TextAnchor};
 
-const ARIMO_NORMAL: &[u8] = include_bytes!("../fonts/arimo-latin-wght-normal.ttf");
-const ARIMO_ITALIC: &[u8] = include_bytes!("../fonts/arimo-latin-wght-italic.ttf");
-const TINOS_400: &[u8] = include_bytes!("../fonts/tinos-latin-400-normal.ttf");
-const TINOS_700: &[u8] = include_bytes!("../fonts/tinos-latin-700-normal.ttf");
-const ARIMO_FALLBACK_NORMAL: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-normal.ttf");
-const ARIMO_FALLBACK_ITALIC: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-italic.ttf");
+pub(crate) const ARIMO_NORMAL: &[u8] = include_bytes!("../fonts/arimo-latin-wght-normal.ttf");
+pub(crate) const ARIMO_ITALIC: &[u8] = include_bytes!("../fonts/arimo-latin-wght-italic.ttf");
+pub(crate) const TINOS_400: &[u8] = include_bytes!("../fonts/tinos-latin-400-normal.ttf");
+pub(crate) const TINOS_700: &[u8] = include_bytes!("../fonts/tinos-latin-700-normal.ttf");
+pub(crate) const ARIMO_FALLBACK_NORMAL: &[u8] =
+    include_bytes!("../fonts/arimo-symbols-fallback-normal.ttf");
+pub(crate) const ARIMO_FALLBACK_ITALIC: &[u8] =
+    include_bytes!("../fonts/arimo-symbols-fallback-italic.ttf");
 const FALLBACK_FAMILY: &str = "Arimo Symbols Fallback";
 
 #[derive(Debug, thiserror::Error)]

@@ -9,7 +9,7 @@
 //! `macos-candidate-runtime-observation-v1.schema.json`; these types do not
 //! expose a broader generated schema.
 
-use crate::html_output::PdfValidationReport;
+use crate::pdf_output::PdfValidationReport;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq)]

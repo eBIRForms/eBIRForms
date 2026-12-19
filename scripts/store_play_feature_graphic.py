@@ -14,7 +14,7 @@ from pathlib import Path
 
 WIDTH = 1024
 HEIGHT = 500
-APP_NAME = "eBIRForms by Buwiz"
+APP_NAME = "Buwiz Forms"
 TAGLINE = "Prepare, check, print and file Philippine BIR tax returns."
 BACKGROUND = (244, 244, 246, 255)
 INK = (24, 24, 27, 255)
@@ -89,7 +89,7 @@ class FeatureGraphicTests(unittest.TestCase):
             self.assertEqual(result.convert("RGB").getpixel((WIDTH - 50, 250))[:1], (200,))
 
     def test_text_is_only_name_and_tagline(self):
-        self.assertEqual(APP_NAME, "eBIRForms by Buwiz")
+        self.assertEqual(APP_NAME, "Buwiz Forms")
         self.assertEqual(TAGLINE, "Prepare, check, print and file Philippine BIR tax returns.")
 
 

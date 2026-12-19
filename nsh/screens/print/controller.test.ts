@@ -37,7 +37,7 @@ class FakeWindow implements WindowLike {
   }
 }
 
-function world(nativePreview?: (key: string, title: string, requestId: string) => Promise<void>) {
+function world() {
   const windows = new Map<string, FakeWindow>();
   const opened: FakeWindow[] = [];
   const closedKeys: string[] = [];
@@ -45,8 +45,7 @@ function world(nativePreview?: (key: string, title: string, requestId: string) =
   const previews = new Map<string, { title: string; revision: number }>();
   const state = { route: returnOf(3) as { view: string; params: Record<string, unknown> }, chrome: true, refuseOpen: false, mainHooked: 0 };
   const host = createPreviewHost({
-    available: !nativePreview,
-    androidPreview: nativePreview,
+    available: true,
     windows: {
       get: (id) => windows.get(id) ?? null,
       open: (id, title) => {
@@ -74,95 +73,6 @@ function world(nativePreview?: (key: string, title: string, requestId: string) =
     ({ kind, key, requestId: `${key}-${revision}`, title: `BIR Form ${key} — Juana Santos`, renderKey: `print-state-v1:${kind}-${revision}`, revision, pages: 2, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 0.88, message: null }) as PrintEvent;
   return { host, windows, opened, closedKeys, toasts, previews, state, event };
 }
-
-test("Android system preview needs no second window and does not follow updates", async () => {
-  const calls: string[] = [];
-  const w = world(async (key, title) => { calls.push(`${key}: ${title}`); });
-  w.host.hear(w.event("open", "2551Q", 1));
-  w.host.hear(w.event("update", "2551Q", 2));
-  await Promise.resolve();
-  expect(calls.length).toBe(1);
-  expect(calls[0]).toBe("2551Q: BIR Form 2551Q · Q3 2026");
-  expect(calls[0].includes(TIN)).toBe(false);
-  expect(calls[0].includes("Juana Santos")).toBe(false);
-  expect(w.opened.length).toBe(0);
-  expect(w.closedKeys.length).toBe(0);
-  expect(w.toasts.length).toBe(0);
-});
-
-test("Android system preview refuses requests behind the lock", () => {
-  let calls = 0;
-  const w = world(async () => { calls++; });
-  w.state.chrome = false;
-  w.host.hear(w.event("open", "2551Q", 1));
-  expect(calls).toBe(0);
-  expect(w.closedKeys).toEqual(["2551Q"]);
-});
-
-test("Android system preview ends when its return is left", async () => {
-  const w = world(async () => {});
-  w.host.hear(w.event("open", "2551Q", 1));
-  await Promise.resolve();
-  w.host.leftReturn(null);
-  expect(w.closedKeys).toEqual(["2551Q"]);
-});
-
-test("closing all previews cancels an Android job after native opening has settled", async () => {
-  const w = world(async () => {});
-  w.host.closeAll();
-  expect(w.closedKeys).toEqual([]);
-  w.host.hear(w.event("open", "2551Q", 1));
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  w.state.chrome = false;
-  w.host.closeAll();
-  expect(w.closedKeys).toEqual(["2551Q"]);
-  w.host.closeAll();
-  expect(w.closedKeys).toEqual(["2551Q"]);
-  expect(w.toasts).toEqual([]);
-});
-
-test("closing all previews cancels an Android preview that is still loading", async () => {
-  let reject!: (error: Error) => void;
-  const w = world(() => new Promise<void>((_, no) => { reject = no; }));
-  w.host.hear(w.event("open", "2551Q", 1));
-  w.state.chrome = false;
-  w.host.closeAll();
-  expect(w.closedKeys).toEqual(["2551Q"]);
-  reject(new Error("Android print preview was superseded or closed."));
-  await Promise.resolve();
-  expect(w.toasts).toEqual([]);
-});
-
-test("Android system preview reports a native failure without deleting its sheet", async () => {
-  const w = world(async () => { throw new Error("Activity lookup blocked"); });
-  w.host.hear(w.event("open", "2551Q", 1));
-  await Promise.resolve();
-  expect(w.toasts).toEqual(["Print preview could not open: Activity lookup blocked"]);
-  expect(w.closedKeys.length).toBe(0);
-  w.state.chrome = false;
-  w.host.closeAll();
-  expect(w.closedKeys).toEqual(["2551Q"]);
-});
-
-test("Android: session changes preserve the new same-form owner and pass distinct native request identities", async () => {
-  const pending: { requestId: string; reject(error: Error): void }[] = [];
-  const w = world((_key, _title, requestId) => new Promise<void>((_resolve, reject) => pending.push({ requestId, reject })));
-  w.host.hear(w.event("open", "2551Q", 1));
-  w.host.closeAll();
-  w.host.hear(w.event("open", "2551Q", 2));
-  expect(pending[0].requestId === pending[1].requestId).toBe(false);
-  pending[0].reject(new Error("Old session's print failed"));
-  await Promise.resolve();
-  expect(w.toasts).toEqual([]);
-  expect(w.closedKeys).toEqual(["2551Q"]);
-  pending[1].reject(new Error("New print failed"));
-  await Promise.resolve();
-  expect(w.toasts).toEqual(["Print preview could not open: New print failed"]);
-  w.host.closeAll();
-  expect(w.closedKeys).toEqual(["2551Q", "2551Q"]);
-});
 
 test("the window belongs to the return it was asked on, and asking again for that return focuses it", () => {
   const w = world();
@@ -298,8 +208,11 @@ test("a window that cannot open says so and leaves nothing behind; a device with
   expect(w.closedKeys[w.closedKeys.length - 1]).toBe("1601C");
 });
 
-/** A phone: no second window; the system print sheet settles when dismissed or finished. */
-function phone() {
+/**
+ * A phone: no second window; the system print UI settles when dismissed or finished. iOS hands the host a dismiss hook; Android has
+ * none, because closing the request on the Rust side cancels its system print preview.
+ */
+function phone({ dismissHook = true }: { dismissHook?: boolean } = {}) {
   const closedKeys: string[] = [];
   const current = new Map<string, string>();
   let sequence = 0;
@@ -313,10 +226,14 @@ function phone() {
       new Promise<void>((resolve, reject) => {
         settle = { resolve: () => { if (current.get(key) === requestId) state.sheetUp = false; resolve(); }, reject };
       }),
-    dismissNative: () => {
-      state.dismissed++;
-      state.sheetUp = false;
-    },
+    ...(dismissHook
+      ? {
+          dismissNative: () => {
+            state.dismissed++;
+            state.sheetUp = false;
+          },
+        }
+      : {}),
     print: {
       closed: (key, requestId) => {
         closedKeys.push(key);
@@ -459,4 +376,74 @@ test("phone: an open event queued before the session ended cannot reopen a sheet
   pending.resolve();
   await p.tick();
   expect(p.state.sheetUp).toBe(false);
+});
+
+test("phone: a second request while a sheet is up ends the first one before the next is shown", async () => {
+  for (const dismissHook of [true, false]) {
+    const p = phone({ dismissHook });
+    p.open("1601C");
+    const first = p.settle();
+    p.state.sheetUp = true;
+    p.open("2551Q");
+    // The first request is closed on the Rust side (Android cancels its preview there); iOS also takes its sheet down.
+    expect(p.closedKeys).toEqual(["1601C"]);
+    expect(p.state.dismissed).toBe(dismissHook ? 1 : 0);
+    expect(p.settle() === first).toBe(false);
+    first.resolve();
+    await p.tick();
+    expect(p.closedKeys).toEqual(["1601C"]);
+    p.settle().resolve();
+    await p.tick();
+    expect(p.closedKeys).toEqual(["1601C", "2551Q"]);
+  }
+});
+
+test("phone without a dismiss hook (Android): a lock or leaving the return closes the request on the Rust side", async () => {
+  const p = phone({ dismissHook: false });
+  p.open("1601C");
+  p.host.leftReturn(null);
+  expect(p.closedKeys).toEqual(["1601C"]);
+  p.settle().resolve();
+  await p.tick();
+  expect(p.closedKeys).toEqual(["1601C"]);
+  p.open("2551Q");
+  p.state.chrome = false;
+  p.host.closeAll();
+  expect(p.closedKeys).toEqual(["1601C", "2551Q"]);
+  expect(p.state.dismissed).toBe(0);
+});
+
+test("phone: the e2e marker names the preview whose sheet is up, and a newer preview clears it until its own sheet shows", async () => {
+  const shown = new Set<string>();
+  const marks: (string | null)[] = [];
+  const host = createPreviewHost({
+    available: false,
+    windows: { get: () => null, open: () => { throw new Error("no window on a phone"); } },
+    nativePreview: () => new Promise<void>(() => {}),
+    dismissNative: () => {},
+    nativeShown: (requestId) => shown.has(requestId),
+    nativePreviewShown: (key) => void marks.push(key),
+    print: { closed: () => {}, current: () => true, reset: () => {} },
+    previews: { apply: () => {}, get: () => undefined, remove: () => {} },
+    route: () => returnOf(3),
+    period: () => null,
+    chromeVisible: () => true,
+    toast: () => {},
+    errorText: (error) => String(error),
+  });
+  const open = (key: string, requestId: string) =>
+    host.hear({ kind: "open", key, requestId, title: `BIR Form ${key}`, renderKey: "print-state-v1:test", revision: 1, pages: 1, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 1, message: null } as PrintEvent);
+  const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 150));
+  open("sheet-a", "request-a");
+  shown.add("request-a");
+  await wait();
+  expect(marks.at(-1)).toBe("sheet-a");
+  open("sheet-b", "request-b");
+  expect(marks.at(-1)).toBeNull();
+  shown.delete("request-a");
+  shown.add("request-b");
+  await wait();
+  expect(marks.at(-1)).toBe("sheet-b");
+  host.closeAll();
+  expect(marks.at(-1)).toBeNull();
 });

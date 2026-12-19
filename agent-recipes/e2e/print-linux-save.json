@@ -1,0 +1,62 @@
+{
+ "v": 1,
+ "name": "print-linux-save",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "open-preview",
+   "op": "click",
+   "target": "fp-print",
+   "needs": ["form-page"]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 30000,
+   "needs": ["open-preview"]
+  },
+  {
+   "id": "loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": ["window"]
+  },
+  {
+   "id": "page",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 30000,
+   "screenshot": true,
+   "needs": ["loaded"]
+  },
+  {
+   "id": "save",
+   "op": "click",
+   "target": "print-save-pdf",
+   "needs": ["page"]
+  },
+  {
+   "id": "saved",
+   "op": "wait_until",
+   "target": "print-note",
+   "name": "Saved BIR Form 2551Q.pdf",
+   "timeout_ms": 20000,
+   "needs": ["save"]
+  },
+  {
+   "id": "shot-saved",
+   "op": "screenshot",
+   "path": "print-linux-save.png",
+   "screenshot": true,
+   "needs": ["saved"]
+  }
+ ]
+}

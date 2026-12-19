@@ -452,7 +452,21 @@ fn html_oracle_goldens_are_current() {
         let native_pages = bir_sheet::layout(&filled)
             .unwrap_or_else(|error| panic!("{} {} layout: {error}", sample.slug, sample.sample))
             .len();
-        if native_pages != capture.page_count {
+        let departure = NATIVE_PAGE_COUNTS
+            .iter()
+            .find(|(slug, name, ..)| *slug == sample.slug && *name == sample.sample);
+        if let Some((_, _, pages, why)) = departure {
+            assert_eq!(
+                native_pages, *pages,
+                "{} {}: {why}",
+                sample.slug, sample.sample
+            );
+            assert_ne!(
+                native_pages, capture.page_count,
+                "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
+                sample.slug, sample.sample
+            );
+        } else if native_pages != capture.page_count {
             page_count_failures.push(format!(
                 "{} {}: native {native_pages}, oracle {}",
                 sample.slug, sample.sample, capture.page_count
@@ -571,6 +585,650 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
     out
 }
 
+/// Cells where native print departs from the HTML oracle because the HTML
+/// print is wrong there (owner decision 2026-12-16: native is checked for
+/// its own consistency, not against the HTML). Each entry pins the exact
+/// text and size native prints: (sample, cell, native text, size pt, why).
+/// Samples whose native print has a different page count from the oracle's:
+/// form, sample, native pages, reason.
+const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[(
+    "2200an-2018",
+    "2200AN-06302025",
+    2,
+    "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
+)];
+
+const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
+    (
+        "2200M-03132025",
+        "p2c197",
+        "SAND AND...",
+        8.55,
+        "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200M-03142025",
+        "p2c197",
+        "SAND AND...",
+        8.55,
+        "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200P-03132025",
+        "p2c99",
+        "BATANGA...",
+        6.98,
+        "text shortened to fit its box prints at the size of its table row",
+    ),
+    (
+        "2200P-03132025",
+        "p2c100",
+        "10,000.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c101",
+        "2,500.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c102",
+        "12,500.01",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c108",
+        "125,000.10",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c244",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c245",
+        "0.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c247",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c248",
+        "1,000.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c376",
+        "999",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c380",
+        "BATAAN",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c390",
+        "998",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c405",
+        "127,318.60",
+        7.75,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c99",
+        "BATANGA...",
+        6.98,
+        "text shortened to fit its box prints at the size of its table row",
+    ),
+    (
+        "2200P-03142025",
+        "p2c100",
+        "10,000.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c101",
+        "2,500.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c102",
+        "12,500.01",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c108",
+        "125,000.10",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c244",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c245",
+        "0.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c247",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c248",
+        "1,000.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c376",
+        "999",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c380",
+        "BATAAN",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c405",
+        "126,100.10",
+        7.75,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "1801-06052025",
+        "p1c42",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c44",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c47",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c49",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c53",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c42",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c44",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c47",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c49",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c53",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c42",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c44",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c47",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c49",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c53",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-062022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-062022",
+        "p1c4",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-072022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-072022",
+        "p1c5",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-082022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-082022",
+        "p1c5",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-092022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-092022",
+        "p1c5",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+];
+
+/// The oracle cells with the sheet's `without_prefix` rewrites applied. The
+/// oracle printed the whole typed code in a box that prints the code's prefix
+/// itself; native prints what follows the prefix, at the box's own type size
+/// (the fit, the size and the blank box are pinned in
+/// `tests/printed_code_prefix.rs`).
+fn with_printed_prefixes_dropped(
+    data: &bir_sheet::SheetData,
+    expected: &BTreeMap<String, GoldenCell>,
+) -> BTreeMap<String, GoldenCell> {
+    let mut expected = expected.clone();
+    for rewrite in &data.writer_cells.rewrites {
+        let bir_sheet::derived::WriterRewrite::WithoutPrefix { prefix } = &rewrite.rewrite else {
+            continue;
+        };
+        let cells = data
+            .writer_cells
+            .joins
+            .iter()
+            .filter(|join| join.writer_key == rewrite.writer_key)
+            .flat_map(|join| &join.html_ids);
+        for cell in cells {
+            let Some(oracle) = expected.get(cell).cloned() else {
+                continue;
+            };
+            let rest = oracle
+                .text
+                .strip_prefix(prefix.as_str())
+                .unwrap_or(&oracle.text);
+            if rest.is_empty() {
+                expected.remove(cell);
+                continue;
+            }
+            let own_size = data
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|candidate| candidate.id == *cell)
+                .and_then(|candidate| candidate.inputs.first())
+                .map(|input| input.style.size);
+            expected.insert(
+                cell.clone(),
+                GoldenCell {
+                    text: rest.to_string(),
+                    font_size_pt: own_size,
+                    slots: oracle.slots,
+                },
+            );
+        }
+    }
+    expected
+}
+
+/// Cells that print at the size of their table row. The one-line values of
+/// a row share the smallest size that a text or an amount of the row needs,
+/// so these cells print the oracle's text at that size, not the oracle's:
+/// (sample, row size pt, cells).
+const ROW_SIZE_CELLS: &[(&str, f64, &[&str])] = &[
+    ("1701MS-122025", 8.55, &["p1c85", "p1c90", "p1c92"]),
+    ("1701MS-122025-special", 8.55, &["p1c85"]),
+    (
+        "1706-03152025_T123456",
+        8.55,
+        &[
+            "p2c40", "p2c42", "p2c43", "p2c44", "p2c45", "p2c47", "p2c50", "p2c51", "p2c52",
+        ],
+    ),
+    (
+        "2200M-03132025",
+        8.55,
+        &["p2c101", "p2c106", "p2c107", "p2c200"],
+    ),
+    (
+        "2200M-03142025",
+        8.55,
+        &["p2c101", "p2c106", "p2c107", "p2c200"],
+    ),
+    (
+        "2200P-03132025",
+        8.55,
+        &[
+            "p2c377", "p2c379", "p2c382", "p2c389", "p2c391", "p2c393", "p2c394", "p2c395",
+            "p2c403",
+        ],
+    ),
+    (
+        "2200P-03142025",
+        8.55,
+        &["p2c377", "p2c379", "p2c382", "p2c389"],
+    ),
+    (
+        "2200S-06292025",
+        8.8,
+        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
+    ),
+    (
+        "2200S-06302025",
+        8.8,
+        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
+    ),
+];
+
+/// The oracle cells with each cell of this sample that follows its row put
+/// in at the row's size, where native prints the oracle's text at that size.
+fn with_row_sizes(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, size, cells) in ROW_SIZE_CELLS.iter().filter(|(name, ..)| *name == sample) {
+        for cell in *cells {
+            let (Some(oracle), Some(native)) = (expected.get(*cell), actual.get(*cell)) else {
+                continue;
+            };
+            if native.text == oracle.text
+                && native.font_size_pt == Some(*size)
+                && oracle.font_size_pt != Some(*size)
+                && native.slots.is_none()
+                && oracle.slots.is_none()
+            {
+                matched.insert((*name, *cell));
+                expected.insert((*cell).to_string(), native.clone());
+            }
+        }
+    }
+    expected
+}
+
+/// Cells where the taxpayer types a peso amount as a plain number and native
+/// prints it like the amounts beside it: grouped in thousands, with two
+/// decimals where the form prints centavos. The oracle HTML shows the digits
+/// as typed. Each entry names a sample, whether its form prints centavos, and
+/// the cells by id; a continuation row's clone of a cell (`cont_..._<id>`)
+/// counts as that cell.
+const TYPED_AMOUNT_CELLS: &[(&str, bool, &[&str])] = &[
+    ("1702MX-0625-fiscal", false, &["p3c51", "p3c53"]),
+    (
+        "1702MX-1225",
+        false,
+        &[
+            "p2c163", "p2c165", "p2c191", "p2c193", "p3c50", "p3c51", "p3c52", "p3c53", "p3c62",
+            "p3c63", "p3c148", "p3c149",
+        ],
+    ),
+    (
+        "1702MX-1225-sched6",
+        false,
+        &[
+            "p2c163", "p2c165", "p2c191", "p2c193", "p3c50", "p3c51", "p3c52", "p3c53", "p3c62",
+            "p3c63", "p3c148", "p3c149",
+        ],
+    ),
+    ("1800-03102025", true, &["p2c179", "p2c180"]),
+    (
+        "1800-03112025",
+        true,
+        &[
+            "p2c179", "p2c180", "p2c184", "p2c185", "p2c189", "p2c190", "p2c194", "p2c195",
+            "p2c199", "p2c200",
+        ],
+    ),
+    (
+        "1801-06052025",
+        true,
+        &["p2c115", "p2c116", "p2c142", "p2c143"],
+    ),
+    (
+        "1801-09152025",
+        true,
+        &["p2c115", "p2c116", "p2c119", "p2c120", "p2c142", "p2c143"],
+    ),
+    (
+        "1801-09162025",
+        true,
+        &[
+            "p2c115", "p2c116", "p2c119", "p2c120", "p2c142", "p2c143", "p2c151", "p2c152",
+        ],
+    ),
+];
+
+/// A number typed without separators, as native prints a peso amount.
+fn typed_amount_print(typed: &str, centavos: bool) -> Option<String> {
+    let (whole, cents) = typed.split_once('.').unwrap_or((typed, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let plain = !whole.is_empty()
+        && digits(whole)
+        && digits(cents)
+        && cents.len() <= 2
+        && !typed.ends_with('.')
+        && (whole.len() == 1 || !whole.starts_with('0'))
+        && (centavos || cents.is_empty());
+    if !plain {
+        return None;
+    }
+    let mut print = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index).is_multiple_of(3) {
+            print.push(',');
+        }
+        print.push(digit);
+    }
+    if centavos {
+        print.push_str(&format!(".{cents:0<2}"));
+    }
+    Some(print)
+}
+
+/// The oracle cells with each typed amount of this sample as native prints
+/// it, where native prints exactly that amount at the oracle's size.
+fn with_typed_amounts(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, centavos, cells) in TYPED_AMOUNT_CELLS
+        .iter()
+        .filter(|(name, ..)| *name == sample)
+    {
+        for cell in *cells {
+            let clone = format!("_{cell}");
+            let ids: Vec<String> = expected
+                .keys()
+                .filter(|id| *id == cell || (id.starts_with("cont_") && id.ends_with(&clone)))
+                .cloned()
+                .collect();
+            for id in ids {
+                let oracle = &expected[&id];
+                let (Some(print), Some(native)) =
+                    (typed_amount_print(&oracle.text, *centavos), actual.get(&id))
+                else {
+                    continue;
+                };
+                if print != oracle.text
+                    && native.text == print
+                    && native.font_size_pt == oracle.font_size_pt
+                    && native.slots.is_none()
+                    && oracle.slots.is_none()
+                {
+                    matched.insert((*name, *cell));
+                    expected.insert(id, native.clone());
+                }
+            }
+        }
+    }
+    expected
+}
+
+/// The oracle cells with each native departure for this sample put in,
+/// after checking native prints exactly the pinned text and size there
+/// and that the pinned cell has no comb slots.
+fn with_native_departures(
+    sample: &str,
+    expected: &BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    let mut expected = expected.clone();
+    for (name, cell, text, size, why) in NATIVE_DEPARTURES
+        .iter()
+        .filter(|(name, ..)| *name == sample)
+    {
+        let native = actual
+            .get(*cell)
+            .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
+        assert_eq!(native.text, *text, "{sample} {cell}: {why}");
+        assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
+        assert!(
+            native.slots.is_none(),
+            "{sample} {cell}: native departure must not be a comb cell ({why})"
+        );
+        matched.insert((*name, *cell));
+        expected.insert((*cell).to_string(), native.clone());
+    }
+    expected
+}
+
 fn diff_cells(
     expected: &BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
@@ -601,6 +1259,9 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut failed_forms = BTreeSet::new();
     let mut failures = Vec::new();
     let mut errors = Vec::new();
+    let mut matched_departures = BTreeSet::new();
+    let mut matched_typed_amounts = BTreeSet::new();
+    let mut matched_row_sizes = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -637,7 +1298,26 @@ fn sheet_fill_matches_html_oracle_goldens() {
             sample.slug, sample.sample
         );
         let actual = sheet_cells(&filled);
-        let cell_diff = diff_cells(&expected.cells, &actual);
+        let oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
+        let expected_cells = with_native_departures(
+            &sample.sample,
+            &oracle_cells,
+            &actual,
+            &mut matched_departures,
+        );
+        let expected_cells = with_typed_amounts(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_typed_amounts,
+        );
+        let expected_cells = with_row_sizes(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_row_sizes,
+        );
+        let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
         let coverage_diff = unprinted != expected.unprinted_keys;
@@ -672,6 +1352,21 @@ fn sheet_fill_matches_html_oracle_goldens() {
         failures.join("\n"),
     )
     .unwrap();
+    let unmatched_departures: Vec<_> = NATIVE_DEPARTURES
+        .iter()
+        .filter(|(sample, cell, ..)| !matched_departures.contains(&(*sample, *cell)))
+        .map(|(sample, cell, ..)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_departures.is_empty(),
+        "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
+    );
+    let unmatched_typed_amounts: Vec<_> = TYPED_AMOUNT_CELLS
+        .iter()
+        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_typed_amounts.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
     assert!(
         failures.is_empty(),
         "{} samples differ: {}",
@@ -680,5 +1375,19 @@ fn sheet_fill_matches_html_oracle_goldens() {
             "
 "
         )
+    );
+    assert!(
+        unmatched_typed_amounts.is_empty(),
+        "stale TYPED_AMOUNT_CELLS entries matched no cell: {unmatched_typed_amounts:?}"
+    );
+    let unmatched_row_sizes: Vec<_> = ROW_SIZE_CELLS
+        .iter()
+        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_row_sizes.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_row_sizes.is_empty(),
+        "stale ROW_SIZE_CELLS entries matched no cell: {unmatched_row_sizes:?}"
     );
 }

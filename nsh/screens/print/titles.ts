@@ -1,5 +1,5 @@
-// What the preview window says and does with the form page, in pure functions (no UI): its id and title, and which
-// return it belongs to.
+// What the preview window says and does with the form page, in pure functions (no UI): its id, title, which return it
+// belongs to, and its zoom math.
 import type { FormTarget } from "../form/FormPage";
 
 /** What a device with no second window says (a phone). */
@@ -46,6 +46,19 @@ export function formIdentity(route: RouteLike): string | null {
   const target = route.params.target as FormTarget | undefined;
   if (!target || typeof target !== "object") return null;
   return [target.formCode, target.tin, target.year, target.period, target.mode === "sample" ? "sample" : "return"].join("|");
+}
+
+/** Fit width in the sheet's page: the page's width less this much (24 each side), within these factors of the sheet. */
+const FIT_GUTTER = 48;
+const FIT_MIN = 0.3;
+const FIT_MAX = 2.5;
+
+/**
+ * The zoom factor Fit width gives a sheet `sheetWidth` wide in a page `pageWidth` wide (both in CSS pixels),
+ * so the toolbar says the zoom the page shows and steps from it.
+ */
+export function fitZoom(pageWidth: number, sheetWidth: number): number {
+  return Math.max(FIT_MIN, Math.min(FIT_MAX, (pageWidth - FIT_GUTTER) / sheetWidth));
 }
 
 /** The file name of a path, for "Saved Juana.pdf". */

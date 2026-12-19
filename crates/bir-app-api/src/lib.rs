@@ -6,6 +6,7 @@
 //! UI-free copy of the gpui-shell host types: `bir-shell` adapts the module to
 //! the real gpui-shell, and the NSH door calls it directly.
 
+pub mod account_confirmations_module;
 pub mod account_gate;
 #[cfg(feature = "agent")]
 pub mod agent;
@@ -23,15 +24,19 @@ pub mod host_lock;
 pub mod hotkey_combo;
 pub mod legacy_import_module;
 pub mod logging;
+pub mod native_print;
 pub mod open_room;
 pub mod owner_lock_module;
-pub mod packaged;
+pub mod print_control;
+#[cfg(any(test, feature = "print-oracle"))]
 pub mod print_fonts;
+#[cfg(any(test, feature = "print-oracle"))]
 pub mod print_sheet;
 pub mod room_session;
 pub mod screen_form_module;
 pub mod send_state;
 pub mod session;
+#[cfg(any(test, feature = "print-oracle"))]
 pub mod static_html;
 pub mod tax_profile_module;
 #[cfg(test)]

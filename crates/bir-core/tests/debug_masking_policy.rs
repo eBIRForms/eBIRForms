@@ -112,7 +112,7 @@ fn taxpayer_pii_types_never_derive_debug() {
             "Form2200ANOtherGood",
         ),
         ("crates/bir-submit/src/client.rs", "SubmitConfig"),
-        ("crates/bir-print/src/html_output.rs", "HtmlOutputError"),
+        ("crates/bir-print/src/pdf_output.rs", "HtmlOutputError"),
         ("crates/bir-core/src/profile.rs", "CorDocumentRef"),
         (
             "crates/bir-core/src/calendar_rules.rs",

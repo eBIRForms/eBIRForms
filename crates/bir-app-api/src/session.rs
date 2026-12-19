@@ -11,8 +11,10 @@
 //! file work, the network, `Database::open` and its migrations, a thread join, an import's copy
 //! or swap. Opening runs unlocked and commits by compare-and-swap on the epoch.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use bir_core::db::Database;
 use bir_core::rooms::RoomId;
@@ -45,7 +47,7 @@ pub enum OpenWhy {
     Launch,
     SignIn,
     TryAgain,
-    /// The palette's "Look again for data from the first eBIRForms app" after it staged the
+    /// The palette's "Look again for data from the first Buwiz Forms app" after it staged the
     /// legacy database: unlike a plain Try again there IS new evidence on disk, so the same-owner
     /// no-op (X1) does not apply — the claim must run now, in this open, not after a relaunch.
     LookAgain,
@@ -95,6 +97,7 @@ pub enum Phase {
         owner: Owner,
         engine: u64,
         why: OpenWhy,
+        worker_generation: u64,
     },
     Open {
         owner: Owner,
@@ -300,6 +303,8 @@ pub enum Reason {
 struct CloseOutcome {
     /// The phase's room, dropped after the lock is released.
     pub dropped: Option<OpenRoom>,
+    /// The cleanup ordering token registered under SESSION for the dropped room.
+    close_cleanup: Option<Arc<CloseCleanupCompletion>>,
     /// The owner-ending steps ran (the owner really ended): forget_device owes a run outside
     /// SESSION, only while the epoch this close produced is still current (F2).
     pub owner_ended: bool,
@@ -444,6 +449,12 @@ fn close_locked(
         Phase::Open { room, .. } | Phase::Legacy { room, .. } => Some(room),
         _ => None,
     };
+    // Register the cleanup before this SESSION section ends: a sign-in may
+    // start immediately afterwards, and its room reuse must find the ordering
+    // token even when finish_close has not run yet.
+    let close_cleanup = room
+        .as_ref()
+        .map(|room| register_close_cleanup(&room.handle));
     // The room path cache reads None once nothing is open (X1).
     bir_core::db::set_open_room_database(None);
     // UI commands the agent queued are room-scoped state too: the close must not hand one owner's
@@ -492,6 +503,7 @@ fn close_locked(
     };
     CloseOutcome {
         dropped: room,
+        close_cleanup,
         owner_ended,
         epoch: session.epoch,
         worker,
@@ -543,6 +555,161 @@ pub fn join_device_forget_threads() {
     }
 }
 
+/// Completion of one close's room cleanup. The completion is registered while
+/// SESSION is still held (inside close_locked): a sign-in may begin as soon as
+/// that section ends, so registration cannot wait for finish_close without
+/// reopening the race it is there to close.
+struct CloseCleanupCompletion {
+    key: usize,
+    done: Mutex<bool>,
+    condvar: Condvar,
+}
+
+static CLOSE_CLEANUPS: LazyLock<Mutex<HashMap<usize, Vec<Arc<CloseCleanupCompletion>>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn close_cleanup_key(handle: &Arc<Mutex<Database>>) -> usize {
+    Arc::as_ptr(handle) as usize
+}
+
+fn register_close_cleanup(handle: &Arc<Mutex<Database>>) -> Arc<CloseCleanupCompletion> {
+    let completion = Arc::new(CloseCleanupCompletion {
+        key: close_cleanup_key(handle),
+        done: Mutex::new(false),
+        condvar: Condvar::new(),
+    });
+    lock(&CLOSE_CLEANUPS)
+        .entry(completion.key)
+        .or_default()
+        .push(completion.clone());
+    completion
+}
+
+fn finish_close_cleanup(completion: &Arc<CloseCleanupCompletion>) {
+    {
+        let mut done = lock(&completion.done);
+        *done = true;
+    }
+    completion.condvar.notify_all();
+    let mut cleanups = lock(&CLOSE_CLEANUPS);
+    if let Some(list) = cleanups.get_mut(&completion.key) {
+        list.retain(|item| !Arc::ptr_eq(item, completion));
+        if list.is_empty() {
+            cleanups.remove(&completion.key);
+        }
+    }
+}
+
+/// Reuse of a still-live room connection waits for every close cleanup already
+/// registered for that connection. Otherwise the deferred owner-end cleanup
+/// can take the room write after the new session has lent its account facts
+/// again and clear those new facts as if they were the old session's. The wait
+/// is bounded: a room write that never lets go must fail this open as a
+/// transient refusal, not park sign-in and every later room open behind it.
+pub(crate) fn wait_for_close_cleanup_before_room_reuse(
+    handle: &Arc<Mutex<Database>>,
+) -> Result<(), String> {
+    fn timeout_error() -> String {
+        "the room database is still closing; try again in a moment".to_string()
+    }
+
+    let deadline = Instant::now() + close_cleanup_wait_limit();
+    let key = close_cleanup_key(handle);
+    loop {
+        let completions = lock(&CLOSE_CLEANUPS).get(&key).cloned().unwrap_or_default();
+        if completions.is_empty() {
+            return Ok(());
+        }
+        hooks::at("close_cleanup.waiting");
+        for completion in completions {
+            let mut done = lock(&completion.done);
+            while !*done {
+                let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                    hooks::at("close_cleanup.timeout");
+                    tracing::warn!("room close cleanup did not finish before the open timeout");
+                    return Err(timeout_error());
+                };
+                let (next_done, timeout) = completion
+                    .condvar
+                    .wait_timeout(done, remaining)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                done = next_done;
+                if !*done && timeout.timed_out() {
+                    hooks::at("close_cleanup.timeout");
+                    tracing::warn!("room close cleanup did not finish before the open timeout");
+                    return Err(timeout_error());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+static CLOSE_CLEANUP_WAIT_FOR_TEST: Mutex<Option<Duration>> = Mutex::new(None);
+
+fn close_cleanup_wait_limit() -> Duration {
+    #[cfg(test)]
+    if let Some(limit) = *lock(&CLOSE_CLEANUP_WAIT_FOR_TEST) {
+        return limit;
+    }
+    Duration::from_secs(30)
+}
+
+fn clear_account_close_facts_now_or_after_the_room_write(
+    handle: &Arc<Mutex<Database>>,
+    clear_lent_facts: bool,
+    completion: Arc<CloseCleanupCompletion>,
+) {
+    fn clear(db: &Database, clear_lent_facts: bool) {
+        if let Err(error) = db.clear_account_confirmation_walks() {
+            tracing::warn!("account confirmation walks survived the session close: {error}");
+        }
+        if clear_lent_facts {
+            // The account's lent addresses and copy states are account facts,
+            // not taxpayer facts. Once this owner ends, no return in this room
+            // may keep filing through them.
+            match bir_core::account_profile_sync::clear_lent_profile_facts(db) {
+                Ok(count) => {
+                    tracing::info!("cleared lent account facts from {count} stored profiles")
+                }
+                Err(error) => {
+                    tracing::warn!("lent account facts could not be cleared at owner end: {error}")
+                }
+            }
+        }
+    }
+
+    match handle.try_lock() {
+        Ok(db) => {
+            clear(&db, clear_lent_facts);
+            finish_close_cleanup(&completion);
+        }
+        Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+            clear(&poisoned.into_inner(), clear_lent_facts);
+            finish_close_cleanup(&completion);
+        }
+        Err(std::sync::TryLockError::WouldBlock) => {
+            // A close can run inside a database hook whose caller still holds
+            // the room write. Blocking here deadlocks that same thread, so the
+            // clear finishes as soon as the writer lets go.
+            let handle = handle.clone();
+            let completion_thread = completion.clone();
+            let spawned = std::thread::Builder::new()
+                .name("buwiz-confirmation-walk-close".into())
+                .spawn(move || {
+                    let db = lock(&handle);
+                    hooks::at("close_cleanup.after_room_lock");
+                    clear(&db, clear_lent_facts);
+                    finish_close_cleanup(&completion_thread);
+                });
+            if let Err(error) = spawned {
+                tracing::warn!("account confirmation walk close cleanup did not start: {error}");
+                finish_close_cleanup(&completion);
+            }
+        }
+    }
+}
+
 fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
     if outcome.owner_ended {
         bir_core::notification::withdraw_delivered_notifications();
@@ -564,6 +731,22 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
             end_closing_worker();
             outcome.worker_close_tracked = false;
         }
+    }
+    // Outside SESSION and after the worker-stop handoff: a feed write may hold
+    // the room database lock and wait on the session binding, so this cleanup
+    // never nests the two in reverse, and an already-ending feed walk is not
+    // simply rewritten after the close cleared it. The same deferred room-write
+    // path carries the owner-end lent-fact cleanup.
+    if let Some(room) = &outcome.dropped {
+        let completion = outcome
+            .close_cleanup
+            .take()
+            .expect("close_locked registers the room cleanup ordering token");
+        clear_account_close_facts_now_or_after_the_room_write(
+            &room.handle,
+            outcome.owner_ended,
+            completion,
+        );
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
@@ -714,7 +897,12 @@ fn begin_open_locked(
     // non-blocking file lock: no blocking I/O under SESSION.
     match ensure_device_guard() {
         Ok(()) => {
-            session.phase = Phase::Opening { owner, engine, why };
+            session.phase = Phase::Opening {
+                owner,
+                engine,
+                why,
+                worker_generation: crate::bir_module::worker_start_generation(),
+            };
             // K1: the epoch reads as a LIVE claim from the moment it is made, INSIDE the lock —
             // the spawn happens only after SESSION is released, and any same-owner begin_open or
             // signed_in in that window would read this Opening as stale and replace it.
@@ -2118,22 +2306,30 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
         Installed {
             handle: Arc<Mutex<Database>>,
             count_opened: Option<RoomId>,
+            worker_generation: u64,
         },
     }
     let outcome = {
         let mut session = locked();
-        let opening_owner = match (&session.phase, session.epoch == epoch) {
-            (Phase::Opening { owner, .. }, true) => Some(owner.clone()),
+        let opening = match (&session.phase, session.epoch == epoch) {
+            (
+                Phase::Opening {
+                    owner,
+                    worker_generation,
+                    ..
+                },
+                true,
+            ) => Some((owner.clone(), *worker_generation)),
             _ => None,
         };
-        match opening_owner {
+        match opening {
             None => {
                 tracing::info!(
                     "commit abandoned: epoch {epoch} is not current or nothing is opening"
                 );
                 Outcome::Abandon(handle)
             }
-            Some(owner) if !stored_is(&owner) => {
+            Some((owner, _)) if !stored_is(&owner) => {
                 // F12/F9: the epoch IS current — abandoning would leave Opening standing and the
                 // page polling forever with no button. The open cannot complete for a sign-in
                 // that is gone, so the phase is Blocked::Transient: a Try again can leave it.
@@ -2147,7 +2343,7 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
                 };
                 Outcome::Blocked(handle)
             }
-            Some(owner) => match (target, handle) {
+            Some((owner, worker_generation)) => match (target, handle) {
                 (Target::Blocked(reason), handle) => {
                     session.phase = Phase::Blocked { owner, reason };
                     Outcome::Blocked(handle)
@@ -2203,6 +2399,7 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
                     Outcome::Installed {
                         handle,
                         count_opened: count,
+                        worker_generation,
                     }
                 }
             },
@@ -2213,12 +2410,14 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
         Outcome::Installed {
             handle,
             count_opened,
+            worker_generation,
         } => {
             // §3 step 3, outside the lock: the worker is the process's (§6) — started at the
             // first commit into Open or Legacy, only woken at every later one — and the menu
             // refreshes. F13: the zip rule's room-opened count runs here on a LATER open of the
             // room (never the claim's own Done); a failed count is logged, never fatal.
-            crate::bir_module::ensure_worker(handle);
+            hooks::at("commit.before_worker");
+            crate::bir_module::ensure_worker_in_generation(handle, worker_generation);
             bir_core::background_cron::wake();
             post_menu_notice();
             if let Some(room_id) = count_opened
@@ -2319,6 +2518,7 @@ pub(crate) fn force_opening_phase_for_test() {
         owner,
         engine: 0,
         why: OpenWhy::SignIn,
+        worker_generation: crate::bir_module::worker_start_generation(),
     };
 }
 
@@ -2356,6 +2556,7 @@ pub fn open_room_in_place_for_test_with_practice(
             owner: owner.clone(),
             engine: 0,
             why: OpenWhy::SignIn,
+            worker_generation: crate::bir_module::worker_start_generation(),
         };
     }
     let handle = crate::open_room::open_path(&path, None)?;
@@ -2380,9 +2581,12 @@ pub fn open_room_in_place_for_test_with_practice(
     Ok((handle, generation))
 }
 
-/// quit (§8's state part): the epoch bumps, the phase is terminal, the gate locks. The full
-/// release order — worker, Arc holders, checkpoint, registry, guards — is still pending.
+/// quit (§8's state part): the worker is stopped first, then the epoch bumps, the phase is
+/// terminal and the gate locks. Stopping first ends any in-flight room-source tick that still
+/// holds the room Arc; without that ordering the Arc's release depended on the worker's timing.
+/// The registry, checkpoint and OS guard release belongs to the host shutdown that follows.
 pub fn quit() {
+    let worker = crate::bir_module::take_submission_worker_for_quit();
     let dropped = {
         let mut session = locked();
         session.epoch += 1;
@@ -2396,6 +2600,7 @@ pub fn quit() {
             _ => None,
         }
     };
+    crate::bir_module::finish_taken_submission_worker(worker, || {});
     drop(dropped);
     hooks::at("quit.after_bump");
     report_invariants();
@@ -2989,6 +3194,7 @@ pub fn test_turn() -> bir_core::db::RoomPathTestTurn {
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
     hooks::reset();
+    lock(&CLOSE_CLEANUP_WAIT_FOR_TEST).take();
     lock(&LIVE_CLAIMS).clear();
     // A test that drove prepare_launch (item 3's) set BYPASSED through the bypass branch —
     // process-wide, so every later check_invariants in the process would step aside. Tests
@@ -2997,7 +3203,7 @@ pub(crate) fn reset_for_tests() {
     CORRUPT_STORE_RETRY.store(false, std::sync::atomic::Ordering::SeqCst);
     lock(&FORCE_NEXT_OPEN_ROOM).take();
     bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
-    let (dropped, worker, worker_close_tracked) = {
+    let (dropped, worker, worker_close_tracked, close_cleanup) = {
         let mut session = locked();
         let mut outcome = close_locked(&mut session, &CloseKind::OwnerEnds, None);
         session.phase = Phase::SignedOut;
@@ -3005,8 +3211,15 @@ pub(crate) fn reset_for_tests() {
             outcome.dropped.take(),
             outcome.worker.take(),
             outcome.worker_close_tracked,
+            outcome.close_cleanup.take(),
         )
     };
+    // The reset drops the room without running the close cleanup itself, so it
+    // releases the ordering token explicitly; leaving it registered would wedge
+    // the next test that reuses the still-live handle.
+    if let Some(completion) = close_cleanup {
+        finish_close_cleanup(&completion);
+    }
     if let Some(worker) = worker {
         let release = worker_close_tracked.then_some(ClosingWorkerRelease);
         crate::bir_module::finish_taken_submission_worker(worker, move || {
@@ -3016,6 +3229,7 @@ pub(crate) fn reset_for_tests() {
         end_closing_worker();
     }
     drop(dropped);
+    crate::bir_module::reset_submission_worker_quitting_for_test();
 }
 
 #[cfg(test)]
@@ -3062,7 +3276,7 @@ mod tests {
         reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -3129,6 +3343,227 @@ mod tests {
     }
 
     // ---------- the machine's own tests ----------
+
+    #[test]
+    fn a_sign_out_close_clears_an_account_confirmation_walk() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        commit(epoch, room_target(&owner_a), Some((handle.clone(), path)));
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        {
+            let db = lock(&handle);
+            let mut state = bir_core::db::AccountConfirmationFeedState::new(
+                "https://account.example",
+                "user-a",
+            );
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-1".into());
+            db.save_account_confirmation_feed_state(&state)
+                .expect("feed state");
+        }
+
+        close(Reason::SignOut);
+
+        let db = lock(&handle);
+        let state = db
+            .account_confirmation_feed_state("https://account.example", "user-a")
+            .expect("feed state")
+            .expect("saved feed state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+    }
+
+    /// A feed/import write can still hold the room lock when sign-out runs. The
+    /// close defers its cleanup rather than deadlocking that writer, but a
+    /// re-sign-in must not reuse the room before the deferred cleanup has run:
+    /// otherwise the stale cleanup can clear facts the new session has just
+    /// lent again.
+    #[test]
+    fn busy_room_close_cleanup_finishes_before_re_sign_in_reuses_the_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        fn lent_row() -> bir_core::bir_submit::AccountTin {
+            bir_core::bir_submit::AccountTin {
+                id: "claim-busy-close".into(),
+                key: bir_core::bir_submit::TinKey::parse("12345678800000").unwrap(),
+                registered_name: "Example Trading Corp".into(),
+                status: bir_core::bir_submit::TinStatus::Approved,
+                can_send: true,
+                next: bir_core::bir_submit::Next::Send,
+                message: None,
+                test_only: false,
+                reasons: Vec::new(),
+                note: None,
+                action_url: None,
+                owned_elsewhere: false,
+                access_request: None,
+                shared: None,
+                details: None,
+                details_version: None,
+                details_updated_at: None,
+                confirmation_email: Some("123456788@buwiz.com".into()),
+                copy: None,
+            }
+        }
+
+        let _turn = test_turn();
+        let _scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        permit_claim_threads();
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let (handle, _, opened_room, path) =
+            snapshot().room.expect("the initial sign-in opened a room");
+        assert_eq!(opened_room.as_ref(), Some(&room_id));
+        {
+            let db = lock(&handle);
+            bir_core::account_profile_sync::sync_account_profiles(&db, &[lent_row()]).unwrap();
+            let profile = db.get_profile("12345678800000").unwrap().unwrap();
+            assert_eq!(
+                profile.confirmation_email.as_deref(),
+                Some("123456788@buwiz.com")
+            );
+        }
+
+        // The feed/import writer is still inside the room write at sign-out. The
+        // close must defer, and the re-open below is the contended reacquisition.
+        let busy_write = lock(&handle);
+        close(Reason::SignOut);
+        assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let reopen_epoch = snapshot().epoch;
+
+        let cleanup_gate = hooks::pause("close_cleanup.after_room_lock");
+        let reuse_gate = hooks::pause("open_room.reuse");
+        let waiting_gate = hooks::pause("close_cleanup.waiting");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let reopen_path = path.clone();
+        let reopen_room = room_id.clone();
+        let reacquire = std::thread::spawn(move || {
+            let reopened = crate::open_room::open_path(&reopen_path, Some(&reopen_room)).unwrap();
+            sender.send(reopened).unwrap();
+        });
+        reuse_gate.reached();
+        drop(busy_write);
+        cleanup_gate.reached();
+        reuse_gate.release();
+        waiting_gate.reached();
+        waiting_gate.release();
+        cleanup_gate.release();
+        let reopened = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        reacquire.join().unwrap();
+        assert!(Arc::ptr_eq(&reopened, &handle));
+
+        commit(
+            reopen_epoch,
+            room_target(&owner_a),
+            Some((reopened.clone(), path)),
+        );
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        let db = lock(&reopened);
+        bir_core::account_profile_sync::sync_account_profiles(&db, &[lent_row()]).unwrap();
+        let profile = db.get_profile("12345678800000").unwrap().unwrap();
+        assert_eq!(
+            profile.confirmation_email.as_deref(),
+            Some("123456788@buwiz.com"),
+            "the deferred close cleanup must already be finished before the new session lends the address again"
+        );
+    }
+
+    /// A room write that never lets go must not park sign-in forever, and it
+    /// must not park unrelated room opens behind OPEN_SERIAL. The first open
+    /// is held at the test-only waiting hook while the second owner's room
+    /// opens; only then is the wait released into its short test timeout.
+    #[test]
+    fn unfinished_close_cleanup_times_out_and_a_different_room_still_opens() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        *lock(&CLOSE_CLEANUP_WAIT_FOR_TEST) = Some(Duration::from_millis(150));
+        let owner_a = seed_stored("user-a", false);
+        permit_claim_threads();
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let room_a = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let (handle, _, opened_room, path_a) =
+            snapshot().room.expect("the initial sign-in opened a room");
+        assert_eq!(opened_room.as_ref(), Some(&room_a));
+
+        // The writer never releases in time: the close defers, and its cleanup
+        // stays unfinished until after the re-open has timed out.
+        let busy_write = lock(&handle);
+        close(Reason::SignOut);
+        assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+
+        let cleanup_gate = hooks::pause("close_cleanup.after_room_lock");
+        let reuse_gate = hooks::pause("open_room.reuse");
+        let waiting_gate = hooks::pause("close_cleanup.waiting");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let reopen_path = path_a.clone();
+        let reopen_room = room_a.clone();
+        let reacquire = std::thread::spawn(move || {
+            let result = crate::open_room::open_path(&reopen_path, Some(&reopen_room));
+            sender.send(result).unwrap();
+        });
+        reuse_gate.reached();
+        reuse_gate.release();
+        waiting_gate.reached();
+
+        // While the first open is inside its bounded wait, a different owner's
+        // open must not queue behind OPEN_SERIAL.
+        let owner_b = owner("user-b");
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        let room_b = bir_core::rooms::room_id_for(&owner_b.origin, &owner_b.user_id);
+        let path_b = scratch.layout.room_database(&room_b);
+        let (other_sender, other_receiver) = std::sync::mpsc::channel();
+        let other = std::thread::spawn(move || {
+            let result = crate::open_room::open_path(&path_b, Some(&room_b));
+            other_sender.send(result).unwrap();
+        });
+        let opened_other = other_receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the different room did not open while the first cleanup wait was blocked");
+        other.join().unwrap();
+        if let Err(error) = opened_other {
+            panic!("the different room open failed: {error}");
+        }
+
+        waiting_gate.release();
+        let timed_out = receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the unfinished cleanup wait never returned");
+        reacquire.join().unwrap();
+        let error = match timed_out {
+            Ok(_) => panic!("the unfinished cleanup reuse opened"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("still closing") && error.contains("try again in a moment"),
+            "{error}"
+        );
+
+        drop(busy_write);
+        cleanup_gate.reached();
+        cleanup_gate.release();
+    }
 
     #[cfg(feature = "agent")]
     #[test]
@@ -6227,7 +6662,7 @@ mod tests {
         assert!(!closed, "the stale close of A ran");
         // The harder shape: the disk emptied after B opened (bir-mcp's sign-out outside). The
         // disk check passes now — only the owner check keeps B's session alive.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let closed = close_if_owner(&owner_a, Reason::SignedInElsewhere);
         assert!(
             !closed,
@@ -6298,7 +6733,7 @@ mod tests {
         open_hand(&scratch, &owner_a, epoch, "a-room.db");
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
         // The cache and the disk both empty — bir-mcp's sign-out cleared everything outside.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::cache_owner(None);
         assert!(bir_core::account_session::stored_owner().is_none());
         let closed = close_if_owner(&owner_a, Reason::SignedInElsewhere);
@@ -6366,7 +6801,7 @@ mod tests {
         claim_gate.reached();
         // B's sign-in replaces A while A's claim is paused: the close of A runs, B's open starts,
         // and B's own real claim thread parks behind the same pause.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let owner_b = seed_stored("user-b", false);
         begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
         assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
@@ -8033,7 +8468,7 @@ mod tests {
         // filled fresh, from the disk.
         {
             let _account = bir_core::account_session::lock();
-            bir_core::account_session::clear_stored();
+            bir_core::account_session::clear_stored().unwrap();
         }
         bir_core::account_session::reset_owner_cache_for_tests();
         assert_eq!(
@@ -8174,7 +8609,7 @@ mod tests {
         assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
         // The disk and the cache change hands mid-Opening — nobody closed the machine, so the
         // epoch is still the opening's own.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let _owner_b = seed_stored("user-b", false);
         commit(epoch, room_target(&owner_a), None);
         assert_eq!(
@@ -8206,7 +8641,7 @@ mod tests {
         begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
         gate.reached();
         // The disk changes hands while the claim is parked before its decision.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let owner_b = seed_stored("user-b", false);
         gate.release();
         join_claim_threads();
@@ -9388,6 +9823,160 @@ mod tests {
             "quit dropped the room: the Weak is dead"
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
+    }
+
+    /// A commit may have installed Open just before quit while still waiting to start the
+    /// worker. Once quit has begun, that late start is refused; otherwise the replacement
+    /// worker is never in the worker slot quit already took.
+    #[test]
+    fn a_worker_start_racing_quit_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        quit();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "a replacement worker started after quit began"
+        );
+    }
+
+    /// The door's quit and update path is `bir_module::shutdown_for_quit`. It can close storage
+    /// after a claim has installed Open but before that claim starts the worker; the same fence
+    /// refuses that late replacement worker.
+    #[test]
+    fn a_worker_start_racing_the_door_shutdown_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        crate::bir_module::shutdown_for_quit();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "a replacement worker started after the door shutdown began"
+        );
+    }
+
+    /// A later boot does not wash an old open's generation: the open carries the generation it
+    /// began in, and quit's watermark covers it even when the boot advanced the counter first.
+    #[test]
+    fn a_worker_start_carried_across_a_later_boot_is_refused_after_quit() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        crate::bir_module::prepare_engine();
+        crate::bir_module::shutdown_for_quit();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "the old open's worker started after the door shutdown began"
+        );
+    }
+
+    /// Two engines can quit out of boot order. The older quit must not lower the newer one's
+    /// watermark and let a delayed worker start from the newer engine through.
+    #[test]
+    fn out_of_order_engine_quits_do_not_reopen_the_worker_watermark() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+
+        let (a_generation_tx, a_generation_rx) = std::sync::mpsc::channel();
+        let (a_quit_tx, a_quit_rx) = std::sync::mpsc::channel();
+        let (a_done_tx, a_done_rx) = std::sync::mpsc::channel();
+        let engine_a = std::thread::spawn(move || {
+            crate::bir_module::prepare_engine();
+            a_generation_tx
+                .send(crate::bir_module::worker_start_generation())
+                .unwrap();
+            a_quit_rx.recv().unwrap();
+            crate::bir_module::take_submission_worker_for_quit();
+            a_done_tx.send(()).unwrap();
+        });
+        let generation_a = a_generation_rx.recv().unwrap();
+
+        let (b_generation_tx, b_generation_rx) = std::sync::mpsc::channel();
+        let (epoch_tx, epoch_rx) = std::sync::mpsc::channel();
+        let (b_quit_tx, b_quit_rx) = std::sync::mpsc::channel();
+        let (b_done_tx, b_done_rx) = std::sync::mpsc::channel();
+        let owner_b = owner_a.clone();
+        let engine_b = std::thread::spawn(move || {
+            crate::bir_module::prepare_engine();
+            b_generation_tx
+                .send(crate::bir_module::worker_start_generation())
+                .unwrap();
+            begin_open(owner_b, 2, OpenWhy::SignIn);
+            epoch_tx.send(snapshot().epoch).unwrap();
+            b_quit_rx.recv().unwrap();
+            crate::bir_module::take_submission_worker_for_quit();
+            b_done_tx.send(()).unwrap();
+        });
+        let generation_b = b_generation_rx.recv().unwrap();
+        assert!(generation_b > generation_a);
+        let epoch = epoch_rx.recv().unwrap();
+
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        b_quit_tx.send(()).unwrap();
+        b_done_rx.recv().unwrap();
+        a_quit_tx.send(()).unwrap();
+        a_done_rx.recv().unwrap();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        engine_a.join().expect("engine A panicked");
+        engine_b.join().expect("engine B panicked");
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "the newer engine's delayed worker started after its quit"
+        );
     }
 
     /// F5: an arrival BEFORE the pause was set never satisfies reached() — only one past it,

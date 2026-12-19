@@ -15,7 +15,9 @@
 use super::OwnerCheckResult;
 
 /// LAError's codes (LocalAuthentication's LAError.h), as plain numbers so the mapping is tested on every OS. The
-/// Apple-only test `the_codes_are_local_authentications_own` checks them against the crate's constants.
+/// Apple-only test `the_codes_are_local_authentications_own` checks them against the crate's constants. The table is
+/// complete even where the production match deliberately falls through to `Unavailable`.
+#[allow(dead_code)]
 mod code {
     pub const AUTHENTICATION_FAILED: isize = -1;
     pub const USER_CANCEL: isize = -2;
@@ -95,7 +97,7 @@ mod os {
             Ok(()) => {
                 // SAFETY: same fresh context.
                 let biometry = unsafe { context.biometryType() };
-                let kind = super::biometric_kind(biometry.0 as isize);
+                let kind = super::biometric_kind(biometry.0);
                 let apple_domain_state = policy_domain_state(&context);
                 if matches!(kind, super::super::BiometricKind::None) {
                     BiometricCheck::none()

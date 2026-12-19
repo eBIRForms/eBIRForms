@@ -192,6 +192,10 @@ adb -s <serial> reverse --remove tcp:3008
    so the runner then gives it only the short bounded retry described above. A plain run also proves the data plane
    on the next port now; a mock run proves the open room database from `app.info` before the first recipe that can
    write, as above.
+
+   A suite's `launch_env` is an allow-list of test-only variables, never a pass-through. `BIR_PRINT_SAVE_PATH` must
+   be `$out/<name>.pdf`; the runner rewrites it to that file inside the run's evidence folder, where a macOS Save as
+   PDF recipe can write without the system save panel (which is outside the semantic tree).
 4. Runs each recipe with `gpui-agent recipe run`, in the variant for what the host reports:
    - **Variant.** `phone` when `hello.platform` is mobile (iPhone, iPad and Android tablets use the phone layout),
      otherwise `desktop`. A variant named after the target (`windows`, `linux`, `android`, ...) wins on that target
@@ -526,10 +530,10 @@ preset, fractional and `$param` viewport sizes are covered. `.wants` has no view
 its ordinary captures have no declared logical window size and are not size-checked, although a missing or unreadable
 capture still warns; a `.wants` capture whose target is `print-window` is still checked against print size. Any capture
 whose target is `print-window`, whether an explicit `screenshot` or a flagged `wait_until`, uses the suite's declared
-test print-preview size. `--no-launch` never trusts a suite launch environment's print size. Android captures are
-skipped: their device pixels include device chrome/scale outside this logical-window contract. A mismatch, missing
-capture or unreadable PNG is a runner warning recorded in `report.json`; it becomes a hard failure only when compare
-proof mode declares that pair.
+test print-preview size. `--no-launch` never trusts a suite launch environment's print size. Android capture sizes are
+not checked: their device pixels include device chrome/scale outside this logical-window contract. Their presence and
+PNG readability are still checked. A mismatch, missing capture or unreadable PNG is a runner warning recorded in
+`report.json`; it becomes a hard failure only when compare proof mode declares that pair or its recipe folder.
 
 Then compare the two run folders:
 
@@ -541,7 +545,7 @@ The table has one line per pair the two runs share: the screen, `identical` or `
 number of differing pixels and the bounding box of the difference; `SIZE-DIFF` means the window or
 scale changed between the runs and the pair says nothing. Differing pairs get a side-by-side
 picture in the out folder (before left, after right, red divider) plus a `compare.json`.
-`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof PAIR...`, visual differences are allowed as proof of the change, but only the declared run-relative pair files or recipe folders are audited: a pixel-identical before/after pair fails and both files are named, as does a declared capture missing from either run, an unreadable declared capture, a declared pair whose pixel sizes differ, or a runner capture-size warning on that pair. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
+`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof PAIR...`, visual differences are allowed as proof of the change, but only the declared run-relative pair files or recipe folders are audited: a pixel-identical before/after pair fails and both files are named, as does a declared capture missing from either run, an unreadable declared capture, a declared pair whose pixel sizes differ, or a runner capture warning on that pair. A pathless missing-capture warning is folder-scoped: it fails when its recipe folder is declared, not when only one pair file inside that folder is declared. A missing or unreadable `report.json` fails proof mode; older committed proof folders may keep it one level up. Exact legacy proof exemptions live in `scripts/e2e/grandfathered-proofs.json`; those print `grandfathered: <reason>` and pass, while everything not listed follows the strict rule. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
 
 **Noise, not layout**: toasts fading in or out, the text caret blinking, and paced typing caught
 mid-flight differ between two runs of the *same* state — before blaming the change, compare two
@@ -561,6 +565,41 @@ scroll times the host out); the schedule drawer stays mounted when closed, so wa
 inside it going away, never on the drawer; the floating pager covers the table's add button after
 a row lands, so scroll before adding the next; a virtualised list unmounts its options after
 scrolling, so never click an option to close a sheet.
+
+## iOS native print proof
+
+`agent-recipes/e2e/ios-native-print-suite.json` is the iOS print/PDF output lane. It runs only in the
+macOS-hosted iOS Simulator (`just e2e ios ios-native-print-suite --accounts mock`): the runner builds the agent
+app, boots the Simulator, opens one real form, presses `fp-print`, waits for `print-native-preview`, then opens the
+committed real-path print-input fixtures `1701Q-2025Q2`, `1702RT-122025-more` and `0619E-062025` through
+`test.open_print_state`.
+
+The cross-platform proof emitter is `cargo run -p bir-app-api --locked --bin native_print_proof --
+crates/bir-app-api/tests/v2-print-input <output-dir>`. It writes final native PDFs for the independent real-path
+print-input corpus and a manifest of their hashes, sizes and page geometry. On a proof machine each output is compared
+with the matching oracle PDF through `cargo run -p bir-pdf-compare -- <oracle.pdf> <native.pdf>` at the unchanged
+150 dpi / over16 / mean-diff gate.
+
+The semantic tree cannot enter UIKit's print sheet. The proof boundary is therefore explicit: `print-native-preview`
+means UIKit accepted and presented the sheet; `test.assert_native_print_handoff` recomputes the final validated
+native PDF from the same immutable `PrintState` and compares it byte-for-byte with the private PDF file whose URL is
+the sheet's `printingItem`, and passes only while that preview's own sheet is up; `test.cancel_print_panel` dismisses
+the sheet. The print preview's system Share /
+Save-to-Files action shares that same PDF item. The fidelity oracle remains the independent real-path v2 PDF corpus;
+these recipes prove the platform handoff, not a second rendering oracle.
+
+One sheet is up at a time, and the sheet asks the printer for A4 (`printInteractionController:choosePaper:`); an iPad
+shows it as a popover. The `ios-native-print-double-present-*` recipes open a second preview over a shown sheet and a
+third and fourth back to back, and check that only the newest preview's sheet is up. The `ios-native-print-taxpayer-switch-*`
+recipes switch the taxpayer while a sheet is up (the host's `closeAll`, the same path a lock and a sign-out take) and the
+`ios-native-print-route-leave-*` recipes leave the return for Home while the real Print sheet is up; both check that the
+sheet is down at once. Run the suite once on an iPhone Simulator and once on an iPad Simulator.
+
+On iOS the `test.*`, `profile.*`, `form.*` and `nav.*` invokes are answered by the data plane only, and waits, presses and
+screenshots by the window plane only, so each recipe of this suite uses one plane: the suite alternates window recipes
+and `"plane": "data"` recipes. In a test environment the app shows `print-native-preview` while a phone's sheet is up,
+and beside it `print-native-preview-<key>`, the key of the preview whose sheet it is; a window recipe waits for the
+keyed marker, so it cannot pass on an older preview's sheet.
 
 ## Gaps to fix in gpui-agent, the plug and the app
 

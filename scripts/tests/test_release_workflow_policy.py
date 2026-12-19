@@ -87,9 +87,6 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             "cargo clippy --locked --workspace -- -D warnings",
             "cargo test --locked --workspace",
             "python -m unittest discover -s scripts/tests -v",
-            "freeze_html.py --verify --out html-frozen --index rules/index.json",
-            "stamp_frozen_names.py --self-test",
-            "stamp_frozen_names.py --check-all",
             "python3 scripts/audit_no_legacy.py",
         ):
             self.assertIn(required_gate, preflight)
@@ -213,6 +210,8 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn('xcrun stapler validate "$DMG"', script)
         self.assertIn('spctl --assess --type execute --verbose=2 "$APP"', script)
         self.assertIn("nsh package --target macos --arch universal", script)
+        self.assertIn('Set :CFBundleExecutable eBIRForms', script)
+        self.assertIn('ARCHIVE_BASE="eBIRForms-$VERSION"', script)
         self.assertIn('"$APP/Contents/Resources/AppIcon.icns"', script)
         self.assertIn(
             "codesign --verify --deep --strict --verbose=2 \"$APP\"", script
@@ -413,7 +412,13 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
     def test_final_setup_audit_checks_registration_name_and_after_uninstall(
         self,
     ) -> None:
+        self.assertIn("$name -ieq 'dev.goldcoders.bir_is1'", self.final_setup_audit)
+        self.assertIn("$name -ieq 'Buwiz Forms_is1'", self.final_setup_audit)
         self.assertIn("$name -ieq 'eBIRForms_is1'", self.final_setup_audit)
+        self.assertIn("$name -ieq $Msi101ProductKey", self.final_setup_audit)
+        self.assertIn("{7D34EC81-B0C0-4538-A824-3DB2B9EA2937}", self.final_setup_audit)
+        self.assertIn("$displayName -ilike 'Buwiz Forms*'", self.final_setup_audit)
+        self.assertIn("$displayName -ilike 'eBIRForms*'", self.final_setup_audit)
         self.assertIn(
             "$remaining = Find-EbirFormsUninstallEntry",
             self.final_setup_audit,

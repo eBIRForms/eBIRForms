@@ -16,22 +16,26 @@ export const testing: { savePath: string | undefined } = { savePath: undefined }
 
 /** What the window's buttons do: the real ones, or a test's. */
 export interface PrintActions {
-  /** Makes the PDF and shows the system print panel. */
-  print(key: string): Promise<void>;
+  /** Makes the PDF and shows the system print panel on the preview window `windowId` names: false when the
+   * system says the person cancelled. */
+  print(key: string, windowId: string | null): Promise<boolean>;
   /** Makes the PDF and saves it where the save panel says: the path, or null when cancelled. */
   savePdf(key: string): Promise<string | null>;
-  /** The preview's committed sheet as bir-sheet PageOps, the one data-driven drawing path on every system. */
+  /** The preview's committed sheet as bir-sheet PageOps, the single data-driven drawing path. */
   sheetOps?(key: string): Promise<SheetOpsDocument>;
   /** The person pressed Cancel on a wait for `what` ("Print", "Save as PDF"): the app's log gets a line. */
   stoppedWaiting?(what: string): void;
+  /** Whether the system print panel is currently attached to `windowId`. */
+  panelShown?(windowId: string | null): boolean;
 }
 
 /** The real actions. */
 export const REAL_ACTIONS: PrintActions = {
-  print: (key) => Print.print(key),
+  print: (key, windowId) => Print.print(key, windowId),
   savePdf: (key) => Print.savePdf(key, testing.savePath ?? null),
   stoppedWaiting: (what) => Print.stoppedWaiting(what),
   sheetOps: (key) => Print.sheetOps(key),
+  panelShown: (windowId) => Print.panelShown(windowId),
 };
 
 /**

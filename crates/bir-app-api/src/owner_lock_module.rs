@@ -354,10 +354,13 @@ fn owner_lock_state() -> HostResult {
     } else {
         owner_lock::owner_lock(&store, &room).map_err(host_error)?
     };
-    let (legacy_pin, legacy_totp) = crate::bir_module::filing_admin_lock_kinds()?;
+    let (legacy_pin, legacy_totp, corrupt_legacy_admin) =
+        crate::bir_module::filing_admin_lock_kinds_for_display()?;
     let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some()) || legacy_pin.is_some();
-    let has_credential =
-        has_pin || legacy_totp || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
+    let has_credential = has_pin
+        || legacy_totp
+        || corrupt_legacy_admin
+        || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
     let needs_totp = !has_pin && legacy_totp;
     let proven_totp = needs_totp && totp_proven(&room);
     let first_required =
@@ -862,7 +865,7 @@ fn set_owner_biometrics_with(
                 ));
             }
             let proof = proof_with_timeout(move || {
-                os.prove_biometric("Turn on biometric unlock for eBIRForms")
+                os.prove_biometric("Turn on biometric unlock for Buwiz Forms")
             });
             if proof != OwnerProofResult::Verified {
                 return Ok(HostObject::new()
@@ -925,7 +928,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .field("client_ended", false)
                 .into());
         }
-        let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
+        let proof = proof_with_timeout(move || os.prove_biometric("Unlock Buwiz Forms"));
         let session_bound = same_signed_in_room(&room)
             && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then;
@@ -1300,6 +1303,91 @@ mod tests {
             .map_err(|error| HostError::new(error.to_string()))
         })
         .unwrap();
+    }
+
+    fn write_missing_solo_admin(root: &str) {
+        add_taxpayer(root);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("access_mode", "solo")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_setting("admin_tin_root", root)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_pin_hash(root, Some(&bir_core::crypto::hash_pin("0817")))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            let conn = db.conn_for_tests();
+            conn.execute("DELETE FROM profiles", [])
+                .map_err(|error| HostError::new(error.to_string()))?;
+            conn.execute("DELETE FROM taxpayers", [])
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// The missing solo administrator row is corrupt lock state: the room stays locked.
+    /// With an owner PIN in device.db, the owner proof is still the way back in.
+    #[test]
+    fn a_missing_solo_row_with_an_owner_pin_stays_locked_and_reads_the_owner_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-missing-solo-owner-pin");
+        call("set_owner_pin", pin("2468")).unwrap();
+        write_missing_solo_admin(ROOT);
+
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::ensure_unlocked()
+                .unwrap_err()
+                .message(),
+            crate::account_gate::LOCKED_MESSAGE
+        );
+        let shown = state();
+        assert_eq!(shown["store_lost"], false);
+        assert_eq!(shown["has_pin"], true);
+        assert_eq!(
+            call("verify_owner_pin", pin("2468")).unwrap(),
+            HostValue::Bool(true),
+            "the owner proof in device.db remains the way back in"
+        );
+        crate::account_gate::ensure_unlocked().unwrap();
+    }
+
+    /// With no owner PIN the same corruption is still a lock, never "no lock":
+    /// the verdict is false, `lock_now` engages, and the strict auth read fails closed.
+    #[test]
+    fn a_missing_solo_row_without_an_owner_pin_is_a_lock_not_no_lock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-missing-solo-no-owner-pin");
+        write_missing_solo_admin(ROOT);
+
+        assert_eq!(
+            crate::bir_module::open_room_has_no_lock_configured().unwrap(),
+            false,
+            "the missing row is corrupt lock state, not proof of no lock"
+        );
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::ensure_unlocked()
+                .unwrap_err()
+                .message(),
+            crate::account_gate::LOCKED_MESSAGE
+        );
+        assert_eq!(
+            state()["has_credential"],
+            true,
+            "the display is locked too; corruption is never drawn as a first-PIN setup"
+        );
+        assert!(
+            crate::bir_module::module()
+                .call("auth_state", &HostArguments::new(vec![]))
+                .is_err(),
+            "the legacy sign-in read fails closed instead of answering no admin credential"
+        );
     }
 
     /// The upgraded help desk's end state: the older-data claim wrote the owner PIN its own way

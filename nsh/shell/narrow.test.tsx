@@ -149,11 +149,11 @@ test("a narrow Windows or Linux window: ☰ before the title lists every menu; t
     await app.press("id:nb-menu");
     await app.waitUntil(() => app.menu() !== null);
     const labels = (app.menu() ?? []).map((e) => e.label);
-    for (const path of ["eBIRForms > About eBIRForms", "File > New tax profile…", "File > New Return…", "Edit > " /* roles: the platform names them */, "View > Toggle Sidebar", "Help > Contact Support…", "Profiles > New tax profile…"]) {
+    for (const path of ["Buwiz Forms > About Buwiz Forms", "File > New tax profile…", "File > New Return…", "Edit > " /* roles: the platform names them */, "View > Toggle Sidebar", "Help > Contact Support…", "Profiles > New tax profile…"]) {
       expect(labels.some((l) => l.startsWith(path))).toBe(true);
     }
     expect((app.menu() ?? []).find((e) => e.label === "Profiles > Juana Santos")?.checked).toBe(true);
-    await app.chooseMenuItem("eBIRForms > Settings…");
+    await app.chooseMenuItem("Buwiz Forms > Settings…");
     await app.waitFor("id:settings");
   }
 });

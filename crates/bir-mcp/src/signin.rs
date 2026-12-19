@@ -162,8 +162,7 @@ impl SessionStore for DesktopStore {
     }
 
     fn clear(&self) -> Result<(), String> {
-        bir_core::account_session::clear_stored();
-        Ok(())
+        bir_core::account_session::clear_stored().map_err(|error| error.to_string())
     }
 }
 
@@ -187,9 +186,10 @@ pub fn persist_refresh(
     })
 }
 
-/// Drop the desktop account from the keychain and the private file.
-pub fn clear_desktop_session() {
-    bir_core::account_session::clear_stored();
+/// Drop the desktop account from the keychain and the private file. A removal that still
+/// cannot complete is an error, not a silent half-sign-out.
+pub fn clear_desktop_session() -> Result<(), String> {
+    bir_core::account_session::clear_stored().map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

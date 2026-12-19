@@ -1,0 +1,137 @@
+{
+ "v": 1,
+ "description": "Apple native print proof: structured PrintState previews for 1701Q-2025Q2, 1702RT-122025-more and 0619E-062025; every page is captured, the macOS print panel is asserted open on its preview window and cancelled closed, and each Save as PDF output is asserted byte-for-byte against the final native PDF of filled_for(state). macOS only; iOS and Android are moved off the Macs.",
+ "launch_env": {
+  "BIR_PRINT_SAVE_PATH": "$out/native-print.pdf",
+  "BIR_PRINT_PREVIEW_SIZE": "560x900"
+ },
+ "params": {
+  "out": "$out",
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 3,
+  "code": "2551Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "print-native-setup-2551q.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2551q",
+   "file": "print-apple-fill.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "real-open-2551q",
+   "macos": "print-native-real-open.json",
+   "required": true
+  },
+  {
+   "name": "open-1701q_2025q2",
+   "file": "print-native-open-1701q_2025q2.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-1701q_2025q2",
+   "macos": "print-native-print-1701q_2025q2.json",
+   "required": true
+  },
+  {
+   "name": "panel-1701q_2025q2",
+   "file": "print-native-panel-1701q_2025q2.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "pages-1701q_2025q2",
+   "macos": "print-native-pages-1701q_2025q2.json",
+   "required": true
+  },
+  {
+   "name": "save-1701q_2025q2",
+   "macos": "print-native-save-1701q_2025q2.json",
+   "required": true
+  },
+  {
+   "name": "assert-1701q_2025q2",
+   "file": "print-native-assert-1701q_2025q2.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "open-1702rt_122025_more",
+   "file": "print-native-open-1702rt_122025_more.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-1702rt_122025_more",
+   "macos": "print-native-print-1702rt_122025_more.json",
+   "required": true
+  },
+  {
+   "name": "panel-1702rt_122025_more",
+   "file": "print-native-panel-1702rt_122025_more.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "pages-1702rt_122025_more",
+   "macos": "print-native-pages-1702rt_122025_more.json",
+   "required": true
+  },
+  {
+   "name": "save-1702rt_122025_more",
+   "macos": "print-native-save-1702rt_122025_more.json",
+   "required": true
+  },
+  {
+   "name": "assert-1702rt_122025_more",
+   "file": "print-native-assert-1702rt_122025_more.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "open-0619e_062025",
+   "file": "print-native-open-0619e_062025.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-0619e_062025",
+   "macos": "print-native-print-0619e_062025.json",
+   "required": true
+  },
+  {
+   "name": "panel-0619e_062025",
+   "file": "print-native-panel-0619e_062025.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "pages-0619e_062025",
+   "macos": "print-native-pages-0619e_062025.json",
+   "required": true
+  },
+  {
+   "name": "save-0619e_062025",
+   "macos": "print-native-save-0619e_062025.json",
+   "required": true
+  },
+  {
+   "name": "assert-0619e_062025",
+   "file": "print-native-assert-0619e_062025.json",
+   "plane": "data",
+   "required": true
+  }
+ ]
+}

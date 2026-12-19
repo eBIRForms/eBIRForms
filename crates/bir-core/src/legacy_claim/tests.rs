@@ -475,7 +475,7 @@ fn a_reappearing_legacy_file_is_offered() {
     assert!(install.legacy().exists(), "never merged by itself");
     assert_eq!(
         Offer::MESSAGE,
-        "Tax profiles from an older version of eBIRForms were found on this device."
+        "Tax profiles from an older version of Buwiz Forms were found on this device."
     );
     // Not now: dropped, and offered again next time.
     drop(offer);

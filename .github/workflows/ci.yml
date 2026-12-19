@@ -96,6 +96,31 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
+
     - name: Check out formgen scripts from buwiz-forms-html
       uses: actions/checkout@v4
       with:
@@ -200,7 +225,6 @@ jobs:
           libssl-dev \
           libpolkit-gobject-1-dev \
           libgtk-3-dev \
-          libwebkit2gtk-4.1-dev \
           libayatana-appindicator3-1 \
           libxdo-dev \
           xvfb \
@@ -275,6 +299,10 @@ jobs:
           Write-Warning "Could not find *crypto*.lib inside $openssl_dir"
         }
 
+    - name: Install Poppler for rendered parity tests
+      if: ${{ matrix.tests && !cancelled() }}
+      uses: ./.github/actions/poppler
+
     - name: Save OpenSSL
       if: runner.os == 'Windows' && steps.openssl.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
@@ -322,6 +350,18 @@ jobs:
           exit 1
         fi
 
+    # The agent ships, its fixture actions do not. A shipping feature set (`agent`, without the
+    # test-only feature) must never pull bir-core's `test-support` into the dependency tree.
+    - name: A shipping agent build has no test fixtures
+      shell: bash
+      run: |
+        tree=$(cargo tree --locked -p bir-app-api --features agent -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::a shipping agent build enables bir-core's test-support feature"
+          exit 1
+        fi
+
     # One command per line: this job's default shell is pwsh on windows-latest,
     # and bash `\` continuations are a parse error there.
     - name: Frozen HTML inventory and TIN name stamps
@@ -354,6 +394,18 @@ jobs:
       run: |
         set -o pipefail
         cargo test --locked -p bir-sheet --features convert --test p1_generate 2>&1 | tee tmp/ci-test-logs/sheet-generation.txt
+
+    - name: Print-oracle proof tests
+      if: ${{ success() && matrix.tests && runner.os == 'Linux' }}
+      env:
+        EBIR_TEST_ENV: "1"
+        BIR_AUTH_BYPASS: "1"
+        BIR_SFTP_DRY_RUN: "1"
+        BUWIZ_NO_KEYCHAIN: "1"
+      shell: bash
+      run: |
+        set -o pipefail
+        cargo test --locked -p bir-app-api --features print-oracle --test page_bounds_proof --test proof_renders 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt
 
     # The browser print proofs are ignored in the workspace run because they need Chromium. The Linux test lane has
     # the browser on the hosted image; run both explicitly here so a green suite really measured page bounds and the
@@ -489,7 +541,7 @@ jobs:
         key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
         restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-    - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+    - name: Install GTK 4, GStreamer and the build tools
       timeout-minutes: 45
       env:
         DEBIAN_FRONTEND: noninteractive
@@ -498,7 +550,7 @@ jobs:
         sudo bash buwiz-forms/scripts/ci/apt_update.sh
         sudo -E apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
           build-essential pkg-config perl python3 \
-          clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+          clang libclang-dev libgtk-4-dev \
           libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
           libdbus-1-dev libssl-dev \
@@ -569,6 +621,18 @@ jobs:
           exit 1
         fi
 
+    # The NSH feature map must not put the test fixtures in a shipping agent build
+    # (`test-support` itself is for the generated e2e host alone).
+    - name: The app does not enable test fixtures
+      working-directory: buwiz-forms
+      run: |
+        tree=$(cargo tree --manifest-path nsh/Cargo.toml --features agent,mas_build --target all -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::the app enables bir-core's test-support feature"
+          exit 1
+        fi
+
   # Compile-proof the agent plug on the pull requests that move it. `nsh check` builds the app without `agent`,
   # so a pin bump in nsh/Cargo.toml and nsh/Cargo.lock otherwise merges without nsh-gpui-agent-linux ever being
   # compiled here. This is the compile half of nsh.yml's agent-feature step, direct by cargo so it needs no nsh CLI.
@@ -620,7 +684,7 @@ jobs:
         key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
         restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-    - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+    - name: Install GTK 4, GStreamer and the build tools
       timeout-minutes: 45
       env:
         DEBIAN_FRONTEND: noninteractive
@@ -629,7 +693,7 @@ jobs:
         sudo bash buwiz-forms/scripts/ci/apt_update.sh
         sudo -E apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
           build-essential pkg-config perl python3 \
-          clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+          clang libclang-dev libgtk-4-dev \
           libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
           libdbus-1-dev libssl-dev \
@@ -744,6 +808,31 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
+
     - name: Install Python
       uses: actions/setup-python@v5
       with:
@@ -771,6 +860,31 @@ jobs:
         shard: [0, 1]
     steps:
     - uses: actions/checkout@v4
+
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
 
     - name: Install Python
       uses: actions/setup-python@v5

@@ -3,12 +3,12 @@
 //! which it prints as a whole date, and which stacked lines of one printed
 //! address the page shows as one box.
 //!
-//! The facts come from the print sheets (`html-frozen/<slug>/`: a
-//! writer-cells join puts a key in a comb cell, whose `data-comb-slots` is
-//! its capacity; a date join prints a key over MM, DD and YYYY combs),
-//! copied into `forms/print-cells.json` by the ignored test
-//! `write_print_cells`; `print_cells_match_the_print_sheets` keeps the copy
-//! in step. The page reads them from the schema:
+//! The facts come from the committed sheet data embedded by `bir-sheet`:
+//! a writer-cells join puts a key in a stable frozen-sheet cell id, the
+//! cell's comb geometry carries that comb's capacity, and a date join
+//! prints a key over MM, DD and YYYY combs. `forms/print-cells.json` stays
+//! only as the legacy oracle the migration test compares against. The page
+//! reads the committed-sheet facts from the schema:
 //!
 //! - `slots: N` on a text, phone or number box: boxes until the text no
 //!   longer fits, then a plain field. Email, amounts and dates have none.
@@ -44,39 +44,57 @@ use std::sync::OnceLock;
 use bir_core::forms::agent::{AgentFormDef, AgentFormKind, Binding};
 use serde_json::{Map, Value, json};
 
-/// `forms/print-cells.json` as written from the frozen writer-cells.json
-/// files: form code -> key -> `{slots?, date?, printed}`.
-fn file_cells() -> &'static Value {
-    static CELLS: OnceLock<Value> = OnceLock::new();
-    CELLS.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../../forms/print-cells.json"))
-            .expect("forms/print-cells.json is a JSON object")
-    })
-}
+/// Page boxes the print sheet fills through a print-only `derived:` key
+/// rather than their own: `(form, writer key, page box)`. 1601C's item 9
+/// prints the draft's address over both combs, line 2 after the rest of
+/// line 1 (form_1601c.rs `to_print_field_map`: `derived:address_line1`,
+/// `derived:line:address_line2`); the two page boxes are those lines.
+const PRINTED_THROUGH: [(&str, &str, &str); 2] = [
+    ("1601C", "derived:address_line1", "frm1601c:txtAddress"),
+    (
+        "1601C",
+        "derived:line:address_line2",
+        "frm1601c:txtAddress2",
+    ),
+];
 
-/// What the page uses: [`file_cells`] plus the comb joins bir-print adds on
-/// the Rust side (`frozen_html::sheet_join_combs`, 2550M's item 4 TIN),
-/// from the one table the print fills them with; html-frozen and the
-/// generated file stay as synced.
+/// What the page uses, derived from the committed sheet data embedded in
+/// `bir-sheet`: form code -> key -> `{slots?, date?, printed}`. Text joins
+/// use their first target cell, exactly as the legacy writer-cells metadata
+/// did with its singular `html_id`; repeated later-page targets do not add
+/// another writer-key entry.
 fn print_cells() -> &'static Value {
     static CELLS: OnceLock<Value> = OnceLock::new();
     CELLS.get_or_init(|| {
-        let mut cells = file_cells().clone();
+        let mut forms = Map::new();
         for kind in AgentFormKind::all() {
             let code = kind.form_code();
             let Some(slug) = crate::bir_module::print_slug_for(code) else {
                 continue;
             };
-            for (key, slots, printed) in bir_print::frozen_html::sheet_join_combs(slug) {
-                if cells.get(code).is_none() {
-                    cells[code] = json!({});
+            let mut keys = Map::new();
+            for metadata in bir_sheet::screen_cell_metadata(slug) {
+                let mut object = Map::new();
+                if let Some(slots) = metadata.slots {
+                    object.insert("slots".into(), json!(slots));
                 }
-                if cells[code].get(&key).is_none() {
-                    cells[code][key] = json!({"slots": slots, "printed": printed});
+                object.insert("printed".into(), json!(metadata.printed));
+                if metadata.date {
+                    object.insert("date".into(), json!(true));
                 }
+                let cell = Value::Object(object);
+                for (form, writer, page) in PRINTED_THROUGH {
+                    if form == code && writer == metadata.writer_key {
+                        keys.entry(page.to_string()).or_insert_with(|| cell.clone());
+                    }
+                }
+                keys.entry(metadata.writer_key.to_owned()).or_insert(cell);
+            }
+            if !keys.is_empty() {
+                forms.insert(code.to_string(), Value::Object(keys));
             }
         }
-        cells
+        Value::Object(forms)
     })
 }
 
@@ -534,122 +552,54 @@ pub(super) fn write_pool(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
 
-    /// The comb cells of a print sheet: html id -> slots.
-    fn sheet_combs(html: &str) -> BTreeMap<String, u64> {
-        let attr = |tag: &str, name: &str| -> Option<String> {
-            let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
-            let len = tag[start..].find('"')?;
-            Some(tag[start..start + len].to_string())
-        };
-        html.split("<div ")
-            .skip(1)
-            .filter_map(|rest| {
-                let tag = format!(" {}", &rest[..rest.find('>')?]);
-                if attr(&tag, "data-field-kind").as_deref() != Some("comb") {
-                    return None;
-                }
-                Some((
-                    attr(&tag, "id")?,
-                    attr(&tag, "data-comb-slots")?.parse().ok()?,
-                ))
-            })
-            .collect()
-    }
-
-    /// Page boxes the print sheet fills through a print-only `derived:` key
-    /// rather than their own: `(form, writer key, page box)`. 1601C's item 9
-    /// prints the draft's address over both combs, line 2 after the rest of
-    /// line 1 (form_1601c.rs `to_print_field_map`: `derived:address_line1`,
-    /// `derived:line:address_line2`); the two page boxes are those lines.
-    const PRINTED_THROUGH: [(&str, &str, &str); 2] = [
-        ("1601C", "derived:address_line1", "frm1601c:txtAddress"),
-        (
-            "1601C",
-            "derived:line:address_line2",
-            "frm1601c:txtAddress2",
-        ),
-    ];
-
-    /// What the print cells should hold, read from the sheets: from the
-    /// frozen writer-cells.json files alone (`merged` false: what
-    /// `forms/print-cells.json` holds), or with bir-print's Rust-side
-    /// joins merged in (`merged` true: what the page uses).
-    fn derived(merged: bool) -> Value {
-        let root = format!("{}/../..", env!("CARGO_MANIFEST_DIR"));
-        let mut out = Map::new();
-        for form in super::super::schema() {
-            let code = form["c"].as_str().unwrap_or_default();
-            let slug = form["s"].as_str().unwrap_or_default();
-            let Ok(html) = std::fs::read_to_string(format!("{root}/html-frozen/{slug}/index.html"))
-            else {
-                continue;
-            };
-            let cells: Value = if merged {
-                bir_print::frozen_html::merged_writer_cells_json(slug).unwrap_or(Value::Null)
-            } else {
-                std::fs::read_to_string(format!("{root}/html-frozen/{slug}/writer-cells.json"))
-                    .ok()
-                    .and_then(|raw| serde_json::from_str(&raw).ok())
-                    .unwrap_or(Value::Null)
-            };
-            let combs = sheet_combs(&html);
-            let mut keys = Map::new();
-            for join in cells["joins"].as_array().into_iter().flatten() {
-                let (Some(key), Some(id)) = (join["writer_key"].as_str(), join["html_id"].as_str())
-                else {
-                    continue;
-                };
-                if let Some(slots) = combs.get(id) {
-                    let cell = json!({"slots": slots, "printed": join["printed"].as_str().unwrap_or_default()});
-                    for (form, writer, page) in PRINTED_THROUGH {
-                        if form == code && writer == key {
-                            keys.entry(page.to_string()).or_insert_with(|| cell.clone());
-                        }
-                    }
-                    keys.entry(key.to_string()).or_insert_with(|| cell);
-                }
-            }
-            for join in cells["date_joins"].as_array().into_iter().flatten() {
-                let Some(key) = join["writer_key"].as_str() else {
-                    continue;
-                };
-                let entry = keys.entry(key.to_string()).or_insert_with(
-                    || json!({"printed": join["printed"].as_str().unwrap_or_default()}),
-                );
-                entry["date"] = json!(true);
-            }
-            if !keys.is_empty() {
-                out.insert(code.to_string(), Value::Object(keys));
-            }
+    /// The metadata the page consumed before this migration: the committed
+    /// `forms/print-cells.json` copy plus the four Rust-side 2550M TIN joins
+    /// that `bir-print` merged at runtime. This test oracle is deliberately
+    /// static: it does not read `html-frozen` or `bir-print`.
+    fn legacy_print_cells() -> Value {
+        let mut cells: Value =
+            serde_json::from_str(include_str!("../../../../forms/print-cells.json"))
+                .expect("forms/print-cells.json is a JSON object");
+        let form = cells
+            .get_mut("2550M")
+            .and_then(Value::as_object_mut)
+            .expect("forms/print-cells.json has 2550M");
+        for (key, slots, printed) in [
+            ("frm2550m:txtTIN1", 3, "4 TIN (1-3)"),
+            ("frm2550m:txtTIN2", 3, "4 TIN (4-6)"),
+            ("frm2550m:txtTIN3", 3, "4 TIN (7-9)"),
+            ("frm2550m:txtBranchCode", 5, "4 TIN branch"),
+        ] {
+            form.entry(key.to_string())
+                .or_insert_with(|| json!({"slots": slots, "printed": printed}));
         }
-        Value::Object(out)
+        cells
     }
 
+    /// The migration is exact: for every form, the serialized committed-sheet
+    /// metadata is byte-for-byte the serialized metadata the page consumed
+    /// from `forms/print-cells.json` plus bir-print's runtime joins.
     #[test]
-    #[ignore = "writes forms/print-cells.json from the print sheets"]
-    fn write_print_cells() {
-        let path = format!(
-            "{}/../../forms/print-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let text = serde_json::to_string(&derived(false)).expect("json") + "\n";
-        std::fs::write(path, text).expect("print-cells.json");
-    }
-
-    #[test]
-    fn print_cells_match_the_print_sheets() {
+    fn committed_sheet_cells_match_the_legacy_metadata_for_every_form() {
+        let legacy = legacy_print_cells();
+        assert_eq!(legacy.as_object().map(Map::len), Some(44), "legacy forms");
         assert_eq!(
-            file_cells(),
-            &derived(false),
-            "forms/print-cells.json is stale: run `cargo test -p bir-app-api write_print_cells -- --ignored`"
+            print_cells().as_object().map(Map::len),
+            Some(44),
+            "committed-sheet forms"
         );
-        // What the page uses is the sheets with bir-print's Rust-side joins
-        // merged (SHEET_JOINS): covered, not passed by omission.
-        assert_eq!(print_cells(), &derived(true));
+        assert_eq!(AgentFormKind::all().len(), 44, "screen form kinds");
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            assert!(legacy.get(code).is_some(), "{code}: no legacy metadata");
+            assert_eq!(
+                serde_json::to_string(&print_cells()[code]).expect("committed-sheet json"),
+                serde_json::to_string(&legacy[code]).expect("legacy json"),
+                "{code}: committed-sheet metadata differs from the legacy metadata"
+            );
+        }
         for (key, slots) in [
             ("frm2550m:txtTIN1", 3),
             ("frm2550m:txtTIN2", 3),
@@ -657,7 +607,6 @@ mod tests {
             ("frm2550m:txtBranchCode", 5),
         ] {
             assert_eq!(print_cells()["2550M"][key]["slots"], slots, "{key}");
-            assert!(file_cells()["2550M"].get(key).is_none(), "{key}");
         }
     }
 

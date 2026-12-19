@@ -1,0 +1,59 @@
+{
+ "v": 1,
+ "name": "print-apple-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "fill",
+   "op": "invoke",
+   "name": "form.fill",
+   "args": {
+    "fields": {
+     "txtATCAmt1": "150000",
+     "frm2551Qv2018:forThe_1": "true",
+     "frm2551Qv2018:amendedRtn_2": "true",
+     "frm2551Qv2018:taxTreaty_2": "true",
+     "frm2551Qv2018:txtSheets": "0"
+    }
+   }
+  },
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "form.save_draft",
+   "args": {},
+   "needs": [
+    "fill"
+   ]
+  },
+  {
+   "id": "dismiss",
+   "op": "invoke",
+   "name": "form.dismiss",
+   "args": {},
+   "needs": [
+    "save"
+   ]
+  },
+  {
+   "id": "reopen",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "$code",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   },
+   "needs": [
+    "dismiss"
+   ]
+  }
+ ],
+ "params": [
+  "tin",
+  "year",
+  "period",
+  "code"
+ ]
+}
