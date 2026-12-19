@@ -995,52 +995,6 @@ fn intersection(piece: &RectRule, area: &RectRule) -> Option<RectRule> {
     (part.w > PIECE_MIN_PT && part.h > PIECE_MIN_PT).then_some(part)
 }
 
-/// `piece` of a line without what `cover` paints over, cut across the line:
-/// the stretches before and after the cover keep the line's whole thickness,
-/// and only the stretch beside the cover is thinner. A piece too short to
-/// have a direction is cut as [subtract] cuts it.
-fn subtract_lengthwise(piece: &RectRule, cover: &RectRule) -> Vec<RectRule> {
-    let (thin, long) = (piece.w.min(piece.h), piece.w.max(piece.h));
-    if long < 2.0 * thin {
-        return subtract(piece, cover);
-    }
-    let turned = |rect: &RectRule| {
-        let mut turned = rect.clone();
-        (turned.x, turned.y, turned.w, turned.h) = (rect.y, rect.x, rect.h, rect.w);
-        turned
-    };
-    if piece.w < piece.h {
-        return subtract_lengthwise(&turned(piece), &turned(cover))
-            .iter()
-            .map(turned)
-            .collect();
-    }
-    let (x0, y0, x1, y1) = (piece.x, piece.y, piece.x + piece.w, piece.y + piece.h);
-    let (cx0, cy0, cx1, cy1) = (
-        cover.x.max(x0),
-        cover.y.max(y0),
-        (cover.x + cover.w).min(x1),
-        (cover.y + cover.h).min(y1),
-    );
-    if cx1 - cx0 <= PIECE_MIN_PT || cy1 - cy0 <= PIECE_MIN_PT {
-        return vec![piece.clone()];
-    }
-    let part = |x: f64, y: f64, w: f64, h: f64| {
-        let mut part = piece.clone();
-        (part.x, part.y, part.w, part.h) = (x, y, w, h);
-        part
-    };
-    [
-        part(x0, y0, cx0 - x0, y1 - y0),
-        part(cx1, y0, x1 - cx1, y1 - y0),
-        part(cx0, y0, cx1 - cx0, cy0 - y0),
-        part(cx0, cy1, cx1 - cx0, y1 - cy1),
-    ]
-    .into_iter()
-    .filter(|part| part.w > PIECE_MIN_PT && part.h > PIECE_MIN_PT)
-    .collect()
-}
-
 /// Whether a colour is ink (nearer black than white).
 fn is_ink(fill: &str) -> bool {
     rgb(fill).is_some_and(|[r, g, b]| u32::from(r) + u32::from(g) + u32::from(b) < 3 * 128)
@@ -1160,7 +1114,7 @@ fn visible_pieces(line: &RectRule, later: &[Cover<'_>]) -> LinePieces {
         pieces.moved = pieces
             .moved
             .iter()
-            .flat_map(|piece| subtract_lengthwise(piece, kept))
+            .flat_map(|piece| subtract(piece, kept))
             .collect();
     }
     // Kept ink paints in sheet order, under every later rule; what a later
@@ -3165,25 +3119,6 @@ mod paint_order_tests {
                 (0.0, 10.0, 20.0, 1.0, "#000000"),
                 (40.0, 10.0, 20.0, 1.0, "#000000"),
             ]
-        );
-    }
-
-    #[test]
-    fn a_line_beside_a_path_is_cut_across_and_keeps_its_whole_weight_on_both_sides() {
-        let rules = [
-            rect(0.0, 10.0, 100.0, 2.0, "#000000"),
-            path("M40 10.5L50 10.5L50 11L40 11Z", "#000000"),
-        ];
-        let (ordered, first_line) = rule_paint_order(&rules, &[]);
-        assert_eq!(
-            boxes(&ordered[first_line..]),
-            vec![
-                (0.0, 10.0, 40.0, 2.0, "#000000"),
-                (50.0, 10.0, 50.0, 2.0, "#000000"),
-                (40.0, 10.0, 10.0, 0.5, "#000000"),
-                (40.0, 11.0, 10.0, 1.0, "#000000"),
-            ],
-            "whole thickness before and after the path, the rest above and below it"
         );
     }
 
