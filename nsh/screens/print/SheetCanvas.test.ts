@@ -3,7 +3,7 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, clipCorners, computeHit, drawPage, layoutFieldLines, sheetOpsProblem, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, drawPage, isInk, layoutFieldLines, sheetOpsProblem, snapSpan, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
@@ -438,4 +438,189 @@ test("the preview names what it cannot draw before it mounts a page, so the erro
   expect(sheetOpsProblem(doc([flatOp("pop_clip")]))).toBe("The sheet closes a clip it never opened.");
   expect(sheetOpsProblem(doc([flatOp("clip", 0, 0, 1, 1)]))).toBe("The sheet leaves a clip open at the end of a page.");
   expect(sheetOpsProblem(doc([flatOp("gradient")]))).toBe("The sheet has a drawing operation this preview does not know: gradient.");
+});
+
+// Crisp drawing on the device-pixel grid. A rasterizing context: it follows save/restore/scale/transform/resetTransform,
+// and paints each fillRect's device-pixel coverage (canvas units x ratio) into a coverage map, so a test reads the pixel
+// rows a line covers and whether any pixel between two touching fills is left partly uncovered.
+function rasterContext(ratio: number, width: number, height: number, region?: { x0: number; y0: number; x1: number; y1: number }) {
+  type M = [number, number, number, number, number, number];
+  const mul = (m: M, n: M): M => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  let m: M = [1, 0, 0, 1, 0, 0];
+  const stack: M[] = [];
+  // Coverage only inside `region` (device pixels), where the test reads it; the page itself can be millions of pixels.
+  const RX = Math.floor(region?.x0 ?? 0), RY = Math.floor(region?.y0 ?? 0);
+  const W = Math.ceil(region ? region.x1 - RX : 0);
+  const H = Math.ceil(region ? region.y1 - RY : 0);
+  const cover = new Float64Array(W * H); // per pixel, coverage by the fills (paper fill excluded)
+  const paints: { fill: string; x0: number; y0: number; x1: number; y1: number }[] = [];
+  let painted = 0;
+  const cx = {
+    fillStyle: "",
+    save: () => stack.push(m),
+    restore: () => { m = stack.pop() ?? [1, 0, 0, 1, 0, 0]; },
+    scale: (x: number, y: number) => { m = mul(m, [x, 0, 0, y, 0, 0]); },
+    transform: (a: number, b: number, c: number, d: number, e: number, f: number) => { m = mul(m, [a, b, c, d, e, f]); },
+    resetTransform: () => { m = [1, 0, 0, 1, 0, 0]; },
+    fillRect: (x: number, y: number, w: number, h: number) => {
+      painted++;
+      if (painted === 1) return; // the paper
+      const x0 = (m[0] * x + m[4]) * ratio, x1 = (m[0] * (x + w) + m[4]) * ratio;
+      const y0 = (m[3] * y + m[5]) * ratio, y1 = (m[3] * (y + h) + m[5]) * ratio;
+      const r = { fill: String(cx.fillStyle), x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) };
+      paints.push(r);
+      for (let py = Math.max(RY, Math.floor(r.y0)); py < Math.min(RY + H, Math.ceil(r.y1)); py++) {
+        const fy = Math.min(py + 1, r.y1) - Math.max(py, r.y0);
+        for (let px = Math.max(RX, Math.floor(r.x0)); px < Math.min(RX + W, Math.ceil(r.x1)); px++) {
+          const fx = Math.min(px + 1, r.x1) - Math.max(px, r.x0);
+          // A smoothing painter composites each shape alone: coverage a over coverage b leaves 1-(1-a)(1-b).
+          const at = (py - RY) * W + (px - RX);
+          cover[at] = 1 - (1 - cover[at]) * (1 - fx * fy);
+        }
+      }
+    },
+  };
+  const covered = (px: number, py: number) => cover[(py - RY) * W + (px - RX)];
+  return { cx, paints, covered };
+}
+
+function rectOp(x: number, y: number, w: number, h: number, fill: string, matrix = [1, 0, 0, 1, 0, 0]): SheetOp {
+  return { ...flatOp("rect", x, y, w, h, matrix), fill };
+}
+
+// The preview's zoom steps (10% to 400% by 5) and two fit widths, on a 1x and a 2x screen.
+const ZOOMS = [...Array.from({ length: 79 }, (_, i) => 10 + 5 * i), 87.3, 131.7];
+const RATIOS = [1, 2];
+const SHEET = { width: 595.28, height: 841.89 };
+const sheetPage = (ops: SheetOp[]): SheetOpsPage => ({ ...page(ops), width: SHEET.width, height: SHEET.height });
+const sizeAt = (pct: number) => ({ width: SHEET.width * (4 / 3) * (pct / 100), height: SHEET.height * (4 / 3) * (pct / 100) });
+
+test("lines of one weight cover the same number of device pixel rows wherever they fall, at every zoom, on 1x and 2x", () => {
+  // The sheets' own weights in sheet points (0.211 hairline to 1.264), each at 23 positions with different phases;
+  // a 0.8781 matrix as the sheets carry.
+  const weights = [0.24, 0.48, 0.72, 1.44];
+  const scale = 0.8781;
+  for (const ratio of RATIOS) {
+    for (const pct of ZOOMS) {
+      const ops: SheetOp[] = [];
+      weights.forEach((w, wi) => {
+        for (let i = 0; i < 23; i++) ops.push(rectOp(40 + wi * 120, 60 + i * 31.37 + wi * 0.173, 100, w, "#000000", [scale, 0, 0, scale, 0, 0]));
+      });
+      const size = sizeAt(pct);
+      const r = rasterContext(ratio, size.width, size.height);
+      drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+      weights.forEach((_, wi) => {
+        const rows = r.paints.slice(wi * 23, wi * 23 + 23).map((p) => {
+          // every edge on a whole pixel, and the line at least one pixel thick
+          expect([p.x0, p.x1, p.y0, p.y1].every((v) => Math.abs(v - Math.round(v)) < 1e-6)).toBe(true);
+          return p.y1 - p.y0;
+        });
+        expect(Math.min(...rows) >= 1).toBe(true);
+        expect(`${pct}% ${ratio}x w${wi}: ${[...new Set(rows.map((v) => Math.round(v)))].join(",")}`).toBe(`${pct}% ${ratio}x w${wi}: ${Math.round(rows[0])}`);
+      });
+    }
+  }
+});
+
+test("areas of one fill that touch leave no light pixel between them, at every zoom, on 1x and 2x", () => {
+  // The 1602Q decimal column: one grey cell drawn as a 9.062 pt cell, a 0.421 pt strip and a 6.428 pt cell, edge to
+  // edge, row after row; and side by side cells meeting on fractional vertical edges.
+  const scale = 0.8781;
+  const failures: string[] = [];
+  for (const ratio of RATIOS) {
+    for (const pct of ZOOMS) {
+      const ops: SheetOp[] = [];
+      let y = 304.262 / scale;
+      for (let row = 0; row < 15; row++) {
+        for (const h of [9.062, 0.421, 6.428]) {
+          ops.push(rectOp(511.25 / scale, y, 12.75 / scale, h / scale, "#a6a6a6", [scale, 0, 0, scale, 0, 0]));
+          y += h / scale;
+        }
+      }
+      for (let i = 0; i < 6; i++) ops.push(rectOp(100.37 + i * 13.413, 500.2, 13.413, 15.7, "#d9d9d9"));
+      const size = sizeAt(pct);
+      const k = (size.width / SHEET.width) * ratio;
+      // A seam runs across the whole fill, so one pixel column down the grey column and one pixel row across the
+      // cells meet every seam; each is painted on its own (a whole page at 400% on 2x is tens of millions of pixels).
+      const inside = (x0: number, y0: number, x1: number, y1: number) => {
+        const r = rasterContext(ratio, size.width, size.height, { x0, y0, x1, y1 });
+        drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+        for (let py = Math.floor(y0); py < Math.ceil(y1); py++)
+          for (let px = Math.floor(x0); px < Math.ceil(x1); px++)
+            if (r.covered(px, py) < 1 - 1e-9) return `${pct}% at ${ratio}x: pixel ${px},${py} covered ${r.covered(px, py).toFixed(3)}`;
+        return null;
+      };
+      const mid = (lo: number, hi: number) => Math.floor(((lo + hi) / 2) * k);
+      // Inside the outer edges by a pixel, so only the shared edges are read.
+      const cx0 = mid(511.25, 524);
+      const a = inside(cx0, Math.ceil(304.262 * k) + 1, cx0 + 1, Math.floor(y * scale * k) - 1);
+      const ry = mid(500.2, 515.9);
+      const b = inside(Math.ceil(100.37 * k) + 1, ry, Math.floor((100.37 + 6 * 13.413) * k) - 1, ry + 1);
+      if (a) failures.push(`column ${a}`);
+      if (b) failures.push(`cells ${b}`);
+    }
+  }
+  expect(failures.slice(0, 6)).toEqual([]);
+});
+
+test("a sub-pixel gap the sheet leaves inside one fill, and a sliver between a line and an area, show no light pixel", () => {
+  // From 1601FQ page 1: a decimal cell, its 0.42 pt strip, then the next cell 0.105 pt further down (#808080); and a
+  // 1.26 pt black rule, a 0.105 pt grey sliver under it, then a grey cell (#bfbfbf).
+  const ops: SheetOp[] = [
+    rectOp(271.485, 309.32, 12.223, 9.062, "#808080"),
+    rectOp(271.485, 318.382, 12.223, 0.4215, "#808080"),
+    rectOp(271.485, 318.9089, 12.223, 6.0062, "#808080"),
+    rectOp(44.997, 689.23, 87.792, 0.1053, "#bfbfbf"),
+    rectOp(44.997, 689.3353, 87.792, 9.062, "#bfbfbf"),
+    rectOp(44.997, 687.9655, 505.259, 1.2645, "#000000"),
+  ];
+  const failures: string[] = [];
+  for (const ratio of RATIOS) {
+    for (const pct of ZOOMS) {
+      const size = sizeAt(pct);
+      const k = (size.width / SHEET.width) * ratio;
+      // Welded while the gap is under half a device pixel; past that the gap is the sheet's own, drawn as it is.
+      const column = (x: number, top: number, bottom: number, label: string) => {
+        const px = Math.floor(x * k);
+        const y0 = Math.ceil(top * k) + 1;
+        const y1 = Math.floor(bottom * k) - 1;
+        if (y1 <= y0) return;
+        const r = rasterContext(ratio, size.width, size.height, { x0: px, y0, x1: px + 1, y1 });
+        drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+        for (let py = y0; py < y1; py++) if (r.covered(px, py) < 1 - 1e-9) return failures.push(`${label} ${pct}% at ${ratio}x: pixel row ${py}`);
+      };
+      if (0.1054 * k < 0.5) column(277.6, 309.32, 324.9151, "gap");
+      column(88.9, 687.9655, 698.3973, "sliver");
+    }
+  }
+  expect(failures.slice(0, 6)).toEqual([]);
+});
+
+test("snapping: a hairline never thins below a pixel, areas keep their shared edges, the thin side of ink is the line", () => {
+  expect(snapSpan(10.31, 10.59, true)).toEqual([10, 11]); // a 0.28 px hairline (0.21 pt at 1x)
+  expect(snapSpan(10.6, 11.72, true)).toEqual([11, 12]); // 1.12 px -> 1 px, wherever it falls
+  expect(snapSpan(10.2, 11.32, true)).toEqual([10, 11]);
+  expect(snapSpan(3.2, 7.7, false)).toEqual([3, 8]); // an area rounds each edge
+  expect(snapSpan(7.7, 9.1, false)).toEqual([8, 9]); // its neighbour starts where it ended
+  expect(snapSpan(5.2, 5.4, false)).toEqual([5, 6]); // a sliver of an area keeps one pixel
+  expect(isInk("#000000")).toBe(true);
+  expect(isInk("#666")).toBe(true);
+  expect(isInk("#a6a6a6")).toBe(false);
+  expect(isInk("#d9d9d9")).toBe(false);
+});
+
+test("without a pixel ratio the page keeps its exact geometry (the rendered-parity shots compare it with the PDF)", () => {
+  const r = rasterContext(1, 600, 800);
+  drawPage(r.cx as never, { ...page([rectOp(10.3, 20.7, 100.2, 0.24, "#000000")]), width: 600, height: 800 }, { width: 600, height: 800 }, "#ffffff");
+  expect(r.paints[0]).toEqual({ fill: "#000000", x0: 10.3, y0: 20.7, x1: 10.3 + 100.2, y1: 20.7 + 0.24 });
+});
+
+test("a draw that throws mid-page restores the clips it opened before the error leaves drawPage", () => {
+  const calls: ClipCall[] = [];
+  const cx = { ...recordingContext(calls), drawImage: () => { throw new Error("image failed"); }, resetTransform: () => calls.push(["resetTransform"]) };
+  const img = { ...flatOp("image", 0, 0, 10, 10), href: "x.png" };
+  expect(() => drawPage(cx as never, page([flatOp("clip", 0, 0, 100, 100), flatOp("clip", 5, 5, 50, 50), img, flatOp("pop_clip"), flatOp("pop_clip")]),
+    { width: 600, height: 800 }, "#ffffff")).toThrow();
+  expect(calls.filter((c) => c[0] === "save").length).toBe(calls.filter((c) => c[0] === "restore").length);
 });
