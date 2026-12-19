@@ -995,9 +995,104 @@ fn intersection(piece: &RectRule, area: &RectRule) -> Option<RectRule> {
     (part.w > PIECE_MIN_PT && part.h > PIECE_MIN_PT).then_some(part)
 }
 
-/// How a line paints: the pieces that move after the fills (exactly the ink
-/// that shows in sheet order, given what paints after the line), and the
-/// pieces that keep the line's place in sheet order.
+/// `piece` of a line without what `cover` paints over, cut across the line:
+/// the stretches before and after the cover keep the line's whole thickness,
+/// and only the stretch beside the cover is thinner. A piece too short to
+/// have a direction is cut as [subtract] cuts it.
+fn subtract_lengthwise(piece: &RectRule, cover: &RectRule) -> Vec<RectRule> {
+    let (thin, long) = (piece.w.min(piece.h), piece.w.max(piece.h));
+    if long < 2.0 * thin {
+        return subtract(piece, cover);
+    }
+    let turned = |rect: &RectRule| {
+        let mut turned = rect.clone();
+        (turned.x, turned.y, turned.w, turned.h) = (rect.y, rect.x, rect.h, rect.w);
+        turned
+    };
+    if piece.w < piece.h {
+        return subtract_lengthwise(&turned(piece), &turned(cover))
+            .iter()
+            .map(turned)
+            .collect();
+    }
+    let (x0, y0, x1, y1) = (piece.x, piece.y, piece.x + piece.w, piece.y + piece.h);
+    let (cx0, cy0, cx1, cy1) = (
+        cover.x.max(x0),
+        cover.y.max(y0),
+        (cover.x + cover.w).min(x1),
+        (cover.y + cover.h).min(y1),
+    );
+    if cx1 - cx0 <= PIECE_MIN_PT || cy1 - cy0 <= PIECE_MIN_PT {
+        return vec![piece.clone()];
+    }
+    let part = |x: f64, y: f64, w: f64, h: f64| {
+        let mut part = piece.clone();
+        (part.x, part.y, part.w, part.h) = (x, y, w, h);
+        part
+    };
+    [
+        part(x0, y0, cx0 - x0, y1 - y0),
+        part(cx1, y0, x1 - cx1, y1 - y0),
+        part(cx0, y0, cx1 - cx0, cy0 - y0),
+        part(cx0, cy1, cx1 - cx0, y1 - cy1),
+    ]
+    .into_iter()
+    .filter(|part| part.w > PIECE_MIN_PT && part.h > PIECE_MIN_PT)
+    .collect()
+}
+
+/// Whether a colour is ink (nearer black than white).
+fn is_ink(fill: &str) -> bool {
+    rgb(fill).is_some_and(|[r, g, b]| u32::from(r) + u32::from(g) + u32::from(b) < 3 * 128)
+}
+
+/// One weight along an ink line: `shown` is what later rules leave of
+/// `within` (the line, or a stretch of it). Wherever any part of the line's
+/// thickness shows, its whole thickness is returned, so a fill whose edge
+/// runs along the line never thins it; a stretch hidden across the whole
+/// thickness stays hidden. A light line, and a piece too short to have a
+/// direction, are returned as they show.
+fn at_full_weight(line: &RectRule, within: &RectRule, shown: Vec<RectRule>) -> Vec<RectRule> {
+    let (thin, long) = (line.w.min(line.h), line.w.max(line.h));
+    if !is_ink(&line.fill) || long < 2.0 * thin {
+        return shown;
+    }
+    let upright = line.w < line.h;
+    let mut spans: Vec<(f64, f64)> = shown
+        .iter()
+        .map(|piece| {
+            if upright {
+                (piece.y, piece.y + piece.h)
+            } else {
+                (piece.x, piece.x + piece.w)
+            }
+        })
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut joined: Vec<(f64, f64)> = Vec::with_capacity(spans.len());
+    for (from, to) in spans {
+        match joined.last_mut() {
+            Some(last) if from <= last.1 + PIECE_MIN_PT => last.1 = last.1.max(to),
+            _ => joined.push((from, to)),
+        }
+    }
+    joined
+        .into_iter()
+        .map(|(from, to)| {
+            let mut piece = within.clone();
+            if upright {
+                (piece.y, piece.h) = (from, to - from);
+            } else {
+                (piece.x, piece.w) = (from, to - from);
+            }
+            piece
+        })
+        .collect()
+}
+
+/// How a line paints: the pieces that move after the fills (the ink that
+/// shows in sheet order, given what paints after the line, at the line's one
+/// weight), and the pieces that keep the line's place in sheet order.
 #[derive(Default)]
 struct LinePieces {
     moved: Vec<RectRule>,
@@ -1005,7 +1100,9 @@ struct LinePieces {
 }
 
 /// A later rectangle of the line's own colour changes no ink and leaves the
-/// line whole; one of another colour removes what it covers. Where something
+/// line whole; one of another colour removes what it covers across the line's
+/// whole thickness, and an ink line it overlaps along its length keeps its
+/// whole thickness there ([at_full_weight]). Where something
 /// whose exact area is not known (a path, an image, a stroked, non-opaque or
 /// differently placed rectangle) overlaps the line, the line's ink inside that
 /// cover's bounds keeps its place in sheet order, so the cover still paints
@@ -1056,6 +1153,16 @@ fn visible_pieces(line: &RectRule, later: &[Cover<'_>]) -> LinePieces {
             break;
         }
     }
+    // What shows of the line shows at its whole thickness, clear of the ink
+    // that keeps its place.
+    pieces.moved = at_full_weight(line, line, pieces.moved);
+    for kept in &pieces.kept {
+        pieces.moved = pieces
+            .moved
+            .iter()
+            .flat_map(|piece| subtract_lengthwise(piece, kept))
+            .collect();
+    }
     // Kept ink paints in sheet order, under every later rule; what a later
     // rectangle of another colour covers there never shows.
     for cover in later {
@@ -1074,11 +1181,12 @@ fn visible_pieces(line: &RectRule, later: &[Cover<'_>]) -> LinePieces {
 }
 
 /// The paint order of a page's or strip's rules. Every line (border, rule,
-/// comb tick, divider) is reduced to the ink that shows when the rules paint
-/// in sheet order and the value runs' backing boxes (which paint above all
-/// rules) cover what they cover; those pieces paint after all other rules. The
-/// printed ink is the same as in sheet order, but no fill edge that only meets
-/// a line can wipe it in a renderer that rounds fills outwards. The part of a
+/// comb tick, divider) is reduced to the stretches that show when the rules
+/// paint in sheet order and the value runs' backing boxes (which paint above
+/// all rules) cover what they cover; those pieces paint after all other rules,
+/// each at the line's whole thickness. A fill covers the same lines as in
+/// sheet order, but no fill edge that meets a line or runs along it can thin
+/// it or wipe it in a renderer that rounds fills outwards. The part of a
 /// line that a path, an image or another rule of unknown area overlaps keeps
 /// its place. The second value is the index of the first moved line piece.
 pub(crate) fn rule_paint_order(
@@ -1134,7 +1242,8 @@ const BACKING_EDGE_PT: f64 = 1.5;
 /// Only that band is repainted, never a whole line over captions or earlier
 /// values, and a line in the backing's own colour is not repainted (the box
 /// cannot change its ink). The parts of lines a backing covers were already
-/// left out by `rule_paint_order`.
+/// left out by `rule_paint_order`; a line the backing's edge runs along is
+/// repainted at its whole thickness.
 fn lines_after_backing<'a>(
     backing: &'a RectRule,
     lines: &'a [RuleData],
@@ -1155,7 +1264,8 @@ fn lines_after_backing<'a>(
                 near.y = line.y.max(band.y);
                 near.w = (line.x + line.w).min(band.x + band.w) - near.x;
                 near.h = (line.y + line.h).min(band.y + band.h) - near.y;
-                (near.w > PIECE_MIN_PT && near.h > PIECE_MIN_PT).then(|| subtract(&near, backing))
+                (near.w > PIECE_MIN_PT && near.h > PIECE_MIN_PT)
+                    .then(|| at_full_weight(line, &near, subtract(&near, backing)))
             }
             _ => None,
         })
@@ -2945,6 +3055,9 @@ mod row_line_clearance_tests;
 mod x_mark_tests;
 
 #[cfg(test)]
+mod line_weight_tests;
+
+#[cfg(test)]
 mod paint_order_tests {
     use super::*;
     use crate::model::identity_matrix;
@@ -3008,7 +3121,7 @@ mod paint_order_tests {
     }
 
     #[test]
-    fn a_half_covered_line_keeps_only_the_half_that_shows() {
+    fn a_line_a_later_fill_runs_along_keeps_its_whole_weight() {
         let rules = [
             rect(10.0, 0.0, 1.0, 20.0, "#000000"),
             rect(10.5, 0.0, 30.0, 20.0, "#ffffff"),
@@ -3017,8 +3130,101 @@ mod paint_order_tests {
             boxes(&rule_paint_order(&rules, &[]).0),
             vec![
                 (10.5, 0.0, 30.0, 20.0, "#ffffff"),
-                (10.0, 0.0, 0.5, 20.0, "#000000"),
+                (10.0, 0.0, 1.0, 20.0, "#000000"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_line_has_one_weight_where_a_fill_runs_along_part_of_its_length() {
+        let rules = [
+            rect(0.0, 10.0, 60.0, 0.75, "#000000"),
+            rect(20.0, 10.375, 25.0, 19.0, "#ffffff"),
+        ];
+        assert_eq!(
+            boxes(&rule_paint_order(&rules, &[]).0),
+            vec![
+                (20.0, 10.375, 25.0, 19.0, "#ffffff"),
+                (0.0, 10.0, 60.0, 0.75, "#000000"),
+            ]
+        );
+    }
+
+    #[test]
+    fn fills_that_together_hide_a_stretch_of_a_line_keep_it_hidden() {
+        let rules = [
+            rect(0.0, 10.0, 60.0, 1.0, "#000000"),
+            rect(20.0, 0.0, 20.0, 10.5, "#ffffff"),
+            rect(20.0, 10.5, 20.0, 12.0, "#d9d9d9"),
+        ];
+        assert_eq!(
+            boxes(&rule_paint_order(&rules, &[]).0),
+            vec![
+                (20.0, 0.0, 20.0, 10.5, "#ffffff"),
+                (20.0, 10.5, 20.0, 12.0, "#d9d9d9"),
+                (0.0, 10.0, 20.0, 1.0, "#000000"),
+                (40.0, 10.0, 20.0, 1.0, "#000000"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_beside_a_path_is_cut_across_and_keeps_its_whole_weight_on_both_sides() {
+        let rules = [
+            rect(0.0, 10.0, 100.0, 2.0, "#000000"),
+            path("M40 10.5L50 10.5L50 11L40 11Z", "#000000"),
+        ];
+        let (ordered, first_line) = rule_paint_order(&rules, &[]);
+        assert_eq!(
+            boxes(&ordered[first_line..]),
+            vec![
+                (0.0, 10.0, 40.0, 2.0, "#000000"),
+                (50.0, 10.0, 50.0, 2.0, "#000000"),
+                (40.0, 10.0, 10.0, 0.5, "#000000"),
+                (40.0, 11.0, 10.0, 1.0, "#000000"),
+            ],
+            "whole thickness before and after the path, the rest above and below it"
+        );
+    }
+
+    #[test]
+    fn a_light_line_under_a_later_fill_keeps_only_the_part_that_shows() {
+        let rules = [
+            rect(10.0, 0.0, 1.0, 20.0, "#ffffff"),
+            rect(10.5, 0.0, 30.0, 20.0, "#d9d9d9"),
+        ];
+        assert_eq!(
+            boxes(&rule_paint_order(&rules, &[]).0),
+            vec![
+                (10.5, 0.0, 30.0, 20.0, "#d9d9d9"),
+                (10.0, 0.0, 0.5, 20.0, "#ffffff"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_backing_whose_edge_runs_along_a_line_leaves_it_at_its_whole_weight() {
+        let (rules, first_line) = rule_paint_order(
+            &[rect(0.0, 20.0, 400.0, 0.75, "#000000")],
+            &[rect(100.0, 20.375, 50.0, 19.5, "#ffffff")],
+        );
+        assert_eq!(
+            boxes(&rules[first_line..]),
+            vec![(0.0, 20.0, 400.0, 0.75, "#000000")]
+        );
+        let RuleData::Rect(backing) = rect(100.0, 20.375, 50.0, 19.5, "#ffffff") else {
+            unreachable!()
+        };
+        let repainted: Vec<_> = lines_after_backing(&backing, &rules[first_line..]).collect();
+        assert_eq!(
+            boxes(&repainted),
+            vec![(
+                100.0 - BACKING_EDGE_PT,
+                20.0,
+                50.0 + 2.0 * BACKING_EDGE_PT,
+                0.75,
+                "#000000"
+            )]
         );
     }
 
@@ -4206,10 +4412,12 @@ mod peso_strike_tests {
 
 #[cfg(test)]
 mod raster_invariance_tests {
-    //! The paint order changes no printed ink: at 600 dpi a page's rules and
-    //! backings painted in sheet order and in `layout`'s order differ only in
-    //! the rounding at edges where a fill meets a line (no difference is more
-    //! than two device pixels wide), never in a line or fill that shows.
+    //! The paint order prints the sheet's ink with every line at its one
+    //! weight: at 600 dpi a page's rules and backings painted in sheet order
+    //! and in `layout`'s order differ only in the rounding at edges where a
+    //! fill meets a line (no more than two device pixels wide) and in the ink
+    //! of a line along which a fill's edge runs, which `layout` prints at the
+    //! line's whole thickness. No fill, and no other ink, differs.
     use std::collections::BTreeMap;
 
     use super::*;
@@ -4254,12 +4462,36 @@ mod raster_invariance_tests {
         }
     }
 
+    /// The stored ink lines of a form page, in device pixels.
+    fn ink_lines(filled: &FilledSheet, index: usize) -> Vec<[f64; 4]> {
+        let page = filled
+            .papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter())
+            .nth(index)
+            .expect("form page");
+        let scale = DPI / 72.0;
+        page.rules
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(line) if is_line(line) && is_ink(&line.fill) => {
+                    let [x0, y0, x1, y1] = rect_bounds(&RectRule {
+                        matrix: multiply(page.transform, line.matrix),
+                        ..line.clone()
+                    });
+                    Some([x0 * scale, y0 * scale, x1 * scale, y1 * scale])
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Differing pixels, and those whose whole 3x3 neighbourhood also differs
     /// (a difference wider than two pixels).
     fn differences(
         a: &crate::raster::RasterImage,
         b: &crate::raster::RasterImage,
-    ) -> (usize, usize) {
+    ) -> (usize, Vec<(usize, usize)>) {
         let (w, h) = (a.width_px as usize, a.height_px as usize);
         let differs: Vec<bool> = a
             .rgba
@@ -4274,12 +4506,12 @@ mod raster_invariance_tests {
             .filter(|&(x, y)| {
                 (y - 1..=y + 1).all(|yy| (x - 1..=x + 1).all(|xx| differs[yy * w + xx]))
             })
-            .count();
+            .collect();
         (differs.iter().filter(|d| **d).count(), wide)
     }
 
     #[test]
-    fn reordered_rules_print_the_same_ink_as_sheet_order() {
+    fn reordered_rules_print_the_sheet_order_ink_with_each_line_at_its_whole_weight() {
         let mut cases: Vec<(String, FilledSheet, usize)> = [
             "2551q-2018",
             "1800-2018",
@@ -4311,19 +4543,42 @@ mod raster_invariance_tests {
             .expect("the page with the five branch-digit backings");
         cases.push(("1701-2018 branch digits".to_owned(), filled, index));
         let mut wide_areas = Vec::new();
+        let mut whole_lines = 0usize;
         for (label, filled, index) in &cases {
             let laid = without_text(&layout(filled).expect("layout")[*index]);
             let old = sheet_order(filled, *index, &laid);
             let a = crate::raster::rasterize_page(&old, DPI).expect("sheet order raster");
             let b = crate::raster::rasterize_page(&laid, DPI).expect("layout raster");
             let (differing, wide) = differences(&a, &b);
-            if wide > 0 {
+            // A wide difference is ink that `layout` adds inside a stored line.
+            let lines = ink_lines(filled, *index);
+            let width = b.width_px as usize;
+            let stray = wide
+                .iter()
+                .filter(|&&(x, y)| {
+                    let inked = b.rgba[(y * width + x) * 4] < 128;
+                    let (px, py) = (x as f64, y as f64);
+                    !(inked
+                        && lines.iter().any(|line| {
+                            px + 1.0 >= line[0]
+                                && px <= line[2] + 1.0
+                                && py + 1.0 >= line[1]
+                                && py <= line[3] + 1.0
+                        }))
+                })
+                .count();
+            whole_lines += wide.len() - stray;
+            if stray > 0 {
                 wide_areas.push(format!(
-                    "{label}: {differing} px differ, {wide} in areas wider than two pixels"
+                    "{label}: {differing} px differ, {stray} of them in areas wider than two pixels that are not the ink of a stored line"
                 ));
             }
         }
         assert!(wide_areas.is_empty(), "{}", wide_areas.join("\n"));
+        assert!(
+            whole_lines > 0,
+            "the sample pages hold lines a fill's edge runs along"
+        );
     }
 }
 
