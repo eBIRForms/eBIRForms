@@ -683,6 +683,11 @@ export class FormSession {
   /** A schedule cell whose note Queue is bringing into view: its row's drawer opens when the schedule is drawn (rows.tsx). */
   private sDrawerAsk = signal<string | null>(null);
   readonly drawerAsk: Accessor<string | null> = () => this.sDrawerAsk();
+  /** Rows a fill's compute re-sorted (a return that keeps its rows in a code's order, `moved_rows`: each box of a row the fill wrote,
+   *  to the same box of the row it is now), with a sequence: the open drawer follows its row there (rows.tsx). */
+  private sRowMove = signal<{ moved: Record<string, string>; seq: number } | null>(null);
+  readonly rowMove: Accessor<{ moved: Record<string, string>; seq: number } | null> = () => this.sRowMove();
+  private rowMoveSeq = 0;
   private sReveal = signal<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null>(null);
   /** The preview-click highlight: a row's pulse sequence (0 none), so a second click restarts the fade, and the
    *  control key the click named when it targeted one field of a multi-field row (rows.tsx then pulses that
@@ -1208,6 +1213,14 @@ export class FormSession {
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
     this.publish();
+  }
+
+  /** An open row that a re-sort moved into another table of its schedule (1601EQ's rows 7-30 and the six on the page): the table
+   *  that holds k opens that row's drawer. */
+  followRow(k: string) {
+    this.sDrawerAsk.set(k);
+    const id = this.keyIndex.get(k);
+    if (id) this.jumpTo(Number(id.split(":")[0]), id);
   }
 
   /** The schedule opened the drawer of the row that holds k, as Queue asked: its note has been shown. */
@@ -2298,6 +2311,7 @@ export class FormSession {
     if (r.pools) s.poolTexts = r.pools;
     const always = (r as { notes_always?: string[] }).notes_always;
     if (Array.isArray(always)) s.notesAlways = new Set(always);
+    if (r.moved_rows && Object.keys(r.moved_rows).length) this.sRowMove.set({ moved: r.moved_rows, seq: ++this.rowMoveSeq });
     for (const [k, lock] of Object.entries(r.relocks || {})) {
       const note = r.relock_notes?.[k];
       if (lock == null) {

@@ -1042,6 +1042,8 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
+    moved_rows?: Record<string, string>;
 }
 export interface ScreenFormValidated {
     draft: object;

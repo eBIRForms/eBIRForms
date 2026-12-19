@@ -114,6 +114,25 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       s.drawerOpened(k!);
     });
   });
+  // A return that keeps its rows in a code's order (1601EQ's ATCs in popup order) re-sorts them when a row's code is written; the
+  // boxes are bound by row number, so the open drawer follows its row to its new number (in this table, or the schedule's other
+  // table, which opens it) and the next box typed lands on the same row, as the official page rebuilds its rows by code.
+  effect(() => {
+    const move = s.rowMove();
+    if (!move) return;
+    untracked(() => {
+      const cur = openRow();
+      if (cur === null) return;
+      const to = keys[cur].map((k) => move.moved[k]).find(Boolean);
+      if (!to) return;
+      const r = keys.findIndex((row) => row.includes(to));
+      if (r >= 0) openRow.set(r);
+      else {
+        openRow.set(null);
+        s.followRow(to);
+      }
+    });
+  });
   const filled = (r: number) =>
     columns.some((c) => !s.box(keys[r][c.index]).refusal?.() && !emptyCell(s.box(keys[r][c.index]).value(), c.col.t));
   return {

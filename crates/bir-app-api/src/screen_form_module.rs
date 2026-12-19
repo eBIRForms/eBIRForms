@@ -50,6 +50,7 @@ mod conditions;
 pub(crate) mod fact_asks;
 mod penalties;
 mod profile_prerequisites;
+mod row_moves;
 mod rows_1604;
 mod rows_1700;
 mod rows_2550m;
@@ -254,6 +255,8 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
+    moved_rows?: Record<string, string>;
 }
 export interface ScreenFormValidated {
     draft: object;
@@ -5833,6 +5836,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
+    let moved_rows = row_moves::moved_rows(kind.definition(), &edits, &before, &draft);
     let inline_clearances = inline_clearances_between(kind, &before, &draft);
     let clearance_generation = remember_inline_clearances(clearance_report_id, &inline_clearances);
     if let (Some(removal), Some(generation)) = (
@@ -5856,6 +5860,9 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         "removes": removes,
         "relocks": relocks,
         "relock_notes": relock_notes,
+        // The row this fill wrote, when the return re-sorted its rows: its
+        // boxes, to the boxes it shows in now, so its drawer follows it.
+        "moved_rows": moved_rows,
         "notes_always": noted,
         "profile_prerequisites": profile_prerequisites::of(kind, &draft).map_err(host_error)?,
     })))
@@ -9126,6 +9133,8 @@ mod tests {
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.
     mod agent_carry;
+    // A row keeps its amounts when its return re-sorts its rows.
+    mod row_moves;
     // A new return starts with the previous return's answers.
     mod carry;
     // Tax facts a return asks for, Queue's rule, "Save to profile too" and
