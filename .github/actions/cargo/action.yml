@@ -167,6 +167,37 @@ runs:
         rustc=$(rustc -vV | sha256sum 2>/dev/null || rustc -vV | shasum -a 256)
         echo "prefix=cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${rustc:0:12}-" >> "$GITHUB_OUTPUT"
 
+    # GitHub's hosted Windows runners have limited free space on C: while D:
+    # holds the larger workspace volume. huacnlee/cargo ignores CARGO_TARGET_DIR
+    # and writes both shared-deps and per-workspace targets under
+    # $CARGO_HOME/targets, which filled C: in NSH app (Windows, build).
+    # Junction $CARGO_HOME/targets onto D:\cargo-targets before cache
+    # restore/save so every build and cached target lives on D: without
+    # changing any cache path or key.
+    - name: Put cargo targets on D
+      if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+      shell: pwsh
+      run: |
+        if (Test-Path D:\) {
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+          $targets = Join-Path $cargoHome 'targets'
+          $dest = 'D:\cargo-targets'
+          New-Item -ItemType Directory -Force -Path $cargoHome, $dest | Out-Null
+          if (Test-Path -LiteralPath $targets) {
+            $item = Get-Item -LiteralPath $targets -Force
+            if (-not $item.LinkType) {
+              Get-ChildItem -LiteralPath $targets -Force | Move-Item -Destination $dest -Force
+              Remove-Item -LiteralPath $targets -Recurse -Force
+            }
+          }
+          if (-not (Test-Path -LiteralPath $targets)) {
+            New-Item -ItemType Junction -Path $targets -Target $dest | Out-Null
+          }
+          $cFree = [math]::Round((Get-PSDrive C).Free / 1GB, 2)
+          $dFree = [math]::Round((Get-PSDrive D).Free / 1GB, 2)
+          Write-Host "cargo targets: $targets -> $dest (free: C: ${cFree} GiB, D: ${dFree} GiB)"
+        }
+
     # The registry's index and the fork's builds of the dependencies
     # (`~/.cargo/targets/shared-deps`, shared by every workspace on the
     # machine). The workspace's own crates are built on each run. The

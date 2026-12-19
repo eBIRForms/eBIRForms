@@ -42,8 +42,14 @@
    }
   },
   {
+   "name": "open-2307",
+   "file": "canvas-2307-open.json",
+   "required": true
+  },
+  {
    "name": "guide-2307",
-   "file": "canvas-2307-guide.json",
+   "linux": "canvas-2307-guide.json",
+   "android": "canvas-2307-guide.json",
    "required": true
   },
   {

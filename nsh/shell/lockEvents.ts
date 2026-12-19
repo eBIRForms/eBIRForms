@@ -9,10 +9,43 @@ export function lifecycleLocks(state: LockLifecycle, platform: LockPlatform): bo
   return state === "background" && (platform === "ios" || platform === "android");
 }
 
-/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. One exception: while the app's own OS proof sheet (owner/biometric) is still pending, a transient inactive-to-active edge is that sheet opening or answering, not a return from a hostile background — locking there wipes the proof's in-flight PIN so a correct PIN comes back "Wrong PIN". A return from real background locks either way. */
-export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending = false): boolean {
-  if (before === "inactive" && now === "active" && proofPending) return false;
+/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. One exception: while the app's own OS proof sheet (owner/biometric) is still pending, a transient inactive-to-active edge is that sheet opening or answering, not a return from a hostile background — locking there wipes the proof's in-flight PIN so a correct PIN comes back "Wrong PIN". The same holds for the app's own system print preview while it is up for a live request (Android shows it as a translucent activity over the app, so the app is only inactive): its inactive-to-active edge is that preview ending, cancelled or printed. A return from real background locks either way. */
+export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending = false, printPreviewUp = false): boolean {
+  if (before === "inactive" && now === "active" && (proofPending || printPreviewUp)) return false;
   return before !== "active" && now === "active" && platform === "android";
+}
+
+/** The return-lock decision on one lifecycle edge, with the app's own print preview given one return: Android's
+ * inactive-to-active edge takes the preview's one-shot return token (takePreview clears it and says whether it was held), so a print
+ * framework that never reports the request's end cannot keep later edges from locking. Other edges never take it. */
+export function lifecycleReturnLocksOnce(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending: boolean, takePreview: () => boolean): boolean {
+  const previewReturn = before === "inactive" && now === "active" && platform === "android" && takePreview();
+  return lifecycleReturnLocks(before, now, platform, proofPending, previewReturn);
+}
+
+/** Shell's lock decision for one lifecycle change, with the app's own print preview's one-shot return token: Android's
+ * inactive-to-active edge takes it (lifecycleReturnLocksOnce); a background edge or any locking edge drops it unused. */
+export function lifecycleEdgeLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending: boolean, previewReturn: { take(): boolean; drop(): void }): boolean {
+  const locks = lifecycleReturnLocksOnce(before, now, platform, proofPending, previewReturn.take) || lifecycleLocks(now, platform);
+  if (locks || now === "background") previewReturn.drop();
+  return locks;
+}
+
+/** Shell's keep decision on one lifecycle change. On Android the print host is told every change and answers at the edge to the
+ * background (see SystemPrintUiAnswer): the lock keeps the system print UI only when it answers "kept"; on "left" or "none" no
+ * preview of the app is up any more, so its return token and marker go at once. Other platforms never keep, and are not asked. */
+export function lifecycleKeepsSystemPrintUi(
+  before: LockLifecycle,
+  now: LockLifecycle,
+  platform: LockPlatform,
+  printUi: { atLifecycle(now: LockLifecycle): "kept" | "left" | "none"; forget(): void },
+): boolean {
+  if (platform !== "android" || before === now) return false;
+  const answer = printUi.atLifecycle(now);
+  if (now !== "background") return false;
+  if (answer === "kept") return true;
+  printUi.forget();
+  return false;
 }
 
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */

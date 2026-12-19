@@ -32,7 +32,8 @@
   },
   {
    "name": "guide-1601c",
-   "file": "canvas-1601c-guide.json",
+   "linux": "canvas-1601c-guide.json",
+   "android": "canvas-1601c-guide.json",
    "required": true
   }
  ]

@@ -1,7 +1,7 @@
 {
   "name": "Buwiz Forms",
   "id": "dev.goldcoders.bir",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "build": 35,
   "rust": ".",
   "icon": {
@@ -13,6 +13,11 @@
     "ios": "../assets/ios/icon-1024.png"
   },
   "singleInstance": true,
+  "features": {
+    "exclude": [
+      "webview"
+    ]
+  },
   "capabilities": {
     "windows": true,
     "application": true,
@@ -27,8 +32,7 @@
         "BIR_SHELL_START",
         "NODE_ENV"
       ]
-    },
-    "webview": {}
+    }
   },
   "macos": {
     "infoPlist": {
@@ -58,6 +62,9 @@
   },
   "android": {
     "targetSdk": 36,
+    "libraries": [
+      "android/libs/native-pdf-print.jar"
+    ],
     "allowBackup": false,
     "launchScreen": {
       "background": {

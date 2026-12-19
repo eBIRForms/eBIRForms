@@ -1127,11 +1127,25 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(out["BIR_PRINT_PREVIEW_SIZE"], "1440x900")
         self.assertIn("BIR_PRINT_PREVIEW_SIZE", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
 
+    def test_a_suite_print_save_path_is_inside_the_evidence_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = E2E.launch_env({}, "tok", "127.0.0.1:1")
+            out = E2E.apply_suite_launch_env(
+                env,
+                {"launch_env": {"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}},
+                out=folder,
+            )
+            self.assertEqual(out["BIR_PRINT_SAVE_PATH"], str(Path(folder) / "BIR Form 2551Q.pdf"))
+            self.assertIn("BIR_PRINT_SAVE_PATH", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
+
     def test_check_suite_validates_a_suite_launch_env(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
             for launch, wanted in (
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440x900"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/../proof.pdf"}, ["must match"]),
+                ({"BIR_PRINT_SAVE_PATH": "/tmp/proof.pdf"}, ["must match"]),
                 ({"PATH": "/bin"}, ["may not name PATH"]),
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440"}, ["must match"]),
             ):
@@ -1165,7 +1179,7 @@ class SafetyTests(unittest.TestCase):
         self.assertIn('keep="$keep BUWIZ_TRUST_KEYS"', recipe)
         self.assertIn('keep="$keep BUWIZ_RELAY_SEND"', recipe)
         self.assertLess(recipe.index('keep="$keep BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        launch = 'exec "${NSH_RUN[@]}" nsh run --target'
+        launch = 'exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target'
         self.assertIn(launch, recipe)
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
@@ -1201,7 +1215,7 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn('nsh-run-agent: no $WRAPPER', recipe)
         # an empty NSH_RUN is the native path, and the launch line tolerates it
         self.assertIn('NSH_RUN=()', recipe)
-        self.assertIn('exec "${NSH_RUN[@]}" nsh run --target', recipe)
+        self.assertIn('exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target', recipe)
 
     def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
         """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
@@ -1318,6 +1332,56 @@ class AccountsMockTests(unittest.TestCase):
         plain, plain_folder = E2E.default_database("macos", "20261128-010203", home=home)
         self.assertEqual(plain, home / "BuwizNsh" / "agents" / "e2e-macos-20261128-010203.db")
         self.assertIsNone(plain_folder)
+
+    def test_device_root_flag_and_e2e_agents_dir_override_mock_bypass_and_default_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / "home"
+            env_root = base / "env-agents"
+            flag_root = base / "flag-agents"
+
+            # Neither set -> today's ~/BuwizNsh defaults.
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", env={}, home=home),
+                home.resolve() / "BuwizNsh" / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
+            # E2E_AGENTS_DIR overrides mock device folder, bypass db, and default --out.
+            env = {E2E.E2E_AGENTS_DIR_ENV: str(env_root)}
+            mock_db, mock_dir = E2E.default_database(
+                "macos", "20261217-010203", accounts="mock", home=home, unique="u", env=env
+            )
+            self.assertEqual(mock_dir, env_root.resolve() / "e2e-macos-20261217-010203-u")
+            self.assertEqual(mock_db, mock_dir / "bir_data.db")
+            bypass_db, bypass_dir = E2E.default_database(
+                "macos", "20261217-010203", accounts="bypass", home=home, env=env
+            )
+            self.assertEqual(bypass_db, env_root.resolve() / "e2e-macos-20261217-010203.db")
+            self.assertIsNone(bypass_dir)
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", env=env, home=home),
+                env_root.resolve() / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
+            # --device-root wins over E2E_AGENTS_DIR for all three.
+            parsed = E2E.parse_args(["macos", "print-mac-guards", "--accounts", "mock", "--device-root", str(flag_root)])
+            self.assertEqual(parsed.device_root, str(flag_root))
+            mock_db2, mock_dir2 = E2E.default_database(
+                "macos", "20261217-010203", accounts="mock", home=home, unique="u",
+                device_root=parsed.device_root, env=env,
+            )
+            self.assertEqual(mock_dir2, flag_root.resolve() / "e2e-macos-20261217-010203-u")
+            self.assertEqual(mock_db2, mock_dir2 / "bir_data.db")
+            bypass_db2, bypass_dir2 = E2E.default_database(
+                "macos", "20261217-010203", accounts="bypass", home=home,
+                device_root=parsed.device_root, env=env,
+            )
+            self.assertEqual(bypass_db2, flag_root.resolve() / "e2e-macos-20261217-010203.db")
+            self.assertIsNone(bypass_dir2)
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", device_root=parsed.device_root, env=env, home=home),
+                flag_root.resolve() / "evidence" / "e2e" / "macos-20261217-010203",
+            )
 
     def test_accounts_mock_refuses_every_non_loopback_account_url(self):
         for name in E2E.ACCOUNT_VARS:
@@ -1567,6 +1631,40 @@ class AccountsMockTests(unittest.TestCase):
         else:
             E2E.stop_mock_account(proc, log)
             proc.send_signal.assert_called_once_with(getattr(E2E.signal, "CTRL_BREAK_EVENT", E2E.signal.SIGTERM))
+
+    @unittest.skipUnless(os.name == "posix", "the RANLIB block is in the [unix] nsh-run-agent; Windows runs the PowerShell recipe")
+    def test_nsh_run_agent_gives_the_android_build_the_ndk_ranlib(self):
+        text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
+        unix = text[text.index("[unix]\nnsh-run-agent"):text.index("[windows]\nnsh-run-agent")]
+        start = unix.index("# NSH's CLI sets CC and AR for Android but not RANLIB")
+        block = unix[start:unix.index('android_dev_env="EBIR_TEST_ENV=1"', start)]
+        self.assertGreater(start, unix.index('if [ "{{target}}" = android ]; then'))
+        with tempfile.TemporaryDirectory() as home:
+            bin_dir = Path(home, "sdk", "ndk", "29.0.1", "toolchains", "llvm", "prebuilt", "host", "bin")
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "llvm-ranlib").write_text("")
+            names = ("RANLIB_aarch64_linux_android", "RANLIB_armv7_linux_androideabi", "RANLIB_x86_64_linux_android")
+            report = "".join(f'echo "{name}=${{{name}:-unset}}"\n' for name in names)
+            env = {"PATH": os.environ["PATH"], "HOME": home}
+            found = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
+                                   env={**env, "ANDROID_HOME": str(Path(home, "sdk"))},
+                                   capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(found, [f"{name}={bin_dir / 'llvm-ranlib'}" for name in names])
+            kept = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
+                                  env={**env, "ANDROID_HOME": str(Path(home, "sdk")),
+                                       "RANLIB_aarch64_linux_android": "/own/ranlib"},
+                                  capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(kept[0], "RANLIB_aarch64_linux_android=/own/ranlib")
+            no_ndk = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
+                                    env={**env, "ANDROID_HOME": str(Path(home, "none"))},
+                                    capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(no_ndk, [f"{name}=unset" for name in names])
+            # An SDK whose NDK has no llvm-ranlib, and an ANDROID_NDK_HOME without one: nothing set, the recipe goes on.
+            Path(home, "bare", "ndk", "29.0.1").mkdir(parents=True)
+            for extra in ({"ANDROID_HOME": str(Path(home, "bare"))}, {"ANDROID_NDK_HOME": str(Path(home, "bare", "ndk", "29.0.1"))}):
+                bare = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report], env={**env, **extra},
+                                      capture_output=True, text=True, check=True).stdout.split()
+                self.assertEqual(bare, [f"{name}=unset" for name in names])
 
     def test_nsh_run_agent_keeps_the_gate_on_for_accounts_mock(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
@@ -2905,13 +3003,14 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), infer_entry_modes=True), [])
 
     def test_runner_account_params_win_over_suite_and_entry_values(self):
-        context = {"params": E2E.mock_account_params()}
-        suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000"}}
+        context = {"params": {**E2E.mock_account_params(), "out": "/evidence/run"}}
+        suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000", "out": "$out"}}
         entry = {"set": {"account_b": "real@example.net"}}
         params = E2E.recipe_params(suite, entry, context)
         self.assertEqual(params["account_a"], "account-a@example.com")
         self.assertEqual(params["account_b"], "account-b@example.com")
         self.assertEqual(params["tin"], "12345678800000")
+        self.assertEqual(params["out"], "/evidence/run")
 
     def test_android_points_at_the_mock_the_scripts_way_and_cleans_up(self):
         class Done:
@@ -5130,6 +5229,24 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(E2E.summary(results), "1 pass, 1 setup failure")
         self.assertNotIn("setup", E2E.SUCCESS_STATUSES)
 
+    def test_a_failure_without_a_receipt_reports_stderr_before_no_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            recipe = Path(write(folder, "r.wants", "invoke test.open_print_state\n"))
+            log = E2E.RunLog(out / "run.log", secrets_=[], echo=False)
+            context = {"target": "macos", "form_factor": "desktop", "launched": False}
+            with mock.patch.object(E2E, "capture_failure_evidence"):
+                shown = E2E.finish_recipe(
+                    {"name": "r"}, {"name": "r"}, recipe, 2, "",
+                    "error: invoke 'test.open_print_state' not in schema registry\n",
+                    None, "", 0.0, context, None, log, out)
+                empty = E2E.finish_recipe(
+                    {"name": "r"}, {"name": "r"}, recipe, 2, "", "",
+                    None, "", 0.0, context, None, log, out)
+            self.assertEqual(shown["status"], "fail")
+            self.assertIn("not in schema registry", shown["error"])
+            self.assertEqual(empty["error"], "no receipt")
+
 
 LATE_FAKE_CLI = r'''
 import json, sys
@@ -5577,6 +5694,14 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("account-a@example.com", flattened)
         self.assertIn("--stdin", flattened)
+        owner_pin = E2E.mock_account_params()["owner_pin"]
+        self.assertEqual(sum(call[1] == owner_pin for call in calls), 2)
+        self.assertNotIn(owner_pin, flattened)
+        self.assertEqual(calls[6][0], ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"))
+        self.assertEqual(calls[7][0], ("type", "set-pin-first", "--stdin", "--no-read-back"))
+        self.assertEqual(calls[8][0], ("type", "set-pin-again", "--stdin", "--no-read-back"))
+        self.assertEqual(calls[9][0], ("click", "set-pin-done"))
+        self.assertEqual(calls[10][0], ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"))
         self.assertIn("setup-solo", flattened)
         self.assertIn("wait-until", flattened)
         self.assertNotIn("wait_until", flattened)

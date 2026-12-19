@@ -1,0 +1,82 @@
+{
+ "v": 1,
+ "name": "print-native-pages-1702rt_122025_more",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -5000
+  },
+  {
+   "id": "page-1",
+   "op": "wait_until",
+   "target": "print-sheet-1-visible",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p1",
+   "op": "screenshot",
+   "path": "1702RT-122025-more-page-1.png",
+   "screenshot": true
+  },
+  {
+   "id": "scroll-p2",
+   "op": "scroll_until",
+   "target": "print-sheet",
+   "until": "print-sheet-2-visible",
+   "dy": 300
+  },
+  {
+   "id": "page-2",
+   "op": "wait_until",
+   "target": "print-sheet-2-visible",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p2",
+   "op": "screenshot",
+   "path": "1702RT-122025-more-page-2.png",
+   "screenshot": true
+  },
+  {
+   "id": "scroll-p3",
+   "op": "scroll_until",
+   "target": "print-sheet",
+   "until": "print-sheet-3-visible",
+   "dy": 300
+  },
+  {
+   "id": "page-3",
+   "op": "wait_until",
+   "target": "print-sheet-3-visible",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p3",
+   "op": "screenshot",
+   "path": "1702RT-122025-more-page-3.png",
+   "screenshot": true
+  },
+  {
+   "id": "scroll-p4",
+   "op": "scroll_until",
+   "target": "print-sheet",
+   "until": "print-sheet-4-visible",
+   "dy": 300
+  },
+  {
+   "id": "page-4",
+   "op": "wait_until",
+   "target": "print-sheet-4-visible",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p4",
+   "op": "screenshot",
+   "path": "1702RT-122025-more-page-4.png",
+   "screenshot": true
+  }
+ ]
+}

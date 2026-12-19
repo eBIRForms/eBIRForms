@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "name": "ios-native-print-taxpayer-switch-5-switch",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "up",
+   "op": "invoke",
+   "name": "test.assert_native_print_handoff",
+   "args": {
+    "key": "ios-native-print-switch"
+   }
+  },
+  {
+   "id": "switch",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "12345678800000"
+   },
+   "needs": [
+    "up"
+   ]
+  }
+ ]
+}

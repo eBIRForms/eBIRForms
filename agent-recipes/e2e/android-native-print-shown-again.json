@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "name": "android-native-print-shown-again",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "shown-again",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   }
+  }
+ ]
+}

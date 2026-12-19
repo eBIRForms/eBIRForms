@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "name": "ios-native-print-double-present-9-d-check",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "d-exact",
+   "op": "invoke",
+   "name": "test.assert_native_print_handoff",
+   "args": {
+    "key": "ios-native-print-double-d"
+   }
+  },
+  {
+   "id": "one-panel",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   },
+   "needs": [
+    "d-exact"
+   ]
+  },
+  {
+   "id": "cancel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel",
+   "needs": [
+    "one-panel"
+   ]
+  },
+  {
+   "id": "panel-closed",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   },
+   "needs": [
+    "cancel"
+   ]
+  }
+ ]
+}

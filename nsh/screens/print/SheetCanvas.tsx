@@ -1,9 +1,10 @@
-// One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
-// canvas instead of a web view (the HTML->NSH spike).
+// One preview page drawn natively from bir-sheet `PageOps`: committed sheet data laid out by Rust,
+// painted with a canvas instead of a web view or an HTML-derived raster.
 import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
-import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
+import { sheetGlyphAdvance } from "./sheet-font-metrics";
+import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
 export const SHEET_PT = 4 / 3;
@@ -22,65 +23,40 @@ export function canvasFamily(family: string, os: string): string {
   return family;
 }
 
+const TEXT_ALIGN_CENTER = 1;
+const TEXT_ALIGN_RIGHT = 2;
+const TEXT_ALIGN_JUSTIFY = 3;
+
 const AFFINE = (m: number[]) => [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 0, m[4] ?? 0, m[5] ?? 0] as const;
 
-function drawRule(cx: CanvasRenderingContext2D, rule: SheetRule) {
-  cx.save();
-  const [a, b, c, d, e, f] = AFFINE(rule.matrix);
-  cx.transform(a, b, c, d, e, f);
-  if (rule.image) {
-    if (rule.href) cx.drawImage(rule.href, rule.x, rule.y, rule.w, rule.h);
-  } else if (rule.path) {
-    const p = new Path2D(rule.path);
-    if (rule.fill && rule.fill !== "none") {
-      cx.fillStyle = rule.fill;
-      cx.fill(p, rule.fillRule === "evenodd" ? "evenodd" : "nonzero");
-    }
-    if (rule.stroke && rule.stroke !== "none") {
-      cx.strokeStyle = rule.stroke;
-      cx.lineWidth = rule.strokeWidth || 1;
-      cx.stroke(p);
-    }
-  } else if (rule.fill && rule.fill !== "none") {
-    cx.fillStyle = rule.fill;
-    cx.fillRect(rule.x, rule.y, rule.w, rule.h);
-  }
-  cx.restore();
-}
-
 /**
- * Positions each non-empty word of a caption run with CSS `word-spacing`.
- * Returns `null` when `|wordSpacing| < 0.5pt` (sub-pixel PDF rounding noise,
- * where splitting into separate `fillText` calls would only add integer
- * `measureText` rounding jitter). When splitting is needed, each word's
- * baseline offset is measured from the full prefix `text.slice(0, wordStart)`
- * rather than summing per-word and per-space widths, so rounding never
- * accumulates across words.
+ * The width of one single-line run exactly as the PDF painter's `spaced_width` computes it:
+ * the advance of each character's glyph, letter spacing after every character but the last,
+ * and word spacing after each whitespace character. The measure callback is the canvas's own
+ * one-glyph measurement; there is no glyph scaling and no word-by-word approximation.
  */
-export function layoutWordSpacedRuns(
+export function spacedTextWidth(
   text: string,
-  wordSpacing: number,
   letterSpacing: number,
+  wordSpacing: number,
   measureWidth: (s: string) => number,
-): Array<{ word: string; xOffset: number }> | null {
-  if (!wordSpacing || Math.abs(wordSpacing) < 0.5 || !text.includes(" ")) return null;
-  const words = text.split(" ");
-  const out: Array<{ word: string; xOffset: number }> = [];
-  let charOffset = 0;
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
-    if (word.length > 0) {
-      const prefixWidth = charOffset > 0 ? measureWidth(text.slice(0, charOffset)) + charOffset * letterSpacing : 0;
-      out.push({ word, xOffset: prefixWidth + i * wordSpacing });
-    }
-    charOffset += word.length + 1;
+): number {
+  const chars = Array.from(text);
+  let width = 0;
+  for (let index = 0; index < chars.length; index++) {
+    const ch = chars[index];
+    width += measureWidth(ch);
+    if (/\s/u.test(ch)) width += wordSpacing;
+    if (index + 1 < chars.length) width += letterSpacing;
   }
-  return out;
+  return width;
 }
 
 export interface FieldLine {
   text: string;
   y: number;
+  /** True on the last visual line of an explicit paragraph: justification stops there. */
+  paragraphEnd: boolean;
 }
 
 /**
@@ -88,7 +64,7 @@ export interface FieldLine {
  * Breaks on spaces (CSS normal/pre-wrap word boundaries), falling back to
  * character breaks only when a single unbroken token exceeds `maxWidth`.
  */
-function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: string) => number): string[] {
+export function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: string) => number): string[] {
   if (!line || maxWidth <= 0 || measureWidth(line) <= maxWidth) return [line];
   const out: string[] = [];
   let rest = line;
@@ -97,13 +73,14 @@ function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: strin
       out.push(rest);
       break;
     }
-    // Binary-search the largest prefix length that fits in maxWidth, then step back to the last space.
+    // Binary-search the largest Unicode-scalar prefix that fits, then step back to whitespace.
+    const chars = Array.from(rest);
     let lo = 1;
-    let hi = rest.length - 1;
+    let hi = chars.length - 1;
     let lastFit = 1;
     while (lo <= hi) {
       const mid = (lo + hi) >>> 1;
-      if (measureWidth(rest.slice(0, mid)) <= maxWidth) {
+      if (measureWidth(chars.slice(0, mid).join("")) <= maxWidth) {
         lastFit = mid;
         lo = mid + 1;
       } else {
@@ -112,17 +89,17 @@ function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: strin
     }
     let lastSpace = -1;
     for (let i = lastFit - 1; i >= 0; i--) {
-      if (rest[i] === " " || rest[i] === "\t") {
+      if (chars[i] === " " || chars[i] === "\t") {
         lastSpace = i;
         break;
       }
     }
     if (lastSpace > 0) {
-      out.push(rest.slice(0, lastSpace).replace(/[ \t]+$/, ""));
-      rest = rest.slice(lastSpace + 1).replace(/^[ \t]+/, "");
+      out.push(chars.slice(0, lastSpace).join("").replace(/[ \t]+$/, ""));
+      rest = chars.slice(lastSpace + 1).join("").replace(/^[ \t]+/, "");
     } else {
-      out.push(rest.slice(0, lastFit));
-      rest = rest.slice(lastFit);
+      out.push(chars.slice(0, lastFit).join(""));
+      rest = chars.slice(lastFit).join("");
     }
   }
   return out.length > 0 ? out : [""];
@@ -152,9 +129,15 @@ export function layoutFieldLines(
   measureWidth: (s: string) => number,
 ): FieldLine[] {
   const paragraphs = text.replace(/\r\n?/g, "\n").split("\n");
-  const lines = wrap && maxWidth > 0 ? paragraphs.flatMap((p) => wrapLineByWidth(p, maxWidth, measureWidth)) : paragraphs;
+  const lines: { text: string; paragraphEnd: boolean }[] = [];
+  for (const paragraph of paragraphs) {
+    const visual = wrap && maxWidth > 0 ? wrapLineByWidth(paragraph, maxWidth, measureWidth) : [paragraph];
+    for (let index = 0; index < visual.length; index++) {
+      lines.push({ text: visual[index], paragraphEnd: index + 1 === visual.length });
+    }
+  }
   if (lines.length === 1) {
-    return [{ text: lines[0], y: midY }];
+    return [{ text: lines[0].text, y: midY, paragraphEnd: lines[0].paragraphEnd }];
   }
   const lh = lineHeight > 0 ? lineHeight : boxH / lines.length;
   const half = (lines.length - 1) / 2;
@@ -162,114 +145,154 @@ export function layoutFieldLines(
   for (let i = 0; i < lines.length; i++) {
     const y = midY + (i - half) * lh;
     if (boxH > 0 && (y + lh / 2 <= boxY || y - lh / 2 >= boxY + boxH)) continue;
-    out.push({ text: lines[i], y });
+    out.push({ text: lines[i].text, y, paragraphEnd: lines[i].paragraphEnd });
   }
   return out;
 }
 
-function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
-  cx.save();
-  // CSS transform-origin is relative to the run's box top-left: move there, apply, come back.
-  const ox = t.x + t.origin[0];
-  const oy = t.y + t.origin[1];
-  cx.translate(ox, oy);
-  const [a, b, c, d, e, f] = AFFINE(t.transform);
-  cx.transform(a, b, c, d, e, f);
-  cx.translate(-ox, -oy);
-  // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
-  cx.font = `${t.italic ? "italic " : ""}${t.weight} ${t.size}px "${canvasFamily(t.family, platform.os)}"`;
-  cx.fillStyle = t.color;
-  if (t.w > 0 && t.h > 0) {
-    // Field value: clipped to its content box, vertically centered
-    cx.beginPath();
-    cx.rect(t.x, t.y, t.w + (t.align === 2 ? 2 : 0), t.h);
-    cx.clip();
-    cx.textAlign = t.align === 1 ? "center" : t.align === 2 ? "right" : "left";
-    cx.textBaseline = "middle";
-    const drawX = t.align === 1 ? t.x + t.w / 2 : t.align === 2 ? t.x + t.w : t.x;
-    const lh = t.lineHeight && t.lineHeight > 0 ? t.lineHeight : t.size * 1.2;
-    const lines = layoutFieldLines(t.text, t.y, t.h, t.midY, t.w, lh, Boolean(t.wrap), (s) => cx.measureText(s).width);
-    for (const line of lines) {
-      if (!line.text) continue;
-      if (t.letterSpacing && t.letterSpacing !== 0 && line.text.length > 1) {
-        const naturalWidth = cx.measureText(line.text).width;
-        if (naturalWidth > 0) {
-          cx.save();
-          const targetWidth = Math.max(0, naturalWidth + (line.text.length - 1) * t.letterSpacing);
-          const lsScale = targetWidth / naturalWidth;
-          cx.translate(drawX, 0);
-          cx.scale(lsScale, 1.0);
-          cx.translate(-drawX, 0);
-          cx.fillText(line.text, drawX, line.y);
-          cx.restore();
-          continue;
-        }
-      }
-      cx.fillText(line.text, drawX, line.y);
+
+
+function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
+  if (op.kind === "image") {
+    if (op.href) cx.drawImage(op.href, op.x, op.y, op.w, op.h);
+    return;
+  }
+  if (op.kind === "path") {
+    const path = new Path2D(op.path);
+    if (op.fill && op.fill !== "none") {
+      cx.fillStyle = op.fill;
+      cx.fill(path, op.fillRule === "evenodd" ? "evenodd" : "nonzero");
     }
-  } else {
-    // Caption run: left-aligned at (t.x, baseline). The CSS transform-origin Y is the exact baseline offset.
-    cx.textAlign = "left";
-    cx.textBaseline = "alphabetic";
-    const baseY = t.y + t.origin[1];
-    const ls = t.letterSpacing || 0;
-    const runs = layoutWordSpacedRuns(t.text, t.wordSpacing || 0, ls, (s) => cx.measureText(s).width);
-    if (runs !== null) {
-      for (const run of runs) {
-        const x = t.x + run.xOffset;
-        if (ls !== 0 && run.word.length > 1) {
-          const nw = cx.measureText(run.word).width;
-          if (nw > 0) {
-            const tw = Math.max(0, nw + (run.word.length - 1) * ls);
-            cx.save();
-            cx.translate(x, 0);
-            cx.scale(tw / nw, 1.0);
-            cx.translate(-x, 0);
-            cx.fillText(run.word, x, baseY);
-            cx.restore();
-            continue;
-          }
-        }
-        cx.fillText(run.word, x, baseY);
-      }
-    } else {
-      if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
-        const naturalWidth = cx.measureText(t.text).width;
-        if (naturalWidth > 0) {
-          const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
-          const lsScale = targetWidth / naturalWidth;
-          cx.translate(t.x, 0);
-          cx.scale(lsScale, 1.0);
-          cx.translate(-t.x, 0);
-        }
-      }
-      cx.fillText(t.text, t.x, baseY);
+    if (op.stroke && op.stroke !== "none") {
+      cx.strokeStyle = op.stroke;
+      cx.lineWidth = op.strokeWidth === 0 ? 0.01 : op.strokeWidth ?? 1;
+      cx.stroke(path);
+    }
+    return;
+  }
+  if (op.fill && op.fill !== "none") {
+    cx.fillStyle = op.fill;
+    cx.fillRect(op.x, op.y, op.w, op.h);
+  }
+  if (op.stroke && op.stroke !== "none") {
+    cx.strokeStyle = op.stroke;
+    cx.lineWidth = op.strokeWidth === 0 ? 0.01 : op.strokeWidth ?? 1;
+    cx.strokeRect(op.x, op.y, op.w, op.h);
+  }
+}
+
+function drawSpacedText(
+  cx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  letterSpacing: number,
+  wordSpacing: number,
+  align: number,
+  measureWidth: (s: string) => number,
+) {
+  const width = spacedTextWidth(text, letterSpacing, wordSpacing, measureWidth);
+  let cursor = align === TEXT_ALIGN_CENTER ? x - width / 2 : align === TEXT_ALIGN_RIGHT ? x - width : x;
+  cx.textAlign = "left";
+  const chars = Array.from(text);
+  for (let index = 0; index < chars.length; index++) {
+    const ch = chars[index];
+    cx.fillText(ch, cursor, y);
+    cursor += measureWidth(ch);
+    if (/\s/u.test(ch)) cursor += wordSpacing;
+    if (index + 1 < chars.length) cursor += letterSpacing;
+  }
+}
+
+
+/** Explicit and width-wrapped lines of a baseline-anchored run, starting at `anchorY`. */
+function layoutBaselineLines(
+  text: string,
+  anchorY: number,
+  maxWidth: number,
+  lineHeight: number,
+  wrap: boolean,
+  measureWidth: (s: string) => number,
+): FieldLine[] {
+  const paragraphs = text.replace(/\r\n?/g, "\n").split("\n");
+  const lines: { text: string; paragraphEnd: boolean }[] = [];
+  for (const paragraph of paragraphs) {
+    const visual = wrap && maxWidth > 0 ? wrapLineByWidth(paragraph, maxWidth, measureWidth) : [paragraph];
+    for (let index = 0; index < visual.length; index++) {
+      lines.push({ text: visual[index], paragraphEnd: index + 1 === visual.length });
     }
   }
-  cx.restore();
+  const lh = lineHeight > 0 ? lineHeight : 0;
+  return lines.map((line, index) => ({ text: line.text, y: anchorY + index * lh, paragraphEnd: line.paragraphEnd }));
 }
 
-function drawPage(cx: CanvasRenderingContext2D, page: SheetFormPage) {
+function drawJustifiedLine(cx: CanvasRenderingContext2D, line: FieldLine, op: SheetOp, letterSpacing: number, y: number, measureWidth: (s: string) => number) {
+  let wordSpacing = op.wordSpacing || 0;
+  if (op.align === TEXT_ALIGN_JUSTIFY && op.w > 0 && !line.paragraphEnd) {
+    const spaces = Array.from(line.text).filter((ch) => /\s/u.test(ch)).length;
+    if (spaces > 0) {
+      const natural = spacedTextWidth(line.text, letterSpacing, wordSpacing, measureWidth);
+      wordSpacing += Math.max(0, (op.w - natural) / spaces);
+    }
+  }
+  drawSpacedText(cx, line.text, op.x, y, letterSpacing, wordSpacing, op.align, measureWidth);
+}
+
+
+function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
+  // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
+  cx.font = `${op.italic ? "italic " : ""}${op.weight} ${op.size}px "${canvasFamily(op.face, platform.os)}"`;
+  cx.fillStyle = op.colour;
+  // `x` is the horizontal alignment anchor; `boxX`/`boxY` are the clip box's own untransformed origin.
+  if (op.clip && op.w > 0 && op.h > 0) {
+    cx.beginPath();
+    cx.rect(op.boxX, op.boxY, op.w, op.h);
+    cx.clip();
+  }
+  const lineHeight = op.lineHeight || op.size * 1.2;
+  const letterSpacing = op.letterSpacing || 0;
+  const wordSpacing = op.wordSpacing || 0;
+  const glyphWidth = (one: string) => sheetGlyphAdvance(op.face ?? "", op.weight || 400, op.italic === true, one, op.size) ?? cx.measureText(one).width;
+  const measure = (part: string) => spacedTextWidth(part, letterSpacing, wordSpacing, glyphWidth);
+  if (op.anchor === 1) {
+    // A middle anchor is the font's own middle, as in the PDF painter, not the canvas em-box middle.
+    const metrics = cx.measureText("Mg");
+    const middleOffset = metrics.fontBoundingBoxAscent || metrics.fontBoundingBoxDescent
+      ? (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2
+      : 0;
+    cx.textBaseline = middleOffset ? "alphabetic" : "middle";
+    // Vertical dropping is clipping too: an unclipped run keeps every overflow line.
+    const lines = layoutFieldLines(op.text, op.boxY, op.clip ? op.h : 0, op.anchorY, op.w, lineHeight, op.wrap, measure);
+    for (const line of lines) {
+      if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y + middleOffset, glyphWidth);
+    }
+    return;
+  }
+  // Alphabetic baseline: captions and any explicitly baseline-anchored box text.
+  cx.textBaseline = "alphabetic";
+  const lines = layoutBaselineLines(op.text, op.anchorY, op.wrap ? op.w : 0, lineHeight, op.wrap, measure);
+  for (const line of lines) {
+    if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y, glyphWidth);
+  }
+}
+
+function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.save();
-  const [a, b, c, d, e, f] = AFFINE(page.transform);
+  const [a, b, c, d, e, f] = AFFINE(op.matrix);
   cx.transform(a, b, c, d, e, f);
-  // The frozen order: rule layer, then captions, then the field values over them.
-  for (const rule of page.rules) drawRule(cx, rule);
-  for (const text of page.texts) drawText(cx, text);
-  for (const text of page.fields) drawText(cx, text);
+  if (op.kind === "text") drawTextOp(cx, op);
+  else drawRuleOp(cx, op);
   cx.restore();
 }
 
-function drawSheet(cx: CanvasRenderingContext2D, sheet: SheetPaper, size: { width: number; height: number }, paper: string) {
+export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
   cx.save();
-  // Scale from sheet points (1/72in) to canvas display units (window points).
-  // At 100% zoom, size.width is sheet.width * SHEET_PT (793.7 for A4), so scale = 4/3.
-  const scale = size.width / sheet.width;
+  // Scale from paper points (1/72in) to canvas display units (window points).
+  const scale = size.width / page.width;
   cx.scale(scale, scale);
-  // The paper stays white whatever the theme (the web view's page did the same): the theme's `paper`.
   cx.fillStyle = paper;
-  cx.fillRect(0, 0, sheet.width, sheet.height);
-  for (const page of sheet.pages) drawPage(cx, page);
+  cx.fillRect(0, 0, page.width, page.height);
+  for (const op of page.ops) drawOp(cx, op as SheetOp);
   cx.restore();
 }
 
@@ -289,12 +312,12 @@ export interface HoveredHighlight {
   rects: HoverRect[];
 }
 
-/** The cell of `page` under the form-page point, or null: the smallest box wins where cells overlap. */
-function hitCell(page: SheetFormPage, formX: number, formY: number, previewKey: string): { cell: SheetCell; target: PreviewTarget } | null {
+/** The cell of `page` under the paper point, or null: the smallest box wins where cells overlap. */
+function hitCell(page: SheetOpsPage, paperX: number, paperY: number, previewKey: string): { cell: SheetCell; target: PreviewTarget } | null {
   let best: { cell: SheetCell; target: PreviewTarget; area: number } | null = null;
   for (const cell of page.cells ?? []) {
     if (!cell.writerKey) continue;
-    if (formX < cell.x - 2 || formX > cell.x + cell.w + 2 || formY < cell.y - 2 || formY > cell.y + cell.h + 2) continue;
+    if (paperX < cell.x - 2 || paperX > cell.x + cell.w + 2 || paperY < cell.y - 2 || paperY > cell.y + cell.h + 2) continue;
     const target = resolvePreviewCell(previewKey, cell.id, cell.writerKey);
     if (!target) continue;
     const area = cell.w * cell.h;
@@ -303,85 +326,55 @@ function hitCell(page: SheetFormPage, formX: number, formY: number, previewKey: 
   return best;
 }
 
-/** What the pointer at `pos` (canvas display units) hovers on `sheet`, or null: nothing mapped, or no cell. */
+/** What the pointer at `pos` (canvas display units) hovers on `page`, or null: nothing mapped, or no cell. */
 export function computeHit(
   pos: { x: number; y: number },
-  sheet: SheetPaper,
+  page: SheetOpsPage,
   size: { width: number; height: number },
   previewKey: string,
 ): HoveredHighlight | null {
-  const scale = size.width / sheet.width;
+  const scale = size.width / page.width;
   if (!scale || scale <= 0) return null;
-  const ptX = pos.x / scale;
-  const ptY = pos.y / scale;
-
-  for (const page of sheet.pages) {
-    const sx = page.transform[0] || 1;
-    const sy = page.transform[3] || 1;
-    const tx = page.transform[4] || 0;
-    const ty = page.transform[5] || 0;
-    const formX = (ptX - tx) / sx;
-    const formY = (ptY - ty) / sy;
-
-    const hit = hitCell(page, formX, formY, previewKey);
-    if (!hit) continue;
-
-    // A cell's display rectangle: form-page points through the page's affine, then the sheet's scale.
-    const toDisplay = (c: SheetCell): HoverRect => ({
-      key: c.id,
-      x: (c.x * sx + tx) * scale,
-      y: (c.y * sy + ty) * scale,
-      w: c.w * sx * scale,
-      h: c.h * sy * scale,
-    });
-
-    const target = hit.target;
-    if (target.mode === "single") {
-      return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)] };
-    }
-    // The group's cells: every cell of this page resolving to the same group.
-    const group = (page.cells ?? []).filter((cell) => {
-      const resolved = resolvePreviewCell(previewKey, cell.id, cell.writerKey);
-      return resolved?.groupId === target.groupId;
-    });
-    const cells = group.length > 0 ? group : [hit.cell];
-    if (target.mode === "multi") {
-      // The index keeps the key unique: a Rule 6 cell and its continuation band share the cell id.
-      return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
-    }
-    // "union": one bounding box around the whole group (a schedule row, a money join's peso and cents).
-    const rects = cells.map((c) => toDisplay(c));
-    const minX = Math.min(...rects.map((r) => r.x));
-    const minY = Math.min(...rects.map((r) => r.y));
-    const maxX = Math.max(...rects.map((r) => r.x + r.w));
-    const maxY = Math.max(...rects.map((r) => r.y + r.h));
-    return { groupId: target.groupId, target, rects: [{ key: `${target.groupId}-union`, x: minX, y: minY, w: maxX - minX, h: maxY - minY }] };
+  const paperX = pos.x / scale;
+  const paperY = pos.y / scale;
+  const hit = hitCell(page, paperX, paperY, previewKey);
+  if (!hit) return null;
+  const toDisplay = (c: SheetCell): HoverRect => ({ key: c.id, x: c.x * scale, y: c.y * scale, w: c.w * scale, h: c.h * scale });
+  const target = hit.target;
+  if (target.mode === "single") return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)] };
+  const group = (page.cells ?? []).filter((cell) => resolvePreviewCell(previewKey, cell.id, cell.writerKey)?.groupId === target.groupId);
+  const cells = group.length > 0 ? group : [hit.cell];
+  if (target.mode === "multi") {
+    return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
   }
-  return null;
+  const rects = cells.map((c) => toDisplay(c));
+  const minX = Math.min(...rects.map((r) => r.x));
+  const minY = Math.min(...rects.map((r) => r.y));
+  const maxX = Math.max(...rects.map((r) => r.x + r.w));
+  const maxY = Math.max(...rects.map((r) => r.y + r.h));
+  return { groupId: target.groupId, target, rects: [{ key: `${target.groupId}-union`, x: minX, y: minY, w: maxX - minX, h: maxY - minY }] };
 }
 
 /**
- * A sheet of the preview as a canvas. `sheet` is the row's accessor (it re-reads when the document changes);
- * `width`/`height` are the shown size in window points, as `PreviewWindow.shown` computes for the pictures.
- * `interactive` (the desktop's Field links toggle) turns on the hover bounding boxes and the click-to-focus.
+ * A printed page of the preview as a canvas. `page` is the row's accessor (it re-reads when the document changes);
+ * `width`/`height` are the shown size in window points. `interactive` (the desktop's Field links toggle) turns on
+ * the hover bounding boxes and the click-to-focus.
  */
 export function SheetCanvas(props: {
-  sheet: () => SheetPaper;
+  page: () => SheetOpsPage;
   width: number;
   height: number;
   testID?: string;
   previewKey?: string;
   interactive?: () => boolean;
 }) {
-  /** The hover highlight; the static canvas never repaints for it (the overlay is a sibling, not the canvas). */
   const hovered = signal<HoveredHighlight | null>(null);
-  // Toggled off: the boxes go at once, wherever the pointer is.
   effect(() => {
     if (!props.interactive?.() && hovered() !== null) hovered.set(null);
   });
   const hitAt = (pos: { x: number; y: number }): HoveredHighlight | null => {
     if (!props.interactive?.() || !props.previewKey) return null;
-    return computeHit(pos, props.sheet(), { width: props.width, height: props.height }, props.previewKey);
+    return computeHit(pos, props.page(), { width: props.width, height: props.height }, props.previewKey);
   };
   const move = (e: MouseEvent) => {
     if (!props.interactive?.()) {
@@ -389,10 +382,8 @@ export function SheetCanvas(props: {
       return;
     }
     const hit = hitAt(e.position);
-    // No churn while the pointer moves inside the same field: the overlay only redraws across group borders.
     if ((hit?.groupId ?? null) !== (hovered()?.groupId ?? null)) hovered.set(hit);
   };
-  // Field links off (or a mobile preview): a press on the sheet does nothing at all.
   const press = (e: PressEvent) => {
     if (!props.interactive?.() || !props.previewKey) return;
     const hit = hitAt(e.position);
@@ -404,7 +395,7 @@ export function SheetCanvas(props: {
         testID={props.testID}
         class="bg-paper shadow-md"
         style={{ width: props.width, height: props.height }}
-        draw={(cx, size) => drawSheet(cx, props.sheet(), size, token("paper"))}
+        draw={(cx, size) => drawPage(cx, props.page(), size, token("paper"))}
         onMouseMove={move}
         onMouseLeave={() => hovered.set(null)}
         onPress={press}
@@ -416,14 +407,7 @@ export function SheetCanvas(props: {
               <View
                 testID="print-hover-box"
                 class="rounded-[3px] border-2 border-accent-blue bg-accent-blue/15"
-                style={{
-                  position: "absolute",
-                  left: r().x,
-                  top: r().y,
-                  width: r().w,
-                  height: r().h,
-                  pointerEvents: "none",
-                }}
+                style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
               />
             )}
           </Each>

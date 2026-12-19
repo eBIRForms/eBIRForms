@@ -1,0 +1,1393 @@
+//! Golden print-fill captures from the HTML oracle.
+//!
+//! `BIR_SHEET_GOLDEN_UPDATE=1 cargo test -p bir-sheet --test golden_fill`
+//! regenerates the committed JSON. Without that variable the test only checks
+//! the captures. Empty untouched boxes are omitted; every non-empty printed
+//! piece and every effective font size is retained. The same oracle documents
+//! also pin the total output page count after continuation pagination.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct GoldenCell {
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    font_size_pt: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    slots: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct GoldenSample {
+    schema_version: u32,
+    slug: String,
+    sample: String,
+    unprinted_keys: Vec<String>,
+    cells: BTreeMap<String, GoldenCell>,
+}
+
+#[derive(Debug, Clone)]
+struct InputPiece {
+    order: usize,
+    value: String,
+    class: String,
+    font_size_pt: Option<f64>,
+    slot: Option<usize>,
+    maxlength_one: bool,
+}
+
+#[derive(Debug, Default)]
+struct CellPieces {
+    base: Vec<InputPiece>,
+    overflow: Vec<InputPiece>,
+    decimal_peso: Vec<InputPiece>,
+    decimal_cents: Vec<InputPiece>,
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!(" {name}=\"");
+    let at = tag.find(&needle)? + needle.len();
+    let end = tag[at..].find('"')?;
+    Some(&tag[at..at + end])
+}
+
+fn unescape(text: &str) -> String {
+    text.replace("&#10;", "\n")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn inline_font_size(tag: &str) -> Option<f64> {
+    let style = attr(tag, "style")?;
+    style.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("font-size:")?
+            .trim()
+            .strip_suffix("pt")?
+            .parse()
+            .ok()
+    })
+}
+
+fn rule_font_size(body: &str) -> Option<f64> {
+    body.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("font-size:")?
+            .trim()
+            .strip_suffix("pt")?
+            .parse()
+            .ok()
+    })
+}
+
+fn selector_classes(selector: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for token in selector.split([',', ' ', '>']) {
+        let mut rest = token;
+        while let Some(at) = rest.find(".fh") {
+            let start = at + 1;
+            let len = rest[start..]
+                .chars()
+                .take_while(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+                .map(char::len_utf8)
+                .sum::<usize>();
+            if len > 0 {
+                out.push(&rest[start..start + len]);
+            }
+            rest = &rest[start + len..];
+        }
+    }
+    out
+}
+
+fn css_font_sizes(document: &str) -> BTreeMap<String, f64> {
+    let mut out = BTreeMap::new();
+    let mut rest = document;
+    while let Some(start) = rest.find("<style") {
+        let after_open = &rest[start..];
+        let Some(open_end) = after_open.find('>') else {
+            break;
+        };
+        let css_start = start + open_end + 1;
+        let Some(close) = rest[css_start..].find("</style>") else {
+            break;
+        };
+        let css = &rest[css_start..css_start + close];
+        for rule in css.split('}') {
+            let Some((selector, body)) = rule.split_once('{') else {
+                continue;
+            };
+            let Some(size) = rule_font_size(body) else {
+                continue;
+            };
+            for class in selector_classes(selector) {
+                out.entry(class.to_string()).or_insert(size);
+            }
+        }
+        rest = &rest[css_start + close + "</style>".len()..];
+    }
+    out
+}
+
+fn effective_font_size(fonts: &BTreeMap<String, f64>, piece: &InputPiece) -> Option<f64> {
+    piece.font_size_pt.or_else(|| {
+        piece
+            .class
+            .split_whitespace()
+            .filter(|class| class.starts_with("fh"))
+            .find_map(|class| fonts.get(class).copied())
+    })
+}
+
+fn suffix_slot(id: &str) -> Option<usize> {
+    let (_, suffix) = id.rsplit_once("-s")?;
+    suffix.parse().ok()
+}
+
+fn strip_scripts(document: &str) -> String {
+    let mut out = String::with_capacity(document.len());
+    let mut rest = document;
+    while let Some(start) = rest.find("<script") {
+        out.push_str(&rest[..start]);
+        match rest[start..].find("</script>") {
+            Some(end) => rest = &rest[start + end + "</script>".len()..],
+            None => rest = "",
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
+    let without_scripts = strip_scripts(document);
+    let document = without_scripts.as_str();
+    let mut out: BTreeMap<String, CellPieces> = BTreeMap::new();
+    #[derive(Clone)]
+    struct Open {
+        cell: Option<String>,
+        continuation_page: Option<String>,
+    }
+    let mut open: Vec<Open> = Vec::new();
+    let mut template_depth = 0usize;
+    let mut rest = document;
+    let mut order = 0usize;
+
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end_rel) = after.find('>') else {
+            break;
+        };
+        let end = at + end_rel + 1;
+        let tag = &rest[at..end];
+        if tag.starts_with("<template") {
+            template_depth += 1;
+            rest = &rest[end..];
+            continue;
+        }
+        if tag.starts_with("</template") {
+            template_depth = template_depth.saturating_sub(1);
+            rest = &rest[end..];
+            continue;
+        }
+        if template_depth == 0 && tag.starts_with("<div") {
+            let classes: Vec<&str> = attr(tag, "class")
+                .unwrap_or_default()
+                .split_whitespace()
+                .collect();
+            let cell = if classes.contains(&"c") {
+                attr(tag, "id")
+                    .or_else(|| attr(tag, "data-cell-id"))
+                    .map(str::to_string)
+            } else {
+                None
+            };
+            let parent_page = open
+                .iter()
+                .rev()
+                .find_map(|frame| frame.continuation_page.clone());
+            let continuation_page = if classes.contains(&"page-continuation-band") {
+                attr(tag, "id").map(str::to_string).or(parent_page)
+            } else {
+                parent_page
+            };
+            open.push(Open {
+                cell,
+                continuation_page,
+            });
+        } else if template_depth == 0 && tag.starts_with("</div") {
+            open.pop();
+        } else if template_depth == 0 && tag.starts_with("<input") {
+            let class = attr(tag, "class").unwrap_or_default();
+            if class.split_whitespace().any(|c| c == "fi") {
+                let id = attr(tag, "id").unwrap_or_default();
+                let nested_cell = open.iter().rev().find_map(|frame| frame.cell.clone());
+                let overflow_cell = attr(tag, "data-overflow-of").map(str::to_string);
+                let decimal_cell = attr(tag, "data-decimal-of").map(str::to_string);
+                let cell = overflow_cell
+                    .clone()
+                    .or_else(|| decimal_cell.clone())
+                    .or(nested_cell)
+                    .unwrap_or_else(|| {
+                        if let Some((base, _)) = id.rsplit_once("-s") {
+                            base.to_string()
+                        } else if let Some(base) = id.strip_suffix("-i") {
+                            base.to_string()
+                        } else if let Some((base, tail)) = id.rsplit_once("-i") {
+                            if tail.bytes().all(|b| b.is_ascii_digit()) && !tail.is_empty() {
+                                base.to_string()
+                            } else {
+                                id.to_string()
+                            }
+                        } else {
+                            id.to_string()
+                        }
+                    });
+                let continuation_page = open
+                    .iter()
+                    .rev()
+                    .find_map(|frame| frame.continuation_page.clone());
+                let cell = match continuation_page {
+                    Some(page) if !cell.starts_with("cont_") => {
+                        format!("{page}-band-header-{cell}")
+                    }
+                    _ => cell,
+                };
+                if !cell.is_empty() {
+                    let piece = InputPiece {
+                        order,
+                        value: unescape(attr(tag, "value").unwrap_or_default()),
+                        class: class.to_string(),
+                        font_size_pt: inline_font_size(tag),
+                        slot: attr(tag, "data-slot-index")
+                            .and_then(|v| v.parse().ok())
+                            .or_else(|| suffix_slot(id)),
+                        maxlength_one: attr(tag, "maxlength") == Some("1"),
+                    };
+                    let entry = out.entry(cell).or_default();
+                    if overflow_cell.is_some() {
+                        entry.overflow.push(piece);
+                    } else if attr(tag, "data-decimal-part") == Some("peso") {
+                        entry.decimal_peso.push(piece);
+                    } else if attr(tag, "data-decimal-part") == Some("cents") {
+                        entry.decimal_cents.push(piece);
+                    } else {
+                        entry.base.push(piece);
+                    }
+                    order += 1;
+                }
+            }
+        }
+        rest = &rest[end.min(rest.len())..];
+    }
+    out
+}
+
+fn golden_cells(document: &str) -> BTreeMap<String, GoldenCell> {
+    let fonts = css_font_sizes(document);
+    parse_pieces(document)
+        .into_iter()
+        .filter_map(|(cell, pieces)| {
+            let (mut display, decimal, overflow, split) = if !pieces.overflow.is_empty() {
+                let split = pieces.overflow.len() > 1;
+                (pieces.overflow, false, true, split)
+            } else if !pieces.decimal_peso.is_empty() || !pieces.decimal_cents.is_empty() {
+                let display = pieces
+                    .decimal_peso
+                    .into_iter()
+                    .chain(pieces.decimal_cents)
+                    .collect();
+                (display, true, false, true)
+            } else {
+                let comb = pieces.base.iter().any(|piece| piece.slot.is_some());
+                let split_boxes = pieces.base.len() > 1
+                    && pieces
+                        .base
+                        .iter()
+                        .all(|piece| piece.slot.is_none() && piece.maxlength_one);
+                (pieces.base, false, false, comb || split_boxes)
+            };
+            if display.iter().any(|piece| piece.slot.is_some()) {
+                display.sort_by_key(|piece| (piece.slot.unwrap_or(usize::MAX), piece.order));
+            } else {
+                display.sort_by_key(|piece| piece.order);
+            }
+            let values: Vec<String> = display.iter().map(|piece| piece.value.clone()).collect();
+            let text = if decimal && values.len() == 2 {
+                format!("{}.{}", values[0], values[1])
+            } else if overflow {
+                values.join("\n")
+            } else {
+                values.concat()
+            };
+            let font_size_pt = display
+                .iter()
+                .find(|piece| !piece.value.is_empty())
+                .or_else(|| display.first())
+                .and_then(|piece| effective_font_size(&fonts, piece));
+            if display.iter().all(|piece| piece.value.is_empty()) {
+                return None;
+            }
+            Some((
+                cell,
+                GoldenCell {
+                    text,
+                    font_size_pt,
+                    slots: split.then_some(values),
+                },
+            ))
+        })
+        .collect()
+}
+
+struct OracleCapture {
+    golden: GoldenSample,
+    page_count: usize,
+}
+
+fn oracle(sample: &bir_sheet_test_fixtures::PrintMapSample) -> Result<OracleCapture, String> {
+    let document =
+        bir_print::frozen_html::filled_document_with_report(sample.slug, &sample.fields, None)?
+            .html;
+    Ok(OracleCapture {
+        golden: GoldenSample {
+            schema_version: 1,
+            slug: sample.slug.to_string(),
+            sample: sample.sample.clone(),
+            unprinted_keys: bir_print::frozen_html::unprinted_keys(sample.slug, &sample.fields)?,
+            cells: golden_cells(&document),
+        },
+        page_count: document.matches("<div class=\"page").count(),
+    })
+}
+
+fn oracle_samples(
+    samples: &[bir_sheet_test_fixtures::PrintMapSample],
+) -> Vec<Result<OracleCapture, String>> {
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16)
+        .min(samples.len());
+    if workers <= 1 {
+        return samples.iter().map(oracle).collect();
+    }
+    let chunk_size = samples.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = samples
+            .chunks(chunk_size)
+            .map(|chunk| scope.spawn(move || chunk.iter().map(oracle).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("oracle worker panicked"))
+            .collect()
+    })
+}
+
+fn sanitize(name: &str) -> String {
+    name.chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+fn golden_path(root: &Path, slug: &str, sample: &str) -> PathBuf {
+    root.join(slug).join(format!("{}.json", sanitize(sample)))
+}
+
+#[test]
+fn html_oracle_goldens_are_current() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let regenerate = std::env::var("BIR_SHEET_GOLDEN_UPDATE").is_ok();
+    let samples = bir_sheet_test_fixtures::print_map_samples();
+    assert!(!samples.is_empty());
+    let slugs: BTreeSet<_> = samples.iter().map(|sample| sample.slug).collect();
+    assert_eq!(slugs.len(), 44, "golden samples cover the 44 frozen sheets");
+
+    let results = oracle_samples(&samples);
+    let mut failures = Vec::new();
+    let mut page_count_failures = Vec::new();
+    let mut paths = BTreeSet::new();
+    for (sample, result) in samples.iter().zip(results) {
+        let capture = result.unwrap_or_else(|error| {
+            panic!("{} {} oracle failed: {error}", sample.slug, sample.sample)
+        });
+        let actual = capture.golden;
+        let path = golden_path(&root, sample.slug, &sample.sample);
+        assert!(
+            paths.insert(path.clone()),
+            "golden filename collision: {}",
+            path.display()
+        );
+        let json = format!("{}\n", serde_json::to_string_pretty(&actual).unwrap());
+        if regenerate {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, json).unwrap();
+            continue;
+        }
+        let expected = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("missing golden {}: {error}", path.display()));
+        if expected != json {
+            failures.push(format!("{} {}", sample.slug, sample.sample));
+        }
+
+        let sheet = bir_sheet::embedded_sheet(sample.slug).unwrap_or_else(|error| {
+            panic!("{} {} sheet load: {error}", sample.slug, sample.sample)
+        });
+        let filled = bir_sheet::fill_sheet(&sheet, &sample.fields)
+            .unwrap_or_else(|error| panic!("{} {} fill: {error}", sample.slug, sample.sample));
+        let native_pages = bir_sheet::layout(&filled)
+            .unwrap_or_else(|error| panic!("{} {} layout: {error}", sample.slug, sample.sample))
+            .len();
+        let departure = NATIVE_PAGE_COUNTS
+            .iter()
+            .find(|(slug, name, ..)| *slug == sample.slug && *name == sample.sample);
+        if let Some((_, _, pages, why)) = departure {
+            assert_eq!(
+                native_pages, *pages,
+                "{} {}: {why}",
+                sample.slug, sample.sample
+            );
+            assert_ne!(
+                native_pages, capture.page_count,
+                "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
+                sample.slug, sample.sample
+            );
+        } else if native_pages != capture.page_count {
+            page_count_failures.push(format!(
+                "{} {}: native {native_pages}, oracle {}",
+                sample.slug, sample.sample, capture.page_count
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} goldens differ; regenerate with BIR_SHEET_GOLDEN_UPDATE=1: {}",
+        failures.len(),
+        failures.join(", ")
+    );
+    assert!(
+        page_count_failures.is_empty(),
+        "{} page-count mismatches:\n{}",
+        page_count_failures.len(),
+        page_count_failures.join("\n")
+    );
+}
+
+fn comparable_sheet_cell_id(id: &str) -> Option<String> {
+    // Plain continuation tables are ordinary text in the HTML oracle, not
+    // input cells, so the per-cell golden comparison cannot key them. Their
+    // row values, oracle overflow shape and page counts are covered against
+    // the HTML oracle by the gate harness test
+    // `p2b_safety_tests::every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips`.
+    if id.starts_with("continuation-") {
+        return None;
+    }
+    let Some(rest) = id.strip_prefix("page-continuation-s") else {
+        return Some(id.to_string());
+    };
+    let Some((schedule, rest)) = rest.split_once("-p") else {
+        return Some(id.to_string());
+    };
+    let Some((_, kind)) = rest.split_once('-') else {
+        return Some(id.to_string());
+    };
+    if kind.starts_with("band-header-") {
+        return Some(id.to_string());
+    }
+    if let Some(original) = kind.strip_prefix("total-") {
+        return Some(format!("cont_tot_s{schedule}_{original}"));
+    }
+    Some(id.to_string())
+}
+
+fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> {
+    let mut out = BTreeMap::new();
+    for paper in &filled.papers {
+        for cell in paper
+            .pages
+            .iter()
+            .flat_map(|page| &page.cells)
+            .chain(paper.strips.iter().flat_map(|strip| &strip.cells))
+        {
+            let mut runs = cell.runs.clone();
+            if runs.is_empty() || runs.iter().all(|run| run.text.text.is_empty()) {
+                continue;
+            }
+            let decimal = runs.iter().any(|run| {
+                run.input_id
+                    .as_deref()
+                    .is_some_and(|id| id.ends_with("-peso") || id.ends_with("-cents"))
+            });
+            let split = decimal
+                || runs.iter().any(|run| run.slot_index.is_some())
+                || (runs.len() > 1
+                    && runs
+                        .iter()
+                        .all(|run| run.input_id.is_some() && run.slot_index.is_some()));
+            if runs.iter().any(|run| run.slot_index.is_some()) {
+                runs.sort_by(|a, b| {
+                    (a.slot_index.unwrap_or(u32::MAX), a.text.x.to_bits())
+                        .cmp(&(b.slot_index.unwrap_or(u32::MAX), b.text.x.to_bits()))
+                });
+            } else {
+                runs.sort_by(|a, b| {
+                    a.text
+                        .y
+                        .partial_cmp(&b.text.y)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then(
+                            a.text
+                                .x
+                                .partial_cmp(&b.text.x)
+                                .unwrap_or(std::cmp::Ordering::Equal),
+                        )
+                });
+            }
+            let values: Vec<String> = runs.iter().map(|run| run.text.text.clone()).collect();
+            let text = if decimal && values.len() == 2 {
+                format!("{}.{}", values[0], values[1])
+            } else if runs.iter().any(|run| run.input_id.is_none()) {
+                values.join("\n")
+            } else {
+                values.concat()
+            };
+            let font_size_pt = runs
+                .iter()
+                .find(|run| !run.text.text.is_empty())
+                .or_else(|| runs.first())
+                .map(|run| run.text.size);
+            if let Some(id) = comparable_sheet_cell_id(&cell.cell.id) {
+                out.insert(
+                    id,
+                    GoldenCell {
+                        text,
+                        font_size_pt,
+                        slots: split.then_some(values),
+                    },
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Cells where native print departs from the HTML oracle because the HTML
+/// print is wrong there (owner decision 2026-12-16: native is checked for
+/// its own consistency, not against the HTML). Each entry pins the exact
+/// text and size native prints: (sample, cell, native text, size pt, why).
+/// Samples whose native print has a different page count from the oracle's:
+/// form, sample, native pages, reason.
+const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[(
+    "2200an-2018",
+    "2200AN-06302025",
+    2,
+    "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
+)];
+
+const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
+    (
+        "2200M-03132025",
+        "p2c197",
+        "SAND AND...",
+        8.55,
+        "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200M-03142025",
+        "p2c197",
+        "SAND AND...",
+        8.55,
+        "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200P-03132025",
+        "p2c99",
+        "BATANGA...",
+        6.98,
+        "text shortened to fit its box prints at the size of its table row",
+    ),
+    (
+        "2200P-03132025",
+        "p2c100",
+        "10,000.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c101",
+        "2,500.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c102",
+        "12,500.01",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c108",
+        "125,000.10",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c244",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c245",
+        "0.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c247",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c248",
+        "1,000.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c376",
+        "999",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c380",
+        "BATAAN",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c390",
+        "998",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c405",
+        "127,318.60",
+        7.75,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c99",
+        "BATANGA...",
+        6.98,
+        "text shortened to fit its box prints at the size of its table row",
+    ),
+    (
+        "2200P-03142025",
+        "p2c100",
+        "10,000.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c101",
+        "2,500.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c102",
+        "12,500.01",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c108",
+        "125,000.10",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c244",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c245",
+        "0.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c247",
+        "100.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c248",
+        "1,000.00",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c376",
+        "999",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c380",
+        "BATAAN",
+        8.55,
+        "the one-line values of one table row print at one size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c405",
+        "126,100.10",
+        7.75,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "1801-06052025",
+        "p1c42",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c44",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c47",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c49",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-06052025",
+        "p1c53",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c42",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c44",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c47",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c49",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09152025",
+        "p1c53",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c42",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c44",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c47",
+        "X",
+        6.58,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c49",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "1801-09162025",
+        "p1c53",
+        "X",
+        6.76,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-062022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-062022",
+        "p1c4",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-072022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-072022",
+        "p1c5",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-082022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-082022",
+        "p1c5",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-092022",
+        "p1c25",
+        "X",
+        8.83,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+    (
+        "2550M-092022",
+        "p1c5",
+        "X",
+        7.44,
+        "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
+    ),
+];
+
+/// The oracle cells with the sheet's `without_prefix` rewrites applied. The
+/// oracle printed the whole typed code in a box that prints the code's prefix
+/// itself; native prints what follows the prefix, at the box's own type size
+/// (the fit, the size and the blank box are pinned in
+/// `tests/printed_code_prefix.rs`).
+fn with_printed_prefixes_dropped(
+    data: &bir_sheet::SheetData,
+    expected: &BTreeMap<String, GoldenCell>,
+) -> BTreeMap<String, GoldenCell> {
+    let mut expected = expected.clone();
+    for rewrite in &data.writer_cells.rewrites {
+        let bir_sheet::derived::WriterRewrite::WithoutPrefix { prefix } = &rewrite.rewrite else {
+            continue;
+        };
+        let cells = data
+            .writer_cells
+            .joins
+            .iter()
+            .filter(|join| join.writer_key == rewrite.writer_key)
+            .flat_map(|join| &join.html_ids);
+        for cell in cells {
+            let Some(oracle) = expected.get(cell).cloned() else {
+                continue;
+            };
+            let rest = oracle
+                .text
+                .strip_prefix(prefix.as_str())
+                .unwrap_or(&oracle.text);
+            if rest.is_empty() {
+                expected.remove(cell);
+                continue;
+            }
+            let own_size = data
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|candidate| candidate.id == *cell)
+                .and_then(|candidate| candidate.inputs.first())
+                .map(|input| input.style.size);
+            expected.insert(
+                cell.clone(),
+                GoldenCell {
+                    text: rest.to_string(),
+                    font_size_pt: own_size,
+                    slots: oracle.slots,
+                },
+            );
+        }
+    }
+    expected
+}
+
+/// Cells that print at the size of their table row. The one-line values of
+/// a row share the smallest size that a text or an amount of the row needs,
+/// so these cells print the oracle's text at that size, not the oracle's:
+/// (sample, row size pt, cells).
+const ROW_SIZE_CELLS: &[(&str, f64, &[&str])] = &[
+    ("1701MS-122025", 8.55, &["p1c85", "p1c90", "p1c92"]),
+    ("1701MS-122025-special", 8.55, &["p1c85"]),
+    (
+        "1706-03152025_T123456",
+        8.55,
+        &[
+            "p2c40", "p2c42", "p2c43", "p2c44", "p2c45", "p2c47", "p2c50", "p2c51", "p2c52",
+        ],
+    ),
+    (
+        "2200M-03132025",
+        8.55,
+        &["p2c101", "p2c106", "p2c107", "p2c200"],
+    ),
+    (
+        "2200M-03142025",
+        8.55,
+        &["p2c101", "p2c106", "p2c107", "p2c200"],
+    ),
+    (
+        "2200P-03132025",
+        8.55,
+        &[
+            "p2c377", "p2c379", "p2c382", "p2c389", "p2c391", "p2c393", "p2c394", "p2c395",
+            "p2c403",
+        ],
+    ),
+    (
+        "2200P-03142025",
+        8.55,
+        &["p2c377", "p2c379", "p2c382", "p2c389"],
+    ),
+    (
+        "2200S-06292025",
+        8.8,
+        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
+    ),
+    (
+        "2200S-06302025",
+        8.8,
+        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
+    ),
+];
+
+/// The oracle cells with each cell of this sample that follows its row put
+/// in at the row's size, where native prints the oracle's text at that size.
+fn with_row_sizes(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, size, cells) in ROW_SIZE_CELLS.iter().filter(|(name, ..)| *name == sample) {
+        for cell in *cells {
+            let (Some(oracle), Some(native)) = (expected.get(*cell), actual.get(*cell)) else {
+                continue;
+            };
+            if native.text == oracle.text
+                && native.font_size_pt == Some(*size)
+                && oracle.font_size_pt != Some(*size)
+                && native.slots.is_none()
+                && oracle.slots.is_none()
+            {
+                matched.insert((*name, *cell));
+                expected.insert((*cell).to_string(), native.clone());
+            }
+        }
+    }
+    expected
+}
+
+/// Cells where the taxpayer types a peso amount as a plain number and native
+/// prints it like the amounts beside it: grouped in thousands, with two
+/// decimals where the form prints centavos. The oracle HTML shows the digits
+/// as typed. Each entry names a sample, whether its form prints centavos, and
+/// the cells by id; a continuation row's clone of a cell (`cont_..._<id>`)
+/// counts as that cell.
+const TYPED_AMOUNT_CELLS: &[(&str, bool, &[&str])] = &[
+    ("1702MX-0625-fiscal", false, &["p3c51", "p3c53"]),
+    (
+        "1702MX-1225",
+        false,
+        &[
+            "p2c163", "p2c165", "p2c191", "p2c193", "p3c50", "p3c51", "p3c52", "p3c53", "p3c62",
+            "p3c63", "p3c148", "p3c149",
+        ],
+    ),
+    (
+        "1702MX-1225-sched6",
+        false,
+        &[
+            "p2c163", "p2c165", "p2c191", "p2c193", "p3c50", "p3c51", "p3c52", "p3c53", "p3c62",
+            "p3c63", "p3c148", "p3c149",
+        ],
+    ),
+    ("1800-03102025", true, &["p2c179", "p2c180"]),
+    (
+        "1800-03112025",
+        true,
+        &[
+            "p2c179", "p2c180", "p2c184", "p2c185", "p2c189", "p2c190", "p2c194", "p2c195",
+            "p2c199", "p2c200",
+        ],
+    ),
+    (
+        "1801-06052025",
+        true,
+        &["p2c115", "p2c116", "p2c142", "p2c143"],
+    ),
+    (
+        "1801-09152025",
+        true,
+        &["p2c115", "p2c116", "p2c119", "p2c120", "p2c142", "p2c143"],
+    ),
+    (
+        "1801-09162025",
+        true,
+        &[
+            "p2c115", "p2c116", "p2c119", "p2c120", "p2c142", "p2c143", "p2c151", "p2c152",
+        ],
+    ),
+];
+
+/// A number typed without separators, as native prints a peso amount.
+fn typed_amount_print(typed: &str, centavos: bool) -> Option<String> {
+    let (whole, cents) = typed.split_once('.').unwrap_or((typed, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let plain = !whole.is_empty()
+        && digits(whole)
+        && digits(cents)
+        && cents.len() <= 2
+        && !typed.ends_with('.')
+        && (whole.len() == 1 || !whole.starts_with('0'))
+        && (centavos || cents.is_empty());
+    if !plain {
+        return None;
+    }
+    let mut print = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index).is_multiple_of(3) {
+            print.push(',');
+        }
+        print.push(digit);
+    }
+    if centavos {
+        print.push_str(&format!(".{cents:0<2}"));
+    }
+    Some(print)
+}
+
+/// The oracle cells with each typed amount of this sample as native prints
+/// it, where native prints exactly that amount at the oracle's size.
+fn with_typed_amounts(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, centavos, cells) in TYPED_AMOUNT_CELLS
+        .iter()
+        .filter(|(name, ..)| *name == sample)
+    {
+        for cell in *cells {
+            let clone = format!("_{cell}");
+            let ids: Vec<String> = expected
+                .keys()
+                .filter(|id| *id == cell || (id.starts_with("cont_") && id.ends_with(&clone)))
+                .cloned()
+                .collect();
+            for id in ids {
+                let oracle = &expected[&id];
+                let (Some(print), Some(native)) =
+                    (typed_amount_print(&oracle.text, *centavos), actual.get(&id))
+                else {
+                    continue;
+                };
+                if print != oracle.text
+                    && native.text == print
+                    && native.font_size_pt == oracle.font_size_pt
+                    && native.slots.is_none()
+                    && oracle.slots.is_none()
+                {
+                    matched.insert((*name, *cell));
+                    expected.insert(id, native.clone());
+                }
+            }
+        }
+    }
+    expected
+}
+
+/// The oracle cells with each native departure for this sample put in,
+/// after checking native prints exactly the pinned text and size there
+/// and that the pinned cell has no comb slots.
+fn with_native_departures(
+    sample: &str,
+    expected: &BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    let mut expected = expected.clone();
+    for (name, cell, text, size, why) in NATIVE_DEPARTURES
+        .iter()
+        .filter(|(name, ..)| *name == sample)
+    {
+        let native = actual
+            .get(*cell)
+            .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
+        assert_eq!(native.text, *text, "{sample} {cell}: {why}");
+        assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
+        assert!(
+            native.slots.is_none(),
+            "{sample} {cell}: native departure must not be a comb cell ({why})"
+        );
+        matched.insert((*name, *cell));
+        expected.insert((*cell).to_string(), native.clone());
+    }
+    expected
+}
+
+fn diff_cells(
+    expected: &BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for key in expected
+        .keys()
+        .chain(actual.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        let e = expected.get(key);
+        let a = actual.get(key);
+        if e != a {
+            out.push(format!("{key}: expected {e:?}, actual {a:?}"));
+            if out.len() == 5 {
+                break;
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn sheet_fill_matches_html_oracle_goldens() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let samples = bir_sheet_test_fixtures::print_map_samples();
+    let all_forms: BTreeSet<&str> = samples.iter().map(|sample| sample.slug).collect();
+    let mut failed_forms = BTreeSet::new();
+    let mut failures = Vec::new();
+    let mut errors = Vec::new();
+    let mut matched_departures = BTreeSet::new();
+    let mut matched_typed_amounts = BTreeSet::new();
+    let mut matched_row_sizes = BTreeSet::new();
+    for sample in &samples {
+        let path = golden_path(&root, sample.slug, &sample.sample);
+        let expected_json = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("missing golden {}: {error}", path.display()));
+        let expected: GoldenSample = serde_json::from_str(&expected_json).unwrap();
+        let data = match bir_sheet::embedded_sheet(sample.slug) {
+            Ok(data) => data,
+            Err(error) => {
+                errors.push(format!(
+                    "{} {}: sheet load {error}",
+                    sample.slug, sample.sample
+                ));
+                continue;
+            }
+        };
+        let filled = match bir_sheet::fill::fill(&data, &sample.fields) {
+            Ok(filled) => filled,
+            Err(error) => {
+                errors.push(format!("{} {}: fill {error}", sample.slug, sample.sample));
+                continue;
+            }
+        };
+        let print_state =
+            bir_sheet::PrintState::new(sample.slug, 1, sample.fields.clone(), None, false)
+                .unwrap_or_else(|error| {
+                    panic!("{} {}: print state {error}", sample.slug, sample.sample)
+                });
+        let structured = bir_sheet::filled_for(&print_state).unwrap_or_else(|error| {
+            panic!("{} {}: structured fill {error}", sample.slug, sample.sample)
+        });
+        assert_eq!(
+            structured, filled,
+            "{} {}: filled_for must consume exactly the HTML fill input",
+            sample.slug, sample.sample
+        );
+        let actual = sheet_cells(&filled);
+        let oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
+        let expected_cells = with_native_departures(
+            &sample.sample,
+            &oracle_cells,
+            &actual,
+            &mut matched_departures,
+        );
+        let expected_cells = with_typed_amounts(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_typed_amounts,
+        );
+        let expected_cells = with_row_sizes(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_row_sizes,
+        );
+        let cell_diff = diff_cells(&expected_cells, &actual);
+        let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
+            .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
+        let coverage_diff = unprinted != expected.unprinted_keys;
+        if !cell_diff.is_empty() || coverage_diff {
+            failed_forms.insert(sample.slug);
+            let mut detail = format!("{} {}", sample.slug, sample.sample);
+            if !cell_diff.is_empty() {
+                detail.push_str(&format!("; cells {}", cell_diff.join(" | ")));
+            }
+            if coverage_diff {
+                detail.push_str(&format!(
+                    "; unprinted expected {:?}, actual {:?}",
+                    expected.unprinted_keys, unprinted
+                ));
+            }
+            failures.push(detail);
+        }
+    }
+    let forms_passing = all_forms.len().saturating_sub(failed_forms.len());
+    eprintln!("forms passing: {forms_passing}/44");
+    assert!(
+        errors.is_empty(),
+        "{} fills failed: {}",
+        errors.len(),
+        errors[..errors.len().min(8)].join(
+            "
+"
+        )
+    );
+    std::fs::write(
+        std::env::temp_dir().join("laneb-fill-diff.txt"),
+        failures.join("\n"),
+    )
+    .unwrap();
+    let unmatched_departures: Vec<_> = NATIVE_DEPARTURES
+        .iter()
+        .filter(|(sample, cell, ..)| !matched_departures.contains(&(*sample, *cell)))
+        .map(|(sample, cell, ..)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_departures.is_empty(),
+        "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
+    );
+    let unmatched_typed_amounts: Vec<_> = TYPED_AMOUNT_CELLS
+        .iter()
+        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_typed_amounts.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "{} samples differ: {}",
+        failures.len(),
+        failures[..failures.len().min(8)].join(
+            "
+"
+        )
+    );
+    assert!(
+        unmatched_typed_amounts.is_empty(),
+        "stale TYPED_AMOUNT_CELLS entries matched no cell: {unmatched_typed_amounts:?}"
+    );
+    let unmatched_row_sizes: Vec<_> = ROW_SIZE_CELLS
+        .iter()
+        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_row_sizes.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_row_sizes.is_empty(),
+        "stale ROW_SIZE_CELLS entries matched no cell: {unmatched_row_sizes:?}"
+    );
+}

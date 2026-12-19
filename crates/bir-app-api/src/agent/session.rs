@@ -2193,6 +2193,93 @@ fn not_allow_listed(name: &str) -> Result<DispatchResult, String> {
     ))
 }
 
+fn test_print_state_args(args: &Value) -> Result<(bir_sheet::PrintState, String, String), String> {
+    if args.get("revision").is_some() {
+        return Err(
+            "args.revision is never accepted: the production print counter orders test states"
+                .into(),
+        );
+    }
+    let fixture = args
+        .get("fixture")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty());
+    if let Some(fixture) = fixture
+        && !fixture
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+    {
+        return Err("args.fixture may contain only ASCII letters, digits and hyphens".into());
+    }
+    let fixture_json = fixture
+        .map(|fixture| {
+            let text = match fixture {
+                "1701Q-2025Q2" => {
+                    include_str!("../../tests/v2-print-input/1701Q-2025Q2.print-input.json")
+                }
+                "1702RT-122025-more" => {
+                    include_str!("../../tests/v2-print-input/1702RT-122025-more.print-input.json")
+                }
+                "0619E-062025" => {
+                    include_str!("../../tests/v2-print-input/0619E-062025.print-input.json")
+                }
+                _ => return Err(format!("unknown print fixture `{fixture}`")),
+            };
+            serde_json::from_str::<Value>(text)
+                .map_err(|error| format!("the print fixture is not JSON: {error}"))
+        })
+        .transpose()?;
+    let from_fixture = fixture_json.as_ref();
+    let string_arg = |name: &str| {
+        args.get(name)
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                from_fixture
+                    .and_then(|fixture| fixture.get(name))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+    };
+    let slug =
+        string_arg("slug").ok_or("this print test invoke requires args.slug or args.fixture")?;
+    let form_code = string_arg("form_code")
+        .ok_or("this print test invoke requires args.form_code or args.fixture")?;
+    let key = string_arg("key").unwrap_or_else(|| form_code.clone());
+    // Test opens use the same process-wide ordering counter as production;
+    // a fixture never gets to choose or reset transport ordering.
+    let revision = crate::bir_module::next_print_revision();
+    let print_map = args
+        .get("print_map")
+        .and_then(Value::as_object)
+        .or_else(|| {
+            from_fixture
+                .and_then(|fixture| fixture.get("print_map_fields"))
+                .and_then(Value::as_object)
+        })
+        .ok_or("this print test invoke requires args.print_map as an object or args.fixture")?;
+    let mut fields = BTreeMap::new();
+    for (key, value) in print_map {
+        let value = value
+            .as_str()
+            .ok_or_else(|| format!("args.print_map.{key} must be a string"))?;
+        fields.insert(key.clone(), value.to_owned());
+    }
+    let test_send = args
+        .get("test_send")
+        .and_then(Value::as_bool)
+        .or_else(|| {
+            from_fixture
+                .and_then(|fixture| fixture.get("test_send"))
+                .and_then(Value::as_bool)
+        })
+        .unwrap_or(false);
+    let state = bir_sheet::PrintState::new(slug, revision, fields, None, test_send)
+        .map_err(|error| format!("the test print state is invalid: {error}"))?;
+    Ok((state, key, form_code))
+}
+
 /// Every invoke the session answers: [`Session::invoke`] dispatches from this
 /// list, and a test holds `agent-recipes/bir.schema.json` to it. An invoke
 /// added here is offered to recipes only once that file lists it too; the
@@ -2383,6 +2470,102 @@ const INVOKES: &[Invoke] = &[
             "email": email,
         }));
         Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("test.cancel_print_panel", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.cancel_print_panel exists only in the test environment".into());
+        }
+        let cancelled = crate::print_control::cancel_print_panel();
+        Ok(DispatchResult::json(json!({"cancelled": cancelled})))
+    }),
+    invoke("test.assert_print_panel", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.assert_print_panel exists only in the test environment".into());
+        }
+        let expected = args
+            .get("shown")
+            .and_then(Value::as_bool)
+            .ok_or("test.assert_print_panel requires args.shown as a boolean")?;
+        let window = args
+            .get("window")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned);
+        let probe = || match window.as_deref() {
+            Some(window) => crate::print_control::print_panel_shown_on(window.to_owned()),
+            None => crate::print_control::print_panel_shown(),
+        };
+        let mut shown = probe();
+        for _ in 0..50 {
+            if shown == expected {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            shown = probe();
+        }
+        if shown != expected {
+            let whereabouts = window
+                .as_deref()
+                .map(|window| format!(" on {window}"))
+                .unwrap_or_default();
+            return Err(format!(
+                "the system print panel shown state{whereabouts} is {shown}, expected {expected}"
+            ));
+        }
+        Ok(DispatchResult::json(json!({"shown": shown})))
+    }),
+    invoke("test.open_print_state", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.open_print_state exists only in the test environment".into());
+        }
+        let (state, key, form_code) = test_print_state_args(args)?;
+        let render_key = state.render_key();
+        let revision = state.revision();
+        let title = format!("BIR Form {form_code}");
+        crate::hooks::hooks().print_preview_request(state, title, key.clone(), &form_code);
+        Ok(DispatchResult::json(json!({
+            "key": key,
+            "render_key": render_key,
+            "revision": revision,
+        })))
+    }),
+    invoke("test.assert_print_pdf", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.assert_print_pdf exists only in the test environment".into());
+        }
+        let key = args
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_print_pdf requires args.key")?;
+        let path = args
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_print_pdf requires args.path")?;
+        let (bytes, sha256) =
+            crate::print_control::assert_print_pdf(key.to_owned(), path.to_owned())?;
+        Ok(DispatchResult::json(json!({
+            "bytes": bytes,
+            "sha256": sha256,
+        })))
+    }),
+    invoke("test.assert_native_print_handoff", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.assert_native_print_handoff exists only in the test environment".into(),
+            );
+        }
+        let key = args
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_native_print_handoff requires args.key")?;
+        let (bytes, sha256) = crate::print_control::assert_native_print_handoff(key.to_owned())?;
+        Ok(DispatchResult::json(json!({
+            "bytes": bytes,
+            "sha256": sha256,
+        })))
     }),
     #[cfg(any(test, feature = "test-support"))]
     invoke("test.pause_submission", |_, _| {
@@ -3208,6 +3391,42 @@ mod tests {
     }
 
     #[test]
+    fn the_print_state_fixture_builds_a_structured_real_print_input() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let (state, key, form) = test_print_state_args(&json!({
+            "fixture": "1701Q-2025Q2",
+            "key": "ios-proof"
+        }))
+        .expect("fixture print state");
+        assert_eq!(key, "ios-proof");
+        assert_eq!(form, "1701Q");
+        assert!(state.slug().starts_with("1701q-"));
+        assert!(state.revision() > 0);
+        assert!(
+            !state.print_map().is_empty(),
+            "the fixture carries the independent print-input fields"
+        );
+    }
+
+    #[test]
+    fn the_print_state_fixture_rejects_uploaded_revision_ordering() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let error = test_print_state_args(&json!({
+            "fixture": "1701Q-2025Q2",
+            "revision": 99
+        }))
+        .expect_err("revision is not accepted");
+        assert!(
+            error.contains("unknown argument") || error.contains("revision"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rebuild_clears_commands_queued_against_the_old_room() {
         if crate::test_isolation::isolate() {
             return;
@@ -3283,6 +3502,21 @@ mod tests {
         ),
         ("sharing.test_state", &["tin", "state"]),
         ("sharing.test_ask", &["tin", "email"]),
+        ("test.cancel_print_panel", &[]),
+        ("test.assert_print_panel", &["shown", "window"]),
+        (
+            "test.open_print_state",
+            &[
+                "fixture",
+                "slug",
+                "form_code",
+                "key",
+                "print_map",
+                "test_send",
+            ],
+        ),
+        ("test.assert_print_pdf", &["key", "path"]),
+        ("test.assert_native_print_handoff", &["key"]),
         #[cfg(any(test, feature = "test-support"))]
         ("test.pause_submission", &[]),
         #[cfg(any(test, feature = "test-support"))]

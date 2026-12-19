@@ -40,7 +40,8 @@
     },
     {
       "name": "guide-2550q",
-      "file": "canvas-2550q-guide.json",
+      "linux": "canvas-2550q-guide.json",
+      "android": "canvas-2550q-guide.json",
       "required": true
     }
   ]

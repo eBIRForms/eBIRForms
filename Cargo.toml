@@ -6,15 +6,18 @@ members = [
     "crates/bir-core",
     "crates/bir-host-shim",
     "crates/bir-mcp",
+    "crates/bir-pdf-compare",
     "crates/bir-print",
     "crates/bir-rules",
     "crates/bir-rules-codegen",
     "crates/bir-rules-platform",
+    "crates/bir-sheet",
+    "crates/bir-sheet-test-fixtures",
     "crates/bir-submit",
 ]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.0.3"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/eBIRForms/eBIRForms"

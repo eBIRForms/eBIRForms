@@ -32,7 +32,8 @@
   },
   {
    "name": "guide-2000ot",
-   "file": "canvas-2000ot-guide.json",
+   "linux": "canvas-2000ot-guide.json",
+   "android": "canvas-2000ot-guide.json",
    "required": true
   }
  ]

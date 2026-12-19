@@ -85,7 +85,7 @@ class IosVerificationPermissionTests(unittest.TestCase):
 
     def test_the_ios_store_build_runs_the_check_before_and_after_packaging(self):
         justfile = (ROOT / "justfile").read_text(encoding="utf-8")
-        recipe = justfile.split("ios-appstore: build-frozen-html-identity", 1)[1]
+        recipe = justfile.split("ios-appstore:", 1)[1]
         source_check = recipe.index('ios_verification_permissions.py" "$root"')
         package = recipe.index("nsh package --target ios")
         packaged_check = recipe.index('ios_verification_permissions.py" --app')

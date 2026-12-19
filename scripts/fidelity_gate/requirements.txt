@@ -1,0 +1,2 @@
+# Pinned cp39-abi3 Linux x86_64 wheel; CI installs it under Python 3.13.15.
+pymupdf==1.26.0 --hash=sha256:a3f6a45fcf8177763a2629a2ab2cad326e8950a0d120b174b56369365355a2a7

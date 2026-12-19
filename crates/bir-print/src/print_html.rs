@@ -184,6 +184,7 @@ fn inputs_to_spans(html: &str) -> String {
             "data-slot-index",
             "data-overflow-warning",
             "data-overflow-of",
+            "data-rect-box",
         ] {
             if let Some(v) = attr(tag, a) {
                 out.push_str(&format!(" {a}=\"{v}\""));
@@ -401,9 +402,10 @@ mod tests {
     }
     #[test]
     fn overflow_spans_keep_marker_without_white_knockout_rule() {
-        let doc = r##"<html><head></head><body><div class="page page-1"><input type="text" class="fi" readonly value="LONG TEXT" style="font-size:7.50pt;text-align:left;padding-left:1pt;z-index:1" data-overflow-of="p1c10"><input type="text" class="fi" readonly value="CLONED LONG TEXT" style="font-size:7.50pt;text-align:left;padding-left:1pt;z-index:1" data-overflow-of="cont2-p1c10"></div></body></html>"##;
+        let doc = r##"<html><head></head><body><div class="page page-1"><input type="text" class="fi" readonly value="LONG TEXT" style="font-size:7.50pt;text-align:left;padding-left:1pt;z-index:1" data-overflow-of="p1c10" data-rect-box="1,2,3,4"><input type="text" class="fi" readonly value="CLONED LONG TEXT" style="font-size:7.50pt;text-align:left;padding-left:1pt;z-index:1" data-overflow-of="cont2-p1c10"></div></body></html>"##;
         let out = super::staticize(doc);
         assert!(out.contains(r#"data-overflow-of="p1c10""#));
+        assert!(out.contains(r#"data-rect-box="1,2,3,4""#));
         assert!(out.contains(r#"data-overflow-of="cont2-p1c10""#));
         assert!(out.contains(".fi.fs[data-overflow-of]{inset:0.75pt 1pt 0.75pt 1pt}"));
         assert!(!out.contains("background:#fff;"));

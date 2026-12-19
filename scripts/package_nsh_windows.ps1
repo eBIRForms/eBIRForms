@@ -16,6 +16,12 @@ if ($SmokeMsix -and $NoMsix) { throw '-SmokeMsix needs the .msix, which -NoMsix 
 if ($MsixOnly -and -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PFX)) {
     throw 'The Store package is never signed here: the Microsoft Store signs it. Unset WINDOWS_CERTIFICATE_PFX for -MsixOnly'
 }
+if ($MsixOnly) {
+    foreach ($name in 'DEVELOPER_MODE', 'DEV_MODE', 'IMAP_EMAIL', 'IMAP_APP_PASSWORD', 'APP_PASSWORD', 'APPLE_APP_PASSWORD') {
+        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    }
+    Get-ChildItem Env:BIR_SFTP_* -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
+}
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = Split-Path -Parent $PSScriptRoot
 $PackageRoot = (Resolve-Path -LiteralPath $PackageRoot).Path
@@ -83,9 +89,6 @@ function Test-Payload([string] $Path, [bool] $Managed) {
             throw "Missing NSH payload file '$file' in $Path"
         }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $Path 'print-overrides') -PathType Container)) {
-        throw "Missing print overrides in $Path"
-    }
     if ((Test-Path -LiteralPath (Join-Path $Path $marker)) -ne $Managed) {
         throw "Unexpected updater policy for $Path; expected a package-managed payload: $Managed"
     }
@@ -102,7 +105,6 @@ try {
     if ($generatedExeName -cne 'eBIRForms.exe' -and (Test-Path -LiteralPath $generatedExe -PathType Leaf)) {
         Move-Item -LiteralPath $generatedExe -Destination $exe
     }
-    Copy-Item -LiteralPath (Join-Path $repo 'print-overrides') -Destination $stage -Recurse
     Test-Payload $stage $false
 
     $publisher = $null
@@ -115,8 +117,7 @@ try {
 
     $built = [Collections.Generic.List[string]]::new()
     if (-not $MsixOnly) {
-        # Recompile NSH's per-user Setup and rebuild its ZIP from the signed payload,
-        # including the print overrides. Neither should carry the package-manager marker.
+        # Recompile NSH's per-user Setup and rebuild its ZIP from the signed payload. Neither should carry the package-manager marker.
         $iss = Get-Content -LiteralPath (Join-Path $PackageRoot ($appName + '.iss')) -Raw
         $source = 'Source: "' + $appName + '\*"'
         if ($generatedExeName -cne 'eBIRForms.exe') {

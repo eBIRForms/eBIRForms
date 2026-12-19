@@ -38,9 +38,7 @@ none, but with `abort` a panic that a dependency would have caught ends the app.
 either way: 500 MB for the base module's compressed download, and a notice to users on mobile data above 200 MB
 ([Google's page](https://support.google.com/googleplay/android-developer/answer/9859372)).
 
-Not in the package yet: the per-form print fixes (`print-overrides/`). `bir-app-api` reads them from a folder beside
-the executable on the desktop (`packaged.rs`), and an Android app has no such folder. Until the app reads them from its
-own assets, a printed return on Android has no per-form fixes.
+Printing on Android uses native `bir-sheet` PDF bytes handed to Android's `PrintDocumentAdapter` (no web view or `print-overrides/` files).
 
 Sending: a release build files through the Buwiz relay, as on the desktops. A debug or development build, a test
 environment (`EBIR_TEST_ENV`) or an agent launch (`GPUI_AGENT`) only simulates, or sends through a Buwiz server on

@@ -1,0 +1,138 @@
+name: Windows print proof
+
+# Label-gated proof lane for the HTML-removal printing work. The job intentionally
+# runs on GitHub's hosted Windows runner: it has no GPU, while the direct
+# spooler proof must still reach Microsoft Print to PDF and the Microsoft XPS
+# Document Writer. Manual dispatches select the ref input. A pull-request run
+# proves its own head when the PR changes nsh/src/print*; otherwise it
+# explicitly falls back to lane D, which carries the printing module.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to test (default: lane D)"
+        type: string
+        required: true
+        default: "html-removal/d-windows-print"
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.99.0"
+  BUWIZ_NO_KEYCHAIN: "1"
+  EBIR_TEST_ENV: "1"
+  BIR_AUTH_BYPASS: "1"
+  BIR_SFTP_DRY_RUN: "1"
+
+jobs:
+  print-to-no-gpu:
+    name: print_to spooler proof, no GPU
+    runs-on: windows-2025
+    timeout-minutes: 60
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:windows-print')
+    steps:
+      - name: Check out the printer setup from the workflow ref
+        uses: actions/checkout@v4
+        with:
+          path: printer-matrix
+          ref: ${{ github.sha }}
+
+      - name: Choose the lane under test
+        id: lane
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          $ref = $env:INPUT_REF
+          $source = "manual input $ref"
+          if ($env:EVENT_NAME -eq 'pull_request') {
+            if (-not $env:PR_NUMBER -or -not $env:PR_HEAD_SHA) { throw 'pull-request lane selection is missing the PR number or head SHA' }
+            $files = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR_NUMBER/files" --jq '.[].filename')
+            if ($LASTEXITCODE -ne 0) { throw 'could not list the pull request files' }
+            if ($files | Where-Object { $_ -like 'nsh/src/print*' }) {
+              $ref = $env:PR_HEAD_SHA
+              $source = 'the pull-request head because the PR changes nsh/src/print*'
+            } else {
+              $ref = 'html-removal/d-windows-print'
+              $source = 'html-removal/d-windows-print because the PR does not change nsh/src/print*'
+            }
+          }
+          if (-not $ref) { throw 'no lane ref was selected' }
+          "lane_ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "lane_source=$source" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "lane under test: $source ($ref)"
+
+      - name: Check out the lane under test
+        uses: actions/checkout@v4
+        with:
+          path: buwiz-forms
+          ref: ${{ steps.lane.outputs.lane_ref }}
+          fetch-depth: 0
+
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
+      - name: Check out NSH beside buwiz-forms
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          path: nsh
+          persist-credentials: false
+
+      - name: Check the two lane checkouts line up
+        shell: pwsh
+        run: |
+          if (-not (Test-Path nsh/crates/nsh-core/Cargo.toml)) { throw 'nsh checkout is incomplete' }
+          if (-not (Test-Path buwiz-forms/nsh/Cargo.toml)) { throw 'buwiz-forms checkout is incomplete' }
+          git -C buwiz-forms log -1 --format='lane at %H %s'
+          git -C nsh log -1 --format='NSH at %H %s'
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Install huacnlee/cargo
+        uses: ./buwiz-forms/.github/actions/cargo
+        with:
+          cache: buwiz-windows-print-proof
+          lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "false"
+
+      - name: Install the printer matrix
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File printer-matrix/scripts/setup-windows-printer-matrix.ps1 -RequireLetterRegion
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run the print_to spooler proof
+        shell: pwsh
+        working-directory: buwiz-forms
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'print-to-proof.log'
+          $env:CARGO_TERM_COLOR = 'never'
+          cargo test --manifest-path nsh/Cargo.toml --lib print::windows::tests::virtual_printers_accept_one_banded_a4_page -- --ignored --exact --nocapture --test-threads=1 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          $text = Get-Content -Raw $log
+          if ($code -ne 0) { exit $code }
+          if ($text -notmatch '(?m)^running 1 test\r?$') { throw 'the exact print_to spooler test did not start' }
+          if ($text -notmatch 'test result: ok\. 1 passed;') { throw 'the exact print_to spooler test did not pass exactly once' }

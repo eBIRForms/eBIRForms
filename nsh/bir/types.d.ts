@@ -208,7 +208,10 @@ export interface ExportResult {
 }
 /** The taxpayer's profile archive under the host's save dialog. A taxpayer with a PIN needs it as `pin`; the page never passes a path — the host chooses the file. */
 export function export_profile(tin: string, pin?: string | null): Promise<ExportResult>;
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): void;
+export interface PrintPreview {
+    render_key: string;
+    preview_key: string;
+}
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;
@@ -1094,9 +1097,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { preview_key: string };
+export function screen_form_print(form_code: string, draft: object): { render_key: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { preview_key: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { render_key: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */

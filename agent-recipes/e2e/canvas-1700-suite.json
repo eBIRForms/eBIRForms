@@ -40,7 +40,8 @@
     },
     {
       "name": "guide-1700",
-      "file": "canvas-1700-guide.json",
+      "linux": "canvas-1700-guide.json",
+      "android": "canvas-1700-guide.json",
       "required": true
     }
   ]

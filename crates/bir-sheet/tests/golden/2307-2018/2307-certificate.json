@@ -1,0 +1,404 @@
+{
+  "schema_version": 1,
+  "slug": "2307-2018",
+  "sample": "2307-certificate",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c102": {
+      "text": "BUSINESS TAX ROW 6",
+      "font_size_pt": 7.584
+    },
+    "p1c106": {
+      "text": "BUSINESS TAX ROW 7",
+      "font_size_pt": 7.584
+    },
+    "p1c11": {
+      "text": "333",
+      "font_size_pt": 7.584,
+      "slots": [
+        "3",
+        "3",
+        "3"
+      ]
+    },
+    "p1c110": {
+      "text": "BUSINESS TAX ROW 8",
+      "font_size_pt": 7.584
+    },
+    "p1c114": {
+      "text": "BUSINESS TAX ROW 9",
+      "font_size_pt": 7.584
+    },
+    "p1c118": {
+      "text": "BUSINESS TAX ROW 10",
+      "font_size_pt": 7.584
+    },
+    "p1c127": {
+      "text": "JUANA SANTOS, PRESIDENT, 111222333",
+      "font_size_pt": 7.584
+    },
+    "p1c13": {
+      "text": "444",
+      "font_size_pt": 7.584,
+      "slots": [
+        "4",
+        "4",
+        "4"
+      ]
+    },
+    "p1c130": {
+      "text": "TA-PAYOR-001",
+      "font_size_pt": 7.584
+    },
+    "p1c131": {
+      "text": "01",
+      "font_size_pt": 7.584,
+      "slots": [
+        "0",
+        "1"
+      ]
+    },
+    "p1c132": {
+      "text": "15",
+      "font_size_pt": 7.584,
+      "slots": [
+        "1",
+        "5"
+      ]
+    },
+    "p1c133": {
+      "text": "2025",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "5"
+      ]
+    },
+    "p1c134": {
+      "text": "01",
+      "font_size_pt": 7.584,
+      "slots": [
+        "0",
+        "1"
+      ]
+    },
+    "p1c135": {
+      "text": "15",
+      "font_size_pt": 7.584,
+      "slots": [
+        "1",
+        "5"
+      ]
+    },
+    "p1c136": {
+      "text": "2028",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "8"
+      ]
+    },
+    "p1c139": {
+      "text": "TA-PAYEE-002",
+      "font_size_pt": 7.584
+    },
+    "p1c141": {
+      "text": "02",
+      "font_size_pt": 7.584,
+      "slots": [
+        "0",
+        "2"
+      ]
+    },
+    "p1c142": {
+      "text": "20",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "0"
+      ]
+    },
+    "p1c143": {
+      "text": "2025",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "5"
+      ]
+    },
+    "p1c145": {
+      "text": "02",
+      "font_size_pt": 7.584,
+      "slots": [
+        "0",
+        "2"
+      ]
+    },
+    "p1c146": {
+      "text": "20",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "0"
+      ]
+    },
+    "p1c147": {
+      "text": "2028",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "8"
+      ]
+    },
+    "p1c15": {
+      "text": "00001",
+      "font_size_pt": 7.584,
+      "slots": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "1"
+      ]
+    },
+    "p1c17": {
+      "text": "ACME SUPPLIES CO",
+      "font_size_pt": 7.584
+    },
+    "p1c18": {
+      "text": "9 SUPPLIER ROAD",
+      "font_size_pt": 7.584
+    },
+    "p1c19": {
+      "text": "3513",
+      "font_size_pt": 7.584,
+      "slots": [
+        "3",
+        "5",
+        "1",
+        "3"
+      ]
+    },
+    "p1c193": {
+      "text": "PEDRO CRUZ, CFO, 444555666",
+      "font_size_pt": 7.584
+    },
+    "p1c194": {
+      "text": "WI100",
+      "font_size_pt": 7.584
+    },
+    "p1c197": {
+      "text": "WI101",
+      "font_size_pt": 7.584
+    },
+    "p1c20": {
+      "text": "10 DOWNING ST",
+      "font_size_pt": 7.584
+    },
+    "p1c200": {
+      "text": "WI102",
+      "font_size_pt": 7.584
+    },
+    "p1c203": {
+      "text": "WI103",
+      "font_size_pt": 7.584
+    },
+    "p1c206": {
+      "text": "WI104",
+      "font_size_pt": 7.584
+    },
+    "p1c209": {
+      "text": "WI105",
+      "font_size_pt": 7.584
+    },
+    "p1c21": {
+      "text": "123",
+      "font_size_pt": 7.584,
+      "slots": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    "p1c212": {
+      "text": "WI106",
+      "font_size_pt": 7.584
+    },
+    "p1c215": {
+      "text": "WI107",
+      "font_size_pt": 7.584
+    },
+    "p1c218": {
+      "text": "WI108",
+      "font_size_pt": 7.584
+    },
+    "p1c221": {
+      "text": "WI109",
+      "font_size_pt": 7.584
+    },
+    "p1c224": {
+      "text": "WB000",
+      "font_size_pt": 7.584
+    },
+    "p1c227": {
+      "text": "WB001",
+      "font_size_pt": 7.584
+    },
+    "p1c23": {
+      "text": "456",
+      "font_size_pt": 7.584,
+      "slots": [
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    "p1c230": {
+      "text": "WB002",
+      "font_size_pt": 7.584
+    },
+    "p1c233": {
+      "text": "WB003",
+      "font_size_pt": 7.584
+    },
+    "p1c236": {
+      "text": "WB004",
+      "font_size_pt": 7.584
+    },
+    "p1c239": {
+      "text": "WB005",
+      "font_size_pt": 7.584
+    },
+    "p1c242": {
+      "text": "WB006",
+      "font_size_pt": 7.584
+    },
+    "p1c245": {
+      "text": "WB007",
+      "font_size_pt": 7.584
+    },
+    "p1c248": {
+      "text": "WB008",
+      "font_size_pt": 7.584
+    },
+    "p1c25": {
+      "text": "788",
+      "font_size_pt": 7.584,
+      "slots": [
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "p1c251": {
+      "text": "WB009",
+      "font_size_pt": 7.584
+    },
+    "p1c27": {
+      "text": "00000",
+      "font_size_pt": 7.584,
+      "slots": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c29": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 7.584
+    },
+    "p1c30": {
+      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+      "font_size_pt": 7.584
+    },
+    "p1c31": {
+      "text": "1100",
+      "font_size_pt": 7.584,
+      "slots": [
+        "1",
+        "1",
+        "0",
+        "0"
+      ]
+    },
+    "p1c34": {
+      "text": "EXPANDED WITHHOLDING ROW 1",
+      "font_size_pt": 7.584
+    },
+    "p1c38": {
+      "text": "EXPANDED WITHHOLDING ROW 2",
+      "font_size_pt": 7.584
+    },
+    "p1c42": {
+      "text": "EXPANDED WITHHOLDING ROW 3",
+      "font_size_pt": 7.584
+    },
+    "p1c46": {
+      "text": "EXPANDED WITHHOLDING ROW 4",
+      "font_size_pt": 7.584
+    },
+    "p1c50": {
+      "text": "EXPANDED WITHHOLDING ROW 5",
+      "font_size_pt": 7.584
+    },
+    "p1c54": {
+      "text": "EXPANDED WITHHOLDING ROW 6",
+      "font_size_pt": 7.584
+    },
+    "p1c58": {
+      "text": "EXPANDED WITHHOLDING ROW 7",
+      "font_size_pt": 7.584
+    },
+    "p1c62": {
+      "text": "EXPANDED WITHHOLDING ROW 8",
+      "font_size_pt": 7.584
+    },
+    "p1c66": {
+      "text": "EXPANDED WITHHOLDING ROW 9",
+      "font_size_pt": 7.584
+    },
+    "p1c70": {
+      "text": "EXPANDED WITHHOLDING ROW 10",
+      "font_size_pt": 7.584
+    },
+    "p1c82": {
+      "text": "BUSINESS TAX ROW 1",
+      "font_size_pt": 7.584
+    },
+    "p1c86": {
+      "text": "BUSINESS TAX ROW 2",
+      "font_size_pt": 7.584
+    },
+    "p1c9": {
+      "text": "222",
+      "font_size_pt": 7.584,
+      "slots": [
+        "2",
+        "2",
+        "2"
+      ]
+    },
+    "p1c90": {
+      "text": "BUSINESS TAX ROW 3",
+      "font_size_pt": 7.584
+    },
+    "p1c94": {
+      "text": "BUSINESS TAX ROW 4",
+      "font_size_pt": 7.584
+    },
+    "p1c98": {
+      "text": "BUSINESS TAX ROW 5",
+      "font_size_pt": 7.584
+    }
+  }
+}

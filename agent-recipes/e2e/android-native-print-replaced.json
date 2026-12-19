@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "android-native-print-replaced",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "preview-replaced",
+   "op": "wait_until",
+   "target": "print-native-preview-android-native-print-replace",
+   "timeout_ms": 30000
+  }
+ ]
+}

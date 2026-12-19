@@ -1,15 +1,15 @@
 // The print preview window's content (track D3): a toolbar over the filled sheet. Opened by host.tsx in a second window
-// (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
-// HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
-// ask the Rust side (native.ts), which makes one PDF from the same document for both.
-import { cleanup, colorScheme, effect, Image, keymap, platform, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
+// (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (drawn on native SheetCanvas from
+// bir-sheet's committed PageOps). Nothing here prints: Print and Save as PDF ask the Rust side (native.ts), which
+// renders from the same PrintState for both.
+import { cleanup, effect, keymap, platform, Scroll, signal, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
-import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage } from "./native";
+import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
-import { baseName, chromeScript, fitZoom, pageSummary } from "./titles";
+import { baseName, pageSummary } from "./titles";
 
 /** The desk around the sheets, in points. */
 const DESK_PAD = 16;
@@ -24,111 +24,58 @@ interface Note {
   text: string;
 }
 
-/** What shows the sheet: the canvases (a form drawn natively), the pictures the Rust side draws, or the web view's page. */
-type SheetView = "canvas" | "pictures" | "web";
-
 /** The window of the preview of `previewKey` (the key of a return's preview). `actions` are the buttons' work: a test passes its own. */
 export function PreviewWindow(props: { previewKey: string; actions?: PrintActions }) {
-  let web!: WebViewRef;
   const info = () => previews.get(props.previewKey);
   const loaded = signal(false);
+  const loadedRevision = signal(0);
   const width = signal(0);
+  const height = signal(0);
+  const scrollY = signal(0);
   // The zoom: null is Fit width, a number the percent (the buttons and the keys step it by 5).
   const zoomPct = signal<number | null>(null);
   const busy = signal<"" | "print" | "save">("");
+  const printPanelUp = signal(false);
   const note = signal<Note | null>(null);
   // The form guide (desktop only, OFF by default): hovering the preview draws the field's bounding
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
   const interactive = () => platform.desktop && formGuide();
-  // What shows the sheet is decided by the first document the Rust side makes for the canvases (sheetDoc: the
-  // HTML->NSH spike, every platform of the real app). It comes with sheets for a document the canvases draw (BIR Form
-  // 2551Q today; one form at a time, docs/nsh-html-forms.md: the gate is the Rust side's) and with none for every
-  // other, which keeps what it had: the pictures where the app draws them itself (Windows, Linux), a web view showing
-  // the sheet's page elsewhere (macOS). Until that answer nothing is mounted, so no web view starts and no picture is
-  // drawn for a sheet the canvases show, and its page load is counted once. One change can follow, one way only: a
-  // later document the canvases cannot draw whole (it gained a receipt page, a continuation table or the test-send
-  // strip) comes with no sheets too, and what the form had before the canvases shows the preview from there on.
+  // macOS, Linux, Android and Windows draw the committed sheet from PageOps.
+  // While a canvas answer is pending nothing is mounted, so no fallback renderer
+  // starts only to be replaced.
+  // The window handle is captured while this component renders: after an await it cannot be asked again.
+  const win = currentWindow();
+  const windowId = win.id;
   const actions = props.actions ?? REAL_ACTIONS;
-  const draw = actions.sheets;
-  const drawDoc = actions.sheetDoc;
-  /** What shows a document the canvases do not draw. */
-  const kept: SheetView = draw ? "pictures" : "web";
-  const view = signal<SheetView | null>(drawDoc ? null : kept);
-  const native = () => view() === "canvas";
-  const sheets = signal<SheetImage[]>([]);
-  const doc = signal<SheetDocument | null>(null);
-  /** The page of a web view that starts after the canvases: the document as it was then ("": the page the preview opened with). */
-  const page = signal("");
-  /** The preview's document as it is now ("" when it cannot be read: the preview is closing). */
-  const readPage = () => {
-    try {
-      return actions.sheetPage?.(props.previewKey) ?? "";
-    } catch {
-      return "";
-    }
-  };
-  let asked = 0;
+  const drawOps = actions.sheetOps;
+  const opsDoc = signal<SheetOpsDocument | null>(null);
   let askedDoc = 0;
-  let drawnRevision = -1;
   let docRevision = -1;
 
-  // The document for the canvases: asked when the window opens and, while the canvases show the sheet, again at every
-  // revision like the pictures. A document they do not draw ends the asking. An answer that a newer question overtook is dropped.
+  // Committed-sheet document: asked when the window opens and again at every revision.
   effect(() => {
     const revision = info()?.revision;
-    const now = view();
-    if (!drawDoc || (now !== null && now !== "canvas") || revision === undefined || revision === docRevision) return;
+    if (!drawOps || revision === undefined || revision === docRevision) return;
     docRevision = revision;
+    note.set(null);
+    printPanelUp.set(false);
     const mine = ++askedDoc;
-    void drawDoc(props.previewKey)
+    void drawOps(props.previewKey)
       .then((parsed) => {
         if (mine !== askedDoc) return;
-        if (parsed.sheets.length === 0) {
-          // The canvases drew this preview until now. A web view then starts from the document as it is, not from the
-          // page the preview opened with: the scripts that came since were never run in a page.
-          if (view() === "canvas") {
-            if (kept === "web") page.set(readPage());
-            loaded.set(false);
-            doc.set(null);
-          }
-          view.set(kept);
-          return;
-        }
-        doc.set(parsed);
-        if (view() !== null) return;
-        view.set("canvas");
-        previews.noteLoad(props.previewKey);
-        loaded.set(true);
-      })
-      .catch((error) => {
-        if (mine !== askedDoc) return;
-        // The first document did not come (the app's log says why): the sheet still shows, as it did before the canvases.
-        if (view() === null) view.set(kept);
-        else note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
-      });
-  });
-
-  // The pictures of the newest document, where they show the sheet: asked again at every revision (the Rust side draws
-  // only the sheets that changed). An answer that a newer question overtook is dropped.
-  effect(() => {
-    const revision = info()?.revision;
-    // Once per revision: the store changes for other reasons too (the load count below).
-    if (!draw || view() !== "pictures" || revision === undefined || revision === drawnRevision) return;
-    drawnRevision = revision;
-    const mine = ++asked;
-    void draw(props.previewKey)
-      .then((drawn) => {
-        if (mine !== asked) return;
-        const first = sheets().length === 0;
-        sheets.set(drawn);
+        const first = opsDoc() === null;
+        opsDoc.set(parsed);
+        loadedRevision.set(revision);
         if (first) {
           previews.noteLoad(props.previewKey);
           loaded.set(true);
         }
       })
       .catch((error) => {
-        if (mine === asked) note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
+        if (mine !== askedDoc) return;
+        opsDoc.set(null);
+        note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
       });
   });
 
@@ -139,14 +86,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const pct = zoomPct();
     if (pct !== null) return pct;
     if (width() <= 0) return 100;
-    if (view() === "web") {
-      // The web view's page fits its sheets itself (titles.ts chromeScript): the same sum here, from the paper's width.
-      const paper = (info()?.paperWidth ?? 0) * SHEET_PT;
-      return paper > 0 ? Math.round(fitZoom(width(), paper) * 100) : 100;
-    }
-    const first = doc()?.sheets[0];
-    const pic = sheets()[0];
-    const sheetW = first ? first.width * SHEET_PT : pic?.width;
+    const firstOps = opsDoc()?.pages[0];
+    const sheetW = firstOps ? firstOps.width * SHEET_PT : undefined;
     if (!sheetW) return 100;
     return Math.round((fitWidth(sheetW) / sheetW) * 100);
   };
@@ -169,21 +110,24 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   /** A parsed sheet's shown size: its points are sheet points, the canvas's are window points. */
   const shownSheet = (sheet: { width: number; height: number }) => shown({ width: sheet.width * SHEET_PT, height: sheet.height * SHEET_PT });
 
-  // The Rust side sends a script for every change of the document: the page is never reloaded, so it keeps its scroll.
-  // The newest script is also run when the page finishes loading (a change may have come while it loaded).
-  effect(() => {
-    const script = info()?.script;
-    if (view() === "web" && loaded() && script) web.injectJavaScript(script);
-  });
-
-  // The desk and the size of the sheets: again when the theme, the choice or the window's width changes.
-  effect(() => {
-    const pct = zoomPct();
-    const desk = token("selected");
-    const dark = colorScheme() === "dark";
-    width();
-    if (view() === "web" && loaded()) web.injectJavaScript(chromeScript(pct === null ? "fit" : pct / 100, desk, dark));
-  });
+  /** Whether half or more of a page is inside the scroll viewport. The semantic markers let the e2e proof
+   * distinguish the page on screen from the later pages that are always mounted in the scroll content. */
+  const visiblePage = (pageNumber: number) => {
+    const pages = opsDoc()?.pages ?? [];
+    const viewport = height();
+    if (!viewport) return false;
+    let top = DESK_PAD;
+    for (const [index, page] of pages.entries()) {
+      const pageHeight = shownSheet(page).height;
+      const bottom = top + pageHeight;
+      if (index + 1 === pageNumber) {
+        const overlap = Math.min(bottom, scrollY() + viewport) - Math.max(top, scrollY());
+        return overlap >= pageHeight * 0.5;
+      }
+      top = bottom + DESK_PAD;
+    }
+    return false;
+  };
 
   const summary = () => {
     const now = info();
@@ -198,6 +142,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const actions = props.actions ?? REAL_ACTIONS;
     const mine = ++ticket;
     busy.set(kind);
+    if (kind === "print") printPanelUp.set(false);
     note.set(null);
     try {
       // The document the Rust side prints is only as fresh as the last sync: a keystroke still inside the form's
@@ -205,7 +150,32 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        await actions.print(key);
+        let poll: ReturnType<typeof setInterval> | null = null;
+        if (actions.panelShown) {
+          poll = setInterval(() => {
+            if (mine !== ticket) {
+              if (poll !== null) clearInterval(poll);
+              poll = null;
+              return;
+            }
+            if (actions.panelShown?.(windowId)) {
+              printPanelUp.set(true);
+              if (poll !== null) clearInterval(poll);
+              poll = null;
+            }
+          }, 100);
+        }
+        try {
+          const printed = await actions.print(key, windowId);
+          if (mine === ticket && printed === false) {
+            printPanelUp.set(false);
+            note.set({ tone: "fg2", text: "Print cancelled." });
+          } else if (mine === ticket) {
+            printPanelUp.set(actions.panelShown ? actions.panelShown(windowId) : true);
+          }
+        } finally {
+          if (poll !== null) clearInterval(poll);
+        }
       } else {
         const path = await actions.savePdf(key);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });
@@ -231,7 +201,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The keys (desktop, only while this window has the keyboard focus): the bindings come and go with the focus,
   // so a key pressed in another window is never taken here.
   if (platform.desktop) {
-    const win = currentWindow();
     let unbind: (() => void) | null = null;
     const applyFocus = (focused: boolean) => {
       if (focused && !unbind) {
@@ -267,6 +236,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
 
   return (
     <View testID="print-window" class="flex-1 bg-background">
+      <If when={platform.desktop}>
+        <View testID={`print-window-identity:${windowId}`} accessibilityElementsHidden class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+      </If>
       <View class="h-12 shrink-0 flex-row items-center gap-1.5 border-b border-border bg-card px-3">
         <AppButton testID="print-zoom-100" label="100%" variant="secondary" size="sm" onPress={() => zoomPct.set(100)} />
         <IconButton
@@ -287,7 +259,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             <AppButton testID="print-stop-waiting" label="Cancel" variant="ghost" size="sm" onPress={stopWaiting} />
           </If>
         </View>
-        <If when={platform.desktop && native()}>
+        <If when={platform.desktop && opsDoc() !== null}>
           <Text variant="meta" tone="fg2">Form guide</Text>
           <Switch testID="print-form-guide" label="Form guide" checked={formGuide()} onChange={(on) => formGuide.set(on)} />
         </If>
@@ -330,49 +302,46 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
           onPress={() => void run("print")}
         />
       </View>
-      <View class="flex-1 bg-selected" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
+      <View class="flex-1 bg-selected" onLayout={(e) => { width.set(Math.round(e.bounds.size.width)); height.set(Math.round(e.bounds.size.height)); }}>
         <If when={loaded()}>
-          <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
+          <View testID="print-sheet-loaded" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
-        <If when={native()}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
-            <Each of={(doc()?.sheets ?? []).map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
-              {(sheet) => (
-                <SheetCanvas
-                  testID={`print-sheet-${sheet().page}`}
-                  sheet={sheet}
-                  width={shownSheet(sheet()).width}
-                  height={shownSheet(sheet()).height}
-                  previewKey={props.previewKey}
-                  interactive={interactive}
-                />
+        <If when={printPanelUp()}>
+          <View testID="print-panel-up" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+        </If>
+        <If when={loadedRevision() > 0 && loadedRevision() === info()?.revision}>
+          <View testID={`print-doc-revision-${loadedRevision()}`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+        </If>
+        <If when={opsDoc() !== null}>
+          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }} onScroll={(e) => scrollY.set(e.offset.y)}>
+            <Each of={(opsDoc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>
+              {(page) => (
+                <View class="relative">
+                  <If when={visiblePage(page().page)}>
+                    <View
+                      testID={`print-sheet-${page().page}-visible`}
+                      class="absolute left-0"
+                      style={{
+                        top: Math.floor(shownSheet(page()).height / 2),
+                        width: 1,
+                        height: 1,
+                        opacity: 0,
+                        pointerEvents: "none",
+                      }}
+                    />
+                  </If>
+                  <SheetCanvas
+                    testID={`print-sheet-${page().page}`}
+                    page={page}
+                    width={shownSheet(page()).width}
+                    height={shownSheet(page()).height}
+                    previewKey={props.previewKey}
+                    interactive={interactive}
+                  />
+                </View>
               )}
             </Each>
           </Scroll>
-        </If>
-        <If when={view() === "pictures"}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
-            <Each of={sheets().map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
-              {(sheet) => (
-                <Image testID={`print-sheet-${sheet().page}`} src={sheet().src} class="bg-paper shadow-md" style={shown(sheet())} />
-              )}
-            </Each>
-          </Scroll>
-        </If>
-        <If when={view() === "web"}>
-        <WebView
-          ref={web}
-          testID="print-sheet"
-          html={page() || (info()?.html ?? "")}
-          scrollable
-          style={{ flex: 1 }}
-          onLoadStart={() => loaded.set(false)}
-          onLoad={() => {
-            previews.noteLoad(props.previewKey);
-            loaded.set(true);
-          }}
-          onError={(e) => note.set({ tone: "danger", text: `The sheet did not load: ${e.message}` })}
-        />
         </If>
       </View>
     </View>

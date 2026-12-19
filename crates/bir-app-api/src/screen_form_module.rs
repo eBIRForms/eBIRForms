@@ -309,9 +309,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { preview_key: string };
+export function screen_form_print(form_code: string, draft: object): { render_key: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { preview_key: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { render_key: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -7974,17 +7974,373 @@ fn flattened_lifecycle_for_print(draft: &Value) -> Value {
     normalized
 }
 
+/// How an official-XML sample became form state for the print oracle.
+#[cfg(feature = "print-oracle")]
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OfficialPrintImportReport {
+    /// `official-xml importer` for a form with a reviewed typed importer, otherwise `screen fill`.
+    pub importer: String,
+    /// Keys the screen-fill path accepted. Empty for a typed importer.
+    pub applied_keys: Vec<String>,
+    /// Keys skipped before writing because they are upload metadata, computed output or an unchosen radio.
+    pub skipped_keys: BTreeMap<String, String>,
+    /// Keys the form state's own gates or bindings refused.
+    pub refused_keys: BTreeMap<String, String>,
+    /// Whether nonsemantic upload enrollment metadata was normalized before a typed import.
+    pub normalized_enrollment_metadata: bool,
+    /// Why a typed importer was not used, when one exists but rejected the payload.
+    pub importer_error: Option<String>,
+}
+
+/// The exact static print HTML and the print-map inputs that produced it.
+#[cfg(feature = "print-oracle")]
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OfficialPrintDocument {
+    pub html: String,
+    /// The editable print HTML before the static-print transform.
+    pub editable_html: String,
+    pub fields: BTreeMap<String, String>,
+    /// The exact printed official-zero keys `apply_print_zero_defaults` can set.
+    pub zero_default_keys: BTreeSet<String>,
+    pub receipt_page: bool,
+    pub test_send: bool,
+    /// The form state `print_map` read, including modal and schedule rows.
+    pub draft: Value,
+    pub import: OfficialPrintImportReport,
+    pub writer: String,
+}
+
+/// The official submit plaintext as BIR's own writer emits it: field IDs are
+/// opaque text, so quirks such as an apostrophe in 1801 schedule keys do not
+/// reject the payload. Values keep JavaScript escape() decoding.
+#[cfg(feature = "print-oracle")]
+fn parse_official_payload_compat(xml: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut map = BTreeMap::new();
+    let mut rest = xml;
+    while let Some(open) = rest.find("<div>") {
+        rest = &rest[open + 5..];
+        let Some(close) = rest.find("</div>") else {
+            break;
+        };
+        let body = &rest[..close];
+        rest = &rest[close + 6..];
+        let Some(eq) = body.find('=') else {
+            continue;
+        };
+        let key = &body[..eq];
+        let after_eq = &body[eq + 1..];
+        let suffix = format!("{key}=");
+        let raw = after_eq.strip_suffix(&suffix).unwrap_or(after_eq);
+        let value = bir_core::official_xml::js_unescape(raw).unwrap_or_else(|| raw.to_string());
+        map.insert(key.to_owned(), value);
+    }
+    if map.is_empty() {
+        return Err("BIR payload contains no field divs".to_string());
+    }
+    Ok(map)
+}
+
+#[cfg(feature = "print-oracle")]
+fn official_import_value<T: serde::Serialize>(
+    result: Result<T, Vec<(String, String)>>,
+    form: &str,
+) -> Result<Value, String> {
+    result
+        .map_err(|errors| {
+            format!(
+                "{form} official XML does not import: {} field(s) rejected",
+                errors.len()
+            )
+        })
+        .and_then(|draft| serde_json::to_value(draft).map_err(|error| error.to_string()))
+}
+
+#[cfg(feature = "print-oracle")]
+fn imported_official_draft(kind: AgentFormKind, xml: &str) -> Option<Result<Value, String>> {
+    use bir_core::forms::*;
+    let mut normalized = None;
+    if let Ok(mut fields) = bir_core::bir_xml::parse_bir_xml_checked(xml)
+        && fields.get("txtEnroll").is_some_and(|value| value != "Y")
+    {
+        fields.insert("txtEnroll".to_string(), "Y".to_string());
+        normalized = Some(bir_core::bir_xml::generate_bir_xml(&fields));
+    }
+    let xml = normalized.as_deref().unwrap_or(xml);
+    let imported = match kind {
+        AgentFormKind::Form1601C => official_import_value(
+            form_1601c::Form1601CDraft::from_bir_xml_payload(xml),
+            "1601C",
+        ),
+        AgentFormKind::Form2551Q => return None,
+        AgentFormKind::Queueable(queueable) => match queueable {
+            QueueableKind::Form0605 => {
+                official_import_value(form_0605::Form0605Draft::from_bir_xml_payload(xml), "0605")
+            }
+            QueueableKind::Form0619E => official_import_value(
+                form_0619e::Form0619EDraft::from_bir_xml_payload(xml),
+                "0619E",
+            ),
+            QueueableKind::Form0619F => official_import_value(
+                form_0619f::Form0619FDraft::from_bir_xml_payload(xml),
+                "0619F",
+            ),
+            QueueableKind::Form1701 => {
+                official_import_value(form_1701::Form1701Draft::from_bir_xml_payload(xml), "1701")
+            }
+            QueueableKind::Form1701Q => official_import_value(
+                form_1701q::Form1701QDraft::from_bir_xml_payload(xml),
+                "1701Q",
+            ),
+            QueueableKind::Form1702MX => official_import_value(
+                form_1702mx::Form1702MXDraft::from_bir_xml_payload(xml),
+                "1702MX",
+            ),
+            QueueableKind::Form1702RT => official_import_value(
+                form_1702rt::Form1702RTDraft::from_bir_xml_payload(xml),
+                "1702RT",
+            ),
+            QueueableKind::Form2550Q => official_import_value(
+                form_2550q::Form2550QDraft::from_bir_xml_payload(xml),
+                "2550Q",
+            ),
+            _ => return None,
+        },
+    };
+    Some(imported)
+}
+
+/// Upload-only text transforms that cannot be inverted into the typed input.
+/// These forms uppercase the email only for submission; print uses the typed draft value.
+#[cfg(feature = "print-oracle")]
+fn lossy_upload_transform_key(key: &str) -> bool {
+    matches!(
+        key,
+        "frm1700:txtPg1I10Email" | "frm1800v2018:txtEmail" | "frm1801v2018:txtEmail"
+    )
+}
+
+#[cfg(feature = "print-oracle")]
+fn upload_metadata_key(key: &str) -> bool {
+    matches!(
+        key,
+        "txtFinalFlag"
+            | "txtEnroll"
+            | "ebirOnlineConfirmUsername"
+            | "ebirOnlineUsername"
+            | "ebirOnlineSecret"
+            | "driveSelectTPExport"
+            | "dateFiled"
+    )
+}
+
+/// Build the document today's Print button sends to the hidden WKWebView from an official save XML.
+///
+/// Forms with a reviewed typed XML importer use it. The other forms start from the same draft a page
+/// opens, write the payload's user-editable keys through the screen-edit pipeline, compute, then use
+/// `print_map` and `bir_module::preview_document` exactly as printing does.
+#[cfg(feature = "print-oracle")]
+pub fn official_print_document(
+    db: &Database,
+    kind: AgentFormKind,
+    profile: &TaxpayerProfile,
+    year: u16,
+    period: u8,
+    xml: &str,
+) -> Result<OfficialPrintDocument, String> {
+    let mut importer_error = None;
+    let typed_draft = match imported_official_draft(kind, xml) {
+        Some(Ok(draft)) => Some(draft),
+        Some(Err(error)) => {
+            importer_error = Some(error);
+            None
+        }
+        None => None,
+    };
+    let normalized_enrollment_metadata = bir_core::bir_xml::parse_bir_xml_checked(xml)
+        .ok()
+        .and_then(|fields| fields.get("txtEnroll").cloned())
+        .is_some_and(|value| value != "Y");
+    let (draft, import) = if let Some(draft) = typed_draft {
+        (
+            draft,
+            OfficialPrintImportReport {
+                importer: "official-xml importer".to_string(),
+                applied_keys: Vec::new(),
+                skipped_keys: BTreeMap::new(),
+                refused_keys: BTreeMap::new(),
+                normalized_enrollment_metadata,
+                importer_error: None,
+            },
+        )
+    } else {
+        let fields = parse_official_payload_compat(xml)
+            .map_err(|error| format!("invalid official XML: {error}"))?;
+        let mut draft = load_draft(db, kind, profile, year, period, true, None)?;
+        let def = kind.definition();
+        let mut edits = Map::new();
+        let mut skipped = BTreeMap::new();
+        for (key, value) in fields {
+            if upload_metadata_key(&key) {
+                skipped.insert(key, "upload metadata".to_string());
+                continue;
+            }
+            if lossy_upload_transform_key(&key) {
+                skipped.insert(
+                    key,
+                    "lossy upload-only capitalization; typed case retained".to_string(),
+                );
+                continue;
+            }
+            if let Some(entry) = def.box_def(&key) {
+                if entry.computed {
+                    skipped.insert(key, "computed output".to_string());
+                    continue;
+                }
+                if entry.is_radio() && value == "false" {
+                    skipped.insert(key, "unchosen radio".to_string());
+                    continue;
+                }
+            }
+            let value = if def.bindings.get(&key).is_some_and(|bound| {
+                matches!(
+                    bound.binding,
+                    agent::Binding::Amount { .. } | agent::Binding::Whole { .. }
+                )
+            }) {
+                value.replace(',', "")
+            } else {
+                value
+            };
+            edits.insert(key, Value::String(value));
+        }
+        let unlocked: BTreeSet<String> = edits
+            .keys()
+            .filter(|key| {
+                def.bindings.get(*key).is_some_and(|bound| {
+                    bound.lock == Some(agent::Lock::Profile)
+                        || agent::binding_paths(&bound.binding)
+                            .iter()
+                            .any(|path| path.contains("/penalty_overrides/"))
+                })
+            })
+            .cloned()
+            .collect();
+        let keys: Vec<String> = edits.keys().cloned().collect();
+        let rejected = apply_screen_edits(kind, &mut draft, &edits, true, &unlocked)
+            .map_err(|error| error.message().to_string())?;
+        agent::compute(kind, &mut draft).map_err(|error| error.to_string())?;
+        let refused: BTreeMap<String, String> = rejected
+            .iter()
+            .map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string()))
+            .collect();
+        let applied = keys
+            .into_iter()
+            .filter(|key| !refused.contains_key(key))
+            .collect();
+        (
+            draft,
+            OfficialPrintImportReport {
+                importer: if importer_error.is_some() {
+                    "screen fill after official-xml importer refusal".to_string()
+                } else {
+                    "screen fill".to_string()
+                },
+                applied_keys: applied,
+                skipped_keys: skipped,
+                refused_keys: refused,
+                normalized_enrollment_metadata,
+                importer_error,
+            },
+        )
+    };
+    print_document_for_draft(db, kind, &draft, import)
+}
+
+/// Build the exact static print document for form state already loaded as a draft.
+#[cfg(feature = "print-oracle")]
+pub fn print_document_for_draft(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    print_document_for_draft_inner(db, kind, draft, &[], import)
+}
+
+/// Build the print document for a Form library sample whose held boxes print blank. The keys are
+/// cleared after `print_map`, exactly where `page_print_map` clears a sample's held boxes.
+#[cfg(feature = "print-oracle")]
+pub fn print_document_for_sample_draft(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    held_keys: &[String],
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    print_document_for_draft_inner(db, kind, draft, held_keys, import)
+}
+
+#[cfg(feature = "print-oracle")]
+fn print_document_for_draft_inner(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    held_keys: &[String],
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    let slug = crate::bir_module::print_slug_for(kind.form_code())
+        .ok_or_else(|| format!("{} has no print sheet", kind.form_code()))?;
+    let print_map =
+        print_map_detailed(db, kind, draft).map_err(|error| error.message().to_string())?;
+    let mut fields = print_map.fields;
+    let receipt = print_map.receipt;
+    let test_send = print_map.test_send;
+    let zero_default_keys = print_map.zero_default_keys;
+    for key in held_keys {
+        if let Some(value) = fields.get_mut(key) {
+            value.clear();
+        }
+    }
+    let receipt_page = receipt.is_some();
+    let (editable_html, html) =
+        crate::bir_module::preview_document_parts(slug, &fields, receipt.as_ref(), test_send)
+            .map_err(|error| error.to_string())?;
+    Ok(OfficialPrintDocument {
+        html,
+        editable_html,
+        fields,
+        zero_default_keys,
+        receipt_page,
+        test_send,
+        draft: draft.clone(),
+        import,
+        writer: "screen_form_module::print_map + bir_module::preview_document_parts".to_string(),
+    })
+}
+
 /// The print sheet's field map and receipt page for a draft as saved.
 type PrintMapResult = Result<
     (
         BTreeMap<String, String>,
-        Option<bir_print::frozen_html::ReceiptPage>,
+        Option<bir_sheet::ReceiptPage>,
         bool,
     ),
     HostError,
 >;
 
-pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
+struct PrintMapOutput {
+    fields: BTreeMap<String, String>,
+    receipt: Option<bir_sheet::ReceiptPage>,
+    test_send: bool,
+    #[cfg(feature = "print-oracle")]
+    zero_default_keys: BTreeSet<String>,
+}
+
+fn print_map_detailed(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+) -> Result<PrintMapOutput, HostError> {
     fn typed<F: serde::de::DeserializeOwned>(draft: &Value) -> Result<F, HostError> {
         serde_json::from_value(draft.clone()).map_err(|error| host_error(error.to_string()))
     }
@@ -8022,15 +8378,35 @@ pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> Pr
         }
     };
     let (mut fields, page, test_send) = res?;
+    #[cfg(feature = "print-oracle")]
+    let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
-        let printed_keys = bir_print::frozen_html::printed_writer_keys(slug);
+        let printed_keys = bir_sheet::printed_writer_keys(slug);
+        #[cfg(feature = "print-oracle")]
+        let zero_key_candidates =
+            bir_core::official_xml::print_zero_default_keys(kind.form_code(), &printed_keys);
         bir_core::official_xml::apply_print_zero_defaults(
             kind.form_code(),
             &printed_keys,
             &mut fields,
         );
+        #[cfg(feature = "print-oracle")]
+        {
+            zero_default_keys = zero_key_candidates;
+        }
     }
-    Ok((fields, page, test_send))
+    Ok(PrintMapOutput {
+        fields,
+        receipt: page,
+        test_send,
+        #[cfg(feature = "print-oracle")]
+        zero_default_keys,
+    })
+}
+
+pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
+    print_map_detailed(db, kind, draft)
+        .map(|output| (output.fields, output.receipt, output.test_send))
 }
 
 /// One stable random key for an unsaved sample or draft copy. The random id, not taxpayer
@@ -8213,13 +8589,16 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     with_database(|db| {
         let (fields, receipt, test_send) =
             page_print_map(db, kind, &draft, sample.as_ref(), opened_dry_run)?;
-        let slug = slug.to_string();
-        // Template fill + prepare + staticize run off the UI thread.
-        let produce = Box::new(move || {
-            crate::bir_module::preview_document(&slug, &fields, receipt.as_ref(), test_send)
-                .unwrap_or_default()
-        });
-        crate::hooks::hooks().print_preview_live_update(&preview_key, produce, started);
+        let revision = crate::bir_module::next_print_revision();
+        let state = crate::bir_module::print_state_for(
+            slug,
+            revision,
+            &fields,
+            receipt.as_ref(),
+            test_send,
+        )
+        .map_err(|error| host_error(error.to_string()))?;
+        crate::hooks::hooks().print_preview_live_update(&preview_key, state, started);
         Ok(HostValue::Bool(true))
     })
 }
@@ -9475,14 +9854,17 @@ mod tests {
         )
         .expect("2307 prints its sheet");
         assert!(
-            printed["preview_key"]
+            printed["render_key"]
                 .as_str()
-                .is_some_and(|key| !key.is_empty()),
-            "the print answer carries the preview key"
+                .expect("a structured print render key")
+                .starts_with("print-state-v1:")
         );
         assert!(
-            printed["path"].is_null(),
-            "no deleted preview path is returned"
+            printed["preview_key"]
+                .as_str()
+                .expect("a preview key")
+                .len()
+                > 0
         );
     }
 
@@ -17378,12 +17760,18 @@ mod tests {
         }
     }
 
-    /// The document the real `open_print_preview` path just wrote, captured under `cfg(test)` before the transient
-    /// source file is removed. The test never re-derives the print pipeline.
-    fn captured_preview_html() -> String {
-        crate::bir_module::take_print_preview_captures()
-            .pop()
-            .expect("screen_form_print wrote a print-preview document")
+    fn print_state_from(printed: &Value) -> bir_sheet::PrintState {
+        crate::hooks::default_print_preview_state(printed["preview_key"].as_str().unwrap())
+            .expect("screen_form_print sent a print state")
+    }
+
+    fn print_has_strip(state: &bir_sheet::PrintState, kind: bir_sheet::FlowStripKind) -> bool {
+        bir_sheet::filled_for(state)
+            .expect("filled print state")
+            .papers
+            .iter()
+            .flat_map(|paper| paper.strips.iter())
+            .any(|strip| strip.kind == kind)
     }
 
     /// The window key is the saved draft's id, never the form-and-period or taxpayer identity: two
@@ -17420,6 +17808,238 @@ mod tests {
         );
     }
 
+    /// Print revisions come from one process-wide counter: different preview
+    /// keys and a close/reopen never repeat or move backwards.
+    #[test]
+    fn print_revisions_stay_monotonic_across_previews_and_reopen() {
+        setup_taxpayer_filing(&["1601C"]);
+        let first_open = open_for(TIN, "1601C", 2026, 6);
+        save("1601C", &first_open["draft"]);
+        let first_open = open_for(TIN, "1601C", 2026, 6);
+        let first = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(first_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        let first_key = format!("draft-{}", first_open["draft"]["id"].as_i64().unwrap());
+
+        let second_open = open_for(TIN, "1601C", 2026, 5);
+        save("1601C", &second_open["draft"]);
+        let second_open = open_for(TIN, "1601C", 2026, 5);
+        let second = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(second_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        assert!(second.revision() > first.revision());
+
+        crate::hooks::close_default_print_preview(&first_key);
+        let third = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(first_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        assert!(third.revision() > second.revision());
+    }
+
+    /// A second Print of the same preview bumps its revision and the canvas-bound
+    /// PageOps carry the changed value; a same-revision refresh would leave the
+    /// old sheet visible because the window refetches on revision changes.
+    #[test]
+    fn a_second_print_with_changed_values_bumps_revision_and_changes_page_ops() {
+        setup_taxpayer_filing(&["1601C"]);
+        let fresh = open_for(TIN, "1601C", 2026, 6);
+        save("1601C", &fresh["draft"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let first_printed = call(
+            "screen_form_print",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        )
+        .unwrap();
+        let preview_key = first_printed["preview_key"].as_str().unwrap().to_owned();
+        let first =
+            crate::hooks::default_print_preview_state(&preview_key).expect("first print state");
+
+        let mut changed_draft = opened["draft"].clone();
+        changed_draft["taxpayer_name"] = json!("MARIA CLARA");
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(changed_draft)],
+        )
+        .unwrap();
+        let second =
+            crate::hooks::default_print_preview_state(&preview_key).expect("second print state");
+        assert!(second.revision() > first.revision());
+        assert_ne!(second.render_key(), first.render_key());
+        let writer_key = "frm1601c:txtTaxpayerName";
+        assert_eq!(
+            second.print_map().get(writer_key).map(String::as_str),
+            Some("MARIA CLARA"),
+            "the changed value is the structured print input"
+        );
+
+        let filled = bir_sheet::filled_for(&second).expect("filled second print");
+        let pages = bir_sheet::layout(&filled).expect("second print page operations");
+        let condensed_pages: Vec<String> = pages
+            .iter()
+            .map(|page| {
+                page.ops
+                    .iter()
+                    .filter_map(|op| match op {
+                        bir_sheet::Op::Text(text) => Some(text.text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<String>()
+                    .chars()
+                    .filter(|character| !character.is_whitespace())
+                    .collect()
+            })
+            .collect();
+        assert!(
+            condensed_pages
+                .iter()
+                .any(|text| text.contains("MARIACLARA")),
+            "changed text is visible in the canvas-bound PageOps"
+        );
+    }
+
+    /// A blank return's structured print input is the map after RULES 7 zero
+    /// defaults, and the committed-sheet fill prints those official zeroes.
+    #[test]
+    fn a_blank_print_state_applies_zero_defaults_to_filled_output() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let printed = call(
+            "screen_form_print",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        )
+        .unwrap();
+        let state = print_state_from(&printed);
+        let zero_key = "frm1601c:sched1:txtTaxPaid0";
+        assert_eq!(
+            state.print_map().get(zero_key).map(String::as_str),
+            Some("0.00"),
+            "PrintState carries the post-zero-default print map"
+        );
+
+        let filled = bir_sheet::filled_for(&state).expect("filled blank print");
+        let cell_text = |cell_id: &str| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter())
+                .flat_map(|page| page.cells.iter())
+                .find(|cell| cell.cell.id == cell_id)
+                .unwrap_or_else(|| panic!("{cell_id} exists"))
+                .runs
+                .iter()
+                .map(|run| run.text.text.as_str())
+                .collect::<String>()
+        };
+        assert_eq!(cell_text("p2c22"), "0", "zero-default peso comb");
+        assert_eq!(cell_text("p2c24"), "00", "zero-default centavos comb");
+    }
+
+    fn zero_padded_amount(value: &str) -> bool {
+        let trimmed = value.trim();
+        !trimmed.is_empty()
+            && trimmed
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || matches!(ch, ',' | '.' | '-' | '(' | ')'))
+            && trimmed.chars().any(|ch| ch.is_ascii_digit())
+            && trimmed
+                .chars()
+                .filter(|ch| ch.is_ascii_digit())
+                .all(|ch| ch == '0')
+    }
+
+    fn zero_amount_derived_key(key: &str, value: &str) -> bool {
+        zero_padded_amount(value)
+            && (key.starts_with("derived:amount:")
+                || key == "derived:aggregate"
+                || key.starts_with("derived:tp_p")
+                || key.starts_with("derived:sp_p"))
+    }
+
+    fn rendered_zero_amount(text: &str) -> bool {
+        let condensed: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
+        zero_padded_amount(&condensed)
+    }
+
+    /// Blank annual prints keep the two different historical amount-zero
+    /// contracts: 1701MS and 1702EX derive printable zero amounts themselves,
+    /// while 1700 and 1701A deliberately suppress zero derived amounts.
+    #[test]
+    fn blank_print_state_preserves_derived_zero_amount_contracts() {
+        let codes = ["1701MS", "1702EX", "1700", "1701A"];
+        setup_taxpayer_filing(&codes);
+        for (code, expected_zero_boxes) in
+            [("1701MS", 54), ("1702EX", 52), ("1700", 0), ("1701A", 0)]
+        {
+            let opened = open_for(TIN, code, 2026, 1);
+            let printed = call(
+                "screen_form_print",
+                vec![code.into(), json(opened["draft"].clone())],
+            )
+            .unwrap();
+            let state = print_state_from(&printed);
+            let zero_keys: Vec<String> = state
+                .print_map()
+                .iter()
+                .filter(|(key, value)| zero_amount_derived_key(key, value))
+                .map(|(key, _)| key.clone())
+                .collect();
+            assert_eq!(
+                zero_keys.len(),
+                expected_zero_boxes,
+                "{code}: zero amount keys in the print map: {zero_keys:?}"
+            );
+
+            let sheet = bir_sheet::embedded_sheet(state.slug()).expect("committed sheet");
+            let targets: Vec<(String, String)> = sheet
+                .writer_cells
+                .joins
+                .iter()
+                .filter(|join| zero_keys.iter().any(|key| key == &join.writer_key))
+                .flat_map(|join| {
+                    join.html_ids
+                        .iter()
+                        .map(|cell_id| (join.writer_key.clone(), cell_id.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            assert_eq!(
+                targets.len(),
+                expected_zero_boxes,
+                "{code}: every zero amount key has exactly its printed target"
+            );
+            let filled = bir_sheet::filled_for(&state).expect("filled blank print");
+            for (writer_key, cell_id) in &targets {
+                let text = filled
+                    .papers
+                    .iter()
+                    .flat_map(|paper| paper.pages.iter())
+                    .flat_map(|page| page.cells.iter())
+                    .find(|cell| &cell.cell.id == cell_id)
+                    .unwrap_or_else(|| panic!("{code}: {cell_id} exists"))
+                    .runs
+                    .iter()
+                    .map(|run| run.text.text.as_str())
+                    .collect::<String>();
+                assert!(
+                    rendered_zero_amount(&text),
+                    "{code}: {writer_key} renders a zero amount in {cell_id}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_test_send_print_preview_is_marked_from_the_opened_fact() {
         setup_taxpayer_filing(&["1601C"]);
@@ -17434,31 +18054,40 @@ mod tests {
         );
 
         let open = open_for(TIN, "1601C", 2026, 6);
+        let (_, expected_receipt, expected_test_send) =
+            with_database(|db| print_map(db, kind_of("1601C").unwrap(), &open["draft"]))
+                .expect("print map facts");
+        assert!(expected_test_send);
         let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(open["draft"].clone())],
         )
         .unwrap();
+        let state =
+            crate::hooks::default_print_preview_state(printed["preview_key"].as_str().unwrap())
+                .expect("test-send print state");
+        assert_eq!(state.test_send(), expected_test_send);
+        assert_eq!(state.receipt().is_some(), expected_receipt.is_some());
         assert!(
-            printed["path"].is_null(),
-            "no deleted preview path is returned"
+            state.receipt().is_none(),
+            "a test send never carries a receipt"
         );
+        let filled = bir_sheet::filled_for(&state).expect("filled test-send print");
+        let warnings = filled
+            .papers
+            .iter()
+            .flat_map(|paper| paper.strips.iter())
+            .filter(|strip| strip.kind == bir_sheet::FlowStripKind::TestSend)
+            .flat_map(|strip| strip.captions.iter())
+            .filter(|caption| {
+                caption
+                    .text
+                    .contains("Test send: not filed. Nothing reached the BIR.")
+            })
+            .count();
         assert!(
-            printed["preview_key"]
-                .as_str()
-                .is_some_and(|key| !key.is_empty()),
-            "the print answer carries the preview key"
-        );
-        let paths = crate::hooks::take_default_print_preview_paths();
-        assert_eq!(paths.len(), 1, "{paths:?}");
-        assert!(
-            !paths[0].exists(),
-            "the preview source is deleted once read"
-        );
-        let html = captured_preview_html();
-        assert!(
-            html.contains("Test send: not filed. Nothing reached the BIR."),
-            "the preview itself says the test send is not filed"
+            warnings > 0,
+            "the structured print applies the test-send warning strip"
         );
     }
 
@@ -17472,16 +18101,95 @@ mod tests {
         assert_eq!(open["draft"]["status"], "Submitted");
         assert_ne!(open["draft"]["submitted_dry_run"], true);
 
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(open["draft"].clone())],
         )
         .unwrap();
-        let html = captured_preview_html();
-        assert!(!html.contains("Test send: not filed"));
-        assert!(!html.contains("test-send-warning"));
-        assert!(html.contains("body>:not(.sheet){display:none !important}"));
-        assert!(!html.contains("body>:not(.sheet):not"));
+        let state = print_state_from(&printed);
+        assert!(!state.test_send());
+        assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
+    }
+
+    /// The structured print input carries exactly the receipt object today's
+    /// HTML writer receives, field by field, including its dates and reference
+    /// number, and exactly today's dry-run flag.
+    #[test]
+    fn print_state_carries_receipt_facts_field_by_field() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        store_filed("1601C", &opened["draft"], "Submitted");
+        let filename = "12345678800000-1601Cv2018-062026.xml";
+        raw_exec(
+            "INSERT INTO submission_receipts
+                (filename, tin, form_type, period, received_date, received_time, source_from,
+                 raw_text, raw_html, email_received_at, content_key,
+                 auth_trusted_header, auth_dkim_result, auth_dkim_domain, auth_dkim_aligned,
+                 auth_spf_result, auth_spf_domain, auth_spf_aligned,
+                 auth_dmarc_result, auth_dmarc_domain, auth_dmarc_aligned)
+             VALUES
+                ('12345678800000-1601Cv2018-062026.xml', '12345678800000', '1601Cv2018', '062026',
+                 '2026-06-20', '09:08:07', 'ebirforms-noreply@bir.gov.ph',
+                 'Tax Return Receipt Confirmation Reference Number: REF-2026-000123',
+                 '<p>Reference Number: REF-2026-000123</p>', '2026-06-20T09:08:07+08:00',
+                 'print-state-receipt-fixture',
+                 1, 'pass', 'bir.gov.ph', 1,
+                 'pass', 'bir.gov.ph', 1,
+                 'pass', 'bir.gov.ph', 1)",
+            &[],
+        );
+        let receipt_id = raw_count(&format!(
+            "SELECT id FROM submission_receipts WHERE filename = '{filename}'"
+        ));
+        assert!(receipt_id > 0);
+
+        let open = open_for(TIN, "1601C", 2026, 6);
+        let mut confirmed = open["draft"].clone();
+        confirmed["status"] = json!("Confirmed");
+        confirmed["receipt_id"] = json!(receipt_id);
+        confirmed["submission_filename"] = json!(filename);
+        let (_, expected_receipt, expected_test_send) =
+            with_database(|db| print_map(db, kind_of("1601C").unwrap(), &confirmed))
+                .expect("receipt print facts");
+        let expected = expected_receipt.expect("confirmed receipt facts");
+        assert!(!expected_test_send);
+
+        let printed = call("screen_form_print", vec!["1601C".into(), json(confirmed)]).unwrap();
+        let state =
+            crate::hooks::default_print_preview_state(printed["preview_key"].as_str().unwrap())
+                .expect("receipt print state");
+        assert_eq!(state.test_send(), expected_test_send);
+        let actual = state.receipt().expect("structured receipt facts");
+        assert_eq!(actual.filename, expected.filename);
+        assert_eq!(actual.subject, expected.subject);
+        assert_eq!(actual.from, expected.from);
+        assert_eq!(actual.to, expected.to);
+        assert_eq!(actual.received_at, expected.received_at);
+        assert_eq!(actual.email_received_at, expected.email_received_at);
+        assert_eq!(actual.authentication_line, expected.authentication_line);
+        assert_eq!(actual.body_text, expected.body_text);
+        assert_eq!(actual.body_html, expected.body_html);
+        assert!(!actual.received_at.is_empty());
+        assert!(actual.email_received_at.is_some());
+        assert_eq!(
+            actual.authentication_line.as_deref(),
+            Some("Receipt email verified by the mailbox provider.")
+        );
+        assert!(
+            actual
+                .body_text
+                .contains("Reference Number: REF-2026-000123")
+        );
+
+        let filled = bir_sheet::filled_for(&state).expect("filled receipt print");
+        assert!(
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| paper.strips.iter())
+                .any(|strip| strip.kind == bir_sheet::FlowStripKind::Receipt),
+            "the structured print appends the receipt strip"
+        );
     }
 
     /// A test send later Confirmed is a real filing on paper: the status decides together with the mark, so the
@@ -17525,15 +18233,17 @@ mod tests {
         );
         assert!(receipt.is_some(), "the proof of filing stays on the print");
 
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(confirmed.clone())],
         )
         .unwrap();
-        let html = captured_preview_html();
-        assert!(!html.contains("Test send: not filed"));
+        let state = print_state_from(&printed);
+        assert!(!state.test_send());
+        assert!(state.receipt().is_some());
+        assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
         assert!(
-            html.contains("page-receipt"),
+            print_has_strip(&state, bir_sheet::FlowStripKind::Receipt),
             "the printed filing keeps its receipt page"
         );
     }
@@ -17556,13 +18266,14 @@ mod tests {
         assert_eq!(open["draft"]["submitted_dry_run"], true);
         raw_exec(&format!("DELETE FROM form_drafts WHERE id = {id}"), &[]);
 
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(open["draft"].clone())],
         )
         .unwrap();
-        let html = captured_preview_html();
-        assert!(html.contains("Test send: not filed. Nothing reached the BIR."));
+        let state = print_state_from(&printed);
+        assert!(state.test_send());
+        assert!(print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
     }
 
     /// The generic lifecycle shape (`lifecycle.submitted_dry_run`) reaches the same print decision through the
@@ -17598,13 +18309,14 @@ mod tests {
             "the synthetic draft has the generic lifecycle shape"
         );
         assert_eq!(sent["lifecycle"]["submitted_dry_run"], true);
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["0619E".into(), json(sent.clone())],
         )
         .unwrap();
-        let html = captured_preview_html();
-        assert!(html.contains("Test send: not filed. Nothing reached the BIR."));
+        let state = print_state_from(&printed);
+        assert!(state.test_send());
+        assert!(print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
     }
 
     #[test]
@@ -17631,26 +18343,28 @@ mod tests {
             print_original["submitted_dry_run"], true,
             "a historical original keeps its own send facts"
         );
-        call(
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(original.clone())],
         )
         .unwrap();
-        let html = captured_preview_html();
+        let state = print_state_from(&printed);
         assert!(
-            !html.contains("Test send: not filed"),
+            !state.test_send(),
             "the original prints as the real filing it is"
         );
-        call(
+        assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
+        let printed = call(
             "screen_form_print",
             vec!["1601C".into(), json(current.clone())],
         )
         .unwrap();
-        let html = captured_preview_html();
+        let state = print_state_from(&printed);
         assert!(
-            html.contains("Test send: not filed"),
+            state.test_send(),
             "the test-sent amendment warns on every page"
         );
+        assert!(print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
     }
 
     /// `send` in the open's answer is the stored return's send state
@@ -17929,16 +18643,17 @@ mod tests {
                     &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
                     &[&serde_json::to_string(&current).unwrap()],
                 );
-                call(
+                let printed = call(
                     "screen_form_print",
                     vec![code.into(), json(view["draft"].clone())],
                 )
                 .unwrap();
-                let html = captured_preview_html();
+                let state = print_state_from(&printed);
                 assert!(
-                    !html.contains("Test send: not filed"),
+                    !state.test_send(),
                     "a real filed original never takes the amendment's test-send mark"
                 );
+                assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
             }
         }
     }
@@ -18176,32 +18891,22 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("{code} previews as a sample: {error}"));
             assert!(
-                printed["path"].is_null(),
-                "{code}: no deleted preview path is returned"
-            );
-            assert!(
-                printed["preview_key"]
+                printed["render_key"]
                     .as_str()
-                    .is_some_and(|key| !key.is_empty()),
-                "{code}: the print answer carries the preview key"
+                    .expect("a structured print render key")
+                    .starts_with("print-state-v1:"),
+                "{code}: {printed:?}"
             );
-            let paths = crate::hooks::take_default_print_preview_paths();
-            assert_eq!(paths.len(), 1, "{code}: {paths:?}");
-            let path = paths[0].as_path();
             assert!(
-                !path.exists(),
-                "{code}: the filled preview is deleted once read: {}",
-                path.display()
+                !printed["preview_key"]
+                    .as_str()
+                    .expect("a preview key")
+                    .is_empty(),
+                "{code}: {printed:?}"
             );
-            assert_eq!(
-                path.parent(),
-                Some(
-                    bir_core::platform::data_dir()
-                        .join(bir_core::rooms::PREVIEWS_DIR)
-                        .as_path()
-                ),
-                "{code}: the preview is in the app's previews folder: {}",
-                path.display()
+            assert!(
+                printed.get("path").is_none(),
+                "{code}: no HTML artifact path crosses the print transport: {printed:?}"
             );
             assert_eq!(
                 stored(),
@@ -24040,6 +24745,129 @@ mod tests {
             "frm2551Qv2018:qtr_4",
         ] {
             assert_eq!(printed[key], "false", "{key}");
+        }
+    }
+
+    /// The production print chain and the structured print-state fill see the
+    /// exact same inputs on every real Print-button v2 sample.
+    #[test]
+    fn v2_print_input_identity() {
+        use_ephemeral_database();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/v2-print-input");
+        let mut paths: Vec<_> = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("read {}: {error}", root.display()))
+            .map(|entry| entry.expect("fixture entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "json")
+            })
+            .collect();
+        paths.sort();
+        assert_eq!(paths.len(), 80, "the v2 provenance set is complete");
+        for path in paths {
+            let fixture: Value = serde_json::from_str(
+                &std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
+            )
+            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+            let stem = fixture["stem"].as_str().expect("fixture stem");
+            let form_code = fixture["form_code"].as_str().expect("fixture form code");
+            let slug = fixture["slug"].as_str().expect("fixture slug");
+            let printed = screen_form_print(&args(vec![
+                form_code.into(),
+                json(fixture["draft"].clone()),
+            ]))
+            .unwrap_or_else(|error| panic!("{stem}: screen_form_print: {error}"));
+            let preview_key = printed
+                .get("preview_key")
+                .and_then(HostValue::as_str)
+                .unwrap_or_else(|| panic!("{stem}: preview key"));
+            let state = crate::hooks::default_print_preview_state(preview_key)
+                .unwrap_or_else(|| panic!("{stem}: the preview hook received no print state"));
+            assert_eq!(state.slug(), slug, "{stem}: print-state slug");
+            let expected_fields: BTreeMap<String, String> =
+                serde_json::from_value(fixture["print_map_fields"].clone())
+                    .expect("fixture print map");
+            assert_eq!(
+                state.print_map(),
+                &expected_fields,
+                "{stem}: production print-chain input"
+            );
+            assert_eq!(
+                state.receipt().is_some(),
+                fixture["receipt_page"]
+                    .as_bool()
+                    .expect("fixture receipt fact"),
+                "{stem}: receipt fact"
+            );
+            assert_eq!(
+                state.test_send(),
+                fixture["test_send"]
+                    .as_bool()
+                    .expect("fixture test-send fact"),
+                "{stem}: test-send fact"
+            );
+
+            let filled = bir_sheet::filled_for(&state)
+                .unwrap_or_else(|error| panic!("{stem}: structured fill: {error}"));
+            assert!(
+                !filled.papers.is_empty(),
+                "{stem}: structured fill has output"
+            );
+        }
+    }
+
+    /// The fidelity gate's blank corpus is not a hand-written parallel map:
+    /// every fixture is byte-for-byte the input the production print chain
+    /// builds as a `PrintState` today, apart from the process-local revision.
+    #[test]
+    fn blank_print_input_fixtures_match_production_print_state() {
+        use_ephemeral_database();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scripts/fidelity_gate/blank-print-input");
+        let mut paths: Vec<_> = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("read {}: {error}", root.display()))
+            .map(|entry| entry.expect("fixture entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "json")
+            })
+            .collect();
+        paths.sort();
+        assert_eq!(paths.len(), 44, "the blank fidelity corpus is complete");
+        for path in paths {
+            let fixture: Value = serde_json::from_str(
+                &std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
+            )
+            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+            let stem = fixture["stem"].as_str().expect("fixture stem");
+            let form_code = fixture["form_code"].as_str().expect("fixture form code");
+            let printed = screen_form_print(&args(vec![
+                form_code.into(),
+                json(fixture["draft"].clone()),
+            ]))
+            .unwrap_or_else(|error| panic!("{stem}: screen_form_print: {error}"));
+            let preview_key = printed
+                .get("preview_key")
+                .and_then(HostValue::as_str)
+                .unwrap_or_else(|| panic!("{stem}: preview key"));
+            let state = crate::hooks::default_print_preview_state(preview_key)
+                .unwrap_or_else(|| panic!("{stem}: the preview hook received no print state"));
+            let actual_state = serde_json::to_value(&state).expect("print state serializes");
+            let mut expected_state = fixture["print_state"].clone();
+            expected_state["revision"] = actual_state["revision"].clone();
+            assert_eq!(
+                actual_state, expected_state,
+                "{stem}: production PrintState wire input"
+            );
+
+            let filled = bir_sheet::filled_for(&state)
+                .unwrap_or_else(|error| panic!("{stem}: structured fill: {error}"));
+            assert!(
+                !filled.papers.is_empty(),
+                "{stem}: structured fill has output"
+            );
         }
     }
 

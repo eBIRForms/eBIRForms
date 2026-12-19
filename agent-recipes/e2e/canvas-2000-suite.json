@@ -34,7 +34,8 @@
   },
   {
    "name": "guide-2000",
-   "file": "canvas-2000-guide.json",
+   "linux": "canvas-2000-guide.json",
+   "android": "canvas-2000-guide.json",
    "required": true
   }
  ]

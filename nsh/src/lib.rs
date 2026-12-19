@@ -37,9 +37,24 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
+#[cfg(feature = "print-oracle")]
+pub mod print_oracle;
+// Retained for print-oracle frozen HTML revision metadata and parser tests only.
+#[cfg(any(test, feature = "print-oracle"))]
 mod sheetdoc;
-#[cfg(any(windows, target_os = "linux"))]
-mod sheets;
+
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub use print::{
+    linux_print_pdf_to_file_for_test, linux_print_pdf_to_printer_for_test, linux_printers_for_test,
+    linux_print_raster_to_printer_for_test, raster_sheet_image_for_test,
+};
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub use print::SheetImage;
+#[cfg(all(target_os = "macos", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub use print::macos_print_pdf_to_file_for_test;
 
 use nsh_core::JsonValue;
 use nsh_core::prelude::*;
@@ -77,6 +92,10 @@ fn native(registry: &mut Registry) {
     // The plug's window control plane: `native()` runs before the host opens any surface, so this is
     // where the platform crate's surface hook is installed (see agent.rs, "Agent remote control").
     agent::install_window_plane();
+    bir_app_api::print_control::register_cancel_print_panel(print::cancel_print_panel);
+    bir_app_api::print_control::register_print_panel_shown(print::print_panel_shown);
+    bir_app_api::print_control::register_print_panel_shown_on(print::print_panel_shown_on);
+    bir_app_api::print_control::register_assert_print_pdf(print::assert_print_pdf);
     // Desktop hosts register before NSH starts. Android waits for injected System.data_dir and
     // uses in-process configuration rather than changing the environment (see `door::process`).
     #[cfg(not(target_os = "android"))]
@@ -92,6 +111,7 @@ fn native(registry: &mut Registry) {
     if !door::scratch_database_wanted() {
         bir_core::platform::prepare_print_previews();
     }
+    print::install_print_control();
     registry
         .module::<Bridge>()
         .module::<Door>()
@@ -278,7 +298,12 @@ impl Door {
     }
 
     /// Writes a recovery notice beside a test database (`EBIR_TEST_ENV` only), so shell tests read it from disk.
-    pub fn write_recovery_notice(database: String, copy: String, unreadable: bool, system: System) -> Result<(), String> {
+    pub fn write_recovery_notice(
+        database: String,
+        copy: String,
+        unreadable: bool,
+        system: System,
+    ) -> Result<(), String> {
         door::enter(&system.locals)?;
         #[cfg(target_os = "android")]
         door::prepare_android(system.data_dir)?;

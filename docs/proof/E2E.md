@@ -192,6 +192,10 @@ adb -s <serial> reverse --remove tcp:3008
    so the runner then gives it only the short bounded retry described above. A plain run also proves the data plane
    on the next port now; a mock run proves the open room database from `app.info` before the first recipe that can
    write, as above.
+
+   A suite's `launch_env` is an allow-list of test-only variables, never a pass-through. `BIR_PRINT_SAVE_PATH` must
+   be `$out/<name>.pdf`; the runner rewrites it to that file inside the run's evidence folder, where a macOS Save as
+   PDF recipe can write without the system save panel (which is outside the semantic tree).
 4. Runs each recipe with `gpui-agent recipe run`, in the variant for what the host reports:
    - **Variant.** `phone` when `hello.platform` is mobile (iPhone, iPad and Android tablets use the phone layout),
      otherwise `desktop`. A variant named after the target (`windows`, `linux`, `android`, ...) wins on that target
@@ -561,6 +565,41 @@ scroll times the host out); the schedule drawer stays mounted when closed, so wa
 inside it going away, never on the drawer; the floating pager covers the table's add button after
 a row lands, so scroll before adding the next; a virtualised list unmounts its options after
 scrolling, so never click an option to close a sheet.
+
+## iOS native print proof
+
+`agent-recipes/e2e/ios-native-print-suite.json` is the iOS print/PDF output lane. It runs only in the
+macOS-hosted iOS Simulator (`just e2e ios ios-native-print-suite --accounts mock`): the runner builds the agent
+app, boots the Simulator, opens one real form, presses `fp-print`, waits for `print-native-preview`, then opens the
+committed real-path print-input fixtures `1701Q-2025Q2`, `1702RT-122025-more` and `0619E-062025` through
+`test.open_print_state`.
+
+The cross-platform proof emitter is `cargo run -p bir-app-api --locked --bin native_print_proof --
+crates/bir-app-api/tests/v2-print-input <output-dir>`. It writes final native PDFs for the independent real-path
+print-input corpus and a manifest of their hashes, sizes and page geometry. On a proof machine each output is compared
+with the matching oracle PDF through `cargo run -p bir-pdf-compare -- <oracle.pdf> <native.pdf>` at the unchanged
+150 dpi / over16 / mean-diff gate.
+
+The semantic tree cannot enter UIKit's print sheet. The proof boundary is therefore explicit: `print-native-preview`
+means UIKit accepted and presented the sheet; `test.assert_native_print_handoff` recomputes the final validated
+native PDF from the same immutable `PrintState` and compares it byte-for-byte with the private PDF file whose URL is
+the sheet's `printingItem`, and passes only while that preview's own sheet is up; `test.cancel_print_panel` dismisses
+the sheet. The print preview's system Share /
+Save-to-Files action shares that same PDF item. The fidelity oracle remains the independent real-path v2 PDF corpus;
+these recipes prove the platform handoff, not a second rendering oracle.
+
+One sheet is up at a time, and the sheet asks the printer for A4 (`printInteractionController:choosePaper:`); an iPad
+shows it as a popover. The `ios-native-print-double-present-*` recipes open a second preview over a shown sheet and a
+third and fourth back to back, and check that only the newest preview's sheet is up. The `ios-native-print-taxpayer-switch-*`
+recipes switch the taxpayer while a sheet is up (the host's `closeAll`, the same path a lock and a sign-out take) and the
+`ios-native-print-route-leave-*` recipes leave the return for Home while the real Print sheet is up; both check that the
+sheet is down at once. Run the suite once on an iPhone Simulator and once on an iPad Simulator.
+
+On iOS the `test.*`, `profile.*`, `form.*` and `nav.*` invokes are answered by the data plane only, and waits, presses and
+screenshots by the window plane only, so each recipe of this suite uses one plane: the suite alternates window recipes
+and `"plane": "data"` recipes. In a test environment the app shows `print-native-preview` while a phone's sheet is up,
+and beside it `print-native-preview-<key>`, the key of the preview whose sheet it is; a window recipe waits for the
+keyed marker, so it cannot pass on an older preview's sheet.
 
 ## Gaps to fix in gpui-agent, the plug and the app
 

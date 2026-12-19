@@ -152,6 +152,7 @@ fn list_account_confirmations(_arguments: &HostArguments) -> HostResult {
     })
 }
 
+#[cfg(test)]
 fn html_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -179,6 +180,7 @@ fn unix_philippine(unix: i64) -> Option<String> {
     })
 }
 
+#[cfg(test)]
 fn meta_row(label: &str, value: Option<&str>) -> String {
     value
         .filter(|value| !value.trim().is_empty())
@@ -192,6 +194,7 @@ fn meta_row(label: &str, value: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(test)]
 fn confirmation_document(
     row: &AccountConfirmation,
     parts: &bir_core::confirmations::AccountConfirmationEmailParts,
@@ -273,24 +276,41 @@ fn fetch_raw(scope: &AccountScope, id: &str) -> Result<Vec<u8>, HostError> {
 fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResult {
     let parts =
         bir_core::confirmations::parse_account_confirmation_raw(raw).map_err(HostError::new)?;
-    let html = confirmation_document(row, &parts);
-    let root = bir_core::platform::print_previews_dir();
-    crate::bir_module::preview_private_dir(&root).map_err(host_error)?;
-    let unique = crate::bir_module::preview_unique_name();
-    let path = root.join(format!("bir-confirmation-{unique}.html"));
-    crate::bir_module::write_preview_private(&path, html.as_bytes()).map_err(host_error)?;
+    let received = parts
+        .date
+        .as_deref()
+        .and_then(bir_core::receipt::display_email_received_at)
+        .or_else(|| unix_local(row.received_at));
+    let bir_time = row.bir_received_at.and_then(unix_philippine);
+    let receipt = bir_sheet::ReceiptPage {
+        filename: row.file_name.clone().unwrap_or_default(),
+        subject: parts
+            .subject
+            .clone()
+            .unwrap_or_else(|| "BIR confirmation".to_owned()),
+        from: parts.from.clone().unwrap_or_default(),
+        to: parts.to.clone().unwrap_or_default(),
+        received_at: bir_time.or_else(|| received.clone()).unwrap_or_default(),
+        email_received_at: received,
+        authentication_line: None,
+        body_text: parts.body_text,
+        body_html: parts.body_html,
+    };
+    let state = bir_sheet::PrintState::new(
+        bir_sheet::CONFIRMATION_SLUG,
+        1,
+        std::collections::BTreeMap::new(),
+        Some(receipt),
+        false,
+    )
+    .map_err(host_error)?;
     let key = format!("account-confirmation-{}", row.id);
     crate::hooks::hooks().print_preview_request(
-        path.clone(),
+        state,
         "BIR confirmation".to_owned(),
         key,
         "confirmation",
     );
-    if let Err(error) = std::fs::remove_file(&path)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(path = %path.display(), %error, "confirmation preview source not removed");
-    }
     Ok(HostValue::Null)
 }
 

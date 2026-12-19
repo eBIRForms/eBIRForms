@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "ios-native-print-up-1701q_2025q2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "native-preview",
+   "op": "wait_until",
+   "target": "print-native-preview-ios-native-print-1701q",
+   "timeout_ms": 30000
+  }
+ ]
+}

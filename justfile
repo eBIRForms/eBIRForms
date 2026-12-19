@@ -415,10 +415,29 @@ review-clean:
 review-serve:
     cd forms && {{PYTHON}} -m http.server 4190 --bind 127.0.0.1
 
-# Confirm committed freeze HTML and write the non-promotional identity
-# copied into packaged assets/. Preview sheets are also embedded at compile time.
-build-frozen-html-identity:
-    {{PYTHON}} scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
+# Run the Windows native print gate: exact banded 600-dpi rasters versus pdfium
+# renderings of the same native PDFs, normalized to 150 dpi. `filled_inputs` is the
+# directory holding the filled-v2 `*.print-input.json` samples; PDFIUM_DLL must name
+# the pdfium shared library.
+[windows]
+windows-native-print-gate out="target/windows-native-print-gate" filled_inputs="crates/bir-app-api/tests/v2-print-input":
+    {{PYTHON}} scripts/windows_gate/run_windows_gate.py {{quote(out)}} {{quote(filled_inputs)}}
+
+# Run the macOS native print gate: production bir-sheet PDF -> PDFKit NSPrintSaveJob
+# versus the input native PDF, both rendered via pinned pdfium at 600 dpi -> 150 dpi.
+# `filled_inputs` is the directory holding the filled-v2 `*.print-input.json` samples;
+# PDFIUM_LIB must name libpdfium.dylib.
+[macos]
+macos-native-print-gate out="target/macos-native-print-gate" filled_inputs="crates/bir-app-api/tests/v2-print-input":
+    {{PYTHON}} scripts/macos_gate/run_macos_gate.py {{quote(out)}} {{quote(filled_inputs)}}
+
+# Run the Linux print-fidelity gate against the pinned Apple blank and filled-v2
+# oracle checkout. `oracle_root` may be either the proof-media checkout or its
+# media/1281 directory. This recipe is Linux-only; the Windows fidelity gate
+# runs through its own harness. Missing positioned values are fatal.
+[unix]
+print-fidelity-gate out="target/print-fidelity-gate" oracle_root="proof-media-1281":
+    {{PYTHON}} scripts/fidelity_gate/run_fidelity_gate.py {{quote(out)}} {{quote(oracle_root)}}
 
 # React native-evidence recipes were removed with the form-renderer.
 # Frozen HTML preview is the print path. These names stay so operators
@@ -642,7 +661,7 @@ clean:
 # .dmg, update archives and checksums under target/release-artifacts. Signed
 # ad hoc unless SIGNING_IDENTITY names a Developer ID (and notarized when the
 # NOTARY_* variables are set); see scripts/package_macos_release.sh.
-_package-mac args="": build-frozen-html-identity
+_package-mac args="":
     #!/usr/bin/env bash
     set -euo pipefail
     for arg in {{args}}; do
@@ -737,7 +756,7 @@ testflight-upload allow_agent="":
         -apiKey "$APP_STORE_KEY_ID" -apiIssuer "$APP_STORE_ISSUER_ID" -v informational)
     echo "✅ Uploaded. Processing takes ~10–30 min; then add the build to a TestFlight group in App Store Connect."
 
-_package-mac-appstore args="": build-frozen-html-identity
+_package-mac-appstore args="":
     #!/usr/bin/env bash
     set -euo pipefail
     root="$(pwd)"
@@ -746,6 +765,9 @@ _package-mac-appstore args="": build-frozen-html-identity
     # An assignment, not eval "$(...)": a failing script then stops the build (set -e) instead of evaluating nothing.
     drop="$({{PYTHON}} scripts/store_gmail.py env)"
     eval "$drop"
+    # Drop local developer/relay/mail settings sourced from .env before building a store package.
+    unset DEVELOPER_MODE DEV_MODE IMAP_EMAIL IMAP_APP_PASSWORD APP_PASSWORD APPLE_APP_PASSWORD
+    for v in $(compgen -v BIR_SFTP_ || true); do unset "$v"; done
     # nsh package has no flag for a feature of the app crate: nsh/mas/cargo-with-mas.sh, set as $CARGO, adds `mas_build`
     # (and `agent` for --agent) to the build of the generated macOS host.
     export NSH_MAS_AGENT=0
@@ -811,8 +833,6 @@ _package-mac-appstore args="": build-frozen-html-identity
     # The store build does not update itself: drop the update archive, nsh's ad hoc entitlements and the updater
     # configuration nsh packs into the bundle's assets (without it nsh/updater has no update source).
     rm -f "$OUT"/*.tar.gz "$OUT"/.nsh-updater.json "$OUT"/*.entitlements "$APP/Contents/Resources/nsh/assets/nsh-updater.json"
-    # The print renderer reads the per-form CSS fixes from Contents/Resources/print-overrides (bir-app-api print_sheet.rs).
-    cp -R print-overrides "$APP/Contents/Resources/"
     # The same privacy manifest as the iOS app: the Mac build collects the same data (assets/ios/PrivacyInfo.xcprivacy).
     cp assets/ios/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
     PLIST="$APP/Contents/Info.plist"
@@ -828,11 +848,9 @@ _package-mac-appstore args="": build-frozen-html-identity
     if [ "$NSH_MAS_AGENT" = "1" ]; then
         /usr/libexec/PlistBuddy -c "Add :NSHAgentBuild bool true" "$PLIST"
     fi
-    if [ "${DEV_MODE:-}" = "true" ] || [ "${DEVELOPER_MODE:-}" = "true" ]; then
-        echo "Injecting DEVELOPER_MODE into Info.plist..."
-        /usr/libexec/PlistBuddy -c "Add :LSEnvironment dict" "$PLIST" || true
-        /usr/libexec/PlistBuddy -c "Add :LSEnvironment:DEVELOPER_MODE string true" "$PLIST" || true
-    fi
+    # A store/review build must never carry DEVELOPER_MODE or local .env settings in LSEnvironment.
+    /usr/libexec/PlistBuddy -c "Delete :LSEnvironment:DEVELOPER_MODE" "$PLIST" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Delete :LSEnvironment:DEV_MODE" "$PLIST" 2>/dev/null || true
     # The store's entitlements: network.server only with Gmail Connect or the agent (scripts/store_gmail.py entitlements).
     ENTITLEMENTS="$OUT/store.entitlements"
     agent_flag=""
@@ -971,7 +989,9 @@ play-bundle *args:
     export RANLIB_armv7_linux_androideabi="${RANLIB_armv7_linux_androideabi:-$RANLIB_NDK}"
     # A release keystore never reaches this recipe, and a development build's baked environment never reaches a store one;
     # nor does a server address, which the app would bake in (option_env!): a release build uses Buwiz's own.
-    unset NSH_KEYSTORE_PASSWORD BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL
+    unset NSH_KEYSTORE_PASSWORD BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL \
+        DEVELOPER_MODE DEV_MODE IMAP_EMAIL IMAP_APP_PASSWORD APP_PASSWORD APPLE_APP_PASSWORD
+    for v in $(compgen -v BIR_SFTP_ || true); do unset "$v"; done
     # Gmail Connect needs Google's verification of the app first: store builds leave the Google client out unless the
     # owner turns it on, and the bundle check then wants it in.
     GMAIL=()
@@ -1071,7 +1091,7 @@ _play-jdk:
 # "Apple Distribution: …" identity; the profile is the iOS App Store profile for dev.goldcoders.bir (docs/platforms/ios.md).
 # Upload the .ipa with `just ios-appstore-upload`.
 [macos]
-ios-appstore: build-frozen-html-identity
+ios-appstore:
     #!/usr/bin/env bash
     set -euo pipefail
     # The store build uses nsh's own cargo: an inherited CARGO (a wrapper that adds the `agent` feature) is dropped.
@@ -1093,6 +1113,9 @@ ios-appstore: build-frozen-html-identity
     # An assignment, not eval "$(...)": a failing script then stops the build (set -e) instead of evaluating nothing.
     drop="$({{PYTHON}} scripts/store_gmail.py env)"
     eval "$drop"
+    # Drop local developer/relay/mail settings sourced from .env before building a store package.
+    unset DEVELOPER_MODE DEV_MODE IMAP_EMAIL IMAP_APP_PASSWORD APP_PASSWORD APPLE_APP_PASSWORD
+    for v in $(compgen -v BIR_SFTP_ || true); do unset "$v"; done
     BUILD="$(uv run scripts/bump_build.py --print-next)"
     case "$BUILD" in ''|*[!0-9]*) echo "Invalid App Store build number: $BUILD" >&2; exit 1 ;; esac
     # A store package is built in this checkout's own folder, never the shared ~/BuwizNsh/target-nsh: Cargo cannot tell two
@@ -1137,10 +1160,9 @@ ios-appstore: build-frozen-html-identity
     (cd nsh && nsh package --target ios --build "$BUILD" --app-version "{{VERSION}}" \
         --sign "$CERT" --profile "$root/$PROFILE" -o "$OUT")
     {{PYTHON}} "$root/scripts/ios_verification_permissions.py" --app "$APP" "$root"
-    # The store build does not update itself (the updater never starts on a phone; its source goes too), it reads the
-    # per-form print CSS beside its executable (bir-app-api packaged.rs), and it carries Apple's privacy manifest.
+    # The store build does not update itself (the updater never starts on a phone; its source goes too) and carries
+    # Apple's privacy manifest.
     rm -f "$OUT"/.nsh-updater.json "$OUT"/*.ipa "$APP/nsh/assets/nsh-updater.json"
-    cp -R print-overrides "$APP/"
     cp assets/ios/PrivacyInfo.xcprivacy "$APP/"
     # The screen-capture text describes the desktop agent; an iOS store build must not claim that permission.
     if plutil -extract NSScreenCaptureUsageDescription raw "$APP/Info.plist" >/dev/null 2>&1; then
@@ -1652,6 +1674,18 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # adds one): forward both. The window plane reads its switch and address from the launch intent's extras, so a
         # second background job relaunches the host with them once the first launch is up (android-handoff.sh plug).
         export BUWIZ_ANDROID_DEV=1
+        # NSH's CLI sets CC and AR for Android but not RANLIB, which the vendored OpenSSL needs: the NDK has only llvm-ranlib
+        # (play-bundle sets the same; on Linux the image's wrapper passes its own, so a host with no NDK sets nothing here and
+        # goes on: the lookups end in || true, as the recipe runs under set -euo pipefail).
+        case "$(uname -s)" in Darwin) android_default_sdk="$HOME/Library/Android/sdk" ;; *) android_default_sdk="$HOME/Android/Sdk" ;; esac
+        android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$android_default_sdk}}"
+        android_ndk="${ANDROID_NDK_HOME:-$(ls -d "$android_sdk"/ndk/* 2>/dev/null | sort -V | tail -1 || true)}"
+        android_ranlib="$(ls "$android_ndk"/toolchains/llvm/prebuilt/*/bin/llvm-ranlib 2>/dev/null | head -1 || true)"
+        if [ -n "$android_ranlib" ]; then
+            export RANLIB_aarch64_linux_android="${RANLIB_aarch64_linux_android:-$android_ranlib}"
+            export RANLIB_armv7_linux_androideabi="${RANLIB_armv7_linux_androideabi:-$android_ranlib}"
+            export RANLIB_x86_64_linux_android="${RANLIB_x86_64_linux_android:-$android_ranlib}"
+        fi
         android_dev_env="EBIR_TEST_ENV=1"
         if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env="$android_dev_env;BIR_AUTH_BYPASS=$BIR_AUTH_BYPASS"; fi
         android_dev_env="$android_dev_env;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1"
@@ -1739,7 +1773,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         echo "nsh-run-agent: window plane on 127.0.0.1:$port, data plane on 127.0.0.1:$((port + 1))"
     fi
     cd nsh
-    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec "${NSH_RUN[@]}" nsh run --target {{target}} "${run_args[@]}" {{args}}
+    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target {{target}} ${run_args[@]+"${run_args[@]}"} {{args}}
 
 # Windows: the same in PowerShell (target windows, or android with the emulator and adb on this machine). $CARGO is
 # nsh/agent/cargo-with-agent.cmd, the counterpart of cargo-with-agent.sh.

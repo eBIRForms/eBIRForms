@@ -1,6 +1,6 @@
 """Unit tests for scripts/e2e/compare_shots.py on tiny generated images.
 
-Skipped whole-file when Pillow is absent: the scripts lane runs on machines without it
+Skipped whole-file when Pillow is absent; CI installs it where these tests run.
 (`python -m unittest discover -s scripts/tests` must still exit 0 there)."""
 
 import json

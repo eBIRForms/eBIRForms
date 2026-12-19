@@ -1,9 +1,9 @@
-# Google Play What's New text for 1.0.2
+# Google Play What's New text for 1.0.3
 
 Paste-ready `What's new in this version` text, within Google Play's 500-character limit.
 
 ```text
-Buwiz Forms is the new name of eBIRForms.
+Printing, print preview, and Save as PDF are now produced natively on Android with no embedded web view.
 
-Your account's tax profiles can appear on your other devices after you sign in. Verify a TIN in the app with photos or PDF papers when you choose to. Share a profile for viewing or preparing and filing, or ask to file a TIN owned by another account. Print preview now covers every form, including BIR Form 2307.
+Printing opens the native Android print preview and system print manager directly with the final PDF for all 44 BIR forms, including BIR Form 2307.
 ```

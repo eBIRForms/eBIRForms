@@ -2195,6 +2195,19 @@ mod tests {
         // This operator tool reads only the public form-evidence corpus, never
         // taxpayer records; its stderr is command output rather than app logs.
         path.ends_with("crates/bir-rules-codegen/src/main.rs")
+            // The sheet build script reads only the committed blank form sheets
+            // under sheets/, never taxpayer records; its panics are compile
+            // errors naming the sheet file and the validation problem.
+            || path.ends_with("crates/bir-sheet/build.rs")
+            // The fidelity harness reads only the synthetic proof-media
+            // corpus, never taxpayer records; its stderr is CI command output
+            // naming the sample file and the comparison problem.
+            || path.ends_with("crates/bir-pdf-compare/src/bin/fidelity_pixel_batch.rs")
+            // The macOS print gate is a debug-only CI tool. It reads only the
+            // committed blank sheets and the synthetic print-input samples,
+            // never taxpayer records; its stderr is CI command output naming
+            // the sample being printed.
+            || path.ends_with("nsh/src/bin/macos-print-gate.rs")
     }
 
     fn crates_test_path(repo_root: &Path, path: &Path) -> bool {

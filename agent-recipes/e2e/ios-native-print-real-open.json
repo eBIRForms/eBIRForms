@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "name": "ios-native-print-real-open",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "open-preview",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "form-page"
+   ]
+  },
+  {
+   "id": "native-preview",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open-preview"
+   ]
+  },
+  {
+   "id": "shot-real",
+   "op": "screenshot",
+   "path": "ios-native-print-real-open.png",
+   "needs": [
+    "native-preview"
+   ]
+  }
+ ]
+}

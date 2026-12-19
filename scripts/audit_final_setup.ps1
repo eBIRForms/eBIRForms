@@ -92,9 +92,6 @@ try {
                 throw "Missing installed NSH file: $file"
             }
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $appRoot 'print-overrides') -PathType Container)) {
-            throw 'NSH Setup is missing print overrides'
-        }
         if (Test-Path -LiteralPath (Join-Path $appRoot 'ebirforms-no-self-update')) {
             throw 'Setup must allow self-update'
         }

@@ -75,7 +75,7 @@ test("lockOwnerNow runs the session hooks: print previews close and the recovery
   expect(bir.verify_admin_pin("1234")).toBe(true);
   newRecoveryKey();
   expect(security.recoveryKey()).not.toBeNull();
-  nativePrintPreviewShown.set(true);
+  nativePrintPreviewShown.set("lock-test");
 
   const door = bir as unknown as { lock_now: () => boolean };
   const realLockNow = door.lock_now;
@@ -87,7 +87,7 @@ test("lockOwnerNow runs the session hooks: print previews close and the recovery
   }
 
   expect(security.recoveryKey()).toBeNull();
-  expect(nativePrintPreviewShown()).toBe(false);
+  expect(nativePrintPreviewShown()).toBeNull();
 });
 
 

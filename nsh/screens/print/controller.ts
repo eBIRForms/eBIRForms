@@ -21,8 +21,6 @@ export interface WindowLike {
 export interface HostDeps {
   /** This device can open a second window (a desktop). */
   available: boolean;
-  /** System preview instead of a second window (Android); the document is a snapshot. */
-  androidPreview?(key: string, title: string, requestId: string): Promise<void>;
   windows: {
     get(id: string): WindowLike | null;
     /** Opens the window of `id` showing the preview of `key`; throws when it cannot. */
@@ -31,18 +29,26 @@ export interface HostDeps {
     onFirstOpen?(): void;
   };
   /**
-   * This device previews in the system's own print sheet (iOS) instead of a window: shows it for `key` (the Rust side makes the PDF
-   * first) and settles once the sheet is dismissed or finished. Absent where previews are windows.
+   * This device previews in the system's own print UI (iOS's print sheet, Android's print preview) instead of a window: shows it for
+   * `key` (the Rust side makes the PDF first) and settles once it is dismissed or finished. Absent where previews are windows.
    */
   nativePreview?(key: string, requestId: string): Promise<void>;
   /** Takes down the system's print sheet if it is up (with `nativePreview`). */
   dismissNative?(): void;
-  /** Whether the Rust side has this exact request's system print sheet up (iOS). */
+  /** Whether the Rust side has this exact request's system print sheet up (iOS, Android). */
   nativeShown?(requestId: string): boolean;
-  /** The system print sheet is really up, or has ended: host.tsx mirrors this for the e2e tree. */
-  nativePreviewShown?(shown: boolean): void;
+  /** The key of the preview whose system print sheet is really up, or null once it has ended: host.tsx mirrors this for the e2e tree. */
+  nativePreviewShown?(key: string | null): void;
   /** The Rust side: the window of `key` is gone (it deletes the files). */
-  print: { closed(key: string, requestId?: string): void; current?(key: string, requestId: string): boolean; reset?(): void };
+  print: {
+    closed(key: string, requestId?: string): void;
+    current?(key: string, requestId: string): boolean;
+    reset?(): void;
+    /** A lock that keeps the system print UI (Android): forget this request but leave its shown system preview to the print framework. */
+    keptThroughLock?(key: string, requestId: string): void;
+    /** `reset` for that lock: the kept preview stays. */
+    resetKeepingNative?(): void;
+  };
   previews: { apply(event: PrintEvent, title?: string): void; get(key: string): unknown; remove(key: string): void };
   /** The route on screen now (not a tracked read). */
   route(): RouteLike;
@@ -74,7 +80,6 @@ interface NativeOwner {
 export function createPreviewHost(deps: HostDeps) {
   /** The preview of each form code, as the Rust side holds it. */
   const owners = new Map<string, Owner>();
-  const androidPreviews = new Map<string, NativeOwner>();
   /** The forms whose system print sheet is being prepared or is up (a phone). A lock takes them away. */
   const natives = new Map<string, NativeOwner>();
   let generation = 0;
@@ -97,7 +102,7 @@ export function createPreviewHost(deps: HostDeps) {
   }
 
   /**
-   * A phone that previews in the system's print sheet: once the sheet ends, the Rust side forgets the preview. A lock
+   * A phone that previews in the system's print UI: once the sheet ends, the Rust side forgets the preview. A lock
    * while the PDF is made ends it: the Rust side forgets it (so it refuses to show the sheet), and a sheet that came up anyway is taken down.
    */
   function openNative(event: PrintEvent, show: (key: string, requestId: string) => Promise<void>): void {
@@ -108,7 +113,7 @@ export function createPreviewHost(deps: HostDeps) {
     endNative();
     const owner = { generation, requestId: event.requestId, identity: formIdentity(deps.route()) };
     natives.set(event.key, owner);
-    deps.nativePreviewShown?.(false);
+    deps.nativePreviewShown?.(null);
     deps.toast("Preparing the print preview...", "printer");
     const ended = () => owner.generation !== generation || natives.get(event.key) !== owner || !deps.chromeVisible();
     let watch: ReturnType<typeof setInterval> | undefined;
@@ -124,13 +129,13 @@ export function createPreviewHost(deps: HostDeps) {
         }
         if (deps.nativeShown!(owner.requestId)) {
           stopWatch();
-          deps.nativePreviewShown?.(true);
+          deps.nativePreviewShown?.(event.key);
         }
       }, 100);
     }
     const finish = () => {
       stopWatch();
-      if (natives.get(event.key) === owner) deps.nativePreviewShown?.(false);
+      if (natives.get(event.key) === owner) deps.nativePreviewShown?.(null);
     };
     show(event.key, owner.requestId).then(
       () => {
@@ -149,46 +154,21 @@ export function createPreviewHost(deps: HostDeps) {
     );
   }
 
-  /** Every system print sheet ends: the ones being prepared never show, the one up is taken down. */
-  function endNative(): void {
-    deps.nativePreviewShown?.(false);
+  /** Every system print sheet ends: the ones being prepared never show, the one up is taken down. With `keep` (a lock that keeps
+   * the system print UI) the one up is left to the print framework instead; the app forgets every one either way. */
+  function endNative(keep = false): void {
+    deps.nativePreviewShown?.(null);
     if (!deps.nativePreview || natives.size === 0) return;
     for (const [key, owner] of [...natives]) {
       natives.delete(key);
-      deps.print.closed(key, owner.requestId);
+      if (keep && deps.print.keptThroughLock) deps.print.keptThroughLock(key, owner.requestId);
+      else deps.print.closed(key, owner.requestId);
     }
-    deps.dismissNative?.();
+    if (!keep) deps.dismissNative?.();
   }
 
   function open(event: PrintEvent): void {
     if (!deps.available && deps.nativePreview) return openNative(event, deps.nativePreview);
-    if (deps.androidPreview) {
-      if (!deps.chromeVisible()) {
-        deps.print.closed(event.key, event.requestId);
-        return;
-      }
-      // Android passes this string to the system's print UI. Like the desktop
-      // window title it is the form and period only: never the return identity,
-      // which contains the TIN.
-      const title = previewTitle(event.title, deps.period());
-      const pending = { generation, requestId: event.requestId, identity: formIdentity(deps.route()) };
-      androidPreviews.set(event.key, pending);
-      deps.nativePreviewShown?.(false);
-      deps.androidPreview(event.key, title, pending.requestId).then(
-        () => {
-          if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
-            deps.nativePreviewShown?.(true);
-          }
-        },
-        (error) => {
-          if (pending.generation === generation && androidPreviews.get(event.key) === pending) deps.nativePreviewShown?.(false);
-          if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
-            deps.toast(`Print preview could not open: ${deps.errorText(error)}`, "triangle-alert");
-          }
-        },
-      );
-      return;
-    }
     if (!deps.available) {
       deps.toast(UNAVAILABLE, "printer");
       deps.print.closed(event.key, event.requestId);
@@ -246,15 +226,16 @@ export function createPreviewHost(deps: HostDeps) {
       else if (event.kind === "open") open(event);
       else if (deps.previews.get(event.key)) deps.previews.apply(event);
     },
-    /** Every preview ends: a lock, a sign-out, the main window closing. */
-    closeAll(): void {
+    /** Every preview ends: a lock, a sign-out, the main window closing. `keepSystemPrintUi`: a background lock on Android while
+     * the app's own preview is up leaves that system print UI and its job to the print framework (Save as PDF, a printer). */
+    closeAll(options: { keepSystemPrintUi?: boolean } = {}): void {
+      const keep = options.keepSystemPrintUi === true && deps.print.keptThroughLock !== undefined;
       generation++;
-      deps.nativePreviewShown?.(false);
-      for (const [key, owner] of androidPreviews) deps.print.closed(key, owner.requestId);
-      androidPreviews.clear();
+      deps.nativePreviewShown?.(null);
       for (const key of [...owners.keys()]) end(key);
-      endNative();
-      deps.print.reset?.();
+      endNative(keep);
+      if (keep && deps.print.resetKeepingNative) deps.print.resetKeepingNative();
+      else deps.print.reset?.();
     },
     /** The page on screen is now `here` (a return's identity, or null): the previews of other returns end. */
     leftReturn(here: string | null): void {
@@ -267,14 +248,8 @@ export function createPreviewHost(deps: HostDeps) {
         takeDownNative = true;
       }
       if (takeDownNative) {
-        deps.nativePreviewShown?.(false);
+        deps.nativePreviewShown?.(null);
         deps.dismissNative?.();
-      }
-      for (const [key, owner] of [...androidPreviews]) {
-        if (owner.identity === null || owner.identity === here) continue;
-        androidPreviews.delete(key);
-        deps.print.closed(key, owner.requestId);
-        deps.nativePreviewShown?.(false);
       }
     },
     /** For a test: the window id each form code's preview has. */

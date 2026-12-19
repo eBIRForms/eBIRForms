@@ -1,6 +1,6 @@
 [package]
 name = "bir-print"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 license.workspace = true
 description = "Buwiz Forms print and frozen-HTML rendering."
@@ -9,13 +9,55 @@ repository = "https://github.com/eBIRForms/eBIRForms"
 [features]
 # No default: the shipped NSH app and bir-cli use plain SQLite.
 sqlcipher = ["bir-core/sqlcipher"]
+# Evidence-only frozen-HTML rendering and WebKit PDF normalization. Shipped binaries leave this off.
+print-oracle = []
 
 [[bin]]
 name = "verify_certification_pdf"
 path = "src/bin/verify_certification_pdf.rs"
 
+[[test]]
+name = "frozen_inventory_digests"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "frozen_sheet_faults"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "joined_cells_unstamped"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "official_samples_print_parity"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "print_2307_columns"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "print_missing_values"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "print_tin_branch"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "self_contained_print"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "uniform_amount_sections"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "value_cells_on_drawn_boxes"
+required-features = ["print-oracle"]
+
 [dependencies]
-bir-core = { path = "../bir-core", version = "1.0.2", default-features = false }
+bir-core = { path = "../bir-core", version = "1.0.3", default-features = false }
 tempfile = "3.27.0"
 serde.workspace = true
 serde_json.workspace = true
@@ -28,6 +70,7 @@ sha2.workspace = true
 windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
+bir-sheet = { path = "../bir-sheet", version = "1.0.3" }
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
-bir-core = { path = "../bir-core", version = "1.0.2", default-features = false, features = ["test-support"] }
+bir-core = { path = "../bir-core", version = "1.0.3", default-features = false, features = ["test-support"] }
 sha2 = "0.10"

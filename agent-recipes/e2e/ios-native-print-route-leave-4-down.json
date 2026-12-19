@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "name": "ios-native-print-route-leave-4-down",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "no-marker",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot-home",
+   "op": "screenshot",
+   "path": "ios-native-print-route-leave-closed.png",
+   "needs": [
+    "no-marker"
+   ]
+  }
+ ]
+}

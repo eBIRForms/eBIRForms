@@ -49,6 +49,7 @@ MACHINERY_TESTS = {
     ("crates/bir-core/src/transport.rs", "isolated_sftp_env_async"),
     ("nsh/src/door.rs", "dev_env"),
     ("nsh/src/guards.rs", "sending_env"),
+    ("nsh/src/print.rs", "a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not"),
     ("crates/bir-app-api/src/owner_lock_module.rs", "verify_email_code_for_reset"),
     ("crates/bir-app-api/src/agent/headless.rs", "the_multi_account_matrix_two_and_three_accounts"),
     ("crates/bir-app-api/src/agent/headless.rs", "serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port"),
@@ -121,9 +122,9 @@ MACHINERY_TESTS = {
     ("nsh/src/guards.rs", "here_a_scratch_database_opens_and_the_owners_data_does_not"),
     ("nsh/src/guards.rs", "the_protected_folders_ignore_home"),
     ("nsh/src/guards.rs", "the_protected_folders_ignore_userprofile"),
+    ("nsh/src/print.rs", "a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not"),
     ("nsh/src/lib.rs", "android_status_uses_injected_directory_without_a_reactive_runtime"),
     ("nsh/src/lib.rs", "bir_core_is_built_as_plain_sqlite_with_the_nsh_data_folder"),
-    ("nsh/src/print.rs", "a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not"),
 }
 
 

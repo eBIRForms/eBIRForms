@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "name": "print-mac-lock-dismiss",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "print-print",
+   "needs": ["window"]
+  },
+  {
+   "id": "panel-up",
+   "op": "wait_until",
+   "target": "print-panel-up",
+   "timeout_ms": 10000,
+   "needs": ["print"]
+  },
+  {
+   "id": "lock",
+   "op": "key",
+   "target": "nav-home",
+   "key": "mod+l",
+   "needs": ["panel-up"]
+  },
+  {
+   "id": "locked",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": ["lock"]
+  },
+  {
+   "id": "panel-marker-gone",
+   "op": "assert",
+   "target": "print-panel-up",
+   "exists": false,
+   "needs": ["locked"]
+  },
+  {
+   "id": "preview-window-gone",
+   "op": "assert",
+   "target": "print-window",
+   "exists": false,
+   "needs": ["panel-marker-gone"]
+  },
+  {
+   "id": "unlock",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin",
+   "needs": ["preview-window-gone"]
+  },
+  {
+   "id": "unlocked",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 10000,
+   "needs": ["unlock"]
+  }
+ ]
+}

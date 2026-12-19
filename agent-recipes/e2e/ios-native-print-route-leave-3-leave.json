@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "name": "ios-native-print-route-leave-3-leave",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "panel-up",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   }
+  },
+  {
+   "id": "leave",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "home"
+   },
+   "needs": [
+    "panel-up"
+   ]
+  }
+ ]
+}

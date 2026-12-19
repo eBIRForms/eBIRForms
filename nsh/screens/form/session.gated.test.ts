@@ -336,7 +336,8 @@ test("G1 is page-only: with item 14's row hidden, the draft is the host's own an
   // Each open stamps its own created_at/updated_at; everything else is the host's draft.
   const stamped = (d: object) => ({ ...d, created_at: "", updated_at: "" });
   expect(stamped(s.draft()!)).toEqual(stamped(host.draft));
-  bir.screen_form_print("0619E", s.draft()!);
+  const printed = bir.screen_form_print("0619E", s.draft()!);
+  expect(printed.render_key).toBeTruthy();
   s.dispose();
 });
 

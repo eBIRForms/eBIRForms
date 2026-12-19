@@ -77,6 +77,28 @@ for (const look of LOOKS.filter((l) => l.width >= 1000)) {
     expect(read).toMatch(/size 595x842/);
     expect(Number(/(\d+) drawing/.exec(read)![1])).toBeGreaterThan(2000);
     expect(read).toMatch(/name found/);
+
+    // Rendered parity: the fixture (inside the preview's own engine) paints the same committed
+    // PageOps through the platform canvas and compares their ink with Poppler's raster of the
+    // PDF just written. Antialiasing differs, so coverage gets one pixel of tolerance; geometry
+    // and missing paint cannot hide there.
+    await app.press("id:px-rendered-parity");
+    await app.waitFor("text:/^rendered parity(?::| failed)/", { timeout: 60_000 });
+    const parityLine = app.texts().find((t) => t.startsWith("rendered parity"))!;
+    console.log(parityLine);
+    if (!parityLine.includes("skipped on this system")) {
+      const numbers = /^rendered parity: (\d+) pages, canvas ([0-9.]+), pdf ([0-9.]+), darkness ([0-9.]+)\.\.([0-9.]+), box (\d+)$/.exec(parityLine);
+      expect(numbers).not.toBeNull();
+      expect(Number(numbers![1])).toBe(2);
+      expect(Number(numbers![2]) >= 0.96).toBe(true);
+      expect(Number(numbers![3]) >= 0.96).toBe(true);
+      // Ink coverage and bounds catch missing or misplaced paint. Total darkness is the mass check:
+      // the two rasterizers distribute antialiased edge coverage differently, so a binary ink-pixel
+      // count is renderer-dependent even when the glyphs are the same weight and shape.
+      expect(Number(numbers![4]) >= 0.9 && Number(numbers![5]) <= 1.1).toBe(true);
+      expect(Number(numbers![6]) <= 3).toBe(true);
+    }
+
     await app.press("id:print-info");
     await app.waitFor("id:print-info-summary");
     expect(app.texts().some((t) => /^A4 · 2 pages/.test(t))).toBe(true);
