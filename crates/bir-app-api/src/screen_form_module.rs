@@ -17919,27 +17919,15 @@ mod tests {
         );
     }
 
-    /// A blank return's structured print input is the map after RULES 7 zero
-    /// defaults, and the committed-sheet fill prints those official zeroes.
+    /// RULES 7 zero defaults fill the empty amount boxes of a schedule row
+    /// the return holds, in the structured print input and the committed
+    /// sheet's fill; a row the return does not hold prints no box at all.
     #[test]
-    fn a_blank_print_state_applies_zero_defaults_to_filled_output() {
+    fn zero_defaults_print_in_a_held_schedule_row_and_never_in_a_row_not_added() {
         setup_taxpayer_filing(&["1601C"]);
-        let opened = open_for(TIN, "1601C", 2026, 6);
-        let printed = call(
-            "screen_form_print",
-            vec!["1601C".into(), json(opened["draft"].clone())],
-        )
-        .unwrap();
-        let state = print_state_from(&printed);
         let zero_key = "frm1601c:sched1:txtTaxPaid0";
-        assert_eq!(
-            state.print_map().get(zero_key).map(String::as_str),
-            Some("0.00"),
-            "PrintState carries the post-zero-default print map"
-        );
-
-        let filled = bir_sheet::filled_for(&state).expect("filled blank print");
-        let cell_text = |cell_id: &str| {
+        let cell_text = |state: &bir_sheet::PrintState, cell_id: &str| {
+            let filled = bir_sheet::filled_for(state).expect("filled print");
             filled
                 .papers
                 .iter()
@@ -17952,8 +17940,34 @@ mod tests {
                 .map(|run| run.text.text.as_str())
                 .collect::<String>()
         };
-        assert_eq!(cell_text("p2c22"), "0", "zero-default peso comb");
-        assert_eq!(cell_text("p2c24"), "00", "zero-default centavos comb");
+        let print = |draft: &Value| {
+            let printed = call("screen_form_print", vec!["1601C".into(), json(draft.clone())]).unwrap();
+            print_state_from(&printed)
+        };
+
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let blank = print(&opened["draft"]);
+        assert_eq!(blank.print_map().get(zero_key).map(String::as_str), Some(""), "a row not added");
+        assert_eq!(cell_text(&blank, "p2c22"), "", "no zero in a row not added (pesos)");
+        assert_eq!(cell_text(&blank, "p2c24"), "", "no zero in a row not added (centavos)");
+
+        let held = fill(
+            "1601C",
+            &opened["draft"],
+            json!({
+                "frm1601c:sched1:txtMonthYear0": "05/2026",
+                "frm1601c:sched1:txtDatePaid0": "06/10/2026",
+            }),
+        );
+        assert_eq!(held["rejected"], json!({}));
+        let held = print(&held["draft"]);
+        assert_eq!(
+            held.print_map().get(zero_key).map(String::as_str),
+            Some("0.00"),
+            "PrintState carries the post-zero-default print map"
+        );
+        assert_eq!(cell_text(&held, "p2c22"), "0", "zero-default peso comb");
+        assert_eq!(cell_text(&held, "p2c24"), "00", "zero-default centavos comb");
     }
 
     fn zero_padded_amount(value: &str) -> bool {

@@ -9,6 +9,8 @@
 use super::*;
 
 const SOURCES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../forms/print-key-sources.json");
+/// The printed keys no editor field explains, for a person to read (not committed).
+const REPORT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../forms/print-key-sources.unexplained.txt");
 const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/v2-print-input");
 
 /// Every box the form page draws: key -> its type (`t`). Page copies and
@@ -87,6 +89,7 @@ fn trials(field: &Value, current: &str) -> Vec<String> {
             .as_array()
             .into_iter()
             .flatten()
+            .chain(field["options"].as_array().into_iter().flatten())
             .filter_map(|option| option.as_str().or_else(|| option["v"].as_str()).or_else(|| option["value"].as_str()))
             .filter(|option| *option != current && *option != "0")
             .map(str::to_string)
@@ -99,6 +102,10 @@ fn trials(field: &Value, current: &str) -> Vec<String> {
         "phone" => vec!["09998887777".into()],
         _ => Vec::new(),
     };
+    // A list without its options in the schema (a return's ATC list) takes a position in it.
+    if kind == "sel" && out.is_empty() {
+        out.extend(["1", "2", "3"].iter().filter(|option| **option != current).map(|option| option.to_string()));
+    }
     if !matches!(kind, "chk" | "radio" | "sel") {
         out.extend(["ZQXW", "987", "9876"].map(String::from));
     }
@@ -131,13 +138,54 @@ fn plain(value: &str) -> String {
     value.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_uppercase()
 }
 
+/// A box printing a whole row (a TIN's digits, a date's parts) goes to the row's first box: the page outlines the
+/// row's boxes together.
+fn one_row<'a>(shown: &BTreeMap<String, Value>, keys: &[&'a String]) -> Option<&'a String> {
+    let row = |key: &String| shown[key.as_str()]["row_at"].as_u64();
+    if keys.len() < 2 || !keys.iter().all(|key| row(key) == row(keys[0])) {
+        return None;
+    }
+    keys.iter().copied().min_by_key(|key| shown[key.as_str()]["place"].as_u64())
+}
+
 #[derive(Default)]
 struct Evidence {
     /// Editor key -> whether a change to it printed a piece of what was typed.
     moved_by: BTreeMap<String, bool>,
     /// Editor keys whose value the printed value is (or is a long piece of).
     equal_to: BTreeSet<String>,
+    /// Editor keys whose value is a piece of the printed value (a TIN group in the printed digits).
+    parts: BTreeSet<String>,
     printed: String,
+}
+
+/// The drawn fields a printed key names by itself: `derived:txtTax3` -> `…:txtTax3`, `derived:amount_20A` -> `…:txt20A`.
+fn named_by(printed: &str, shown: &BTreeMap<String, Value>) -> Vec<String> {
+    let Some(tail) = printed.strip_prefix("derived:") else {
+        return Vec::new();
+    };
+    let tail = tail.strip_prefix("line:").unwrap_or(tail);
+    let last = tail.rsplit(['_', ':']).next().unwrap_or(tail);
+    shown
+        .keys()
+        .filter(|key| {
+            let name = key.rsplit(':').next().unwrap_or(key);
+            *key == tail
+                || key.ends_with(&format!(":{tail}"))
+                || name.eq_ignore_ascii_case(tail)
+                || (last.chars().next().is_some_and(|c| c.is_ascii_digit()) && name.eq_ignore_ascii_case(&format!("txt{last}")))
+                || (last.chars().any(|c| c.is_ascii_digit())
+                    && last.chars().any(|c| c.is_ascii_alphabetic())
+                    && name.to_ascii_lowercase().ends_with(&last.to_ascii_lowercase()))
+        })
+        .cloned()
+        .collect()
+}
+
+/// A key and its trailing number: `derived:sched1_atc3` -> (`derived:sched1_atc`, `3`).
+fn numbered(key: &str) -> Option<(&str, &str)> {
+    let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    (stem.len() < key.len() && !stem.is_empty()).then(|| (stem, &key[stem.len()..]))
 }
 
 fn print_of(kind: AgentFormKind, draft: &Value) -> Option<BTreeMap<String, String>> {
@@ -145,7 +193,7 @@ fn print_of(kind: AgentFormKind, draft: &Value) -> Option<BTreeMap<String, Strin
 }
 
 #[test]
-#[ignore = "writes forms/print-key-sources.json (cargo test -p bir-app-api write_print_key_sources -- --ignored); PRINT_KEY_REPORT=<file> also lists the boxes no field explains"]
+#[ignore = "writes forms/print-key-sources.json (cargo test -p bir-app-api write_print_key_sources -- --ignored); forms/print-key-sources.unexplained.txt lists the boxes no field explains"]
 fn write_print_key_sources() {
     setup();
     let mut sources = Map::new();
@@ -167,7 +215,14 @@ fn write_print_key_sources() {
             let Some(base) = print_of(kind, &draft) else {
                 continue;
             };
-            let values = agent::field_map(kind, &draft).unwrap_or_default();
+            // The page's own values, by the editor's keys.
+            let values: BTreeMap<String, String> = values_json(kind, &draft)
+                .ok()
+                .and_then(|values| values.as_object().cloned())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(key, value)| Some((key, value.as_str()?.to_string())))
+                .collect();
             for key in &unexplained {
                 let printed = base.get(*key).cloned().unwrap_or_default();
                 let here = evidence.entry((*key).clone()).or_default();
@@ -175,13 +230,22 @@ fn write_print_key_sources() {
                     here.printed = printed.clone();
                 }
                 let printed = plain(&printed);
-                if printed.len() < 3 || printed.chars().all(|c| c == '0') {
+                if printed.len() < 3 || printed.chars().all(|c| c == '0') || printed == "TRUE" || printed == "FALSE" {
                     continue;
                 }
                 for (field, value) in &values {
                     let value = plain(value);
-                    if shown.contains_key(field) && (value == printed || (printed.len() >= 6 && value.contains(&printed))) {
+                    if !shown.contains_key(field) || value == "TRUE" || value == "FALSE" {
+                        continue;
+                    }
+                    if value == printed || (printed.len() >= 6 && value.contains(&printed)) {
                         here.equal_to.insert(field.clone());
+                    } else if value.len() >= 3
+                        && value.len() < printed.len()
+                        && !value.chars().all(|c| c == '0')
+                        && printed.contains(&value)
+                    {
+                        here.parts.insert(field.clone());
                     }
                 }
             }
@@ -222,38 +286,80 @@ fn write_print_key_sources() {
             let equal_and_moved: Vec<&String> = here.equal_to.iter().filter(|key| here.moved_by.contains_key(*key)).collect();
             // A box printing a whole row (a TIN's digits, a date's parts) goes to the row's first box: the page
             // outlines the row's boxes together.
-            let one_row = |keys: &[&String]| {
-                let row = |key: &&String| shown[key.as_str()]["row_at"].as_u64();
-                (keys.len() > 1 && keys.iter().all(|key| row(key) == row(&keys[0])))
-                    .then(|| keys.iter().copied().min_by_key(|key| shown[key.as_str()]["place"].as_u64()))
-                    .flatten()
-            };
             let source = if strong.len() == 1 {
                 Some(strong[0])
-            } else if let Some(first) = one_row(&strong) {
+            } else if let Some(first) = one_row(&shown, &strong) {
                 Some(first)
             } else if equal_and_moved.len() == 1 {
                 Some(equal_and_moved[0])
             } else if here.moved_by.len() == 1 {
                 here.moved_by.keys().next()
+            } else if let Some(first) = one_row(&shown, &here.moved_by.keys().collect::<Vec<_>>()) {
+                Some(first)
             } else if here.moved_by.is_empty() && here.equal_to.len() == 1 {
                 here.equal_to.iter().next()
+            } else if let Some(first) = one_row(&shown, &here.parts.iter().collect::<Vec<_>>()).filter(|_| here.moved_by.is_empty()) {
+                Some(first)
             } else {
                 None
             };
+            let named = named_by(key, &shown);
+            let named_and_equal: Vec<&String> = named.iter().filter(|key| here.equal_to.contains(*key)).collect();
+            // A drawn box the printed key names by itself wins (`derived:sched1_rate1` is `txtATCRate1`, which the
+            // ATC choice fills); else the evidence; else a name among the equal values.
+            // The page-header TIN digits are the taxpayer's: the form's first TIN row (a signatory's TIN can match it).
+            let first_tin = (key.as_str() == "derived:tin_digits")
+                .then(|| {
+                    shown
+                        .iter()
+                        .filter(|(field, _)| field.rsplit(':').next().is_some_and(|name| name.to_ascii_lowercase().ends_with("tin1")))
+                        .min_by_key(|(_, box_)| box_["place"].as_u64())
+                        .map(|(field, _)| field.clone())
+                })
+                .flatten();
+            let source = if first_tin.is_some() {
+                first_tin
+            } else if named.len() == 1 {
+                Some(named[0].clone())
+            } else {
+                source.cloned()
+            }
+                .or_else(|| (named_and_equal.len() == 1).then(|| named_and_equal[0].clone()));
+            let source = source.as_ref();
             match source {
                 Some(source) => {
                     map.insert((*key).clone(), json!(source));
                 }
-                None => left.push(format!(
+                None => left.push((key, format!(
                     "  {key} (boxes {}) prints {:?}; moved by {:?}; equal to {:?}",
                     cells[*key].join(", "),
                     here.printed,
                     here.moved_by.keys().collect::<Vec<_>>(),
                     here.equal_to
-                )),
+                ))),
             }
         }
+        // A numbered box with no evidence of its own (an empty sample row) follows its numbered siblings: when
+        // `derived:sched1_atc1` shows `drpATC1`, `derived:sched1_atc3` shows `drpATC3`.
+        let mut still = Vec::new();
+        for (key, line) in left {
+            let sibling = numbered(key).and_then(|(stem, number)| {
+                map.iter().find_map(|(other, target)| {
+                    let (other_stem, other_number) = numbered(other)?;
+                    let base = target.as_str()?.strip_suffix(other_number).filter(|_| other_stem == stem)?;
+                    let target = format!("{base}{number}");
+                    drawn(&shown, &target).then_some(target)
+                })
+            });
+            match sibling {
+                Some(target) => {
+                    map.insert((*key).clone(), json!(target));
+                }
+                None => still.push(line),
+            }
+        }
+        let mut left = still;
+        left.sort();
         if !left.is_empty() {
             report.push_str(&format!("{code}: {} printed keys no editor field explains\n{}\n", left.len(), left.join("\n")));
         }
@@ -264,9 +370,7 @@ fn write_print_key_sources() {
     let mut text = serde_json::to_string_pretty(&Value::Object(sources)).expect("JSON");
     text.push('\n');
     std::fs::write(SOURCES, text).expect("forms/print-key-sources.json");
-    if let Ok(path) = std::env::var("PRINT_KEY_REPORT") {
-        std::fs::write(path, report).expect("the report");
-    }
+    std::fs::write(REPORT, report).expect("the report");
 }
 
 #[test]
@@ -305,3 +409,4 @@ fn the_1602q_page_resolves_its_address_relief_and_page_2_name() {
     assert_eq!(keys["derived:line:tax_relief_specify"], "frm1602Q:lstSpecialTax");
     assert_eq!(keys["frm1602Q:txtPage2Agent"], "frm1602Q:txtTaxpayerName");
 }
+

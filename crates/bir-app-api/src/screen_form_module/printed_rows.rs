@@ -17,15 +17,25 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-/// Whether a printed value holds nothing: empty, `false`, a dropdown
-/// still on its `0` placeholder, or a zero amount (`0`, `0.00`, `0%`,
-/// `₱0.00`).
-fn holds_nothing(value: &str) -> bool {
+/// Whether a printed value in a column of type `kind` holds nothing, as the
+/// page reads its box: empty or `false` anywhere; an amount column's zero
+/// (`0`, `0.00`, `0%`, `₱0.00`); an unticked choice; a list still on its
+/// `0` placeholder; and the print's own zero defaults (`0`, `0.00`), which
+/// land in some text columns too (2550Q's receipt numbers). A text
+/// column's `-` is something written.
+fn holds_nothing(value: &str, kind: &str) -> bool {
     let value = value.trim();
-    value == "false"
-        || value
+    if matches!(value, "" | "false" | "0" | "0.00") {
+        return true;
+    }
+    match kind {
+        "money" | "num" | "pct" | "int" => value
             .chars()
-            .all(|c| matches!(c, '0' | '.' | ',' | '-' | '+' | '%' | '₱') || c.is_whitespace())
+            .all(|c| matches!(c, '0' | '.' | ',' | '-' | '+' | '%' | '₱') || c.is_whitespace()),
+        "chk" | "radio" => !matches!(value, "true" | "1" | "Y"),
+        "sel" => value == "0" || value.starts_with("catalog:"),
+        _ => false,
+    }
 }
 
 /// The keys of every row of a growing schedule table on `form` that the
@@ -63,7 +73,9 @@ pub(super) fn rows_not_held(form: &Value, fields: &BTreeMap<String, String>) -> 
                 .collect();
             let held = row.iter().enumerate().any(|(c, key)| {
                 (if any_input { input(c) } else { shown(c) })
-                    && fields.get(key).is_some_and(|v| !holds_nothing(v))
+                    && fields.get(key).is_some_and(|v| {
+                        !holds_nothing(v, cols.get(c).and_then(|col| col["t"].as_str()).unwrap_or("text"))
+                    })
             });
             if !held {
                 rows.push(row);
@@ -100,10 +112,16 @@ mod tests {
     #[test]
     fn a_zero_amount_a_placeholder_and_false_hold_nothing() {
         for v in ["", " ", "0", "0.00", "0%", "₱0.00", "0.0", "-0.00", "false", "0,000.00"] {
-            assert!(holds_nothing(v), "{v:?}");
+            assert!(holds_nothing(v, "money"), "{v:?}");
         }
-        for v in ["US", "WC161", "10.00", "1", "true", "0.01", "PEZA"] {
-            assert!(!holds_nothing(v), "{v:?}");
+        for v in ["10.00", "1", "0.01", "-5.00"] {
+            assert!(!holds_nothing(v, "money"), "{v:?}");
+        }
+        for (v, kind) in [("", "text"), ("false", "text"), ("0.00", "text"), ("0", "text"), ("false", "chk"), ("0", "sel"), ("catalog:atc", "sel")] {
+            assert!(holds_nothing(v, kind), "{v:?} in {kind}");
+        }
+        for (v, kind) in [("US", "text"), ("-", "text"), ("00123", "text"), ("true", "chk"), ("PEZA", "sel"), ("2", "sel")] {
+            assert!(!holds_nothing(v, kind), "{v:?} in {kind}");
         }
     }
 
