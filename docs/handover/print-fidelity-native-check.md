@@ -355,3 +355,49 @@ are being fixed on `html-removal/print-fidelity-r8`:
   text lines within 0.35 pt of that line (nearest 0.13 pt; 203, 36 and 19 digits per page), and the commas reach
   into it. Samples 1801-09152025 and 1801-06052025 have no such row.
   `R8-defect-1801-p3-amounts-on-row-line-600dpi.png`, `R8-defect-1801-p3-table-200dpi.png`
+
+## After the R8 fixes D1 to D5 (2026-12-19)
+
+Five fixes followed the check above, each one commit with a test that fails without it, on two branches from
+45ebc9b0: `html-removal/print-fidelity-r8` (D1, D2, D4) and `html-removal/print-fidelity-r8-numbers` (D3, D5).
+Each was verified by the other print fixer on an own build and render.
+
+- D1 3eff7c6557: 1701MS page 1, item 10: the contact number of column A prints on the left, like column B.
+  Test `fill::sibling_column_tests`.
+- D2 e942107213: a continued row is as tall as the form's own row and is ruled with the form's own row line; the
+  lowest ink of an amount stays 0.25 pt above the line under its row. 12 continuation pages (1707, 1800, 1801).
+  Tests `ops::continued_row_tests`, `band_continuation::continued_row_height_tests`.
+- D4 6a2934b9ad: on the form's own pages and on a copied total row, the one-line values of a row whose ink would
+  come nearer than 0.25 pt to the line under their boxes rise together by what the row lacks (under one pixel,
+  within the box). 16 filled pages (1801, 2550M, 2550Q). Four rows of 2550Q page 2 are too low for their type and
+  keep less; the test names them. Tests `ops::row_line_clearance_tests`, `tests/value_grid.rs`.
+- D3 daa0f825c3: a typed number stands on the side of the numbers around it. A number that counts or measures
+  stands with the amounts of its row (2200AN number of units, 2550M page 2 life in months: right). A typed number
+  in a column where the form prints its own figures stands as those figures do (the typed rates of the excise
+  forms: centre). A column of an extra sheet stands on the side its column has on the form's own page (2000-OT
+  number of shares: right; 2200M rate column and 2200P "Others" code: centre). Identifiers stay where their field
+  puts them. Tests `fill::typed_number_side_tests`, `continuation::page_side_tests`. This settles the question
+  on the side of plain numbers above.
+- D5 1e6453e4d0: a row of the table "Entries continued from the form" is as tall as the most lines any of its
+  cells needs, the item label or the full entry, and the page break counts the taller rows. 11 rows on six
+  samples (1701MS, 2200M, 2200P). Test `continuation::entries_table_tests`.
+
+Native check on the head of each branch, run as above, against 45ebc9b0:
+
+| Checker | Set | 45ebc9b0 | r8 6a2934b9ad | r8-numbers 1e6453e4d0 |
+|---|---|---:|---:|---:|
+| tree | blank (44 forms, 91 pages) | 87 | 87 | 87 |
+| tree | filled (80 samples, 213 pages) | 214 | 214 | 214 |
+| earlier | blank | 347 | 347 | 347 |
+| earlier | filled | 217 | 217 | 217 |
+
+Per kind the counts are those of the table above. No finding is gone and none is new on the r8-numbers head; on
+the r8 head the only change is that two "line stops short" tick marks of 1801 page 3 sit lower with the taller
+rows. Page counts are unchanged (blank 91, filled 213). The checker has no check for any of the five; each fix
+carries its own test over every sample.
+
+Both defects named above are fixed (D1; D2 with D4). Left as it is for this release: in tables a value can sit
+up to about 0.2 mm higher or lower from one row to the next, because the print places each value on a grid of
+whole pixels (every form).
+
+Pictures and notes: `proof-media/print-fidelity-native`, folder `round2/`, files `R8-*`.
