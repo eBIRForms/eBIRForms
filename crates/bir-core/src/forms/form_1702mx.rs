@@ -436,29 +436,7 @@ impl Form1702MXDraft {
         // `1702mx-2018c/writer-cells.json` does not yet join or list in `not_joined`.
         let untouched_amount_keys = self.untouched_amount_print_keys();
         for (k, v) in self.to_official_field_map() {
-            if matches!(
-                k.as_str(),
-                "frm1702MX:drpPg3Sc1I11CB"
-                    | "frm1702MX:txtPg2Pt4I34SpecialTaxRate"
-                    | "frm1702MX:txtPg2Sc2It14B"
-                    | "frm1702MX:txtPg2Sc2It14C"
-                    | "frm1702MX:txtPg3Sc6I1CB"
-                    | "frm1702MX:txtPg3Sc6I2CB"
-                    | "frm1702MX:txtPg4Sc6I3CB"
-            ) || k.starts_with("frm1702MX:txtPg2Pt4I35")
-                || k.starts_with("frm1702MX:txtPg2Pt4I36")
-                || k.starts_with("frm1702MX:txtPg3Sc6I4C")
-                || k.starts_with("frm1702MX:txtPg6Sc6_")
-                || ((k.starts_with("frm1702MX:txtPg6Sc6I1")
-                    || k.starts_with("frm1702MX:txtPg6Sc6I2")
-                    || k.starts_with("frm1702MX:txtPg6Sc6I3"))
-                    && (k.ends_with("CA") || k.ends_with("CC") || k.ends_with("CD")))
-                || (k.starts_with("frm1702MX:txtPg7Sc9I")
-                    && (k.ends_with("CD")
-                        || k.ends_with("CE")
-                        || k.ends_with("CF")
-                        || k.ends_with("CG")))
-            {
+            if k == "frm1702MX:drpPg3Sc1I11CB" || k.starts_with("frm1702MX:txtPg6Sc6_") {
                 continue;
             }
             // form-review/RULES.md section 7: an untouched amount box stays

@@ -4402,6 +4402,29 @@ enum SheetValue {
     ShortDate(&'static str, &'static str, &'static str),
     /// A tick: `X` in the box while the writer key is `true`.
     Tick(&'static str),
+    /// A rate's whole part, right-aligned in the 2-slot comb before the
+    /// sheet's printed point.
+    Whole(&'static str),
+    /// A rate's first decimal digit, in the one box after the printed point.
+    Tenths(&'static str),
+}
+
+/// The whole part and the tenths digit of a rate such as `25.00` or `12.5%`
+/// (`bir_sheet::derived::rate_parts`); anything else prints nothing.
+fn rate_parts(value: &str) -> Option<(String, String)> {
+    let text = value.trim();
+    let text = text.strip_suffix('%').unwrap_or(text).trim_end();
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(fraction) {
+        return None;
+    }
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    Some((
+        whole.to_string(),
+        fraction.get(..1).unwrap_or("0").to_string(),
+    ))
 }
 
 /// PR 10: joins the frozen 1800 and 1801 sheets' writer-cells.json leaves
@@ -4447,6 +4470,12 @@ enum SheetValue {
 ///   mixed: the printed '8A ZIP Code' caption overlaps its slots".
 ///   p1c57: item 13A "If yes, specify", 19 slots. Supersedes "item 13A 'If
 ///   yes, specify': the writer holds an option code, not printable text".
+/// - 1702MX's rate boxes, Schedule 1 item 4 (p2c30/p2c32) and Schedule 2
+///   item 14 columns B (p2c146/p2c148) and C (p2c151/p2c153): a 2-slot comb,
+///   the printed point, one box and the printed "%", so the whole part and
+///   the tenths digit of one rate print in their own cells. Supersedes
+///   "Applicable rate row ...: a 2-slot and a 15-wide box per column with no
+///   single rate key; left blank".
 const DONOR_ESTATE_JOINS: &[(&str, &str, SheetValue)] = &[
     (
         "1801-2018",
@@ -4521,6 +4550,36 @@ const DONOR_ESTATE_JOINS: &[(&str, &str, SheetValue)] = &[
         "p1c57",
         SheetValue::Line("frm1800v2018:TaxTreaty"),
     ),
+    (
+        "1702mx-2018c",
+        "p2c30",
+        SheetValue::Whole("frm1702MX:txtPg2Pt4I34SpecialTaxRate"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c32",
+        SheetValue::Tenths("frm1702MX:txtPg2Pt4I34SpecialTaxRate"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c146",
+        SheetValue::Whole("frm1702MX:txtPg2Sc2It14B"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c148",
+        SheetValue::Tenths("frm1702MX:txtPg2Sc2It14B"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c151",
+        SheetValue::Whole("frm1702MX:txtPg2Sc2It14C"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c153",
+        SheetValue::Tenths("frm1702MX:txtPg2Sc2It14C"),
+    ),
 ];
 
 /// How a PR 10 sheet prints a writer value (print only; the upload is
@@ -4590,6 +4649,8 @@ fn donor_estate_key(cell: &str, value: SheetValue) -> String {
         SheetValue::Key(key) | SheetValue::Tick(key) => key.to_string(),
         SheetValue::Line(_) => format!("derived:line:pr10:{cell}"),
         SheetValue::Concat(_) | SheetValue::ShortDate(..) => format!("derived:pr10:{cell}"),
+        SheetValue::Whole(_) => format!("derived:rate_whole:{cell}"),
+        SheetValue::Tenths(_) => format!("derived:rate_tenths:{cell}"),
     }
 }
 
@@ -4597,7 +4658,7 @@ fn donor_estate_key(cell: &str, value: SheetValue) -> String {
 fn donor_estate_sources(value: SheetValue) -> Vec<&'static str> {
     match value {
         SheetValue::Key(_) | SheetValue::Tick(_) => Vec::new(),
-        SheetValue::Line(key) => vec![key],
+        SheetValue::Line(key) | SheetValue::Whole(key) | SheetValue::Tenths(key) => vec![key],
         SheetValue::Concat(keys) => keys.to_vec(),
         SheetValue::ShortDate(month, day, year) => vec![month, day, year],
     }
@@ -4676,6 +4737,12 @@ fn with_donor_estate_values(
             SheetValue::Key(_) | SheetValue::Tick(_) | SheetValue::ShortDate(..) => continue,
             SheetValue::Line(key) => get(key).to_string(),
             SheetValue::Concat(keys) => keys.iter().map(|key| get(key)).collect(),
+            SheetValue::Whole(key) => rate_parts(get(key))
+                .map(|(whole, _)| format!(" {whole}"))
+                .unwrap_or_default(),
+            SheetValue::Tenths(key) => rate_parts(get(key))
+                .map(|(_, tenths)| tenths)
+                .unwrap_or_default(),
         };
         if !printed.is_empty() {
             out.insert(donor_estate_key(cell, *value), printed);
@@ -15711,7 +15778,7 @@ no bundle
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
-        assert_eq!(total, 1524, "band boxes");
+        assert_eq!(total, 1540, "band boxes");
         if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
             || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {
@@ -16178,10 +16245,15 @@ mod donor_estate_print_tests {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
             assert_eq!(digest(&html), golden, "{slug}");
         }
-        // Only 1800 and 1801 have PR 10 joins.
+        // Only 1800 and 1801 have PR 10 joins; 1702MX has its rate parts.
         assert!(DONOR_ESTATE_JOINS
             .iter()
-            .all(|(slug, _, _)| matches!(*slug, "1800-2018" | "1801-2018")));
+            .all(|(slug, _, value)| match *slug {
+                "1800-2018" | "1801-2018" =>
+                    !matches!(value, SheetValue::Whole(_) | SheetValue::Tenths(_)),
+                "1702mx-2018c" => matches!(value, SheetValue::Whole(_) | SheetValue::Tenths(_)),
+                _ => false,
+            }));
     }
 
     #[test]
@@ -19719,9 +19791,9 @@ mod donor_estate_print_tests {
                 );
             }
             assert_eq!(
-            joined, whole,
-            "{slug} {cell_id}: cell + band must reconstruct the whole value exactly:\njoined: {joined}\nwhole: {whole}"
-        );
+                joined, whole,
+                "{slug} {cell_id}: cell + band must reconstruct the whole value exactly:\njoined: {joined}\nwhole: {whole}"
+            );
         }
     }
 
