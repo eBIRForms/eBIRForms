@@ -1,6 +1,6 @@
 #![cfg(test)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -259,6 +259,10 @@ fn native_band_cells(strips: &[FlowStrip]) -> Vec<(String, String, String)> {
     out
 }
 
+/// The 1701A Part IV-A and IV-B columns between the description and the
+/// taxpayer amount, which no field writes.
+const COLUMNS_LEFT_OUT: [&str; 2] = ["p2c30", "p2c63"];
+
 fn continuation_exact_failures(
     strips: &[FlowStrip],
     oracle_html: &str,
@@ -314,8 +318,19 @@ fn continuation_exact_failures(
         }
     }
 
-    let oracle_cells = oracle_band_cells(oracle_html);
     let native_cells = native_band_cells(strips);
+    let native_ids: BTreeSet<&str> = native_cells.iter().map(|(id, ..)| id.as_str()).collect();
+    // An extra sheet leaves out a column that no field writes beside a text
+    // field (`uniform_text_columns` pins it); the HTML sheet still clones it.
+    let oracle_cells: Vec<_> = oracle_band_cells(oracle_html)
+        .into_iter()
+        .filter(|(id, key, text)| {
+            !(key.is_empty()
+                && text.is_empty()
+                && !native_ids.contains(id.as_str())
+                && COLUMNS_LEFT_OUT.contains(&id.rsplit('_').next().unwrap_or(id)))
+        })
+        .collect();
     if oracle_cells.len() != native_cells.len() {
         failures.push(format!(
             "band cell count: native {}, oracle {}",

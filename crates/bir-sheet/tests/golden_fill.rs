@@ -1200,6 +1200,85 @@ fn with_typed_amounts(
     expected
 }
 
+/// Cells where the oracle prints an amount in its comb and native prints the
+/// same figures as one line of text, because another amount of its table row
+/// prints as text: a line of text never stands beside a comb (owner rule,
+/// 2026-12-20; `uniform_text_columns` pins it on every page). Each entry names
+/// a sample and the cells by id.
+const ROW_SIBLING_TEXT_CELLS: &[(&str, &[&str])] = &[
+    ("1700-2025", &["p2c115", "p2c99"]),
+    (
+        "1700-2025-joint",
+        &[
+            "p2c103", "p2c115", "p2c119", "p2c14", "p2c20", "p2c26", "p2c29", "p2c99",
+        ],
+    ),
+    (
+        "1701-122025",
+        &[
+            "p1c100", "p1c103", "p1c106", "p1c109", "p1c112", "p1c115", "p1c88", "p1c91", "p1c94",
+            "p1c97", "p2c102", "p2c105", "p2c108", "p2c111", "p2c115", "p2c118", "p2c121",
+            "p2c124", "p2c128", "p2c131", "p2c137", "p2c142", "p2c145", "p2c148", "p2c151",
+            "p2c154", "p2c157", "p2c69", "p2c75", "p2c78", "p2c85", "p2c88", "p2c91", "p2c94",
+            "p2c99", "p4c67", "p4c70", "p4c73", "p4c76", "p4c79", "p4c82", "p4c85", "p4c88",
+            "p4c91", "p4c94",
+        ],
+    ),
+    (
+        "1701-122025-joint",
+        &[
+            "p2c101", "p2c104", "p2c107", "p2c110", "p2c114", "p2c117", "p2c120", "p2c123",
+            "p2c127", "p2c130", "p2c136", "p2c141", "p2c144", "p2c147", "p2c150", "p2c153",
+            "p2c156", "p2c98", "p3c100", "p3c103", "p3c13", "p3c19", "p3c22", "p3c25", "p3c28",
+            "p3c31", "p3c34", "p3c37", "p3c40", "p3c43", "p3c46", "p3c49", "p3c52", "p3c55",
+            "p3c58", "p3c61", "p3c64", "p3c67", "p3c70", "p3c73", "p3c76", "p3c79", "p3c82",
+            "p3c87", "p3c91", "p3c95",
+        ],
+    ),
+    (
+        "1701Q-2025Q2",
+        &[
+            "p2c15", "p2c18", "p2c21", "p2c25", "p2c29", "p2c32", "p2c35", "p2c38", "p2c41",
+            "p2c44", "p2c47", "p2c50", "p2c53", "p2c56", "p2c59", "p2c62", "p2c65", "p2c68",
+            "p2c71",
+        ],
+    ),
+];
+
+/// The figures of an amount, whatever its spacing and grouping.
+fn figures(text: &str) -> String {
+    text.chars()
+        .filter(|ch| ch.is_ascii_digit() || matches!(ch, '-' | '(' | ')' | '.'))
+        .collect()
+}
+
+fn with_row_siblings_as_text(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, cells) in ROW_SIBLING_TEXT_CELLS
+        .iter()
+        .filter(|(name, _)| *name == sample)
+    {
+        for cell in *cells {
+            let (Some(oracle), Some(native)) = (expected.get(*cell), actual.get(*cell)) else {
+                continue;
+            };
+            if oracle.slots.is_some()
+                && native.slots.is_none()
+                && figures(&oracle.text) == figures(&native.text)
+                && native.font_size_pt == oracle.font_size_pt
+            {
+                matched.insert((*name, *cell));
+                expected.insert((*cell).to_string(), native.clone());
+            }
+        }
+    }
+    expected
+}
+
 /// The oracle cells with each native departure for this sample put in,
 /// after checking native prints exactly the pinned text and size there
 /// and that the pinned cell has no comb slots.
@@ -1262,6 +1341,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_departures = BTreeSet::new();
     let mut matched_typed_amounts = BTreeSet::new();
     let mut matched_row_sizes = BTreeSet::new();
+    let mut matched_row_siblings = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1316,6 +1396,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             expected_cells,
             &actual,
             &mut matched_row_sizes,
+        );
+        let expected_cells = with_row_siblings_as_text(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_row_siblings,
         );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
@@ -1389,5 +1475,15 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_row_sizes.is_empty(),
         "stale ROW_SIZE_CELLS entries matched no cell: {unmatched_row_sizes:?}"
+    );
+    let unmatched_row_siblings: Vec<_> = ROW_SIBLING_TEXT_CELLS
+        .iter()
+        .flat_map(|(sample, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_row_siblings.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_row_siblings.is_empty(),
+        "stale ROW_SIBLING_TEXT_CELLS entries matched no cell: {unmatched_row_siblings:?}"
     );
 }

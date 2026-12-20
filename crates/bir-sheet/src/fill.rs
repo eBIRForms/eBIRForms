@@ -464,11 +464,10 @@ pub(crate) fn fill_pages(
             truncated_entries,
         });
     }
-    let groups = amount_column_groups(data);
     let mut forced = BTreeSet::new();
-    for group in groups {
-        if group.iter().any(|id| converted.contains(id)) {
-            forced.extend(group.into_iter().filter(|id| !converted.contains(id)));
+    for table in amount_tables(data, amount_column_groups(data)) {
+        if table.iter().any(|id| converted.contains(id)) {
+            forced.extend(table.into_iter().filter(|id| !converted.contains(id)));
         }
     }
     if forced.is_empty() {
@@ -6003,6 +6002,86 @@ fn amount_column_groups(data: &SheetData) -> Vec<Vec<String>> {
         }
     }
     groups
+}
+
+/// Two comb cells whose tops lie this close stand in one row (the committed
+/// rows differ by at most a rule's width between their cells).
+const SAME_ROW_PT: f64 = 1.0;
+
+/// The cells that print a peso amount: money and peso joins, and the joins
+/// whose writer key holds an amount.
+fn amount_cell_ids(data: &SheetData) -> BTreeSet<&str> {
+    let cells = &data.writer_cells;
+    cells
+        .money_joins
+        .iter()
+        .flat_map(|join| &join.cells)
+        .flat_map(|cells| {
+            std::iter::once(cells.peso_html_id.as_str()).chain(cells.decimal_html_id.as_deref())
+        })
+        .chain(
+            cells
+                .peso_joins
+                .iter()
+                .flat_map(|join| join.html_ids.iter().map(String::as_str)),
+        )
+        .chain(
+            cells
+                .joins
+                .iter()
+                .filter(|join| is_amount_comb_key(&join.writer_key))
+                .flat_map(|join| join.html_ids.iter().map(String::as_str)),
+        )
+        .collect()
+}
+
+/// The amount columns of one table print alike across a row as well as down a
+/// column: a column group of amounts joins every other one that has a cell in
+/// one of its rows. Groups that print no amount stay as they are.
+fn amount_tables(data: &SheetData, groups: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let amounts = amount_cell_ids(data);
+    let geoms: BTreeMap<String, CombGeom> = comb_geometries(data)
+        .into_iter()
+        .map(|geom| (geom.id.clone(), geom))
+        .collect();
+    let rows: Vec<Vec<(usize, usize, f64)>> = groups
+        .iter()
+        .map(|group| {
+            if !group.iter().any(|id| amounts.contains(id.as_str())) {
+                return Vec::new();
+            }
+            group
+                .iter()
+                .filter_map(|id| geoms.get(id))
+                .map(|geom| (geom.paper, geom.page, geom.y))
+                .collect()
+        })
+        .collect();
+    let share_a_row = |a: usize, b: usize| {
+        rows[a].iter().any(|(paper, page, y)| {
+            rows[b]
+                .iter()
+                .any(|(p, q, z)| (paper, page) == (p, q) && (y - z).abs() <= SAME_ROW_PT)
+        })
+    };
+    let mut table_of: Vec<usize> = (0..groups.len()).collect();
+    for a in 0..groups.len() {
+        for b in (a + 1)..groups.len() {
+            if share_a_row(a, b) {
+                let (from, to) = (table_of[b], table_of[a]);
+                for table in &mut table_of {
+                    if *table == from {
+                        *table = to;
+                    }
+                }
+            }
+        }
+    }
+    let mut tables: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for (group, table) in groups.into_iter().zip(table_of) {
+        tables.entry(table).or_default().extend(group);
+    }
+    tables.into_values().collect()
 }
 
 #[derive(Clone)]
