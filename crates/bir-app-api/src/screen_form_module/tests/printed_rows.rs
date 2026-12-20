@@ -52,14 +52,37 @@ fn growing_rows(form: &Value) -> Vec<(String, Vec<(String, String)>)> {
                 .flatten()
                 .enumerate()
                 .filter_map(|(c, key)| {
-                    let kind = cols.get(c).and_then(|col| col["t"].as_str()).unwrap_or("text");
+                    let kind = cols
+                        .get(c)
+                        .and_then(|col| col["t"].as_str())
+                        .unwrap_or("text");
                     Some((key.as_str()?.to_string(), kind.to_string()))
                 })
                 .collect();
-            rows.push((format!("{} row {}", item["l"].as_str().unwrap_or("?"), r + 1), cells));
+            rows.push((
+                format!("{} row {}", item["l"].as_str().unwrap_or("?"), r + 1),
+                cells,
+            ));
         }
     }
     rows
+}
+
+/// The editor fields a print-key join names: a key, a list of keys, or `{k, when}` entries.
+fn join_fields(join: &Value) -> Vec<String> {
+    let entries: Vec<&Value> = match join {
+        Value::Array(entries) => entries.iter().collect(),
+        other => vec![other],
+    };
+    entries
+        .into_iter()
+        .filter_map(|entry| {
+            entry
+                .as_str()
+                .or_else(|| entry["k"].as_str())
+                .map(str::to_string)
+        })
+        .collect()
 }
 
 #[test]
@@ -76,6 +99,7 @@ fn an_empty_return_prints_no_box_of_a_schedule_row_it_does_not_hold() {
             continue;
         }
         forms += 1;
+        let print_keys = print_keys::print_keys(code);
         let opened = open(code, period_of(code));
         let printed = with_database(|db| print_map(db, kind, &opened["draft"]))
             .unwrap_or_else(|error| panic!("{code} prints: {error:?}"))
@@ -89,7 +113,14 @@ fn an_empty_return_prints_no_box_of_a_schedule_row_it_does_not_hold() {
                 continue;
             }
             rows_checked += 1;
-            for (key, _) in &cells {
+            // The row's own boxes, and the boxes printed from them alone (derived:sched1_atc1 from row 1's ATC).
+            let own: BTreeSet<&str> = cells.iter().map(|(key, _)| key.as_str()).collect();
+            let derived = print_keys.iter().filter_map(|(printed_key, join)| {
+                let fields = join_fields(join);
+                (!fields.is_empty() && fields.iter().all(|field| own.contains(field.as_str())))
+                    .then_some(printed_key.as_str())
+            });
+            for key in own.iter().copied().chain(derived) {
                 if let Some(value) = printed.get(key).filter(|value| !value.trim().is_empty()) {
                     failures.push(format!("{code} {label}: {key} prints {value:?}"));
                 }
@@ -142,7 +173,11 @@ fn the_1602q_sample_prints_schedules_2_and_3_line_2_blank_and_files_the_official
         "frm1602Q:txtSched3TaxRate2",
         "frm1602Q:txtSched3TaxWithheld2",
     ] {
-        assert_eq!(printed.get(key).map(String::as_str).unwrap_or(""), "", "{key} prints");
+        assert_eq!(
+            printed.get(key).map(String::as_str).unwrap_or(""),
+            "",
+            "{key} prints"
+        );
     }
     // The filed XML keeps row 2 as the official program sends it.
     let filed = agent::field_map(kind, &fixture["draft"]).expect("1602Q field map");
@@ -164,21 +199,34 @@ fn write_print_input_fixtures() {
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     for (dir, blank) in [
         (manifest.join("tests/v2-print-input"), false),
-        (manifest.join("../../scripts/fidelity_gate/blank-print-input"), true),
+        (
+            manifest.join("../../scripts/fidelity_gate/blank-print-input"),
+            true,
+        ),
     ] {
         let mut paths: Vec<_> = std::fs::read_dir(&dir)
             .unwrap_or_else(|error| panic!("read {}: {error}", dir.display()))
             .map(|entry| entry.expect("fixture entry").path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "json"))
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "json")
+            })
             .collect();
         paths.sort();
         for path in paths {
             let mut fixture: Value =
-                serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("fixture JSON");
+                serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture"))
+                    .expect("fixture JSON");
             let stem = fixture["stem"].as_str().expect("fixture stem").to_string();
-            let form_code = fixture["form_code"].as_str().expect("fixture form code").to_string();
-            let printed = screen_form_print(&args(vec![form_code.into(), json(fixture["draft"].clone())]))
-                .unwrap_or_else(|error| panic!("{stem}: screen_form_print: {error}"));
+            let form_code = fixture["form_code"]
+                .as_str()
+                .expect("fixture form code")
+                .to_string();
+            let printed = screen_form_print(&args(vec![
+                form_code.into(),
+                json(fixture["draft"].clone()),
+            ]))
+            .unwrap_or_else(|error| panic!("{stem}: screen_form_print: {error}"));
             let preview_key = printed
                 .get("preview_key")
                 .and_then(HostValue::as_str)
@@ -188,7 +236,12 @@ fn write_print_input_fixtures() {
             // Keys keep the order the fixture already has; a key the chain no longer prints goes.
             let fields = state.print_map();
             let mut map = Map::new();
-            for key in fixture["print_map_fields"].as_object().into_iter().flatten().map(|(key, _)| key) {
+            for key in fixture["print_map_fields"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(key, _)| key)
+            {
                 if let Some(value) = fields.get(key) {
                     map.insert(key.clone(), json!(value));
                 }
@@ -200,7 +253,11 @@ fn write_print_input_fixtures() {
             if let Some(keys) = fixture["print_zero_default_keys"].as_array().cloned() {
                 fixture["print_zero_default_keys"] = Value::Array(
                     keys.into_iter()
-                        .filter(|key| key.as_str().and_then(|key| map.get(key)).is_some_and(|value| value != ""))
+                        .filter(|key| {
+                            key.as_str()
+                                .and_then(|key| map.get(key))
+                                .is_some_and(|value| value != "")
+                        })
                         .collect(),
                 );
             }
@@ -210,8 +267,14 @@ fn write_print_input_fixtures() {
                 actual["revision"] = fixture["print_state"]["revision"].clone();
                 let mut kept = Map::new();
                 let actual = actual.as_object().expect("print state object");
-                for (key, value) in fixture["print_state"].as_object().expect("fixture print state") {
-                    kept.insert(key.clone(), actual.get(key).cloned().unwrap_or_else(|| value.clone()));
+                for (key, value) in fixture["print_state"]
+                    .as_object()
+                    .expect("fixture print state")
+                {
+                    kept.insert(
+                        key.clone(),
+                        actual.get(key).cloned().unwrap_or_else(|| value.clone()),
+                    );
                 }
                 if let Some(old) = kept.get("print_map").cloned() {
                     let mut ordered = Map::new();
@@ -228,8 +291,11 @@ fn write_print_input_fixtures() {
                 }
                 fixture["print_state"] = Value::Object(kept);
             }
-            std::fs::write(&path, serde_json::to_string_pretty(&fixture).expect("fixture JSON"))
-                .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
+            std::fs::write(
+                &path,
+                serde_json::to_string_pretty(&fixture).expect("fixture JSON"),
+            )
+            .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
         }
     }
 }

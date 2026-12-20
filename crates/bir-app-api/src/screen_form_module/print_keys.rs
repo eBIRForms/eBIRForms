@@ -83,7 +83,12 @@ pub(super) fn print_notes(code: &str) -> Map<String, Value> {
         .flatten()
         .flat_map(|family| {
             let note = family["note"].clone();
-            family["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).map(move |key| (key.to_string(), note.clone()))
+            family["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(move |key| (key.to_string(), note.clone()))
         })
         .collect()
 }

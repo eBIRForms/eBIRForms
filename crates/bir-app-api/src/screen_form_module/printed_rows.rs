@@ -74,7 +74,12 @@ pub(super) fn rows_not_held(form: &Value, fields: &BTreeMap<String, String>) -> 
             let held = row.iter().enumerate().any(|(c, key)| {
                 (if any_input { input(c) } else { shown(c) })
                     && fields.get(key).is_some_and(|v| {
-                        !holds_nothing(v, cols.get(c).and_then(|col| col["t"].as_str()).unwrap_or("text"))
+                        !holds_nothing(
+                            v,
+                            cols.get(c)
+                                .and_then(|col| col["t"].as_str())
+                                .unwrap_or("text"),
+                        )
                     })
             });
             if !held {
@@ -106,21 +111,41 @@ mod tests {
     use serde_json::json;
 
     fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
     }
 
     #[test]
     fn a_zero_amount_a_placeholder_and_false_hold_nothing() {
-        for v in ["", " ", "0", "0.00", "0%", "₱0.00", "0.0", "-0.00", "false", "0,000.00"] {
+        for v in [
+            "", " ", "0", "0.00", "0%", "₱0.00", "0.0", "-0.00", "false", "0,000.00",
+        ] {
             assert!(holds_nothing(v, "money"), "{v:?}");
         }
         for v in ["10.00", "1", "0.01", "-5.00"] {
             assert!(!holds_nothing(v, "money"), "{v:?}");
         }
-        for (v, kind) in [("", "text"), ("false", "text"), ("0.00", "text"), ("0", "text"), ("false", "chk"), ("0", "sel"), ("catalog:atc", "sel")] {
+        for (v, kind) in [
+            ("", "text"),
+            ("false", "text"),
+            ("0.00", "text"),
+            ("0", "text"),
+            ("false", "chk"),
+            ("0", "sel"),
+            ("catalog:atc", "sel"),
+        ] {
             assert!(holds_nothing(v, kind), "{v:?} in {kind}");
         }
-        for (v, kind) in [("US", "text"), ("-", "text"), ("00123", "text"), ("true", "chk"), ("PEZA", "sel"), ("2", "sel")] {
+        for (v, kind) in [
+            ("US", "text"),
+            ("-", "text"),
+            ("00123", "text"),
+            ("true", "chk"),
+            ("PEZA", "sel"),
+            ("2", "sel"),
+        ] {
             assert!(!holds_nothing(v, kind), "{v:?} in {kind}");
         }
     }
@@ -134,12 +159,21 @@ mod tests {
             {"keys": [["h1", "v1"]], "cols": [{"t": "hidden"}, {"t": "money"}]}
         ]}]});
         let fields = map(&[
-            ("a1", "US"), ("b1", "30,000.00"), ("t1", "3,000.00"),
-            ("a2", ""), ("b2", "0.00"), ("t2", "5.00"),
-            ("p1", "0.00"), ("p2", "0.00"),
-            ("h1", "X"), ("v1", "0.00"),
+            ("a1", "US"),
+            ("b1", "30,000.00"),
+            ("t1", "3,000.00"),
+            ("a2", ""),
+            ("b2", "0.00"),
+            ("t2", "5.00"),
+            ("p1", "0.00"),
+            ("p2", "0.00"),
+            ("h1", "X"),
+            ("v1", "0.00"),
         ]);
         // Row 2's computed column alone holds a value: the row is not held. The hidden column does not hold row h1.
-        assert_eq!(rows_not_held(&form, &fields), vec![vec!["a2", "b2", "t2"], vec!["h1", "v1"]]);
+        assert_eq!(
+            rows_not_held(&form, &fields),
+            vec![vec!["a2", "b2", "t2"], vec!["h1", "v1"]]
+        );
     }
 }

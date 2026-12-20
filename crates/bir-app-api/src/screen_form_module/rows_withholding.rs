@@ -553,7 +553,9 @@ pub(super) const FIXED_BY_FORM_NOTE: &str = "This form always files No for item 
 
 /// Whether `key` is a box the form fixes (FIXED_BY_FORM).
 pub(super) fn fixed_by_form(code: &str, key: &str) -> bool {
-    FIXED_BY_FORM.iter().any(|(form, fixed, _)| *form == code && *fixed == key)
+    FIXED_BY_FORM
+        .iter()
+        .any(|(form, fixed, _)| *form == code && *fixed == key)
 }
 
 fn amount_of(row: &Value, field: &str) -> f64 {

@@ -90,12 +90,63 @@
    ]
   },
   {
+   "id": "open-production-city",
+   "op": "click",
+   "target": "fp-frm2200Av2020:prodCity-trigger",
+   "needs": [
+    "lit-production-city-p1c39"
+   ]
+  },
+  {
+   "id": "lit-production-city-guide-p1c39",
+   "op": "wait_until",
+   "target": "print-guide-p1c39",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-production-city"
+   ]
+  },
+  {
+   "id": "removal-not-lit",
+   "op": "assert",
+   "target": "print-guide-p1c44",
+   "exists": false,
+   "needs": [
+    "lit-production-city-guide-p1c39"
+   ]
+  },
+  {
+   "id": "front-shot-1-production-city",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "removal-not-lit"
+   ]
+  },
+  {
+   "id": "front-shot-1-production-city-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-shot-1-production-city"
+   ]
+  },
+  {
    "id": "shot-1-production-city",
    "op": "assert",
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "lit-production-city-p1c39"
+    "front-shot-1-production-city-loaded"
+   ]
+  },
+  {
+   "id": "close-city-same-choice",
+   "op": "click",
+   "target": "fp-frm2200Av2020:prodCity-opt-137403000",
+   "needs": [
+    "shot-1-production-city"
    ]
   },
   {
@@ -103,7 +154,7 @@
    "op": "click",
    "target": "print-zoom-100",
    "needs": [
-    "shot-1-production-city"
+    "close-city-same-choice"
    ]
   },
   {
@@ -137,12 +188,55 @@
    ]
   },
   {
+   "id": "open-removal-region",
+   "op": "click",
+   "target": "fp-frm2200Av2020:remRegion-trigger",
+   "needs": [
+    "lit-removal-region-p1c44"
+   ]
+  },
+  {
+   "id": "lit-removal-region-guide-p1c44",
+   "op": "wait_until",
+   "target": "print-guide-p1c44",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-removal-region"
+   ]
+  },
+  {
+   "id": "city-not-lit",
+   "op": "assert",
+   "target": "print-guide-p1c39",
+   "exists": false,
+   "needs": [
+    "lit-removal-region-guide-p1c44"
+   ]
+  },
+  {
+   "id": "front-shot-2-removal-region",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "city-not-lit"
+   ]
+  },
+  {
+   "id": "front-shot-2-removal-region-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-shot-2-removal-region"
+   ]
+  },
+  {
    "id": "shot-2-removal-region",
    "op": "assert",
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "lit-removal-region-p1c44"
+    "front-shot-2-removal-region-loaded"
    ]
   }
  ]

@@ -3150,7 +3150,8 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     // A box the form fixes shows the value it files (1600WP item 11: No); the field map, XML and print are unchanged.
     for (form, key, shown) in rows_withholding::FIXED_BY_FORM {
         if form == kind.form_code() {
-            map.entry(key.to_string()).or_insert_with(|| shown.to_string());
+            map.entry(key.to_string())
+                .or_insert_with(|| shown.to_string());
         }
     }
     // A row family's row the upload leaves out still shows what the draft
@@ -17818,8 +17819,13 @@ mod tests {
             let saved = save("0605", draft);
             assert!(saved["id"].as_i64().is_some(), "0605 saves");
             let open = open_for(TIN, "0605", YEAR, 1);
-            let printed = call("screen_form_print", vec!["0605".into(), json(open["draft"].clone())]).unwrap();
-            let filled = bir_sheet::filled_for(&print_state_from(&printed)).expect("filled 0605 print");
+            let printed = call(
+                "screen_form_print",
+                vec!["0605".into(), json(open["draft"].clone())],
+            )
+            .unwrap();
+            let filled =
+                bir_sheet::filled_for(&print_state_from(&printed)).expect("filled 0605 print");
             let text = filled
                 .papers
                 .iter()
@@ -17838,16 +17844,40 @@ mod tests {
         let filed = |draft: &Value| -> String {
             let typed: bir_core::forms::form_0605::Form0605Draft =
                 serde_json::from_value(draft.clone()).expect("0605 draft");
-            typed.to_bir_field_map().get(KEY).cloned().unwrap_or_default()
+            typed
+                .to_bir_field_map()
+                .get(KEY)
+                .cloned()
+                .unwrap_or_default()
         };
         let opened = open_for(TIN, "0605", YEAR, 1);
-        let installment = fill("0605", &opened["draft"], json!({ "frm0605:itemModeOfPayment:_1": "true" }));
+        let installment = fill(
+            "0605",
+            &opened["draft"],
+            json!({ "frm0605:itemModeOfPayment:_1": "true" }),
+        );
         let three = fill("0605", &installment["draft"], json!({ KEY: "3" }));
-        assert_eq!(three["values"][KEY], "3", "the number field takes 3 once Installment is chosen");
+        assert_eq!(
+            three["values"][KEY], "3",
+            "the number field takes 3 once Installment is chosen"
+        );
         let (printed, stored) = printed_in_p1c46(&three["draft"]);
         assert_eq!(printed, "3");
         assert_eq!(filed(&stored), "3");
-        let full = fill("0605", &stored, json!({ "frm0605:itemModeOfPayment:_3": "true" }));
+        // p1c46 is one character wide (max_length 1): the most the field takes, 20, prints whole.
+        let twenty = fill("0605", &stored, json!({ KEY: "20" }));
+        assert_eq!(twenty["values"][KEY], "20");
+        let (printed, stored) = printed_in_p1c46(&twenty["draft"]);
+        assert_eq!(
+            printed, "20",
+            "20 installments print whole in the one-character box"
+        );
+        assert_eq!(filed(&stored), "20");
+        let full = fill(
+            "0605",
+            &stored,
+            json!({ "frm0605:itemModeOfPayment:_3": "true" }),
+        );
         let (printed, stored) = printed_in_p1c46(&full["draft"]);
         assert_eq!(printed, "", "Full Payment prints no number");
         assert_eq!(filed(&stored), "", "Full Payment files no number");
@@ -17874,8 +17904,13 @@ mod tests {
         let saved = save("2307", &filled["draft"]);
         assert!(saved["id"].as_i64().is_some(), "2307 saves");
         let stored = open_for(TIN, "2307", YEAR, 1);
-        let printed = call("screen_form_print", vec!["2307".into(), json(stored["draft"].clone())]).unwrap();
-        let filled_sheet = bir_sheet::filled_for(&print_state_from(&printed)).expect("filled 2307 print");
+        let printed = call(
+            "screen_form_print",
+            vec!["2307".into(), json(stored["draft"].clone())],
+        )
+        .unwrap();
+        let filled_sheet =
+            bir_sheet::filled_for(&print_state_from(&printed)).expect("filled 2307 print");
         let text_of = |key: &str| -> String {
             filled_sheet
                 .papers
@@ -17888,8 +17923,14 @@ mod tests {
                 .trim()
                 .to_string()
         };
-        assert_eq!(text_of("frm2307:txtPayorSignatoryTaxAgentNo"), "TA-PAYOR-001");
-        assert_eq!(text_of("frm2307:txtPayeeSignatoryTaxAgentNo"), "TA-PAYEE-002");
+        assert_eq!(
+            text_of("frm2307:txtPayorSignatoryTaxAgentNo"),
+            "TA-PAYOR-001"
+        );
+        assert_eq!(
+            text_of("frm2307:txtPayeeSignatoryTaxAgentNo"),
+            "TA-PAYEE-002"
+        );
         for (key, shown) in [
             ("derived:payor_issue_mm", "01"),
             ("derived:payor_issue_dd", "15"),
@@ -17904,15 +17945,26 @@ mod tests {
         let typed: bir_core::forms::form_2307::Form2307Draft =
             serde_json::from_value(stored["draft"].clone()).expect("2307 draft");
         let map = bir_core::forms::TypedBirForm::to_bir_field_map(&typed);
-        assert_eq!(map.get("frm2307:txtPayorSignatoryTaxAgentNo").map(String::as_str), Some("TA-PAYOR-001"));
-        assert_eq!(map.get("frm2307:txtPayeeSignatoryTaxAgentNo").map(String::as_str), Some("TA-PAYEE-002"));
+        assert_eq!(
+            map.get("frm2307:txtPayorSignatoryTaxAgentNo")
+                .map(String::as_str),
+            Some("TA-PAYOR-001")
+        );
+        assert_eq!(
+            map.get("frm2307:txtPayeeSignatoryTaxAgentNo")
+                .map(String::as_str),
+            Some("TA-PAYEE-002")
+        );
         for key in [
             "frm2307:txtPayorSignatoryDateIssue",
             "frm2307:txtPayorSignatoryDateExpiry",
             "frm2307:txtPayeeSignatoryDateIssue",
             "frm2307:txtPayeeSignatoryDateExpiry",
         ] {
-            assert!(map.get(key).is_some_and(|value| !value.trim().is_empty()), "{key} is filed");
+            assert!(
+                map.get(key).is_some_and(|value| !value.trim().is_empty()),
+                "{key} is filed"
+            );
         }
     }
 
@@ -18073,15 +18125,31 @@ mod tests {
                 .collect::<String>()
         };
         let print = |draft: &Value| {
-            let printed = call("screen_form_print", vec!["1601C".into(), json(draft.clone())]).unwrap();
+            let printed = call(
+                "screen_form_print",
+                vec!["1601C".into(), json(draft.clone())],
+            )
+            .unwrap();
             print_state_from(&printed)
         };
 
         let opened = open_for(TIN, "1601C", 2026, 6);
         let blank = print(&opened["draft"]);
-        assert_eq!(blank.print_map().get(zero_key).map(String::as_str), Some(""), "a row not added");
-        assert_eq!(cell_text(&blank, "p2c22"), "", "no zero in a row not added (pesos)");
-        assert_eq!(cell_text(&blank, "p2c24"), "", "no zero in a row not added (centavos)");
+        assert_eq!(
+            blank.print_map().get(zero_key).map(String::as_str),
+            Some(""),
+            "a row not added"
+        );
+        assert_eq!(
+            cell_text(&blank, "p2c22"),
+            "",
+            "no zero in a row not added (pesos)"
+        );
+        assert_eq!(
+            cell_text(&blank, "p2c24"),
+            "",
+            "no zero in a row not added (centavos)"
+        );
 
         let held = fill(
             "1601C",
@@ -18099,7 +18167,11 @@ mod tests {
             "PrintState carries the post-zero-default print map"
         );
         assert_eq!(cell_text(&held, "p2c22"), "0", "zero-default peso comb");
-        assert_eq!(cell_text(&held, "p2c24"), "00", "zero-default centavos comb");
+        assert_eq!(
+            cell_text(&held, "p2c24"),
+            "00",
+            "zero-default centavos comb"
+        );
     }
 
     fn zero_padded_amount(value: &str) -> bool {

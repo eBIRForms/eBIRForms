@@ -172,13 +172,36 @@
   ],
   "1606": [
    {
-    "why": "ATC ticks: the seller type and rate pick one tick, as for its mapped siblings",
+    "why": "ATC ticks: the seller type (item 13) and the rate pick one tick, so each tick joins both",
     "keys": {
-     "derived:atc_corporate_3": "frm1606:txtTaxRate",
-     "derived:atc_corporate_5": "frm1606:txtTaxRate",
-     "derived:atc_corporate_6": "frm1606:txtTaxRate",
-     "derived:atc_individual_5": "frm1606:txtTaxRate",
-     "derived:atc_individual_6": "frm1606:txtTaxRate"
+     "derived:atc_corporate_3": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ],
+     "derived:atc_corporate_5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ],
+     "derived:atc_corporate_6": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ],
+     "derived:atc_individual_1.5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ],
+     "derived:atc_individual_3": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ],
+     "derived:atc_individual_5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ],
+     "derived:atc_individual_6": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ]
     }
    },
    {
@@ -204,9 +227,12 @@
     }
    },
    {
-    "why": "ATC ticks: the seller type and rate pick one tick, as for its mapped siblings",
+    "why": "ATC ticks: the seller type (item 13) and the rate pick one tick, so each tick joins both",
     "keys": {
-     "derived:atc_corporate_1.5": "frm1606:txtTaxRate"
+     "derived:atc_corporate_1.5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ]
     }
    },
    {
@@ -747,9 +773,9 @@
   ],
   "1604C": [
    {
-    "why": "Item 13: the first crediting month, written to txtRefMonth",
+    "why": "Item 13: the first crediting month, chosen in select13",
     "keys": {
-     "derived:crediting_month": "frm1604c:txtRefMonth"
+     "derived:crediting_month": "frm1604c:select13"
     }
    }
   ],
