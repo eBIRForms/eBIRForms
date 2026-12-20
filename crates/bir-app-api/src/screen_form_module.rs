@@ -43,6 +43,7 @@ use serde_json::{Map, Value, json};
 
 use crate::bir_module::{json, to_json, with_database};
 
+mod added_rows;
 mod carry_forward;
 mod catalogs;
 mod combs;
@@ -3149,6 +3150,7 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
+    rows_1700::values(kind, draft, &mut map);
     // A row family's row the upload leaves out still shows what the draft
     // holds: 1702RT writes its "(Add more...)" rows only once two or more
     // are saved, but a single row is already the filer's entry.
@@ -5686,8 +5688,27 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
+    // A table's Add row opens a row the screen showed blank: a write there
+    // that would change another row is refused whole, and the rest of the
+    // batch is written without it (added_rows.rs).
+    let mut edits = edits;
+    let mut added_refused = BTreeSet::new();
+    if editable && added_rows::in_a_table(kind, &edits) {
+        let mut trial = draft.clone();
+        apply_screen_edits(kind, &mut trial, &edits, editable, &unlocked)?;
+        agent::compute(kind, &mut trial).map_err(host_error)?;
+        if removes(kind, &draft, &trial, &edits).is_none() {
+            let shown_before = values_json(kind, &draft).map_err(host_error)?;
+            let shown_after = values_json(kind, &trial).map_err(host_error)?;
+            added_refused = added_rows::refused(kind, &shown_before, &shown_after, &edits);
+            edits.retain(|key, _| !added_refused.contains(key));
+        }
+    }
     let mut rejected = apply_screen_edits(kind, &mut draft, &edits, editable, &unlocked)?;
     rejected.extend(forgotten);
+    for key in added_refused {
+        rejected.insert(key, json!(added_rows::REFUSAL));
+    }
     if editable {
         // An added 2550Q row needs a stable row ID before it is saved; the
         // same step opening a draft runs.
@@ -9165,6 +9186,9 @@ mod tests {
     mod gated_rows;
     // Inline clearings shown by a fill are acknowledged by its save.
     mod inline_clearances;
+    // A table's Add row only ever adds a row: every earlier row keeps
+    // what it holds, on every form.
+    mod added_rows;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;

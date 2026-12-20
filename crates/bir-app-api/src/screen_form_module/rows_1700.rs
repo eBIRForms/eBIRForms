@@ -181,6 +181,50 @@ pub(super) fn with_tin_part(tin: &str, part: usize, text: &str) -> Result<String
     Ok(boxes.concat())
 }
 
+/// The boxes of one Schedule 1 row, with `{n}` for the row's number.
+const ROW_BOXES: [&str; 11] = [
+    "rdoPg2I{n}PartVIEmployeeT",
+    "rdoPg2I{n}PartVIEmployeeS",
+    "txtPg2I{n}PartVIEmployerName1",
+    "txtPg2I{n}PartVIEmployerName2",
+    "txtPg2I{n}PartVIEmployerTIN1",
+    "txtPg2I{n}PartVIEmployerTIN2",
+    "txtPg2I{n}PartVIEmployerTIN3",
+    "txtPg2I{n}PartVIEmployerBranchCode",
+    "txtPg2ISched1c_{n}REG",
+    "txtPg2ISched1d_{n}CIFR",
+    "txtPg2ISched1e_{n}TW",
+];
+
+/// Row 4_1 is employer 4 (see [`index`]), so the "(add more...)" table
+/// shows it with that employer's values as soon as there are four: its
+/// "Add row" then opens 4_2, a new row, never employer 4 shown blank. The
+/// upload writes 4_1 only once the schedule folds; before that, Item 4
+/// holds the same employer, and its boxes are what 4_1 shows.
+pub(super) fn values(
+    kind: AgentFormKind,
+    draft: &Value,
+    map: &mut std::collections::BTreeMap<String, String>,
+) {
+    if kind.form_code() != "1700" {
+        return;
+    }
+    let Ok(typed) = serde_json::from_value::<Form1700Draft>(draft.clone()) else {
+        return;
+    };
+    if typed.schedule_is_folded() || typed.employers.len() < FORM_1700_EMPLOYER_ROWS {
+        return;
+    }
+    let item4 = FORM_1700_EMPLOYER_ROWS.to_string();
+    for field in ROW_BOXES {
+        let page = format!("frm1700:{}", field.replace("{n}", &item4));
+        let popup = format!("frm1700:{}", field.replace("{n}", "4_1"));
+        if let Some(shown) = map.get(&page).cloned() {
+            map.insert(popup, shown);
+        }
+    }
+}
+
 fn text_of(value: &Value) -> String {
     match value {
         Value::Number(n) => n.to_string(),
