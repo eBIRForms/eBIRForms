@@ -151,20 +151,36 @@ fn along(line: &Area, upright: bool, others: &[Area], reach: f64) -> Vec<(f64, f
         .collect()
 }
 
+/// Whether `line` (running `upright`) is the recorded line `from`: it runs
+/// along it and its middle lies within it (a line brought to another weight
+/// keeps its middle), or it is a lighter line drawn into it a hair beside
+/// it. A line merely near a recorded line is not that line.
+fn is_recorded(line: &Area, upright: bool, from: &Area) -> bool {
+    let ((line_from, line_to), (near, far)) = spans(line, upright);
+    let ((from_from, from_to), (from_near, from_far)) = spans(from, upright);
+    if line_to <= from_from || line_from >= from_to {
+        return false;
+    }
+    let middle = (near + far) / 2.0;
+    let within = middle >= from_near - ACROSS && middle <= from_far + ACROSS;
+    let gap = (from_near - far).max(near - from_far);
+    let drawn_into = far - near <= from_far - from_near + FIT && gap <= INTO_HEAVIER;
+    within || drawn_into
+}
+
 /// The along-extents of `line` (running `upright`) that the edge step
-/// moved: for each recorded edge within `RECORDED` of it, the stretch the
-/// line it now prints as runs along.
+/// moved: where `line` is itself a recorded line, the stretch the line it
+/// now prints as runs along.
 fn moved_along(line: &Area, upright: bool, moves: &[Moved]) -> Vec<(f64, f64)> {
     moves
         .iter()
-        .filter(|moved| !along(line, upright, &[moved.from], RECORDED).is_empty())
+        .filter(|moved| is_recorded(line, upright, &moved.from))
         .flat_map(|moved| along(line, upright, &[moved.into], RECORDED))
         .collect()
 }
 
-/// The along-extents of a drawn `piece` that a recorded edge printing as it
-/// stands for: the stored lines that show along each such edge's place
-/// before it moved.
+/// The along-extents of a drawn `piece` that a recorded line printing as it
+/// stands for: the stored lines that are each such recorded line.
 fn drawn_for_moved(
     piece: &Area,
     upright: bool,
@@ -175,7 +191,13 @@ fn drawn_for_moved(
     moves
         .iter()
         .filter(|moved| !along(piece, upright, &[moved.into], ACROSS).is_empty())
-        .flat_map(|moved| along(&moved.from, upright, shown, RECORDED))
+        .flat_map(|moved| {
+            shown
+                .iter()
+                .filter(|part| is_recorded(part, upright, &moved.from))
+                .map(|part| spans(part, upright).0)
+                .collect::<Vec<_>>()
+        })
         .map(|(start, end)| (start.max(from), end.min(to)))
         .filter(|(start, end)| end > start)
         .collect()
@@ -424,5 +446,38 @@ fn no_ink_line_of_any_form_or_sample_is_cut_where_a_lighter_line_crosses_it() {
         "{} of {crossings} crossings cut: {:#?}",
         cut.len(),
         cut.iter().take(12).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn only_the_recorded_line_itself_may_be_covered_by_where_it_moved() {
+    // A box edge 0.5 heavy at 10..10.5, recorded; a line of its own 0.8 pt
+    // away; the edge brought to 0.6 about its middle; a hairline drawn into
+    // the edge 0.3 beside it.
+    let from = [0.0, 10.0, 20.0, 10.5];
+    assert!(is_recorded(&[0.0, 10.0, 20.0, 10.5], false, &from));
+    assert!(is_recorded(&[0.0, 9.95, 20.0, 10.55], false, &from));
+    assert!(is_recorded(&[2.0, 10.8, 18.0, 10.9], false, &from));
+    assert!(!is_recorded(&[0.0, 11.3, 20.0, 11.8], false, &from));
+    assert!(!is_recorded(&[0.0, 8.7, 20.0, 9.2], false, &from));
+    assert!(!is_recorded(&[30.0, 10.0, 40.0, 10.5], false, &from));
+}
+
+#[test]
+fn a_line_beside_a_recorded_edge_is_not_covered_by_where_that_edge_went() {
+    // A box edge at 10..10.5 moved up onto 9.5..10; a line of its own 0.8
+    // below the edge's old place, 1.3 below where it went.
+    let moves = [Moved {
+        from: [0.0, 10.0, 20.0, 10.5],
+        into: [0.0, 9.5, 20.0, 10.0],
+    }];
+    assert!(
+        moved_along(&[0.0, 11.3, 20.0, 11.8], false, &moves).is_empty(),
+        "the neighbour needs ink of its own"
+    );
+    assert_eq!(
+        moved_along(&[0.0, 10.0, 20.0, 10.5], false, &moves),
+        vec![(0.0, 20.0)],
+        "the recorded edge is covered where it went"
     );
 }
