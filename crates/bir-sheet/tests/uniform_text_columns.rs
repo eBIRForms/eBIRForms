@@ -8,6 +8,8 @@
 //!   mark or decimal mark is left in either.
 //! - An extra sheet draws no column that no field writes and that carries no
 //!   heading or text beside a text field: the text field takes its width.
+//! - A converted text keeps 2 pt from every upright ink line beside it, a
+//!   heavy frame drawn on its cell edge included.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -365,6 +367,79 @@ fn a_converted_amount_is_one_text_over_its_peso_and_centavo_boxes() {
     assert!(
         faults.is_empty(),
         "{} converted amounts are not one text:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// How far a converted text keeps from the ink drawn round it.
+const TEXT_OFF_INK_PT: f64 = 2.0;
+/// Measuring and stored numbers round to the hundredth of a point.
+const ROUNDING_PT: f64 = 0.01;
+
+fn is_ink(colour: &str) -> bool {
+    let hex = colour.trim_start_matches('#');
+    hex.len() == 6
+        && u32::from_str_radix(hex, 16)
+            .is_ok_and(|rgb| (rgb >> 16) + ((rgb >> 8) & 0xff) + (rgb & 0xff) < 384)
+}
+
+#[test]
+fn a_converted_text_keeps_its_inset_from_every_ink_line_beside_it() {
+    let mut faults = Vec::new();
+    let mut texts = 0;
+    for (name, slug, fields) in documents() {
+        let (data, filled) = fill(&slug, &fields);
+        let (amounts, _) = amount_cells(&data);
+        for sheet in sheets(&name, &filled) {
+            for cell in sheet.cells {
+                let Some(text) = text_run(cell) else {
+                    continue;
+                };
+                if text.text.trim().is_empty() || !amounts.contains(source_id(&cell.cell.id)) {
+                    continue;
+                }
+                texts += 1;
+                let width = bir_sheet::arimo_width_pt(&text.text, text.size)
+                    + text.letter_spacing * text.text.chars().count() as f64;
+                let (right, top, bottom) = (text.x + text.w, text.y, text.y + text.h);
+                let left = right - width;
+                for rule in sheet.rules {
+                    let RuleData::Rect(line) = rule else {
+                        continue;
+                    };
+                    if line.h <= line.w
+                        || !is_ink(&line.fill)
+                        || line.y >= bottom
+                        || line.y + line.h <= top
+                    {
+                        continue;
+                    }
+                    let gap = if line.x >= right {
+                        line.x - right
+                    } else if line.x + line.w <= left {
+                        left - (line.x + line.w)
+                    } else {
+                        0.0
+                    };
+                    if gap < TEXT_OFF_INK_PT - ROUNDING_PT {
+                        faults.push(format!(
+                            "{}: {} {:?} is {gap:.2} pt from the ink line at {:.2}..{:.2}",
+                            sheet.name,
+                            source_id(&cell.cell.id),
+                            text.text,
+                            line.x,
+                            line.x + line.w
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(texts > 0, "no converted text was checked");
+    assert!(
+        faults.is_empty(),
+        "{} converted texts nearer than {TEXT_OFF_INK_PT} pt to ink, of {texts}:\n{}",
         faults.len(),
         faults.join("\n")
     );
