@@ -16,6 +16,10 @@ export interface PreviewTarget {
   focusKey?: string;
   /** Optional 0-based schedule row index for Schedule 1 rows. */
   scheduleRow?: number;
+  /** The printed box's field is shut by another answer: rowId is that answer's row; the hint says what opens it. */
+  gate?: { key: string; hint: string };
+  /** A printed box no editor field shows: its guide box only shows this one-line note (rowId is ""), and a press leaves the form as it is. */
+  note?: string;
 }
 
 export interface PreviewFormBridge {
@@ -29,6 +33,16 @@ export interface PreviewFormBridge {
   owns?(previewKey: string): boolean;
   resolveCell(cellId: string, writerKey: string): PreviewTarget | null;
   focusTarget(target: PreviewTarget): boolean;
+  /** The field the page last focused, for the form guide's page-to-preview outline (reactive); null before any. */
+  guideFocus?(): GuideFocus | null;
+  /** Whether a printed cell prints the field the page last focused (every page it prints on). */
+  guideCell?(cellId: string, writerKey: string): boolean;
+}
+
+/** The page's focused field: its key, and a count that moves at every focus (so the preview scrolls to it again). */
+export interface GuideFocus {
+  key: string;
+  seq: number;
 }
 
 /** The form pages that have registered and not gone, oldest first. The last is the page on top: it alone answers. */
@@ -92,4 +106,15 @@ export function focusPreviewTarget(previewKey: string, target: PreviewTarget): b
     } catch {}
   }
   return ok;
+}
+
+/** The field the form page focused, for the preview of `previewKey` (reactive), or null when that page is not this
+ *  preview's or has focused nothing. */
+export function guideFocusFor(previewKey: string): GuideFocus | null {
+  return pageFor(previewKey)?.guideFocus?.() ?? null;
+}
+
+/** Whether a cell of the preview of `previewKey` prints the field its form page focused last. */
+export function guidesCell(previewKey: string, cellId: string, writerKey: string): boolean {
+  return pageFor(previewKey)?.guideCell?.(cellId, writerKey) === true;
 }

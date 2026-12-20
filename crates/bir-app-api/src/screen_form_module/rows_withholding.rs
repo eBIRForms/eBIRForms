@@ -541,6 +541,23 @@ pub(super) fn preprinted(code: &str, key: &str) -> bool {
 /// What a preprinted box says under it.
 pub(super) const PREPRINTED: &str = "Printed on the form.";
 
+/// Boxes the official program fixes and disables at load, drawn locked on the value it files so the page shows them and
+/// the form guide leads to them: (form, key, shown value). 1600WP item 11 always files No.
+pub(super) const FIXED_BY_FORM: [(&str, &str, &str); 2] = [
+    ("1600WP", "frm1600WP:SpecialLaw_1", "false"),
+    ("1600WP", "frm1600WP:SpecialLaw_2", "true"),
+];
+
+/// What a box of FIXED_BY_FORM says under it.
+pub(super) const FIXED_BY_FORM_NOTE: &str = "This form always files No for item 11.";
+
+/// Whether `key` is a box the form fixes (FIXED_BY_FORM).
+pub(super) fn fixed_by_form(code: &str, key: &str) -> bool {
+    FIXED_BY_FORM
+        .iter()
+        .any(|(form, fixed, _)| *form == code && *fixed == key)
+}
+
 fn amount_of(row: &Value, field: &str) -> f64 {
     row[field].as_f64().unwrap_or(0.0)
 }

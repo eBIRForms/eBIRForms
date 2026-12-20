@@ -234,6 +234,21 @@ for (const size of SIZES) {
     await app.waitFor("text:04 - April");
   });
 
+  test(`${size.name}: opening a choice's list is its focus, before any pick (the preview lights its boxes)`, async () => {
+    const app = await gallery(size.options);
+    expect(focuses(app, "month")).toBe(0);
+    await app.press("id:fp-month-trigger");
+    await app.waitFor("text:04 - April");
+    await app.waitUntil(() => focuses(app, "month") >= 1);
+    expect(edit(app, "month")).toBe("");
+    await app.keyboard.press("escape");
+    expect(focuses(app, "atc")).toBe(0);
+    await app.press("id:fp-atc-trigger");
+    await app.waitFor("id:fp-atc-search");
+    await app.waitUntil(() => focuses(app, "atc") >= 1);
+    expect(edit(app, "atc")).toBe("");
+  });
+
   test(`${size.name}: a long choice is searched by every typed word, in any order`, async () => {
     const app = await gallery(size.options);
     await app.press("id:fp-atc-trigger");

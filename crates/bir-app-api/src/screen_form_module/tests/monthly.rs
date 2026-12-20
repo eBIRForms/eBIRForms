@@ -1203,9 +1203,10 @@ fn form_1600wp_schedule_waits_for_item_4_and_answers_use_the_setters() {
 }
 
 /// 1600WP manual-2 and R3.3: item 11 is on the page, after item 10, with
-/// its printed caption and a note, and draws no box: the official program
-/// keeps SpecialLaw_1/2 and SpecialLawSelect disabled at load (the runtime
-/// inventory) and this app has no draft field for them. Item 1 is two
+/// its printed caption and a note. The official program keeps SpecialLaw_1/2
+/// and SpecialLawSelect disabled at load (the runtime inventory) and this app
+/// has no draft field for them: Yes and No draw under item 11, locked on the
+/// No the form files, and SpecialLawSelect draws no box. Item 1 is two
 /// dates, From and To, each its own item with its three boxes (manual-4).
 #[test]
 fn form_1600wp_item_11_and_the_period_follow_the_sheet() {
@@ -1223,7 +1224,13 @@ fn form_1600wp_item_11_and_the_period_follow_the_sheet() {
             .find(|c| c["id"] == id)
             .unwrap();
         assert_eq!(control["disabled"], true, "{id}");
-        assert!(drawn_key("1600WP", id).is_none(), "{id}");
+        match drawn_key("1600WP", id) {
+            Some(drawn) => {
+                assert_ne!(id, "frm1600WP:SpecialLawSelect");
+                assert_eq!(drawn.no, "11", "{id}");
+            }
+            None => assert_eq!(id, "frm1600WP:SpecialLawSelect"),
+        }
         assert!(
             !kind_of("1600WP")
                 .unwrap()

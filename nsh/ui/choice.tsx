@@ -350,6 +350,8 @@ export interface DropdownProps {
   testID?: string;
   /** Receives the trigger's ref: `focus()` gives it the keyboard focus (macOS, the web), where Return opens the list. */
   focusRef?: (ref: ViewRef) => void;
+  /** Fires when the list opens. */
+  onOpen?: () => void;
 }
 
 /** A select: a 32-point trigger with a chevron, the list in a popup at it (a sheet on touch). */
@@ -365,7 +367,10 @@ export function Dropdown(props: DropdownProps) {
         if (e.value !== null) props.onChange(e.value);
       }}
       open={open()}
-      onOpenChange={(e) => open.set(e.open)}
+      onOpenChange={(e) => {
+        open.set(e.open);
+        if (e.open) props.onOpen?.();
+      }}
       disabled={props.disabled}
       searchable={props.searchable}
       searchPlaceholder="Search"
