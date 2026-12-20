@@ -456,12 +456,20 @@ pub fn detect_overflow(
             // 1601C writer-cell discovery misses the columns whose cells use
             // specialized split-date joins, and 2200P's and 2200S's Others rows
             // are discovered from their one captioned column only, so their
-            // explicit runtime-row shapes are fuller. Other registry entries
-            // keep their long-standing discovered shapes; replacing those
-            // changes established continuation formatting.
-            if popup_sched.columns.len() > existing.columns.len()
-                && matches!(slug, "1601c-2018" | "2200p-2020" | "2200s-2018")
-            {
+            // explicit runtime-row shapes are fuller. 2200M's discovered
+            // schedule joins the page's two groups into one table too wide for
+            // the cells' inner pad; its registry entries print the groups
+            // apart. Other registry entries keep their long-standing
+            // discovered shapes; replacing those changes established
+            // continuation formatting.
+            let replaces = match slug {
+                "2200m-2018" => true,
+                "1601c-2018" | "2200p-2020" | "2200s-2018" => {
+                    popup_sched.columns.len() > existing.columns.len()
+                }
+                _ => false,
+            };
+            if replaces {
                 *existing = popup_sched;
             }
         } else {
@@ -470,6 +478,38 @@ pub fn detect_overflow(
     }
 
     Ok(OverflowReport { schedules })
+}
+
+/// The row an entry's label names ("Schedule 1 continuation, row 9, ..." →
+/// "9"), if it names one.
+fn label_row(label: &str) -> Option<&str> {
+    let mut words = label
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|word| !word.is_empty());
+    while let Some(word) = words.next() {
+        if word.eq_ignore_ascii_case("row") {
+            return words
+                .next()
+                .filter(|number| number.chars().all(|c| c.is_ascii_digit()));
+        }
+    }
+    None
+}
+
+/// An entry's page, label and full text.
+fn entry_key(entry: &TruncatedEntry) -> (usize, &str, &str) {
+    (
+        entry.page_number,
+        entry.label.as_str(),
+        entry.original_text.as_str(),
+    )
+}
+
+/// Whether two entries name one shortened value: the same full text on the
+/// same page in the same row, as when the form copies a row's description
+/// into a second box (2200M's continuation description).
+fn same_shortened_value(a: (usize, &str, &str), b: (usize, &str, &str)) -> bool {
+    a.0 == b.0 && a.2 == b.2 && label_row(a.1).is_some() && label_row(a.1) == label_row(b.1)
 }
 
 /// One planned plain continuation page in a coherent additional-sheet sequence.
@@ -2253,6 +2293,105 @@ pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
             },
         ],
     },
+    // 2200M Schedule 1: the printed sheet has rows 1 to 10, and an added row
+    // continues the numbering from 11. Its fifteen columns do not fit one
+    // table with the cells' inner pad, so they print as the page groups them,
+    // in two tables of the same rows: Schedule 1 (the locally extracted
+    // minerals) and Schedule 1 – continuation (the imported minerals and the
+    // total tax due), each led by the row's description.
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_description{n}",
+                heading: "Description (specify)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRITaxableA{n}",
+                heading: "(A)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRIExemptB{n}",
+                heading: "(B)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateC{n}",
+                heading: "(C)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateD{n}",
+                heading: "(D)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxRateE{n}",
+                heading: "(E)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxDueF{n}",
+                heading: "(F)",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1 – continuation",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_descriptionCont{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxableG{n}",
+                heading: "(G)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedExemptH{n}",
+                heading: "(H)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxRate{n}",
+                heading: "(I)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxDue{n}",
+                heading: "(J)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TaxDueAdjustment{n}",
+                heading: "(K)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TotalTaxDue{n}",
+                heading: "(L) Total Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
     // 2200P Schedule 1 Others (specify): the printed sheet has the schedule's
     // rows 26 and 27; runtime rows continue the schedule's numbering from 28.
     // Its fourteen columns print as the page groups them, in two tables of the
@@ -3321,10 +3460,19 @@ pub(crate) fn plain_continuation_strips_beside(
     height: f64,
     page_sides: &PageColumnSides,
 ) -> Result<Vec<FlowStrip>, String> {
-    let truncated_entries = truncated_entries
+    let mut listed: Vec<&TruncatedEntry> = Vec::new();
+    for entry in truncated_entries
         .iter()
         .filter(|entry| entry.prints_on_additional_sheet())
-        .collect::<Vec<_>>();
+    {
+        if !listed
+            .iter()
+            .any(|kept| same_shortened_value(entry_key(kept), entry_key(entry)))
+        {
+            listed.push(entry);
+        }
+    }
+    let truncated_entries = listed;
     if report.is_empty() && truncated_entries.is_empty() {
         return Ok(Vec::new());
     }
@@ -5311,8 +5459,8 @@ mod entries_table_tests {
     //! a label or an entry stands inside its row.
     use std::collections::BTreeMap;
 
-    use crate::model::{IDENTITY_MATRIX, TextAlign, TextData};
-    use crate::pdf::{Face, Fonts, TextMeasure, layout_text_lines};
+    use crate::model::{IDENTITY_MATRIX, RectRule, RuleData, TextAlign, TextData};
+    use crate::pdf::{Face, Fonts, TextMeasure, layout_text_lines, spaced_width};
     use crate::{TextOp, TextSpacing};
 
     /// The samples whose table holds rows that a label makes taller than the
@@ -5320,8 +5468,8 @@ mod entries_table_tests {
     const TALLER: &[(&str, usize)] = &[
         ("1701MS-122025", 1),
         ("1701MS-122025-special", 2),
-        ("2200M-03132025", 2),
-        ("2200M-03142025", 2),
+        ("2200M-03132025", 1),
+        ("2200M-03142025", 1),
         ("2200P-03132025", 2),
         ("2200P-03142025", 2),
     ];
@@ -5359,6 +5507,15 @@ mod entries_table_tests {
 
     /// The baselines of the lines `text` is painted in.
     fn baselines(fonts: &mut Fonts, text: &TextData) -> Vec<f64> {
+        laid_out(fonts, text)
+            .into_iter()
+            .map(|(_, baseline, _)| baseline)
+            .collect()
+    }
+
+    /// The lines `text` is painted in, each with its baseline and its drawn
+    /// width.
+    fn laid_out(fonts: &mut Fonts, text: &TextData) -> Vec<(String, f64, f64)> {
         let face = Face {
             family: text.face.clone(),
             weight: text.weight,
@@ -5398,8 +5555,204 @@ mod entries_table_tests {
         };
         layout_text_lines(&op, &measure)
             .into_iter()
-            .map(|(_, baseline)| baseline)
+            .map(|(line, baseline)| {
+                let width = spaced_width(
+                    &line,
+                    &measure,
+                    text.letter_spacing as f32,
+                    text.word_spacing as f32,
+                );
+                (line, baseline, f64::from(width))
+            })
             .collect()
+    }
+
+    /// Whether a text of an extra sheet stands in one of its tables: a
+    /// schedule's headings, rows and subtotals, and the rows and headings of
+    /// "Entries continued from the form".
+    fn in_a_table(id: &str) -> bool {
+        let id = id.strip_suffix("-run").unwrap_or(id);
+        let Some(rest) = id.strip_prefix("continuation-") else {
+            return false;
+        };
+        rest.strip_prefix('s')
+            .is_some_and(|tail| tail.starts_with(|c: char| c.is_ascii_digit()))
+            || (rest.starts_with("schedule-")
+                && (rest.contains("-column-") || rest.ends_with("-number-heading")))
+            || rest.contains("-truncated-r")
+            || rest.contains("-truncated-column-")
+    }
+
+    /// Every table text of every sample's extra sheets, with the cells drawn
+    /// on its strip: (sample, cells, texts).
+    fn table_texts() -> Vec<(String, Vec<RectRule>, Vec<TextData>)> {
+        let mut out = Vec::new();
+        for sample in bir_sheet_test_fixtures::continuation_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+                let texts = strip
+                    .captions
+                    .iter()
+                    .chain(
+                        strip
+                            .cells
+                            .iter()
+                            .flat_map(|cell| cell.runs.iter().map(|run| &run.text)),
+                    )
+                    .filter(|text| in_a_table(&text.id) && !text.text.trim().is_empty())
+                    .cloned()
+                    .collect::<Vec<_>>();
+                if texts.is_empty() {
+                    continue;
+                }
+                let cells = strip
+                    .rules
+                    .iter()
+                    .filter_map(|rule| match rule {
+                        RuleData::Rect(rect) => Some(rect.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                out.push((sample.sample.to_string(), cells, texts));
+            }
+        }
+        out
+    }
+
+    /// The inner pad of a table's cell: half of its 8 pt horizontal padding.
+    const INNER_PAD_PT: f64 = 4.0;
+
+    /// Every text of an extra sheet's tables keeps the inner pad from the
+    /// left and right borders of its cell, measured from the drawn glyphs.
+    #[test]
+    fn every_table_text_keeps_the_inner_pad_from_its_borders() {
+        let mut fonts = Fonts::default();
+        let mut touching = Vec::new();
+        let mut checked = 0;
+        for (sample, cells, texts) in table_texts() {
+            for text in &texts {
+                let (cx, cy) = (text.x + text.w / 2.0, text.y + text.h.min(6.0) / 2.0);
+                let Some(cell) = cells
+                    .iter()
+                    .filter(|r| r.x <= cx && cx <= r.x + r.w && r.y <= cy && cy <= r.y + r.h)
+                    .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+                else {
+                    continue;
+                };
+                for (line, _, width) in laid_out(&mut fonts, text) {
+                    checked += 1;
+                    let (left, right) = match text.align {
+                        TextAlign::Left | TextAlign::Justify => (text.x, text.x + width),
+                        TextAlign::Center => {
+                            let centre = text.x + text.w / 2.0;
+                            (centre - width / 2.0, centre + width / 2.0)
+                        }
+                        TextAlign::Right => (text.x + text.w - width, text.x + text.w),
+                    };
+                    if left < cell.x + INNER_PAD_PT - 0.05
+                        || right > cell.x + cell.w - INNER_PAD_PT + 0.05
+                    {
+                        touching.push(format!(
+                            "{sample}: {line:?} spans {left:.1}..{right:.1} in a cell {:.1}..{:.1}",
+                            cell.x,
+                            cell.x + cell.w
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked > 500, "only {checked} lines were measured");
+        assert!(
+            touching.is_empty(),
+            "texts within the inner pad: {touching:#?}"
+        );
+    }
+
+    /// No word of an extra sheet's tables is broken across two lines: a line
+    /// ends at a space, or after a hyphen or a slash.
+    #[test]
+    fn no_table_text_breaks_a_word_across_lines() {
+        let mut fonts = Fonts::default();
+        let mut broken = Vec::new();
+        let mut wrapped = 0;
+        for (sample, _, texts) in table_texts() {
+            for text in &texts {
+                let lines = laid_out(&mut fonts, text);
+                if lines.len() < 2 {
+                    continue;
+                }
+                wrapped += 1;
+                let whole = text.text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let mut rest = whole.as_str();
+                for (index, (line, _, _)) in lines.iter().enumerate() {
+                    let line = line.trim();
+                    let Some(after) = rest.strip_prefix(line) else {
+                        break;
+                    };
+                    let last = index + 1 == lines.len();
+                    if !last && !after.starts_with(' ') && !line.ends_with(['-', '/']) {
+                        broken.push(format!("{sample}: {:?} breaks after {line:?}", text.text));
+                    }
+                    rest = after.trim_start();
+                }
+            }
+        }
+        assert!(wrapped > 20, "only {wrapped} texts take more than one line");
+        assert!(broken.is_empty(), "words broken across lines: {broken:#?}");
+    }
+
+    /// "Entries continued from the form" lists each shortened value once:
+    /// the form's copy of a row's description in a second box of the same
+    /// row is not a second entry.
+    #[test]
+    fn each_shortened_value_is_listed_once() {
+        let mut repeated = Vec::new();
+        let mut entries = 0;
+        let mut sand_and_gravel = 0;
+        for (sample, _, texts) in table_texts() {
+            // (row of the table, column) -> text, for one strip's entries.
+            let mut rows: BTreeMap<String, [String; 3]> = BTreeMap::new();
+            for text in &texts {
+                let id = text.id.strip_suffix("-run").unwrap_or(&text.id);
+                let Some((row, column)) = id
+                    .split_once("-truncated-r")
+                    .and_then(|(_, tail)| tail.split_once("-c"))
+                else {
+                    continue;
+                };
+                let Ok(column) = column.parse::<usize>() else {
+                    continue;
+                };
+                if column < 3 {
+                    rows.entry(row.to_string()).or_default()[column] = text.text.clone();
+                }
+            }
+            let rows = rows.into_values().collect::<Vec<_>>();
+            entries += rows.len();
+            if sample.starts_with("2200M") {
+                sand_and_gravel += rows
+                    .iter()
+                    .filter(|row| row[2] == "SAND AND GRAVEL")
+                    .count();
+            }
+            for (index, row) in rows.iter().enumerate() {
+                if rows[..index].iter().any(|kept| {
+                    kept[0] == row[0]
+                        && kept[2] == row[2]
+                        && super::label_row(&kept[1]).is_some()
+                        && super::label_row(&kept[1]) == super::label_row(&row[1])
+                }) {
+                    repeated.push(format!("{sample}: {} {:?} {:?}", row[0], row[1], row[2]));
+                }
+            }
+        }
+        assert!(entries > 10, "only {entries} entries were listed");
+        assert!(
+            sand_and_gravel > 0,
+            "no 2200M sample lists its shortened description"
+        );
+        assert!(repeated.is_empty(), "values listed twice: {repeated:#?}");
     }
 
     #[test]

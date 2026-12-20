@@ -361,12 +361,20 @@ pub fn detect_overflow(
             // 1601C writer-cell discovery misses the columns whose cells use
             // specialized split-date joins, and 2200P's and 2200S's Others rows
             // are discovered from their one captioned column only, so their
-            // explicit runtime-row shapes are fuller. Other registry entries
-            // keep their long-standing discovered shapes; replacing those
-            // changes established continuation formatting.
-            if popup_sched.columns.len() > existing.columns.len()
-                && matches!(slug, "1601c-2018" | "2200p-2020" | "2200s-2018")
-            {
+            // explicit runtime-row shapes are fuller. 2200M's discovered
+            // schedule joins the page's two groups into one table too wide for
+            // the cells' inner pad; its registry entries print the groups
+            // apart. Other registry entries keep their long-standing
+            // discovered shapes; replacing those changes established
+            // continuation formatting.
+            let replaces = match slug {
+                "2200m-2018" => true,
+                "1601c-2018" | "2200p-2020" | "2200s-2018" => {
+                    popup_sched.columns.len() > existing.columns.len()
+                }
+                _ => false,
+            };
+            if replaces {
                 *existing = popup_sched;
             }
         } else {
@@ -431,15 +439,53 @@ pub fn collect_truncated_entries(
             }
             let cell_id = warning.cell.strip_suffix("-i").unwrap_or(&warning.cell);
             let label = resolve_truncated_label(cell_id, page_slice, &cell_labels, overflow);
-            entries.push(TruncatedEntry {
+            let entry = TruncatedEntry {
                 page_number,
                 label,
                 full_text: warning.value,
-            });
+            };
+            if !entries
+                .iter()
+                .any(|kept| same_shortened_value(entry_key(kept), entry_key(&entry)))
+            {
+                entries.push(entry);
+            }
         }
     }
 
     entries
+}
+
+/// The row an entry's label names ("Schedule 1 continuation, row 9, ..." →
+/// "9"), if it names one.
+fn label_row(label: &str) -> Option<&str> {
+    let mut words = label
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|word| !word.is_empty());
+    while let Some(word) = words.next() {
+        if word.eq_ignore_ascii_case("row") {
+            return words
+                .next()
+                .filter(|number| number.chars().all(|c| c.is_ascii_digit()));
+        }
+    }
+    None
+}
+
+/// An entry's page, label and full text.
+fn entry_key(entry: &TruncatedEntry) -> (usize, &str, &str) {
+    (
+        entry.page_number,
+        entry.label.as_str(),
+        entry.full_text.as_str(),
+    )
+}
+
+/// Whether two entries name one shortened value: the same full text on the
+/// same page in the same row, as when the form copies a row's description
+/// into a second box (2200M's continuation description).
+fn same_shortened_value(a: (usize, &str, &str), b: (usize, &str, &str)) -> bool {
+    a.0 == b.0 && a.2 == b.2 && label_row(a.1).is_some() && label_row(a.1) == label_row(b.1)
 }
 
 /// Render one coherent set of plain `.page-continuation` sheets containing
@@ -2134,6 +2180,105 @@ pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
             PopupColDef {
                 key_template: "frm2200Av2020:txtSched1_xa_others{n}_Due",
                 heading: "Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200M Schedule 1: the printed sheet has rows 1 to 10, and an added row
+    // continues the numbering from 11. Its fifteen columns do not fit one
+    // table with the cells' inner pad, so they print as the page groups them,
+    // in two tables of the same rows: Schedule 1 (the locally extracted
+    // minerals) and Schedule 1 – continuation (the imported minerals and the
+    // total tax due), each led by the row's description.
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_description{n}",
+                heading: "Description (specify)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRITaxableA{n}",
+                heading: "(A)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRIExemptB{n}",
+                heading: "(B)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateC{n}",
+                heading: "(C)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateD{n}",
+                heading: "(D)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxRateE{n}",
+                heading: "(E)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxDueF{n}",
+                heading: "(F)",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1 – continuation",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_descriptionCont{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxableG{n}",
+                heading: "(G)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedExemptH{n}",
+                heading: "(H)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxRate{n}",
+                heading: "(I)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxDue{n}",
+                heading: "(J)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TaxDueAdjustment{n}",
+                heading: "(K)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TotalTaxDue{n}",
+                heading: "(L) Total Tax Due",
                 is_amount: true,
             },
         ],
@@ -4901,7 +5046,7 @@ mod tests {
     }
 
     #[test]
-    fn form_2200m_wide_schedule_table_stays_inside_the_paper_width() {
+    fn form_2200m_schedule_1_prints_in_two_tables_inside_the_paper_width() {
         let mut fields = BTreeMap::new();
         fields.insert("derived:tin".into(), "00012345300000".into());
         fields.insert(
@@ -4917,31 +5062,47 @@ mod tests {
             ("frm2200M:txtSched1_LocallyExtractedRateD11", "3.00"),
             ("frm2200M:txtSched1_LocallyExtractedTaxRateE11", "4.00"),
             ("frm2200M:txtSched1_LocallyExtractedTaxDueF11", "500.00"),
+            (
+                "frm2200M:txtSched1_descriptionCont11",
+                "OTHER MINERAL ROW 11",
+            ),
+            ("frm2200M:txtSched1_ImportedTaxableG11", "20000.00"),
+            ("frm2200M:txtSched1_ImportedExemptH11", "2000.00"),
+            ("frm2200M:txtSched1_ImportedTaxRate11", "4.00"),
+            ("frm2200M:txtSched1_ImportedTaxDue11", "800.00"),
+            ("frm2200M:txtSched1_TaxDueAdjustment11", "0.00"),
+            ("frm2200M:txtSched1_TotalTaxDue11", "1300.00"),
         ] {
             fields.insert(key.into(), value.into());
         }
 
         let report = detect_overflow("2200m-2018", &fields).unwrap();
-        assert_eq!(report.schedules.len(), 1);
-        assert!(
-            report.schedules[0].columns.len() >= 10,
-            "2200M Schedule 1 is the wide plain continuation table"
+        let headings: Vec<&str> = report
+            .schedules
+            .iter()
+            .map(|schedule| schedule.heading.as_str())
+            .collect();
+        assert_eq!(
+            headings,
+            ["Schedule 1", "Schedule 1 \u{2013} continuation"],
+            "2200M's extra rows print in the two tables the page groups them in"
         );
+        for schedule in &report.schedules {
+            assert!(
+                schedule.columns.len() < 10,
+                "{}: {} columns would need the compact wide layout",
+                schedule.heading,
+                schedule.columns.len()
+            );
+        }
         let html = continuation_pages_html("2200m-2018", &fields, &report, "612pt", "936pt");
         assert!(
-            html.contains("table-layout:fixed;font-size:7.5pt"),
-            "the wide table must use the compact fixed layout that keeps it inside the paper: {html}"
+            !html.contains("table-layout:fixed;font-size:7.5pt"),
+            "neither 2200M table uses the compact wide layout: {html}"
         );
-        assert!(html.contains("OTHER MINERAL ROW 11"));
-
-        // Thirteen columns at even spacing gave about 41 pt each and adjacent
-        // amounts printed over each other. Amount columns are now sized for
-        // "999,999,999.99" at the 7.5 pt floor and the text columns measure
-        // their widest value, all inside the 556 pt content width.
-        assert!(
-            html.contains("width:57pt"),
-            "amount columns must be wide enough for 999,999,999.99 at 7.5pt: {html}"
-        );
+        for value in ["OTHER MINERAL ROW 11", "PROVINCE 11", "500.00", "1,300.00"] {
+            assert!(html.contains(value), "{value} is missing: {html}");
+        }
         for piece in html.split("<table style=\"width:").skip(1) {
             let Some(width) = piece
                 .split("pt")
