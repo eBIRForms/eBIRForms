@@ -20,7 +20,7 @@
    "required": true
   },
   {
-   "name": "guide-1702q",
+   "name": "form-guide-1702q",
    "file": "form-guide-1702q-guide.json",
    "required": true,
    "needs_cli": "0.5.0"

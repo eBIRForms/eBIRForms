@@ -20,7 +20,7 @@
    "required": true
   },
   {
-   "name": "guide-1700",
+   "name": "form-guide-1700",
    "file": "form-guide-1700-guide.json",
    "required": true,
    "needs_cli": "0.5.0"

@@ -20,7 +20,7 @@
    "required": true
   },
   {
-   "name": "guide-0605",
+   "name": "form-guide-0605",
    "file": "form-guide-0605-guide.json",
    "required": true,
    "needs_cli": "0.5.0"

@@ -26,7 +26,7 @@
    "required": true
   },
   {
-   "name": "guide-1602q",
+   "name": "form-guide-1602q",
    "file": "form-guide-1602q-guide.json",
    "required": true,
    "needs_cli": "0.5.0"
