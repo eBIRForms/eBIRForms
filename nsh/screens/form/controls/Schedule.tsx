@@ -174,6 +174,7 @@ export function ScheduleControl(props: ScheduleInput) {
         <View class="flex-row">
           <AppButton
             testID={`${props.testID}-add`}
+            focusRef={props.addRowRef}
             icon="plus"
             label="Add row"
             size="sm"

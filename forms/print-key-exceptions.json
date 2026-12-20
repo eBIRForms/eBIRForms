@@ -20,16 +20,6 @@
     "txtDateIssue": "no editor field; the official XML carries it",
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
-  "1600VT": {
-    "frm1600VT:txtPg1Pt1I8RegisteredAddress2": "no editor field; the official XML carries it"
-  },
-  "1600PT": {
-    "frm1600PT:txtPg1Pt1I8RegisteredAddress2": "no editor field; the official XML carries it"
-  },
-  "1600WP": {
-    "frm1600WP:SpecialLaw_1": "fixed by the form: item 11 always prints No",
-    "frm1600WP:SpecialLaw_2": "fixed by the form: item 11 always prints No"
-  },
   "1601EQ": {
     "frm1601EQ:txtAgency34": "no editor field; the official XML carries it",
     "frm1601EQ:txtAgency36": "no editor field; the official XML carries it",
@@ -78,9 +68,6 @@
     "txtDateIssue": "no editor field; the official XML carries it",
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
-  "2552": {
-    "frm2552:txtPg1Pt1I7RegisteredAddress2": "no editor field; the official XML carries it"
-  },
   "1707": {
     "frm1707:txtPg1Pt4DateOfExpiry": "no editor field; the official XML carries it",
     "frm1707:txtPg1Pt4DateOfIssue": "no editor field; the official XML carries it",
@@ -108,14 +95,11 @@
     "frm1800v2018:txtNumber22": "no editor field; the official XML carries it",
     "frm1800v2018:txtNumber23": "no editor field; the official XML carries it",
     "frm1800v2018:txtParticular36": "no editor field; the official XML carries it",
-    "frm1800v2018:txtRegAddress2": "no editor field; the official XML carries it",
-    "frm1800v2018:txtResAddress2": "no editor field; the official XML carries it",
     "txtDateExpiry": "no editor field; the official XML carries it",
     "txtDateIssue": "no editor field; the official XML carries it",
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
   "2000": {
-    "frm2000:txtAddress2": "no editor field; the official XML carries it",
     "frm2000:txtAgency20": "no editor field; the official XML carries it",
     "frm2000:txtAgency21": "no editor field; the official XML carries it",
     "frm2000:txtAgency22": "no editor field; the official XML carries it",
@@ -128,9 +112,6 @@
     "txtDateExpiry": "no editor field; the official XML carries it",
     "txtDateIssue": "no editor field; the official XML carries it",
     "txtTaxAgentNo": "no editor field; the official XML carries it"
-  },
-  "2000OT": {
-    "frm2000OT:txtAddress2": "no editor field; the official XML carries it"
   },
   "2200S": {
     "frm2200S:txtAgency33": "no editor field; the official XML carries it",
@@ -154,7 +135,6 @@
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
   "2200C": {
-    "frm2200C:txtPg1Pt1I8RegisteredAddress2": "no editor field; the official XML carries it",
     "frm2200C:txtPg1Pt4DateOfExpiry": "no editor field; the official XML carries it",
     "frm2200C:txtPg1Pt4DateOfIssue": "no editor field; the official XML carries it",
     "frm2200C:txtPg1Pt4TaxAcredNo": "no editor field; the official XML carries it"
@@ -180,11 +160,7 @@
     "txtDateIssue": "no editor field; the official XML carries it",
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
-  "2200M": {
-    "frm2200M:txtPg1Pt1I7RegisteredAddress2": "no editor field; the official XML carries it"
-  },
   "2200P": {
-    "frm2200P:txtPg1Pt1I7RegisteredAddress2": "no editor field; the official XML carries it",
     "frm2200P:txtPg1Pt4DateOfExpiry": "no editor field; the official XML carries it",
     "frm2200P:txtPg1Pt4DateOfIssue": "no editor field; the official XML carries it",
     "frm2200P:txtPg1Pt4TaxAcredNo": "no editor field; the official XML carries it"
@@ -211,7 +187,6 @@
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
   "0619F": {
-    "frm0619F:txtAddress2": "no editor field; the official XML carries it",
     "txtAgency20": "no editor field; the official XML carries it",
     "txtAgency21": "no editor field; the official XML carries it",
     "txtAgency23": "no editor field; the official XML carries it",
@@ -233,7 +208,6 @@
     "txtTaxAgentNo": "no editor field; the official XML carries it"
   },
   "1701Q": {
-    "frm1701q:txtAddress2": "no editor field; the official XML carries it",
     "frm1701q:txtAgency32": "no editor field; the official XML carries it",
     "frm1701q:txtAgency33": "no editor field; the official XML carries it",
     "frm1701q:txtAgency35": "no editor field; the official XML carries it",
@@ -251,10 +225,6 @@
     "frm1701q:txtNumber35": "no editor field; the official XML carries it",
     "frm1701q:txtParticular35": "no editor field; the official XML carries it"
   },
-  "1702RT": {
-    "frm1702RT:txtPg1Pt1I9Address2": "no editor field; the official XML carries it",
-    "frm1702RT:txtPg1Pt1I9Address3": "no editor field; the official XML carries it"
-  },
   "1701": {
     "frm1701:txtPg1I235Number": "no editor field; the official XML carries it",
     "frm1701:txtPg1I34Agency": "no editor field; the official XML carries it",
@@ -271,8 +241,7 @@
     "frm1701:txtPg1I37Amount": "no editor field; the official XML carries it",
     "frm1701:txtPg1I37Date": "no editor field; the official XML carries it",
     "frm1701:txtPg1I37Number": "no editor field; the official XML carries it",
-    "frm1701:txtPg1I37Particular": "no editor field; the official XML carries it",
-    "frm1701:txtPg1I9Address2": "no editor field; the official XML carries it"
+    "frm1701:txtPg1I37Particular": "no editor field; the official XML carries it"
   },
   "1702MX": {
     "frm1702MX:txtPg1Pt1I26CashC1": "no editor field; the official XML carries it",
@@ -295,21 +264,5 @@
     "frm1702MX:txtPg1Pt2TINofSignatory2": "no editor field; the official XML carries it",
     "frm1702MX:txtPg1Pt2TitleofSignatory": "no editor field; the official XML carries it",
     "frm1702MX:txtPg1Pt2TitleofSignatory2": "no editor field; the official XML carries it"
-  },
-  "2307": {
-    "derived:payee_expiry_dd": "no editor field; the official XML carries it",
-    "derived:payee_expiry_mm": "no editor field; the official XML carries it",
-    "derived:payee_expiry_yyyy": "no editor field; the official XML carries it",
-    "derived:payee_issue_dd": "no editor field; the official XML carries it",
-    "derived:payee_issue_mm": "no editor field; the official XML carries it",
-    "derived:payee_issue_yyyy": "no editor field; the official XML carries it",
-    "derived:payor_expiry_dd": "no editor field; the official XML carries it",
-    "derived:payor_expiry_mm": "no editor field; the official XML carries it",
-    "derived:payor_expiry_yyyy": "no editor field; the official XML carries it",
-    "derived:payor_issue_dd": "no editor field; the official XML carries it",
-    "derived:payor_issue_mm": "no editor field; the official XML carries it",
-    "derived:payor_issue_yyyy": "no editor field; the official XML carries it",
-    "frm2307:txtPayeeSignatoryTaxAgentNo": "no editor field; the official XML carries it",
-    "frm2307:txtPayorSignatoryTaxAgentNo": "no editor field; the official XML carries it"
   }
 }

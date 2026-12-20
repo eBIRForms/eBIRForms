@@ -21,6 +21,10 @@
 //! A join is one editor key, a list of keys (the first takes a click on
 //! the box, every one lights it), or `{k, when}` entries that hold only
 //! while another box has the given value (1600WP's fixed ATC rows).
+//!
+//! `forms/print-box-notes.json` gives every printed box no editor field shows (the exceptions and `no_field`) the
+//! one-line note its guide box shows on hover, from the official program's own evidence; the schema carries it as
+//! `print_notes`.
 
 use std::sync::OnceLock;
 
@@ -62,7 +66,29 @@ pub(super) fn print_keys(code: &str) -> Map<String, Value> {
     map
 }
 
-/// Gives a built form its `print_keys` (none when neither file names any).
+/// `forms/print-box-notes.json`: `forms` (code -> families of `note`, `evidence` and `keys`).
+pub(super) fn notes() -> &'static Value {
+    static NOTES: OnceLock<Value> = OnceLock::new();
+    NOTES.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../../forms/print-box-notes.json"))
+            .expect("forms/print-box-notes.json is a JSON object")
+    })
+}
+
+/// A form's printed key -> note: what hovering a printed box no editor field shows says instead of leading to a field.
+pub(super) fn print_notes(code: &str) -> Map<String, Value> {
+    notes()["forms"][code]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|family| {
+            let note = family["note"].clone();
+            family["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).map(move |key| (key.to_string(), note.clone()))
+        })
+        .collect()
+}
+
+/// Gives a built form its `print_keys` and `print_notes` (each left out when its file names none).
 pub(super) fn attach(form: &mut Value) {
     let Some(code) = form["c"].as_str().map(super::normalize_code) else {
         return;
@@ -70,5 +96,9 @@ pub(super) fn attach(form: &mut Value) {
     let map = print_keys(&code);
     if !map.is_empty() {
         form["print_keys"] = Value::Object(map);
+    }
+    let notes = print_notes(&code);
+    if !notes.is_empty() {
+        form["print_notes"] = Value::Object(notes);
     }
 }

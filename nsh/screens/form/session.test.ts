@@ -657,20 +657,73 @@ test("preview click mapping: the TIN lights its four boxes, split options box al
   expect(s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
 });
 
-test("Form guide: a box the page does not draw (shut by another answer) gets no outline, and gets one once it opens", async () => {
+test("Form guide: a printed box another answer keeps shut leads to that answer with what opens it, and to its own field once open", async () => {
   const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 3, mode: "return" });
-  // Item 28 is not negative: its over-remittance choices are shut and the page draws none of them.
+  const row28 = s.itemIdForKey("frm1602Q:txt28")!;
+  // Item 28 is not negative: its over-remittance choices are shut; each printed box leads to item 28 and names what opens it.
   for (const [cell, key] of [["p1c118", "frm1602Q:OverRemittance1"], ["p1c119", "frm1602Q:OverRemittance2"], ["p1c117", "frm1602Q:OverRemittance3"]]) {
-    expect(s.resolvePreviewCell(cell, key)).toBe(null);
+    const gate = s.resolvePreviewCell(cell, key);
+    expect(gate?.rowId).toBe(row28);
+    expect(gate?.gate?.key).toBe(key);
+    expect(gate?.gate?.hint).toContain("item 28 below zero");
   }
-  expect(s.resolvePreviewCell("p1c113", "frm1602Q:txt28")).not.toBe(null);
-  // An over-remittance from the previous quarter makes item 28 negative: the choices are drawn and outlined.
+  const shut = s.resolvePreviewCell("p1c118", "frm1602Q:OverRemittance1")!;
+  expect(s.row(row28)().gateHint).toBe("");
+  expect(s.focusPreviewTarget(shut)).toBe(true);
+  expect(s.row(row28)().gateHint).toBe(shut.gate!.hint);
+  expect(s.rowHighlight(row28)().seq).toBeGreaterThan(0);
+  // An over-remittance from the previous quarter makes item 28 negative: the choices open, lead to themselves, and the hint goes.
   s.edit("frm1602Q:txt21", "5000");
   s.blur("frm1602Q:txt21");
   await s.idle();
   const refund = s.resolvePreviewCell("p1c118", "frm1602Q:OverRemittance1");
-  expect(refund).not.toBe(null);
+  expect(refund?.gate).toBe(undefined);
   expect(refund!.mode).toBe("single");
+  expect(s.row(row28)().gateHint).toBe("");
+  s.dispose();
+});
+
+test("Form guide: 1700 page 2's Part V boxes lead to their fields, locked ones too; Schedule 1's rows lead to Add row until added", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "1700", year: 2025, period: 0, mode: "return" });
+  for (let n = 42; n <= 59; n++) {
+    const a = s.resolvePreviewCell(`p2-${n}A`, `derived:amount_${n}A`);
+    expect([n, a?.focusKey, a?.gate]).toEqual([n, `frm1700:txtPg2I${n}A`, undefined]);
+    // Column B (the spouse) leads to its own field while the page draws it, else to the answer that opens it.
+    const b = s.resolvePreviewCell(`p2-${n}B`, `derived:amount_${n}B`);
+    expect([n, b !== null]).toEqual([n, true]);
+    expect([n, b!.gate ? b!.gate.key : b!.focusKey]).toEqual([n, `frm1700:txtPg2I${n}B`]);
+  }
+  const name1 = "frm1700:txtPg2I1PartVIEmployerName1";
+  const schedule = s.itemIdForKey(name1)!;
+  // No row added: row 1's printed boxes lead to the schedule's Add row (nothing prints there).
+  const empty = s.resolvePreviewCell("p2c73", name1);
+  expect(empty?.rowId).toBe(schedule);
+  expect(empty?.focusKey).toBe(`add-row:${schedule}`);
+  expect(empty?.scheduleRow).toBe(undefined);
+  // Row 1 added: its boxes open row 1; row 2's still lead to Add row.
+  s.edit(name1, "SAMPLE EMPLOYER");
+  s.blur(name1);
+  await s.idle();
+  const added = s.resolvePreviewCell("p2c73", name1);
+  expect(added?.scheduleRow).toBe(0);
+  expect(added?.focusKey).not.toBe(`add-row:${schedule}`);
+  expect(s.resolvePreviewCell("p2c78", "frm1700:txtPg2I2PartVIEmployerName1")?.focusKey).toBe(`add-row:${schedule}`);
+  s.dispose();
+});
+
+test("Form guide: 0605's No. of installment leads to item 18 until Installment is picked, then to its own field", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "0605", year: 2025, period: 1, mode: "return" });
+  const key = "frm0605:txtNumOfInstallment";
+  const row18 = s.itemIdForKey(key)!;
+  const shut = s.resolvePreviewCell("p1c46", key);
+  expect(shut?.rowId).toBe(row18);
+  expect(shut?.focusKey).toBe(`radio:${row18}`);
+  expect(shut?.gate?.hint).toMatch(/^Choose Installment on item 18 to fill /);
+  s.pickRadio("frm0605:itemModeOfPayment:_1");
+  await s.idle();
+  const open = s.resolvePreviewCell("p1c46", key);
+  expect(open?.gate).toBe(undefined);
+  expect(open?.focusKey).toBe(key);
   s.dispose();
 });
 
@@ -683,8 +736,10 @@ test("Form guide: 1602Q's printed name, address and relief lead to their fields,
   // Item 9's two printed lines lead to the address field.
   expect(s.resolvePreviewCell("p1c39", "derived:address_line1")?.focusKey).toBe("frm1602Q:txtAddress");
   expect(s.resolvePreviewCell("p1c40", "derived:line:address_line2")?.focusKey).toBe("frm1602Q:txtAddress");
-  // Item 13A's printed words lead to the relief choice once item 13 is Yes; while it is No the page draws no choice.
-  expect(s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify")).toBe(null);
+  // Item 13A's printed words lead to the relief choice once item 13 is Yes; while it is No they lead to item 13.
+  const relief = s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify");
+  expect(relief?.gate?.key).toBe("frm1602Q:lstSpecialTax");
+  expect(relief?.focusKey).toBe(`radio:${relief!.rowId}`);
   s.pickRadio("frm1602Q:OptSpecialTax1");
   await s.idle();
   expect(s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify")?.focusKey).toBe("frm1602Q:lstSpecialTax");
@@ -890,8 +945,8 @@ test("preview click mapping: a field of a multi-field row resolves to its own co
   expect(yes!.rowId).toBe("1:6");
   expect(yes!.focusKey).toBe("radio:1:6");
   expect(no!.focusKey).toBe("radio:1:6");
-  // 12A's box is drawn once item 12 is Yes (while No the page shuts it and the preview outlines nothing).
-  expect(s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify")).toBe(null);
+  // 12A's box leads to item 12's answer while item 12 is No, and to its own field once item 12 is Yes.
+  expect(s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify")?.gate?.hint).toMatch(/^Choose Yes on item 12 to fill /);
   s.pickRadio("frm2551Qv2018:taxTreaty_1");
   await s.idle();
   const specify = s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify");
@@ -946,11 +1001,13 @@ test("preview click mapping: a click into an Additional-details fold opens the f
   s.dispose();
 });
 
-test("preview click mapping: a filled schedule row is a union with its row index, an empty row is nothing", async () => {
+test("preview click mapping: a filled schedule row is a union with its row index, an empty row leads to Add row", async () => {
   // A period no other test of this file touches (they share the one database).
   const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 2024, period: 4, mode: "return" });
-  // Row 2 is empty: it is not a row on the form page yet (row 1 starts with PT010 picked).
-  expect(s.resolvePreviewCell("p2c26", "txtATCAmt2")).toBe(null);
+  // Row 2 is empty: it is not a row on the form page yet (row 1 starts with PT010 picked), so it leads to Add row.
+  const unadded = s.resolvePreviewCell("p2c26", "txtATCAmt2");
+  expect(unadded?.focusKey).toBe(`add-row:${unadded!.rowId}`);
+  expect(unadded?.scheduleRow).toBe(undefined);
   // Row 1's pre-picked ATC already makes it a row on the form page.
   expect(s.resolvePreviewCell("p2c15", "txtATCAmt1")).not.toBe(null);
   s.edit("txtATCAmt1", "10000");

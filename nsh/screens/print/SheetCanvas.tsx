@@ -4,6 +4,7 @@ import { Canvas, computed, effect, Path2D, pixelRatio, platform, signal, token, 
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, guideFocusFor, guidesCell, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
+import { Text } from "../../ui";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
@@ -702,8 +703,15 @@ export function SheetCanvas(props: {
   interactive?: () => boolean;
 }) {
   const hovered = signal<HoveredHighlight | null>(null);
+  // The box pressed last: it stays outlined when the press moves focus to the form window (the pointer leaves this one),
+  // until the pointer is over another box.
+  const pressed = signal<HoveredHighlight | null>(null);
+  const shown = (): HoveredHighlight | null => hovered() ?? pressed();
   effect(() => {
-    if (!props.interactive?.() && hovered() !== null) hovered.set(null);
+    if (!props.interactive?.()) {
+      if (hovered() !== null) hovered.set(null);
+      if (pressed() !== null) pressed.set(null);
+    }
   });
   // The field the form page focused: its boxes on this page stay outlined while Form guide is on.
   const guided = (): HoverRect[] => {
@@ -721,11 +729,27 @@ export function SheetCanvas(props: {
     }
     const hit = hitAt(e.position);
     if ((hit?.groupId ?? null) !== (hovered()?.groupId ?? null)) hovered.set(hit);
+    if (hit && pressed() !== null && hit.groupId !== pressed()!.groupId) pressed.set(null);
   };
   const press = (e: PressEvent) => {
     if (!props.interactive?.() || !props.previewKey) return;
     const hit = hitAt(e.position);
-    if (hit) focusPreviewTarget(props.previewKey, hit.target);
+    // The pressed box stays outlined (a touch screen has no hover); a box no editor field shows keeps its note up and
+    // leaves the form as it is, any other leads to its field.
+    hovered.set(hit);
+    pressed.set(hit);
+    if (hit && hit.target.note === undefined) focusPreviewTarget(props.previewKey, hit.target);
+  };
+  // Where a hovered box's note sits: under its box, kept inside the page.
+  const NOTE_W = 260;
+  const noteAt = (): { text: string; x: number; y: number } | null => {
+    const h = shown();
+    const r = h?.rects[0];
+    if (!h?.target.note || !r) return null;
+    const x = Math.max(0, Math.min(r.x, props.width - NOTE_W));
+    const below = r.y + r.h + 4;
+    const y = below + 40 > props.height ? Math.max(0, r.y - 44) : below;
+    return { text: h.target.note, x, y };
   };
   return (
     <View style={{ position: "relative", width: props.width, height: props.height }}>
@@ -751,9 +775,9 @@ export function SheetCanvas(props: {
           </Each>
         </View>
       </If>
-      <If when={hovered() !== null}>
+      <If when={shown() !== null}>
         <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
-          <Each of={hovered()?.rects ?? []} key={(r) => r.key}>
+          <Each of={shown()?.rects ?? []} key={(r) => r.key}>
             {(r) => (
               <View
                 testID="print-hover-box"
@@ -762,6 +786,15 @@ export function SheetCanvas(props: {
               />
             )}
           </Each>
+          <If when={noteAt() !== null}>
+            <View
+              testID="print-hover-note"
+              class="max-w-64 rounded-(--radius-ctl) border border-border bg-raised px-2 py-1 shadow-md"
+              style={{ position: "absolute", left: noteAt()?.x ?? 0, top: noteAt()?.y ?? 0, maxWidth: NOTE_W, pointerEvents: "none" }}
+            >
+              <Text variant="meta">{noteAt()?.text ?? ""}</Text>
+            </View>
+          </If>
         </View>
       </If>
     </View>

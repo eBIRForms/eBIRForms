@@ -271,6 +271,12 @@
      "derived:sched1_row2_name_line1": "frm1701:txtPg2IShed2a_2TPName",
      "derived:sched1_row2_name_line2": "frm1701:txtPg2IShed2a_2TPName"
     }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1701:txtPg1I9Address2": "frm1701:txtPg1I9Address"
+    }
    }
   ],
   "1701A": [
@@ -518,6 +524,13 @@
      "derived:year_end_yy1": "frm1702RT:txtPg1I2Year",
      "derived:year_end_yy2": "frm1702RT:txtPg1I2Year"
     }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1702RT:txtPg1Pt1I9Address2": "frm1702RT:txtPg1Pt1I9Address1",
+     "frm1702RT:txtPg1Pt1I9Address3": "frm1702RT:txtPg1Pt1I9Address1"
+    }
    }
   ],
   "1801": [
@@ -535,6 +548,12 @@
      "derived:transaction_dd": "frm2000OT:txtTransactionDate",
      "derived:transaction_mm": "frm2000OT:txtTransactionDate",
      "derived:transaction_yyyy": "frm2000OT:txtTransactionDate"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2000OT:txtAddress2": "frm2000OT:txtAddress"
     }
    }
   ],
@@ -583,6 +602,12 @@
       "frm2200C:txtPg1Pt1I10Email"
      ]
     }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2200C:txtPg1Pt1I8RegisteredAddress2": "frm2200C:txtPg1Pt1I8RegisteredAddress"
+    }
    }
   ],
   "2200P": [
@@ -608,6 +633,12 @@
       "frm2200P:txtPg1Pt1I8ContactNumber",
       "frm2200P:txtPg1Pt1I9Email"
      ]
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2200P:txtPg1Pt1I7RegisteredAddress2": "frm2200P:txtPg1Pt1I7RegisteredAddress"
     }
    }
   ],
@@ -649,6 +680,12 @@
      "derived:line:item11_province": "frm2200M:txtPg1Pt1I11Province",
      "derived:line:item11_city": "frm2200M:txtPg1Pt1I11City"
     }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2200M:txtPg1Pt1I7RegisteredAddress2": "frm2200M:txtPg1Pt1I7RegisteredAddress"
+    }
    }
   ],
   "2200AN": [
@@ -682,6 +719,12 @@
      "derived:rate4": "frm1600PT:txtPg1P2TaxRate4",
      "derived:rate5": "frm1600PT:txtPg1P2TaxRate5"
     }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1600PT:txtPg1Pt1I8RegisteredAddress2": "frm1600PT:txtPg1Pt1I8RegisteredAddress"
+    }
    }
   ],
   "1600VT": [
@@ -693,6 +736,12 @@
      "derived:rate3": "frm1600VT:txtPg1P2TaxRate3",
      "derived:rate4": "frm1600VT:txtPg1P2TaxRate4",
      "derived:rate5": "frm1600VT:txtPg1P2TaxRate5"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1600VT:txtPg1Pt1I8RegisteredAddress2": "frm1600VT:txtPg1Pt1I8RegisteredAddress"
     }
    }
   ],
@@ -713,35 +762,66 @@
       "txtEmail"
      ]
     }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2000:txtAddress2": "frm2000:txtAddress"
+    }
+   }
+  ],
+  "2552": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2552:txtPg1Pt1I7RegisteredAddress2": "frm2552:txtPg1Pt1I7RegisteredAddress"
+    }
+   }
+  ],
+  "1800": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1800v2018:txtRegAddress2": "frm1800v2018:txtRegAddress",
+     "frm1800v2018:txtResAddress2": "frm1800v2018:txtResAddress"
+    }
+   }
+  ],
+  "0619F": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm0619F:txtAddress2": "frm0619F:txtAddress"
+    }
+   }
+  ],
+  "1701Q": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1701q:txtAddress2": "frm1701q:txtAddress"
+    }
+   }
+  ],
+  "2307": [
+   {
+    "why": "Tax agent accreditation dates: print_map splits each signatory's date of issue and of expiry into its MM, DD and YYYY combs",
+    "keys": {
+     "derived:payor_issue_mm": "frm2307:txtPayorSignatoryDateIssue",
+     "derived:payor_issue_dd": "frm2307:txtPayorSignatoryDateIssue",
+     "derived:payor_issue_yyyy": "frm2307:txtPayorSignatoryDateIssue",
+     "derived:payor_expiry_mm": "frm2307:txtPayorSignatoryDateExpiry",
+     "derived:payor_expiry_dd": "frm2307:txtPayorSignatoryDateExpiry",
+     "derived:payor_expiry_yyyy": "frm2307:txtPayorSignatoryDateExpiry",
+     "derived:payee_issue_mm": "frm2307:txtPayeeSignatoryDateIssue",
+     "derived:payee_issue_dd": "frm2307:txtPayeeSignatoryDateIssue",
+     "derived:payee_issue_yyyy": "frm2307:txtPayeeSignatoryDateIssue",
+     "derived:payee_expiry_mm": "frm2307:txtPayeeSignatoryDateExpiry",
+     "derived:payee_expiry_dd": "frm2307:txtPayeeSignatoryDateExpiry",
+     "derived:payee_expiry_yyyy": "frm2307:txtPayeeSignatoryDateExpiry"
+    }
    }
   ]
  },
- "no_field": {
-  "2307": {
-   "why": "no editor field; the official XML carries it",
-   "keys": [
-    "frm2307:txtPayorSignatoryTaxAgentNo",
-    "frm2307:txtPayeeSignatoryTaxAgentNo",
-    "derived:payor_issue_mm",
-    "derived:payor_issue_dd",
-    "derived:payor_issue_yyyy",
-    "derived:payor_expiry_mm",
-    "derived:payor_expiry_dd",
-    "derived:payor_expiry_yyyy",
-    "derived:payee_issue_mm",
-    "derived:payee_issue_dd",
-    "derived:payee_issue_yyyy",
-    "derived:payee_expiry_mm",
-    "derived:payee_expiry_dd",
-    "derived:payee_expiry_yyyy"
-   ]
-  },
-  "1600WP": {
-   "why": "fixed by the form: item 11 always prints No",
-   "keys": [
-    "frm1600WP:SpecialLaw_1",
-    "frm1600WP:SpecialLaw_2"
-   ]
-  }
- }
+ "no_field": {}
 }

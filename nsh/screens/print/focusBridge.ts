@@ -16,6 +16,10 @@ export interface PreviewTarget {
   focusKey?: string;
   /** Optional 0-based schedule row index for Schedule 1 rows. */
   scheduleRow?: number;
+  /** The printed box's field is shut by another answer: rowId is that answer's row; the hint says what opens it. */
+  gate?: { key: string; hint: string };
+  /** A printed box no editor field shows: its guide box only shows this one-line note (rowId is ""), and a press leaves the form as it is. */
+  note?: string;
 }
 
 export interface PreviewFormBridge {

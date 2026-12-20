@@ -9,7 +9,7 @@
 //
 // Shared helpers for controls (masks, date text, money text) live in nsh/ui (applyMask, formatMoney, shownDate,
 // parseTypedDate, formatMDY, DATE_ERROR ...): import them from "../../../ui", never re-implement them here.
-import type { Accessor, JSX } from "nsh";
+import type { Accessor, JSX, ViewRef } from "nsh";
 
 // ---------------------------------------------------------------- what controls/index.tsx exports (B2)
 //
@@ -130,6 +130,8 @@ export interface FormSchema {
    * holds only while each `when` box has its value (1600WP prints a row on the fixed line of the ATC it picked).
    */
   print_keys?: Record<string, PrintKeyJoin>;
+  /** Printed key -> the note a printed box no editor field shows gives on hover (forms/print-box-notes.json). */
+  print_notes?: Record<string, string>;
 }
 
 /** One printed box's field, several fields, or fields that hold only while other boxes have given values. */
@@ -281,4 +283,6 @@ export interface ScheduleProps {
   locked: Accessor<boolean>;
   /** The row a print-preview click lit up (its pulse sequence restarts the fade), or null. */
   highlightedRow?: Accessor<{ row: number; seq: number } | null>;
+  /** Add row's control, for a print-preview click on a box of a row not added yet (it takes the keyboard). */
+  addRowRef?: (ref: ViewRef) => void;
 }

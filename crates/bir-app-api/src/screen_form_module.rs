@@ -3147,6 +3147,12 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
+    // A box the form fixes shows the value it files (1600WP item 11: No); the field map, XML and print are unchanged.
+    for (form, key, shown) in rows_withholding::FIXED_BY_FORM {
+        if form == kind.form_code() {
+            map.entry(key.to_string()).or_insert_with(|| shown.to_string());
+        }
+    }
     // A row family's row the upload leaves out still shows what the draft
     // holds: 1702RT writes its "(Add more...)" rows only once two or more
     // are saved, but a single row is already the filer's entry.
@@ -4087,6 +4093,9 @@ fn assigned_to_open(code: &str, key: &str) -> bool {
 /// A lock's reason as a filer reads it (see the NOTE_* texts), for
 /// `code`'s box `key`.
 fn lock_note_for(code: &str, key: &str, reason: &str) -> &'static str {
+    if rows_withholding::fixed_by_form(code, key) {
+        return rows_withholding::FIXED_BY_FORM_NOTE;
+    }
     if rows_withholding::preprinted(code, key) {
         return rows_withholding::PREPRINTED;
     }
@@ -4201,6 +4210,13 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
         .flat_map(|group| group.keys)
         .collect();
     keys.extend(rows_annual_corporate::notes_always(kind, draft));
+    // A box the form fixes holds its filed value, so the blank-only rule would never say why it is shut.
+    keys.extend(
+        rows_withholding::FIXED_BY_FORM
+            .iter()
+            .filter(|(form, _, _)| *form == kind.form_code())
+            .map(|(_, key, _)| key.to_string()),
+    );
     // 2551Q Item 16 is zero even while shut, so the blank-only note rule
     // would never say why. Its gate's sentence is drawn whenever it is shut.
     if kind == AgentFormKind::Form2551Q
@@ -4262,6 +4278,11 @@ fn opened_json(
     // computed penalty group not edited, and 1701Q's spouse penalties taken
     // off again): both bir-core's, the one computation `agent::fill` refuses.
     let mut locks = agent::locks(kind, &from_profile);
+    for (form, key, _) in rows_withholding::FIXED_BY_FORM {
+        if form == code {
+            locks.insert(key.to_string(), json!(rows_withholding::FIXED_BY_FORM_NOTE));
+        }
+    }
     agent::draft_locks(kind, &draft, &mut locks);
     let profile = agent::profile_keys(kind, &from_profile);
     let profile_edit = agent::profile_edit_keys(kind, &from_profile);
@@ -17784,6 +17805,115 @@ mod tests {
             .iter()
             .flat_map(|paper| paper.strips.iter())
             .any(|strip| strip.kind == kind)
+    }
+
+    /// 0605 item 18: the number of installments prints in the box before the printed "No. of Installment" (p1c46) while
+    /// Installment is chosen, and the official XML files it; Full Payment clears it from the print and the XML.
+    #[test]
+    fn form_0605_prints_the_number_of_installments_only_with_installment() {
+        const KEY: &str = "frm0605:txtNumOfInstallment";
+        setup_taxpayer_filing(&["0605"]);
+        // Saves the draft, reopens the stored return, prints it: the text in p1c46 and the reopened draft.
+        let printed_in_p1c46 = |draft: &Value| -> (String, Value) {
+            let saved = save("0605", draft);
+            assert!(saved["id"].as_i64().is_some(), "0605 saves");
+            let open = open_for(TIN, "0605", YEAR, 1);
+            let printed = call("screen_form_print", vec!["0605".into(), json(open["draft"].clone())]).unwrap();
+            let filled = bir_sheet::filled_for(&print_state_from(&printed)).expect("filled 0605 print");
+            let text = filled
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter())
+                .flat_map(|page| page.cells.iter())
+                .find(|cell| cell.cell.id == "p1c46")
+                .expect("0605 draws p1c46")
+                .runs
+                .iter()
+                .map(|run| run.text.text.as_str())
+                .collect::<String>()
+                .trim()
+                .to_string();
+            (text, open["draft"].clone())
+        };
+        let filed = |draft: &Value| -> String {
+            let typed: bir_core::forms::form_0605::Form0605Draft =
+                serde_json::from_value(draft.clone()).expect("0605 draft");
+            typed.to_bir_field_map().get(KEY).cloned().unwrap_or_default()
+        };
+        let opened = open_for(TIN, "0605", YEAR, 1);
+        let installment = fill("0605", &opened["draft"], json!({ "frm0605:itemModeOfPayment:_1": "true" }));
+        let three = fill("0605", &installment["draft"], json!({ KEY: "3" }));
+        assert_eq!(three["values"][KEY], "3", "the number field takes 3 once Installment is chosen");
+        let (printed, stored) = printed_in_p1c46(&three["draft"]);
+        assert_eq!(printed, "3");
+        assert_eq!(filed(&stored), "3");
+        let full = fill("0605", &stored, json!({ "frm0605:itemModeOfPayment:_3": "true" }));
+        let (printed, stored) = printed_in_p1c46(&full["draft"]);
+        assert_eq!(printed, "", "Full Payment prints no number");
+        assert_eq!(filed(&stored), "", "Full Payment files no number");
+    }
+
+    /// 2307's tax agent accreditation (payor and payee: number, date of issue, date of expiry) is entered on the page,
+    /// saved, printed in its boxes (the dates in their MM, DD and YYYY combs) and written to the certificate's field map.
+    #[test]
+    fn form_2307_enters_prints_and_files_the_tax_agent_accreditation() {
+        setup_taxpayer_filing(&["2307"]);
+        let entries = json!({
+            "frm2307:txtPayorSignatoryTaxAgentNo": "TA-PAYOR-001",
+            "frm2307:txtPayorSignatoryDateIssue": "01/15/2025",
+            "frm2307:txtPayorSignatoryDateExpiry": "01/15/2028",
+            "frm2307:txtPayeeSignatoryTaxAgentNo": "TA-PAYEE-002",
+            "frm2307:txtPayeeSignatoryDateIssue": "02/20/2025",
+            "frm2307:txtPayeeSignatoryDateExpiry": "02/20/2028",
+        });
+        let opened = open_for(TIN, "2307", YEAR, 1);
+        let filled = fill("2307", &opened["draft"], entries.clone());
+        for (key, value) in entries.as_object().expect("entries") {
+            assert_eq!(&filled["values"][key], value, "the page takes {key}");
+        }
+        let saved = save("2307", &filled["draft"]);
+        assert!(saved["id"].as_i64().is_some(), "2307 saves");
+        let stored = open_for(TIN, "2307", YEAR, 1);
+        let printed = call("screen_form_print", vec!["2307".into(), json(stored["draft"].clone())]).unwrap();
+        let filled_sheet = bir_sheet::filled_for(&print_state_from(&printed)).expect("filled 2307 print");
+        let text_of = |key: &str| -> String {
+            filled_sheet
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter())
+                .flat_map(|page| page.cells.iter())
+                .filter(|cell| cell.cell.writer_key == key)
+                .flat_map(|cell| cell.runs.iter().map(|run| run.text.text.clone()))
+                .collect::<String>()
+                .trim()
+                .to_string()
+        };
+        assert_eq!(text_of("frm2307:txtPayorSignatoryTaxAgentNo"), "TA-PAYOR-001");
+        assert_eq!(text_of("frm2307:txtPayeeSignatoryTaxAgentNo"), "TA-PAYEE-002");
+        for (key, shown) in [
+            ("derived:payor_issue_mm", "01"),
+            ("derived:payor_issue_dd", "15"),
+            ("derived:payor_issue_yyyy", "2025"),
+            ("derived:payor_expiry_yyyy", "2028"),
+            ("derived:payee_issue_mm", "02"),
+            ("derived:payee_issue_dd", "20"),
+            ("derived:payee_expiry_yyyy", "2028"),
+        ] {
+            assert_eq!(text_of(key), shown, "{key} prints");
+        }
+        let typed: bir_core::forms::form_2307::Form2307Draft =
+            serde_json::from_value(stored["draft"].clone()).expect("2307 draft");
+        let map = bir_core::forms::TypedBirForm::to_bir_field_map(&typed);
+        assert_eq!(map.get("frm2307:txtPayorSignatoryTaxAgentNo").map(String::as_str), Some("TA-PAYOR-001"));
+        assert_eq!(map.get("frm2307:txtPayeeSignatoryTaxAgentNo").map(String::as_str), Some("TA-PAYEE-002"));
+        for key in [
+            "frm2307:txtPayorSignatoryDateIssue",
+            "frm2307:txtPayorSignatoryDateExpiry",
+            "frm2307:txtPayeeSignatoryDateIssue",
+            "frm2307:txtPayeeSignatoryDateExpiry",
+        ] {
+            assert!(map.get(key).is_some_and(|value| !value.trim().is_empty()), "{key} is filed");
+        }
     }
 
     /// The window key is the saved draft's id, never the form-and-period or taxpayer identity: two

@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 1700: Part V items 42 to 59 lead to their fields (locked ones too); Schedule 1's rows lead to Add row until added, then open the row.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 0,
+  "code": "1700"
+ },
+ "recipes": [
+  {
+   "name": "setup-1700",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "guide-1700",
+   "file": "form-guide-1700-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

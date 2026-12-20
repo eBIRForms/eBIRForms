@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 1600WP: item 11 leads to its choice; every Part II box (WB lines, items 12 to 16, the attachment) shows a guide box.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Sample Dummy Corporation",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 1,
+  "code": "1600WP"
+ },
+ "recipes": [
+  {
+   "name": "setup-1600wp",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "guide-1600wp",
+   "file": "form-guide-1600wp-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

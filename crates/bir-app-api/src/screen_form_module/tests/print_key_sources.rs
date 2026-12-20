@@ -633,3 +633,193 @@ fn every_printed_box_leads_to_a_drawn_field_or_is_an_exception() {
     assert_eq!(forms, 44, "every form");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// The keys a printed box's join (or the box itself) shows.
+fn join_targets(value: &Value) -> Vec<String> {
+    match value {
+        Value::String(key) => vec![key.clone()],
+        Value::Array(entries) => entries
+            .iter()
+            .filter_map(|entry| entry.as_str().map(str::to_string).or_else(|| entry["k"].as_str().map(str::to_string)))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+#[ignore = "writes forms/print-gaps.json: every drawn field the official XML carries that no printed box shows (cargo test -p bir-app-api write_print_gaps -- --ignored)"]
+fn write_print_gaps() {
+    setup();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let mut out = Map::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let Some(form) = schema_entry(code) else { continue };
+        let shown = shown_fields(form);
+        let xml = official_xml_keys(code);
+        let cells = printed_cells(code);
+        let mut mapped: BTreeSet<String> = cells.keys().cloned().collect();
+        for (printed, join) in print_keys::print_keys(code) {
+            if cells.contains_key(&printed) {
+                mapped.extend(join_targets(&join));
+            }
+        }
+        // The official program's reason a key has no box (the sheet's not_joined), by key.
+        let mut official: BTreeMap<String, String> = BTreeMap::new();
+        if let Some(slug) = crate::bir_module::print_slug_for(code) {
+            let path = format!("{root}/sheets/{slug}.json");
+            if let Ok(text) = std::fs::read_to_string(&path) {
+                let sheet: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                for row in sheet["writer_cells"]["not_joined"].as_array().into_iter().flatten() {
+                    let reason = row["reason"].as_str().unwrap_or_default().to_string();
+                    for key in row["writer_keys"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                        official.insert(key.to_string(), reason.clone());
+                    }
+                    if let Some(key) = row["writer_key"].as_str() {
+                        official.insert(key.to_string(), reason.clone());
+                    }
+                }
+            }
+        }
+        let candidates: Vec<&String> = shown
+            .keys()
+            .filter(|key| {
+                let base = key.split('#').next().unwrap_or(key);
+                xml.contains(base) && !mapped.contains(*key) && !mapped.contains(base)
+            })
+            .collect();
+        if candidates.is_empty() {
+            continue;
+        }
+        let every_key: BTreeSet<String> = shown.keys().cloned().collect();
+        let mut found: BTreeMap<String, Value> = BTreeMap::new();
+        for draft in sample_drafts(code) {
+            let Some(base) = print_of(kind, &draft) else { continue };
+            let values: BTreeMap<String, String> = values_json(kind, &draft)
+                .ok()
+                .and_then(|values| values.as_object().cloned())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(key, value)| Some((key, value.as_str()?.to_string())))
+                .collect();
+            for key in &candidates {
+                if found.get(*key).is_some_and(|seen| seen["status"] == "moves a printed box") {
+                    continue;
+                }
+                let field = &shown[*key];
+                let current = values.get(*key).map(String::as_str).unwrap_or_default();
+                let mut status = json!({"status": "never moves a printed box"});
+                let mut tried = false;
+                for typed in trials(field, current) {
+                    let mut changed = draft.clone();
+                    let edits = Map::from_iter([((*key).clone(), json!(typed))]);
+                    let Ok(rejected) = apply_screen_edits(kind, &mut changed, &edits, true, &every_key) else { continue };
+                    if let Some(why) = rejected.get(*key) {
+                        if !tried {
+                            status = json!({"status": "refused", "why": why});
+                        }
+                        continue;
+                    }
+                    tried = true;
+                    let Some(after) = print_of(kind, &changed) else { continue };
+                    let moved: Vec<&String> = cells.keys().filter(|printed| base.get(*printed) != after.get(*printed)).collect();
+                    if !moved.is_empty() {
+                        status = json!({"status": "moves a printed box", "boxes": moved});
+                        break;
+                    }
+                    status = json!({"status": "never moves a printed box"});
+                }
+                let keep = match found.get(*key) {
+                    None => true,
+                    Some(seen) => seen["status"] == "refused" && status["status"] != "refused",
+                };
+                if keep {
+                    found.insert((*key).clone(), status);
+                }
+            }
+        }
+        let mut entries = Map::new();
+        for key in candidates {
+            let mut entry = found.remove(key).unwrap_or_else(|| json!({"status": "no sample"}));
+            let field = &shown[key];
+            entry["label"] = field["l"].clone();
+            entry["type"] = field["t"].clone();
+            if let Some(reason) = official.get(key.split('#').next().unwrap_or(key)) {
+                entry["official_reason"] = json!(reason);
+            }
+            entries.insert(key.clone(), entry);
+        }
+        out.insert(code.to_string(), Value::Object(entries));
+    }
+    let path = format!("{root}/forms/print-gaps.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(out)).unwrap() + "\n").unwrap();
+}
+
+const PRINT_BOXES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../forms/print-boxes.json");
+
+/// Every box each form's sheet prints a value into, for the form guide's coverage test (nsh reads it; the sheets are
+/// too large to load there): form code -> [[cell id, writer key, page]], in sheet order.
+fn print_boxes() -> Value {
+    let mut out = Map::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let Some(slug) = crate::bir_module::print_slug_for(code) else { continue };
+        let sheet = bir_sheet::embedded_sheet(slug).unwrap_or_else(|error| panic!("{code} sheet: {error}"));
+        let mut boxes = Vec::new();
+        let mut page_no = 0;
+        for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
+            page_no += 1;
+            for cell in &page.cells {
+                if !cell.writer_key.is_empty() {
+                    boxes.push(json!([cell.id, cell.writer_key, page_no]));
+                }
+            }
+        }
+        out.insert(code.to_string(), Value::Array(boxes));
+    }
+    Value::Object(out)
+}
+
+#[test]
+#[ignore = "writes forms/print-boxes.json from the sheets (cargo test -p bir-app-api write_print_boxes -- --ignored)"]
+fn write_print_boxes() {
+    std::fs::write(PRINT_BOXES, serde_json::to_string(&print_boxes()).unwrap() + "\n").unwrap();
+}
+
+#[test]
+fn print_boxes_match_the_sheets() {
+    let committed: Value = serde_json::from_str(&std::fs::read_to_string(PRINT_BOXES).expect("forms/print-boxes.json")).expect("JSON");
+    assert!(committed == print_boxes(), "forms/print-boxes.json is stale: run write_print_boxes");
+}
+
+
+/// Every printed box no editor field shows (an exception or a `no_field` key) has a note in forms/print-box-notes.json,
+/// and every note belongs to such a box: a printed box never shows nothing on hover.
+#[test]
+fn print_box_notes_cover_every_unfilled_box() {
+    let exceptions: Value = serde_json::from_str(include_str!("../../../../../forms/print-key-exceptions.json"))
+        .expect("forms/print-key-exceptions.json");
+    let mut wrong = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let mut unfilled: std::collections::BTreeSet<String> =
+            exceptions[code].as_object().into_iter().flatten().map(|(key, _)| key.clone()).collect();
+        unfilled.extend(
+            print_keys::joins()["no_field"][code]["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string),
+        );
+        let notes = print_keys::print_notes(code);
+        for key in &unfilled {
+            match notes.get(key).and_then(Value::as_str) {
+                Some(note) if !note.trim().is_empty() => {}
+                _ => wrong.push(format!("{code}: {key} has no note")),
+            }
+        }
+        for key in notes.keys().filter(|key| !unfilled.contains(*key)) {
+            wrong.push(format!("{code}: {key} has a note but leads to a field"));
+        }
+        if !notes.is_empty() {
+            assert_eq!(schema_entry(code).expect("a schema")["print_notes"], Value::Object(notes), "{code}: the schema carries its notes");
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

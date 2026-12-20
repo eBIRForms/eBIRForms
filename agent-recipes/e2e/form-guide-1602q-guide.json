@@ -52,29 +52,41 @@
    ]
   },
   {
-   "id": "focus-item9-address",
+   "id": "front-focus-item9-address",
    "op": "click",
-   "target": "fp-frm1602Q:txtAddress",
+   "target": "print-zoom-100",
    "needs": [
     "guide-on"
    ]
   },
   {
-   "id": "lit-item9-address-p1c39",
+   "id": "front-focus-item9-address-loaded",
    "op": "wait_until",
-   "target": "print-guide-p1c39",
-   "timeout_ms": 8000,
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
    "needs": [
-    "focus-item9-address"
+    "front-focus-item9-address"
    ]
   },
   {
-   "id": "lit-item9-address-p1c40",
-   "op": "wait_until",
-   "target": "print-guide-p1c40",
-   "timeout_ms": 8000,
+   "id": "show-focus-item9-address",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 291
+   },
    "needs": [
-    "lit-item9-address-p1c39"
+    "front-focus-item9-address-loaded"
+   ]
+  },
+  {
+   "id": "lit-item9-address-p1c39-profile-box-shot",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "show-focus-item9-address"
    ]
   },
   {
@@ -83,24 +95,45 @@
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "lit-item9-address-p1c40"
+    "lit-item9-address-p1c39-profile-box-shot"
    ]
   },
   {
-   "id": "focus-item13a-relief",
+   "id": "front-focus-item13a-relief",
    "op": "click",
-   "target": "fp-frm1602Q:lstSpecialTax",
+   "target": "print-zoom-100",
    "needs": [
     "shot-1-item9-address"
    ]
   },
   {
-   "id": "lit-item13a-relief-p1c52",
+   "id": "front-focus-item13a-relief-loaded",
    "op": "wait_until",
-   "target": "print-guide-p1c52",
-   "timeout_ms": 8000,
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
    "needs": [
-    "focus-item13a-relief"
+    "front-focus-item13a-relief"
+   ]
+  },
+  {
+   "id": "show-focus-item13a-relief",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 590,
+    "y": 377
+   },
+   "needs": [
+    "front-focus-item13a-relief-loaded"
+   ]
+  },
+  {
+   "id": "item13a-gate-shot",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "show-focus-item13a-relief"
    ]
   },
   {
@@ -109,33 +142,45 @@
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "lit-item13a-relief-p1c52"
+    "item13a-gate-shot"
    ]
   },
   {
-   "id": "close-relief",
-   "op": "key",
-   "target": "fp-frm1602Q:lstSpecialTax",
-   "key": "Escape",
+   "id": "front-focus-item28-positive",
+   "op": "click",
+   "target": "print-zoom-100",
    "needs": [
     "shot-2-item13a-relief"
    ]
   },
   {
-   "id": "focus-item28-positive",
-   "op": "click",
-   "target": "fp-frm1602Q:txt28",
+   "id": "front-focus-item28-positive-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
    "needs": [
-    "close-relief"
+    "front-focus-item28-positive"
    ]
   },
   {
-   "id": "lit-item28-positive-p1c113",
-   "op": "wait_until",
-   "target": "print-guide-p1c113",
-   "timeout_ms": 8000,
+   "id": "show-focus-item28-positive",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 589,
+    "y": 722
+   },
    "needs": [
-    "focus-item28-positive"
+    "front-focus-item28-positive-loaded"
+   ]
+  },
+  {
+   "id": "item28-press-shot",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "show-focus-item28-positive"
    ]
   },
   {
@@ -144,7 +189,7 @@
    "target": "print-guide-p1c118",
    "exists": false,
    "needs": [
-    "lit-item28-positive-p1c113"
+    "item28-press-shot"
    ]
   },
   {
@@ -157,13 +202,42 @@
    ]
   },
   {
+   "id": "front-show-item21",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-3-item28-not-negative-no-choice-box"
+   ]
+  },
+  {
+   "id": "front-show-item21-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-show-item21"
+   ]
+  },
+  {
+   "id": "show-item21",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 589,
+    "y": 569
+   },
+   "needs": [
+    "front-show-item21-loaded"
+   ]
+  },
+  {
    "id": "type-item21",
    "op": "type",
    "target": "fp-frm1602Q:txt21",
    "text": "50000000",
    "key_delay_ms": 25,
    "needs": [
-    "shot-3-item28-not-negative-no-choice-box"
+    "show-item21"
    ]
   },
   {
@@ -193,12 +267,20 @@
    ]
   },
   {
-   "id": "lit-item28-negative-p1c118",
-   "op": "wait_until",
-   "target": "print-guide-p1c118",
-   "timeout_ms": 8000,
+   "id": "front-item28-negative",
+   "op": "click",
+   "target": "print-zoom-100",
    "needs": [
     "focus-item28-negative"
+   ]
+  },
+  {
+   "id": "item28-negative-shot",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-item28-negative"
    ]
   },
   {
@@ -207,24 +289,45 @@
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "lit-item28-negative-p1c118"
+    "item28-negative-shot"
    ]
   },
   {
-   "id": "focus-item8-name",
+   "id": "front-focus-item8-name",
    "op": "click",
-   "target": "fp-frm1602Q:txtTaxpayerName",
+   "target": "print-zoom-100",
    "needs": [
     "shot-4-item28-negative-choice-box"
    ]
   },
   {
-   "id": "lit-item8-name-p1c37",
+   "id": "front-focus-item8-name-loaded",
    "op": "wait_until",
-   "target": "print-guide-p1c37",
-   "timeout_ms": 8000,
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
    "needs": [
-    "focus-item8-name"
+    "front-focus-item8-name"
+   ]
+  },
+  {
+   "id": "show-focus-item8-name",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 257
+   },
+   "needs": [
+    "front-focus-item8-name-loaded"
+   ]
+  },
+  {
+   "id": "lit-item8-name-p1c37-profile-box-shot",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "show-focus-item8-name"
    ]
   },
   {
@@ -233,7 +336,7 @@
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "lit-item8-name-p1c37"
+    "lit-item8-name-p1c37-profile-box-shot"
    ]
   },
   {
@@ -246,21 +349,12 @@
    ]
   },
   {
-   "id": "page2-name-lit",
-   "op": "wait_until",
-   "target": "print-guide-p2c6",
-   "timeout_ms": 8000,
-   "needs": [
-    "scroll-page2"
-   ]
-  },
-  {
    "id": "shot-6-item8-page2-header-name",
    "op": "assert",
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "page2-name-lit"
+    "scroll-page2"
    ]
   },
   {

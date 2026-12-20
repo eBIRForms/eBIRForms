@@ -222,6 +222,9 @@ export interface RowInfo {
   tucked: boolean;
   /** The "Additional details" fold is open: the filer opened it, or a shown message, fact card or to-do step points inside (B10). */
   moreOpen: boolean;
+  /** A click on a printed box this row's answer keeps shut: what opens it ("Choose Installment on item 18 to fill …"), until
+   *  the box opens or another printed box is clicked; "" otherwise. */
+  gateHint: string;
   /** Fact cards on this row. */
   asks: AskCard[];
   askSaved: string;
@@ -482,6 +485,8 @@ interface St {
   saveState: SaveState;
   electionReady: IncomeTaxElectionReadiness | null | undefined;
   moreOpen: Set<string>;
+  /** The gate a click on a shut printed box led to: its row, the shut box and the hint (cleared by the next click). */
+  gateHint: { rowId: string; key: string; text: string } | null;
 }
 
 function freshState(target: FormTarget): St {
@@ -502,7 +507,7 @@ function freshState(target: FormTarget): St {
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
     editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
     touched: new Set(), showAll: false, previewOpen: false, printed: new Set(), overlay: null, saveState: { state: "idle" },
-    electionReady: undefined, moreOpen: new Set(),
+    electionReady: undefined, moreOpen: new Set(), gateHint: null,
   };
 }
 
@@ -3137,7 +3142,7 @@ export class FormSession {
     }
     const fs = it.f || [];
     const radios = fs.filter((f) => f.t === "radio");
-    if (radios.length && radios.every((f) => shut(f.k, f.c)) && !radios.some((f) => ticked(s.values[f.k])) && !radios.some((f) => waits(f.k))) note(radios[0].k);
+    if (radios.length && radios.every((f) => shut(f.k, f.c)) && (radios.some((f) => always(f.k)) || !radios.some((f) => ticked(s.values[f.k]))) && !radios.some((f) => waits(f.k))) note(radios[0].k);
     for (const f of fs) {
       if (f.t === "radio" || !shut(f.k, f.c) || waits(f.k)) continue;
       if (always(f.k) || (f.t === "chk" ? !ticked(s.values[f.k]) : blankText(f.k, f.t))) note(f.k);
@@ -3832,22 +3837,28 @@ export class FormSession {
   }
 
   /** What a print-preview cell maps to on this page, or null when it has no counterpart here:
-   *  fields with no form-page box never show a bounding box on the preview. */
+   *  fields with no form-page box never show a bounding box on the preview. A box whose fields another answer keeps
+   *  shut leads to that answer's row, with the hint that names what opens it (gateTarget). */
+  /** A printed box no editor field shows: a guide box with its note only (forms/print-box-notes.json). */
+  private noteTarget(writerKey: string): PreviewTarget | null {
+    const note = this.schema?.print_notes?.[writerKey];
+    return note ? { groupId: `note:${writerKey}`, mode: "single", rowId: "", note } : null;
+  }
+
   resolvePreviewCell(cellId: string, writerKey: string): PreviewTarget | null {
     if (!this.schema || this.disposed) return null;
-    // The first field the box prints that the page shows now (a place comb whose city is open while its region is not).
-    const resolvedKey = this.editorKeysOf(writerKey).find((key) => {
+    const keys = this.editorKeysOf(writerKey);
+    // The first field the box prints that the page shows now (a place comb whose city is open while its region is not);
+    // a schedule's cell whatever its state (a row not added yet leads to Add row, below).
+    const resolvedKey = keys.find((key) => {
       const row = this.keyIndex.get(key);
-      return row !== undefined && !this.row(row)().hidden && !this.hiddenBox(key);
+      return row !== undefined && !this.row(row)().hidden && (!this.hiddenBox(key) || Boolean(this.items.get(row)?.rows));
     }) ?? null;
-    if (resolvedKey === null) return null;
+    if (resolvedKey === null) return this.gateTarget(keys) ?? this.unheldJoinTarget(writerKey) ?? this.noteTarget(writerKey);
     const rowId = this.keyIndex.get(resolvedKey);
     if (!rowId) return null;
     const item = this.items.get(rowId);
     if (!item || this.row(rowId)().hidden) return null;
-    // A box another answer keeps shut draws nothing on the page (item 28's over-remittance choices while item 28 is
-    // not negative): the preview outlines nothing for it.
-    if (this.hiddenBox(resolvedKey)) return null;
 
     // A schedule table's row: the whole printed row is one bounding box.
     if (item.rows && item.keys) {
@@ -3863,7 +3874,8 @@ export class FormSession {
         if (col.t === "sel" && (v === "0" || v.startsWith("catalog:"))) return false;
         return !emptyCell(v, col.t);
       });
-      if (!exists) return null;
+      // A row not added yet prints nothing (G4), but its boxes still lead to the schedule: its Add row takes the keyboard.
+      if (!exists) return { groupId: `sched:${rowId}:${scheduleRow}`, mode: "union", rowId, focusKey: `add-row:${rowId}` };
       return { groupId: `sched:${rowId}:${scheduleRow}`, mode: "union", rowId, focusKey: item.keys[scheduleRow][0], scheduleRow };
     }
 
@@ -3895,6 +3907,71 @@ export class FormSession {
     // Everything else: single cells get one tight box; multi-cell fields (a two-line
     // address, a Rule 6 specify + its continuation band) light up together.
     return { groupId: `key:${resolvedKey}`, mode: "multi", rowId, focusKey: resolvedKey };
+  }
+
+  /**
+   * A printed box every field of which another answer keeps shut (0605's No. of Installment until item 18 is Installment,
+   * 1602Q's over-remittance choices until item 28 is negative): it leads to the answer that opens it. The gate is the
+   * shut field's own row while that row is drawn (its other boxes hold the answer), else the row the field's tag names
+   * ("Needs item 13 = Yes", "Needs Amended Return = Yes"), else the nearest drawn row above. The hint is built from the
+   * tag (forms/condition-labels.json, the reviewed words of forms/conditions.json) and the field's label.
+   */
+  private gateTarget(keys: string[]): PreviewTarget | null {
+    const shut = keys.find((k) => this.keyIndex.has(k) && this.hiddenBox(k));
+    if (!shut) return null;
+    const own = this.keyIndex.get(shut)!;
+    const tag = this.st.off[shut] || "";
+    const rowId = this.row(own)().hidden ? this.gateRowFor(own, tag) : own;
+    const item = rowId ? this.items.get(rowId) : undefined;
+    if (!rowId || !item) return null;
+    const open = (item.f || []).map((f) => f.k).find((k) => !this.hiddenBox(k));
+    const focusKey = open ? splitOptionKey(item, rowId, open) ?? open : item.f?.[0]?.k;
+    return { groupId: `gate:${shut}`, mode: "multi", rowId, focusKey, gate: { key: shut, hint: this.gateHint(shut, tag) } };
+  }
+
+  /**
+   * A printed box whose join holds for no field now (1600WP's WB191 line before any row of the ATC table picks WB191):
+   * it leads to the table its join reads, where Add row takes the keyboard; a join to plain fields leads to the first.
+   */
+  private unheldJoinTarget(writerKey: string): PreviewTarget | null {
+    const join = this.schema?.print_keys?.[writerKey];
+    if (!join || typeof join === "string") return null;
+    const key = join.map((entry) => (typeof entry === "string" ? entry : entry.k)).find((k) => this.keyIndex.has(k));
+    const rowId = key ? this.keyIndex.get(key) : undefined;
+    const item = rowId ? this.items.get(rowId) : undefined;
+    if (!key || !rowId || !item || this.row(rowId)().hidden) return null;
+    if (item.rows) return { groupId: `join:${writerKey}`, mode: "multi", rowId, focusKey: `add-row:${rowId}` };
+    return { groupId: `join:${writerKey}`, mode: "multi", rowId, focusKey: splitOptionKey(item, rowId, key) ?? key };
+  }
+
+  /** The drawn row a shut field's tag names, in form order: an item number, Amended Return, else the nearest drawn row above. */
+  private gateRowFor(own: string, tag: string): string | null {
+    const ids = [...this.items.keys()].filter((id) => !this.row(id)().hidden);
+    const before = ids.filter((id) => this.rowOrder(id) < this.rowOrder(own));
+    const no = /\bitem (\d+[A-Za-z]?)\b/i.exec(tag)?.[1]?.toUpperCase();
+    const named = no
+      ? (id: string) => String(this.items.get(id)?.no ?? "").toUpperCase() === no
+      : /amended return/i.test(tag) ? (id: string) => /amended/i.test(this.items.get(id)?.l ?? "") : null;
+    if (named) {
+      const samePart = (id: string) => id.split(":")[0] === own.split(":")[0];
+      const hit = [...before].reverse().find((id) => named(id) && samePart(id)) ?? [...before].reverse().find(named) ?? ids.find(named);
+      if (hit) return hit;
+    }
+    return before[before.length - 1] ?? null;
+  }
+
+  private rowOrder(id: string): number {
+    const [pi, ii] = id.split(":").map(Number);
+    return pi * 100000 + ii;
+  }
+
+  /** "Choose Installment on item 18 to fill No. of installment.": the tag's one answer, else the tag itself. */
+  private gateHint(key: string, tag: string): string {
+    const field = this.fieldOf.get(key);
+    const what = field?.l?.trim() || "this box";
+    const one = /^Needs ([^=,]+?) = ([^=,]+)$/.exec(tag);
+    if (one && !/ and /.test(one[2])) return `Choose ${one[2]} on ${one[1]} to fill ${what}.`;
+    return tag ? `${tag} to fill ${what}.` : `Another answer opens ${what}.`;
   }
 
   /**
@@ -3966,6 +4043,7 @@ export class FormSession {
    *  fold (2551Q's Schedule 1 ATC boxes) shows only with the fold open, so the click opens it —
    *  before the reveal starts, so the control is there to focus and to pulse when the scroll lands. */
   focusPreviewTarget(target: PreviewTarget): boolean {
+    if (target.note !== undefined) return false;
     const pi = Number(target.rowId.split(":")[0]);
     if (!this.schema?.parts[pi]) return false;
     const it = this.items.get(target.rowId);
@@ -3973,6 +4051,7 @@ export class FormSession {
       this.st.moreOpen.add(target.rowId);
       this.publish();
     }
+    this.st.gateHint = target.gate ? { rowId: target.rowId, key: target.gate.key, text: target.gate.hint } : null;
     this.revealTarget(pi, target.rowId, target.focusKey, target.scheduleRow, true);
     this.pulsePreviewHighlight(target.rowId, target.scheduleRow, target.focusKey);
     return true;
@@ -5273,6 +5352,7 @@ export class FormSession {
       canEdit: editKeys.length > 0 && s.editable,
       editing: editingHere,
       profileAsk: s.profileAskMsg[id] ?? null,
+      gateHint: s.gateHint?.rowId === id && this.hiddenBox(s.gateHint.key) ? s.gateHint.text : "",
       penalty: penalty ? (penaltyOpen ? "computed" : "edit") : null,
       tucked,
       moreOpen: s.moreOpen.has(id) || pointed,

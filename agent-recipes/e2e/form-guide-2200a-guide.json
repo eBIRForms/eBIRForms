@@ -52,29 +52,41 @@
    ]
   },
   {
-   "id": "focus-production-city",
+   "id": "front-focus-production-city",
    "op": "click",
-   "target": "fp-frm2200Av2020:prodCity",
+   "target": "print-zoom-100",
    "needs": [
     "guide-on"
    ]
   },
   {
-   "id": "lit-production-city-p1c39",
+   "id": "front-focus-production-city-loaded",
    "op": "wait_until",
-   "target": "print-guide-p1c39",
-   "timeout_ms": 8000,
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
    "needs": [
-    "focus-production-city"
+    "front-focus-production-city"
    ]
   },
   {
-   "id": "removal-not-lit",
-   "op": "assert",
-   "target": "print-guide-p1c44",
-   "exists": false,
+   "id": "show-focus-production-city",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 343
+   },
    "needs": [
-    "lit-production-city-p1c39"
+    "front-focus-production-city-loaded"
+   ]
+  },
+  {
+   "id": "lit-production-city-p1c39",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "show-focus-production-city"
    ]
   },
   {
@@ -83,24 +95,45 @@
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "removal-not-lit"
+    "lit-production-city-p1c39"
    ]
   },
   {
-   "id": "focus-removal-region",
+   "id": "front-focus-removal-region",
    "op": "click",
-   "target": "fp-frm2200Av2020:remRegion",
+   "target": "print-zoom-100",
    "needs": [
     "shot-1-production-city"
    ]
   },
   {
+   "id": "front-focus-removal-region-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-focus-removal-region"
+   ]
+  },
+  {
+   "id": "show-focus-removal-region",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 397,
+    "y": 389
+   },
+   "needs": [
+    "front-focus-removal-region-loaded"
+   ]
+  },
+  {
    "id": "lit-removal-region-p1c44",
    "op": "wait_until",
-   "target": "print-guide-p1c44",
-   "timeout_ms": 8000,
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
    "needs": [
-    "focus-removal-region"
+    "show-focus-removal-region"
    ]
   },
   {
