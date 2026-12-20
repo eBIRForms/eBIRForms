@@ -81,16 +81,14 @@ fn changed_lists<'a>(before: &'a Value, after: &'a Value, out: &mut Vec<Changed<
             }
         }
         (Value::Array(old_rows), Value::Array(new_rows))
-            if old_rows.iter().chain(new_rows).any(Value::is_object) =>
+            if old_rows.iter().chain(new_rows).any(Value::is_object)
+                && (old_rows.len() != new_rows.len()
+                    || old_rows
+                        .iter()
+                        .zip(new_rows)
+                        .any(|(old, new)| !same_row(old, new))) =>
         {
-            if old_rows.len() != new_rows.len()
-                || old_rows
-                    .iter()
-                    .zip(new_rows)
-                    .any(|(old, new)| !same_row(old, new))
-            {
-                out.push((old_rows, new_rows));
-            }
+            out.push((old_rows, new_rows));
         }
         _ => {}
     }
