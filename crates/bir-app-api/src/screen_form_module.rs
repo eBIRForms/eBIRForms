@@ -3160,7 +3160,7 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
-    rows_1700::values(kind, draft, &mut map);
+    added_rows::values(kind, draft, &mut map);
     // A box the form fixes shows the value it files (1600WP item 11: No); the field map, XML and print are unchanged.
     for (form, key, shown) in rows_withholding::FIXED_BY_FORM {
         if form == kind.form_code() {
@@ -5720,9 +5720,10 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
-    // A table's Add row opens a row the screen showed blank: a write there
-    // that would change another row is refused whole, and the rest of the
-    // batch is written without it (added_rows.rs).
+    // A table's Add row opens a row the screen showed blank: when a write
+    // there would change another row, every edited box of that row is
+    // refused together, each with the reason, and the rest of the batch is
+    // written without it (added_rows.rs).
     let mut edits = edits;
     let mut added_refused = BTreeSet::new();
     if editable && added_rows::in_a_table(kind, &edits) {
@@ -5732,7 +5733,18 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         if removes(kind, &draft, &trial, &edits).is_none() {
             let shown_before = values_json(kind, &draft).map_err(host_error)?;
             let shown_after = values_json(kind, &trial).map_err(host_error)?;
-            added_refused = added_rows::refused(kind, &shown_before, &shown_after, &edits);
+            added_refused = added_rows::refused(
+                kind,
+                &added_rows::Shown {
+                    values: &shown_before,
+                    draft: &draft,
+                },
+                &added_rows::Shown {
+                    values: &shown_after,
+                    draft: &trial,
+                },
+                &edits,
+            );
             edits.retain(|key, _| !added_refused.contains(key));
         }
     }
@@ -20879,11 +20891,10 @@ mod tests {
         "1702RT frm1702RT:txtPg1Pt3I26OthersC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed",
         "1707 frm1707:txtPg2P4Sch1I8DateCollection: Item 9 transaction is Installment Sale.",
         // PR 8: 1707A's printed row 4 says the form computes it (from the
-        // continuation rows), with what it waits for.
+        // continuation rows), with what it waits for. The continuation's
+        // row 4 is the fourth row and takes its date.
         "1707A frm1707Av2021:txtS1C1DateOfTransactionI4: computed by BIR's own formulas",
-        "1707A frm1707Av2021:txtS1C1DateOfTransaction_1: cleared to \"\"",
         "1707A frm1707Av2021:txtS2C1DateOfTransactionI4: computed by BIR's own formulas",
-        "1707A frm1707Av2021:txtS2C1DateOfTransaction_1: cleared to \"\"",
         "2000OT frm2000OT:txtTransactionDate: picks which return this is; reopen the form for another TIN or period",
         "2550Q frm2550qv2024:RtnPeriodFromNo4: cannot be filled here: derived by the app: changes with /return_period_from/day, /return_period_from/month, /return_period_from/year but never shows one field's value",
         "2550Q frm2550qv2024:RtnPeriodToNo4: cannot be filled here: derived by the app: changes with /return_period_to/day, /return_period_to/month, /return_period_to/year but never shows one field's value",
