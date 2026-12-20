@@ -637,3 +637,87 @@ fn no_heavy_line_has_a_gap_that_a_line_across_does_not_fill_across_its_whole_wid
         faults.len()
     );
 }
+
+/// A painted rectangle (left, top, right, bottom) in the page's own frame,
+/// with whether it is ink and whether it is white (a box's own interior).
+fn painted(rule: &crate::model::RuleData) -> Option<(Area, bool, bool)> {
+    match rule {
+        crate::model::RuleData::Rect(rect)
+            if paints(&rect.fill) && rect.matrix == crate::model::identity_matrix() =>
+        {
+            Some((
+                [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h],
+                is_ink(&rect.fill),
+                rect.fill.eq_ignore_ascii_case("#ffffff"),
+            ))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn no_unpainted_strip_opens_between_a_fill_and_a_line_it_touched_as_stored() {
+    // Just outside a fill's edge: half a printer pixel at 600 dpi.
+    const OUT: f64 = HALF_PIXEL;
+    let inside =
+        |area: &Area, x: f64, y: f64| x >= area[0] && x <= area[2] && y >= area[1] && y <= area[3];
+    let (mut touched, mut faults) = (0usize, Vec::new());
+    for (name, filled) in &documents() {
+        let before = super::stored_pieces(filled);
+        let after = super::lines_after_edges(filled);
+        for (number, (lines_before, (lines_after, areas_after))) in
+            before.iter().zip(&after).enumerate()
+        {
+            let ink_before: Vec<Area> = lines_before
+                .iter()
+                .filter_map(painted)
+                .filter(|(_, ink, _)| *ink)
+                .map(|(area, ..)| area)
+                .collect();
+            // Any paint covers paper, a box's white interior included.
+            let cover_after: Vec<Area> = lines_after
+                .iter()
+                .chain(areas_after)
+                .filter_map(painted)
+                .map(|(area, ..)| area)
+                .collect();
+            // Fills, and grey pieces thin enough to be line pieces.
+            for fill in areas_after
+                .iter()
+                .chain(lines_after)
+                .filter_map(painted)
+                .filter(|(_, ink, white)| !*ink && !*white)
+                .map(|(area, ..)| area)
+            {
+                let (mx, my) = ((fill[0] + fill[2]) / 2.0, (fill[1] + fill[3]) / 2.0);
+                for (x, y) in [
+                    (fill[0] - OUT, my),
+                    (fill[2] + OUT, my),
+                    (mx, fill[1] - OUT),
+                    (mx, fill[3] + OUT),
+                ] {
+                    if !ink_before.iter().any(|line| inside(line, x, y)) {
+                        continue;
+                    }
+                    touched += 1;
+                    if !cover_after.iter().any(|area| inside(area, x, y)) {
+                        faults.push(format!(
+                            "{name} p{}: unpainted paper at {x:.2},{y:.2} beside the fill {:.2},{:.2}..{:.2},{:.2}, where a stored line was",
+                            number + 1,
+                            fill[0],
+                            fill[1],
+                            fill[2],
+                            fill[3]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(touched > 0, "no fill beside a line read");
+    assert!(
+        faults.is_empty(),
+        "{} of {touched}: {faults:#?}",
+        faults.len()
+    );
+}

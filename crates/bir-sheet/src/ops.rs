@@ -1503,6 +1503,8 @@ struct PageLines {
     areas: Vec<RuleData>,
     lines: Vec<RuleData>,
     caption_rules: Vec<Op>,
+    /// The line pieces as stored, before any is joined, left out or moved.
+    stored: Vec<RuleData>,
 }
 
 fn lines_of_page(page: &crate::model::FilledPage) -> PageLines {
@@ -1526,11 +1528,13 @@ fn lines_of_page(page: &crate::model::FilledPage) -> PageLines {
             .map(|rule| rule_op(rule, page.transform))
             .collect()
     };
+    let stored = pieces.clone();
     let lines = lines_once(&mut areas, pieces);
     PageLines {
         areas,
         lines,
         caption_rules,
+        stored,
     }
 }
 
@@ -1548,6 +1552,59 @@ fn frame_scale(transform: [f64; 6]) -> f64 {
 /// Each form page's rules ready to paint, paper by paper, and each edge the
 /// edge step merged, dropped or moved on that page.
 fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edges::Moved>>) {
+    let mut form_lines = lines_one_weight(filled);
+    let moves = form_lines
+        .iter_mut()
+        .flatten()
+        .map(|page_lines| {
+            let moves = double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas);
+            // A fill that ended on a stored line reaches the line it prints
+            // as, whichever step joined, left out, thinned or moved it.
+            let printed_as = double_edges::left_out(&page_lines.stored, &page_lines.lines);
+            double_edges::fills_follow(&mut page_lines.areas, &printed_as);
+            // Grey pieces thin enough to be line pieces are fills too.
+            double_edges::fills_follow(&mut page_lines.lines, &printed_as);
+            moves
+        })
+        .collect();
+    (form_lines, moves)
+}
+
+/// Each edge the edge step merged, dropped or moved, form page by form page.
+#[cfg(test)]
+fn edge_moves(filled: &FilledSheet) -> Vec<Vec<double_edges::Moved>> {
+    form_lines(filled).1
+}
+
+/// Each form page's line pieces as the sheet stores them, cut where a fill
+/// or a value's backing covers them, before any is joined, left out or moved.
+#[cfg(test)]
+fn stored_pieces(filled: &FilledSheet) -> Vec<Vec<RuleData>> {
+    filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .map(|page| {
+            let page_rules = rings_as_lines(&page.rules);
+            rule_pieces(&page_rules, &backings_of(&page.cells), Cut::Painted).1
+        })
+        .collect()
+}
+
+/// Each form page's line pieces and fills after the edge step, form page by
+/// form page.
+#[cfg(test)]
+fn lines_after_edges(filled: &FilledSheet) -> Vec<(Vec<RuleData>, Vec<RuleData>)> {
+    form_lines(filled)
+        .0
+        .into_iter()
+        .flatten()
+        .map(|page_lines| (page_lines.lines, page_lines.areas))
+        .collect()
+}
+
+/// Each form page's line pieces after the comb step: one weight per comb.
+fn lines_one_weight(filled: &FilledSheet) -> Vec<Vec<PageLines>> {
     let mut form_lines: Vec<Vec<PageLines>> = filled
         .papers
         .iter()
@@ -1565,18 +1622,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
             })
             .collect::<Vec<_>>(),
     );
-    let moves = form_lines
-        .iter_mut()
-        .flatten()
-        .map(|page_lines| double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas))
-        .collect();
-    (form_lines, moves)
-}
-
-/// Each edge the edge step merged, dropped or moved, form page by form page.
-#[cfg(test)]
-fn edge_moves(filled: &FilledSheet) -> Vec<Vec<double_edges::Moved>> {
-    form_lines(filled).1
+    form_lines
 }
 
 pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
@@ -1606,6 +1652,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                 areas: mut rules,
                 lines,
                 caption_rules: mut captions,
+                ..
             } = page_lines;
             let caption_start = captions.len();
             captions.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
