@@ -37,10 +37,13 @@ test("desktop: an Item 12 Yes/No click pulses just the radio group", async () =>
   expect(app.count("id:fp-fieldhighlight-frm2551Qv2018:txtTaxReliefSpecify")).toBe(0);
 });
 
-test("desktop: a 12A specify click with the box still shut falls back to the row", async () => {
-  // Item 12 unanswered: the specify box is gated away (G1), so there is no control to pulse — the row glows.
+test("desktop: a 12A specify click with the box still shut pulses item 12's Yes/No and says what opens the box", async () => {
+  // Item 12 unanswered: the specify box is shut, so the click leads to the answer that opens it (G2): the Yes/No
+  // control pulses and the row says what the box needs. The whole row never glows in its place.
   const app = await openClick({ period: 1, previewClick: { cell: "p1c42", key: "derived:line:tax_relief_specify" } });
-  await app.waitFor("id:fp-highlight-1:6", { timeout: 15000 });
+  await app.waitFor("id:fp-fieldhighlight-radio:1:6", { timeout: 15000 });
+  await app.waitFor("id:fp-gate-hint-1:6", { timeout: 15000 });
+  expect(app.count("id:fp-highlight-1:6")).toBe(0);
   expect(app.count("id:fp-fieldhighlight-frm2551Qv2018:txtTaxReliefSpecify")).toBe(0);
 });
 
