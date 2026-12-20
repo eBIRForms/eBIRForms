@@ -341,9 +341,184 @@ fn close_joints(lines: &mut [RuleData]) {
 /// closed; `areas`, the page's fills, follow the box edges that move. Returns
 /// each line merged, dropped or moved and the line it prints as.
 pub(super) fn edges_once(lines: &mut Vec<RuleData>, areas: &mut [RuleData]) -> Vec<Moved> {
-    let moves = pairs_once(lines, areas);
+    let mut moves = pairs_once(lines, areas);
+    even_lines(lines, &mut moves);
+    bridge_heavy_gaps(lines, &mut moves);
     close_joints(lines);
     moves
+}
+
+/// The shortest piece of a line that takes part in its weight along its
+/// length: a comb's mark touching a column's end is not a piece of it.
+const PIECE: f64 = 6.0;
+/// Lines heavier than this are a form's heavy lines (frames, section rules).
+const HEAVY: f64 = 0.8;
+
+/// Ink line pieces of one line end to end (collinear, touching, their
+/// thicknesses overlapping), as chains of indices into `lines`.
+fn chains(lines: &[RuleData], upright: bool) -> Vec<Vec<usize>> {
+    let pieces: Vec<(usize, Line)> = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, rule)| {
+            let area = ink_area(rule)?;
+            (way(&area) == Some(upright)).then(|| (index, Line::of(area, upright)))
+        })
+        .filter(|(_, line)| line.to - line.from >= PIECE)
+        .collect();
+    let joined = |a: &Line, b: &Line| {
+        let overlap = a.far.min(b.far) - a.near.max(b.near);
+        overlap >= a.weight().min(b.weight()) / 2.0
+            && ((a.to - b.from).abs() <= SAME_WEIGHT || (b.to - a.from).abs() <= SAME_WEIGHT)
+    };
+    let mut chain_of: Vec<Option<usize>> = vec![None; pieces.len()];
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    for start in 0..pieces.len() {
+        if chain_of[start].is_some() {
+            continue;
+        }
+        let id = out.len();
+        let mut todo = vec![start];
+        chain_of[start] = Some(id);
+        let mut members = Vec::new();
+        while let Some(at) = todo.pop() {
+            members.push(at);
+            for next in 0..pieces.len() {
+                if chain_of[next].is_none() && joined(&pieces[at].1, &pieces[next].1) {
+                    chain_of[next] = Some(id);
+                    todo.push(next);
+                }
+            }
+        }
+        out.push(members.into_iter().map(|at| pieces[at].0).collect());
+    }
+    out.retain(|chain| chain.len() > 1);
+    out
+}
+
+/// One line, one weight, where most of it is heavy: a line with a heavy
+/// stretch (heavier than [`HEAVY`]) whose heavier stretches (a box's edge
+/// on it) cover more than half its length is drawn at the heavier weight
+/// along its whole length, an even line. Where they cover less, the line is
+/// left as it is: a box on a lighter line.
+fn even_lines(lines: &mut [RuleData], moves: &mut Vec<Moved>) {
+    for upright in [false, true] {
+        for chain in chains(lines, upright) {
+            let parts: Vec<(usize, Line)> = chain
+                .iter()
+                .filter_map(|&index| Some((index, Line::of(ink_area(&lines[index])?, upright))))
+                .collect();
+            let (Some(heaviest), Some(lightest)) = (
+                parts.iter().max_by(|a, b| {
+                    a.1.weight()
+                        .total_cmp(&b.1.weight())
+                        .then((a.1.to - a.1.from).total_cmp(&(b.1.to - b.1.from)))
+                }),
+                parts.iter().min_by(|a, b| {
+                    a.1.weight()
+                        .total_cmp(&b.1.weight())
+                        .then((b.1.to - b.1.from).total_cmp(&(a.1.to - a.1.from)))
+                }),
+            ) else {
+                continue;
+            };
+            let (heavy, light) = (heaviest.1, lightest.1);
+            // Light lines are at one weight along their length already (a
+            // comb's marks and ends among them).
+            if heavy.weight() - light.weight() <= SAME_WEIGHT || heavy.weight() <= HEAVY {
+                continue;
+            }
+            let length: f64 = parts.iter().map(|(_, line)| line.to - line.from).sum();
+            let heavy_length: f64 = parts
+                .iter()
+                .filter(|(_, line)| heavy.weight() - line.weight() <= SAME_WEIGHT)
+                .map(|(_, line)| line.to - line.from)
+                .sum();
+            for (index, line) in &parts {
+                // Mostly a box's edge: the lighter stretches take its weight.
+                // Otherwise the line stays as it is (a box on a lighter line).
+                if heavy_length <= length / 2.0 || heavy.weight() - line.weight() <= SAME_WEIGHT {
+                    continue;
+                }
+                let next = Line {
+                    near: heavy.near,
+                    far: heavy.far,
+                    ..*line
+                };
+                if (next.near - line.near).abs() <= FIT && (next.far - line.far).abs() <= FIT {
+                    continue;
+                }
+                if let RuleData::Rect(rect) = &mut lines[*index] {
+                    set(rect, next.area(upright));
+                }
+                record(moves, line.area(upright), next.area(upright));
+            }
+        }
+    }
+}
+
+/// A heavy line is not cut where a line crossing it does not cover its
+/// whole width: two pieces of a heavy line with a gap under a point between
+/// them, filled by a crossing line, each reach through the gap.
+fn bridge_heavy_gaps(lines: &mut [RuleData], moves: &mut Vec<Moved>) {
+    let areas: Vec<Option<[f64; 4]>> = lines.iter().map(ink_area).collect();
+    let mut reach: Vec<(usize, Line, Line)> = Vec::new();
+    for upright in [false, true] {
+        let heavy: Vec<(usize, Line)> = areas
+            .iter()
+            .enumerate()
+            .filter_map(|(index, area)| {
+                let area = (*area)?;
+                (way(&area) == Some(upright)).then(|| (index, Line::of(area, upright)))
+            })
+            .filter(|(_, line)| line.weight() > HEAVY)
+            .collect();
+        for (a_index, a) in &heavy {
+            for (b_index, b) in &heavy {
+                let gap = b.from - a.to;
+                let overlap = a.far.min(b.far) - a.near.max(b.near);
+                if a_index == b_index
+                    || gap <= FIT
+                    || gap >= APART
+                    || overlap < a.weight().min(b.weight()) / 2.0
+                {
+                    continue;
+                }
+                let (near, far) = (a.near.min(b.near), a.far.max(b.far));
+                // Crossing lines over the gap, and whether one covers the
+                // heavy line's whole width.
+                let crossing: Vec<Line> = areas
+                    .iter()
+                    .flatten()
+                    .filter(|area| way(area) == Some(!upright))
+                    .map(|area| Line::of(*area, !upright))
+                    .filter(|across| across.near <= a.to + FIT && across.far >= b.from - FIT)
+                    .filter(|across| across.from < far && across.to > near)
+                    .collect();
+                if crossing.is_empty()
+                    || crossing
+                        .iter()
+                        .any(|across| across.from <= near + FIT && across.to >= far - FIT)
+                {
+                    continue;
+                }
+                reach.push((*a_index, *a, Line { to: b.from, ..*a }));
+                reach.push((*b_index, *b, Line { from: a.to, ..*b }));
+            }
+        }
+        for (index, before, after) in reach.drain(..) {
+            let Some(area) = lines.get(index).and_then(ink_area) else {
+                continue;
+            };
+            let mut now = Line::of(area, upright);
+            now.from = now.from.min(after.from);
+            now.to = now.to.max(after.to);
+            if let RuleData::Rect(rect) = &mut lines[index] {
+                set(rect, now.area(upright));
+            }
+            record(moves, before.area(upright), now.area(upright));
+        }
+    }
 }
 
 /// The ink line pieces of a page with every pair of lines side by side
@@ -663,5 +838,56 @@ mod tests {
             vec![240, 100],
             "the box's fill reaches the rule's middle; the section's stays"
         );
+    }
+
+    #[test]
+    fn a_line_mostly_a_box_edge_is_one_heavy_line_and_a_line_mostly_light_keeps_its_weight() {
+        // 1800 page 2: a 0.96 line over a 12.6 cell, then a 1.44 box top over
+        // 365.7, both from the top edge 431.09.
+        assert_eq!(
+            drawn(vec![
+                line(22.32, 431.09, 12.6, 0.96),
+                line(34.92, 431.09, 365.71, 1.44),
+            ]),
+            vec![[2232, 43109, 3492, 43253], [3492, 43109, 40063, 43253]],
+            "the whole line at 1.44"
+        );
+        // 1701MS page 1: an upright 1.0 over 177, then a box's side 1.5 over
+        // 16.1: under half the line.
+        assert_eq!(
+            drawn(vec![
+                line(325.95, 428.95, 1.0, 177.0),
+                line(325.65, 605.95, 1.5, 16.1),
+            ]),
+            vec![[32565, 60595, 32715, 62205], [32595, 42895, 32695, 60595]],
+            "the line keeps 1.0 and the box's side 1.5 stays where it is"
+        );
+    }
+
+    #[test]
+    fn a_heavy_line_is_not_cut_where_a_crossing_line_misses_part_of_its_width() {
+        // 0619E page 1: the frame 1.44 above ends at 118.82, the frame below
+        // (0.12 further in) starts at 119.78, and the 0.96 rule across starts
+        // at 16.92, inside the frame above.
+        let found = drawn(vec![
+            line(16.8, 56.4, 1.44, 62.42),
+            line(16.92, 119.78, 1.44, 31.08),
+            line(16.92, 118.82, 577.44, 0.96),
+        ]);
+        assert!(
+            found.contains(&[1680, 5640, 1824, 11978]),
+            "the frame above reaches through the gap: {found:?}"
+        );
+        assert!(
+            found.contains(&[1692, 11882, 1836, 15086]),
+            "the frame below reaches through the gap: {found:?}"
+        );
+        // A crossing line over the whole width: the frame stays as stored.
+        let whole = drawn(vec![
+            line(16.8, 56.4, 1.44, 62.42),
+            line(16.8, 119.78, 1.44, 31.08),
+            line(16.8, 118.82, 577.44, 0.96),
+        ]);
+        assert!(whole.contains(&[1680, 5640, 1824, 11882]), "{whole:?}");
     }
 }

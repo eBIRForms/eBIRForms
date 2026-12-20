@@ -4884,8 +4884,9 @@ mod raster_invariance_tests {
                 let inside = lines.iter().find(|line| within(line, px, py));
                 let moved = moves.iter().find(|(from, _)| within(from, px, py));
                 if let Some((_, into)) = moved {
-                    // Where the edge step moved a line: the line it prints as
-                    // has ink across from the pixel.
+                    // On a line the edge step recorded (the pixel lies in that
+                    // line's own area, not merely near it): the line it prints
+                    // as has ink across from the pixel.
                     whole_lines += 1;
                     let reach = if into[3] - into[1] > into[2] - into[0] {
                         [

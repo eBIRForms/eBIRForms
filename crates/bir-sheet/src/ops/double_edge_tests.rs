@@ -15,6 +15,8 @@ use crate::model::FilledPage;
 /// Ends nearer than this are one end (a hundredth of a point and less is
 /// the rounding of the stored numbers).
 const ROUNDING: f64 = 0.02;
+/// Half a printer pixel at 600 dpi, in points.
+const HALF_PIXEL: f64 = 72.0 / 600.0 / 2.0;
 
 type Area = [f64; 4];
 
@@ -108,9 +110,9 @@ const DESIGNED_DOUBLE_RULES: &[(&str, usize, f64, f64)] = &[
 ];
 
 /// A box edge on a lighter line: form, page, the edge's extent along the
-/// line, the line's middle, the line's weight, the box edge's weight, and
-/// whether it has sides.
-type OnLighterLine = (&'static str, usize, (f64, f64), f64, f64, f64, bool);
+/// line, the line's middle, the line's weight, the box edge's weight,
+/// whether it has sides, and whether the line is upright.
+type OnLighterLine = (&'static str, usize, (f64, f64), f64, f64, f64, bool, bool);
 
 /// The box edges that lie beside a lighter line running past them, on the
 /// blank forms: (form, page, the edge's extent along the line, the line's
@@ -126,6 +128,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.50,
         1.00,
         true,
+        false,
     ),
     (
         "1702mx-2018c",
@@ -134,6 +137,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         561.670,
         0.48,
         0.60,
+        false,
         false,
     ),
     (
@@ -144,18 +148,140 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.48,
         0.60,
         false,
+        false,
     ),
-    ("2200a-2020", 1, (41.28, 55.32), 386.210, 0.48, 0.72, true),
-    ("2200a-2020", 1, (288.96, 303.12), 386.210, 0.48, 0.72, true),
-    ("2200an-2018", 1, (36.60, 50.76), 370.490, 0.48, 0.72, true),
-    ("2200m-2018", 1, (36.00, 50.16), 364.970, 0.48, 0.72, true),
-    ("2200t-2020", 1, (40.92, 54.96), 386.210, 0.48, 0.72, true),
-    ("2200t-2020", 1, (289.80, 303.96), 386.210, 0.48, 0.72, true),
-    ("2551q-2018", 1, (84.72, 98.88), 111.740, 0.48, 0.72, true),
-    ("2551q-2018", 1, (157.08, 171.12), 111.740, 0.48, 0.72, true),
-    ("2551q-2018", 1, (157.08, 171.12), 126.500, 0.48, 0.72, true),
-    ("2551q-2018", 1, (197.64, 211.68), 585.910, 0.48, 0.72, true),
-    ("2551q-2018", 1, (296.04, 310.20), 585.910, 0.48, 0.72, true),
+    (
+        "2200a-2020",
+        1,
+        (41.28, 55.32),
+        386.210,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2200a-2020",
+        1,
+        (288.96, 303.12),
+        386.210,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2200an-2018",
+        1,
+        (36.60, 50.76),
+        370.490,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2200m-2018",
+        1,
+        (36.00, 50.16),
+        364.970,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2200t-2020",
+        1,
+        (40.92, 54.96),
+        386.210,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2200t-2020",
+        1,
+        (289.80, 303.96),
+        386.210,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2551q-2018",
+        1,
+        (84.72, 98.88),
+        111.740,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2551q-2018",
+        1,
+        (157.08, 171.12),
+        111.740,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2551q-2018",
+        1,
+        (157.08, 171.12),
+        126.500,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2551q-2018",
+        1,
+        (197.64, 211.68),
+        585.910,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    (
+        "2551q-2018",
+        1,
+        (296.04, 310.20),
+        585.910,
+        0.48,
+        0.72,
+        true,
+        false,
+    ),
+    // The sides of 1701MS's total box, below a lighter upright, centred on
+    // it (the box covers under half of the line).
+    (
+        "1701ms-2024",
+        1,
+        (605.95, 622.05),
+        326.450,
+        1.00,
+        1.50,
+        false,
+        true,
+    ),
+    (
+        "1701ms-2024",
+        1,
+        (605.95, 622.05),
+        461.480,
+        1.00,
+        1.50,
+        false,
+        true,
+    ),
 ];
 
 #[test]
@@ -215,7 +341,7 @@ fn the_designed_double_rules_stay_two_lines_of_one_weight() {
 fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
     let documents = documents();
     let mut faults = Vec::new();
-    for &(slug, number, (from, to), middle, line_weight, edge_weight, sides) in
+    for &(slug, number, (from, to), middle, line_weight, edge_weight, sides, upright) in
         BOX_ON_A_LIGHTER_LINE
     {
         let (_, filled) = documents
@@ -226,16 +352,26 @@ fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
         let (page, ops) = form_pages(filled, &laid)[number - 1];
         let areas = drawn(page, ops);
         let place = format!("{slug} p{number} {from:.2}..{to:.2} on {middle:.2}");
-        let level_at = |weight: f64| {
+        // Along and across the line's way.
+        let way = move |area: &Area| {
+            if upright {
+                [area[1], area[0], area[3], area[2]]
+            } else {
+                *area
+            }
+        };
+        let areas: Vec<Area> = areas.iter().map(way).collect();
+        let level_at = |weight: f64, off: f64| {
             areas.iter().copied().filter(move |area| {
                 is_line(area) == Some(false)
-                    && ((area[1] + area[3]) / 2.0 - middle).abs() < ROUNDING
+                    && ((area[1] + area[3]) / 2.0 - middle).abs() < off
                     && (area[3] - area[1] - weight).abs() < ROUNDING
             })
         };
-        // The box edge: on the line's middle, at the box's weight (an
-        // underline with no sides: the whole line at its weight).
-        if !level_at(edge_weight).any(|area| {
+        // The box edge: on the line's middle, within half a 600 dpi pixel,
+        // at the box's weight (an underline with no sides: the whole line at
+        // its weight).
+        if !level_at(edge_weight, HALF_PIXEL).any(|area| {
             if sides {
                 (area[0] - from).abs() < ROUNDING && (area[2] - to).abs() < ROUNDING
             } else {
@@ -247,7 +383,7 @@ fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
             ));
         }
         // The line: straight up to the box and on from it, never along it.
-        let line: Vec<Area> = level_at(line_weight).collect();
+        let line: Vec<Area> = level_at(line_weight, ROUNDING).collect();
         if line
             .iter()
             .any(|area| area[0] < to - ROUNDING && area[2] > from + ROUNDING)
@@ -333,5 +469,143 @@ fn every_box_is_closed_no_ink_line_stops_a_hair_short_of_the_line_across_it() {
         "{} line ends stop short: {:#?}",
         faults.len(),
         &faults[..faults.len().min(16)]
+    );
+}
+
+/// Along and across extents of a line running `upright`.
+fn along_across(area: &Area, upright: bool) -> (f64, f64, f64, f64) {
+    if upright {
+        (area[1], area[3], area[0], area[2])
+    } else {
+        (area[0], area[2], area[1], area[3])
+    }
+}
+
+#[test]
+fn a_line_is_one_weight_where_most_of_it_is_heavy() {
+    // Pieces shorter than this (a comb's mark) are not pieces of a line, and
+    // lines no heavier than this are at one weight along their length.
+    const PIECE: f64 = 6.0;
+    const HEAVY: f64 = 0.8;
+    let (mut lines, mut faults) = (0usize, Vec::new());
+    for (name, filled) in &documents() {
+        let laid = crate::layout(filled).expect("layout");
+        for (number, areas) in drawn_by_frame(&laid) {
+            for upright in [false, true] {
+                let pieces: Vec<(f64, f64, f64, f64)> = areas
+                    .iter()
+                    .filter(|area| is_line(area) == Some(upright))
+                    .map(|area| along_across(area, upright))
+                    .filter(|piece| piece.1 - piece.0 >= PIECE)
+                    .collect();
+                let joined = |a: &(f64, f64, f64, f64), b: &(f64, f64, f64, f64)| {
+                    let overlap = a.3.min(b.3) - a.2.max(b.2);
+                    overlap >= (a.3 - a.2).min(b.3 - b.2) / 2.0
+                        && ((a.1 - b.0).abs() <= 0.05 || (b.1 - a.0).abs() <= 0.05)
+                };
+                // Each line: its pieces end to end.
+                let mut seen = vec![false; pieces.len()];
+                for start in 0..pieces.len() {
+                    if seen[start] {
+                        continue;
+                    }
+                    seen[start] = true;
+                    let (mut todo, mut chain) = (vec![start], Vec::new());
+                    while let Some(at) = todo.pop() {
+                        chain.push(pieces[at]);
+                        for next in 0..pieces.len() {
+                            if !seen[next] && joined(&pieces[at], &pieces[next]) {
+                                seen[next] = true;
+                                todo.push(next);
+                            }
+                        }
+                    }
+                    let weight = |p: &(f64, f64, f64, f64)| p.3 - p.2;
+                    let heavy = chain.iter().map(weight).fold(0.0, f64::max);
+                    let light = chain.iter().map(weight).fold(f64::MAX, f64::min);
+                    if chain.len() < 2 || heavy - light <= 0.05 || heavy <= HEAVY {
+                        continue;
+                    }
+                    lines += 1;
+                    let length: f64 = chain.iter().map(|p| p.1 - p.0).sum();
+                    let heavy_length: f64 = chain
+                        .iter()
+                        .filter(|p| heavy - weight(p) <= 0.05)
+                        .map(|p| p.1 - p.0)
+                        .sum();
+                    let (from, to) = chain
+                        .iter()
+                        .fold((f64::MAX, f64::MIN), |(f, t), p| (f.min(p.0), t.max(p.1)));
+                    let way = if upright { "upright" } else { "level" };
+                    if heavy_length > length / 2.0 {
+                        faults.push(format!(
+                            "{name} p{number}: the {way} line {from:.2}..{to:.2} is {heavy:.2} heavy over {heavy_length:.2} of {length:.2} and lighter elsewhere"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(lines > 0, "no line of two weights read");
+    assert!(
+        faults.is_empty(),
+        "{} of {lines}: {faults:#?}",
+        faults.len()
+    );
+}
+
+#[test]
+fn no_heavy_line_has_a_gap_that_a_line_across_does_not_fill_across_its_whole_width() {
+    let (mut gaps, mut faults) = (0usize, Vec::new());
+    for (name, filled) in &documents() {
+        let laid = crate::layout(filled).expect("layout");
+        for (number, areas) in drawn_by_frame(&laid) {
+            for upright in [false, true] {
+                let heavy: Vec<(f64, f64, f64, f64)> = areas
+                    .iter()
+                    .filter(|area| is_line(area) == Some(upright))
+                    .map(|area| along_across(area, upright))
+                    .filter(|piece| piece.3 - piece.2 > 0.8)
+                    .collect();
+                let across: Vec<(f64, f64, f64, f64)> = areas
+                    .iter()
+                    .filter(|area| is_line(area) == Some(!upright))
+                    .map(|area| along_across(area, !upright))
+                    .collect();
+                for a in &heavy {
+                    for b in &heavy {
+                        let gap = b.0 - a.1;
+                        let overlap = a.3.min(b.3) - a.2.max(b.2);
+                        if gap <= 1e-6 || gap >= 1.0 || overlap < (a.3 - a.2).min(b.3 - b.2) / 2.0 {
+                            continue;
+                        }
+                        let (near, far) = (a.2.min(b.2), a.3.max(b.3));
+                        // What the lines across cover of the gap's width.
+                        let over: Vec<&(f64, f64, f64, f64)> = across
+                            .iter()
+                            .filter(|c| {
+                                c.2 <= a.1 + 1e-6 && c.3 >= b.0 - 1e-6 && c.0 < far && c.1 > near
+                            })
+                            .collect();
+                        if over.is_empty() {
+                            continue;
+                        }
+                        gaps += 1;
+                        if !over.iter().any(|c| c.0 <= near + 1e-6 && c.1 >= far - 1e-6) {
+                            faults.push(format!(
+                                "{name} p{number}: the heavy {} line at {near:.2}..{far:.2} has a gap {:.2}..{:.2} the line across fills only in part",
+                                if upright { "upright" } else { "level" },
+                                a.1, b.0
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "{} of {gaps} gaps: {faults:#?}",
+        faults.len()
     );
 }
