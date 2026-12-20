@@ -420,6 +420,7 @@ fn append_continuation_strips(
             .collect();
         strip_rect_separators(&mut strip.rules, &mut strip.captions, &boxes);
     }
+    keep_strip_text_off_ink(&mut strips, &data.slug);
     if let Some(paper) = filled.papers.last_mut() {
         paper.strips.extend(strips);
     }
@@ -464,11 +465,10 @@ pub(crate) fn fill_pages(
             truncated_entries,
         });
     }
-    let groups = amount_column_groups(data);
     let mut forced = BTreeSet::new();
-    for group in groups {
-        if group.iter().any(|id| converted.contains(id)) {
-            forced.extend(group.into_iter().filter(|id| !converted.contains(id)));
+    for table in amount_tables(data, amount_column_groups(data)) {
+        if table.iter().any(|id| converted.contains(id)) {
+            forced.extend(table.into_iter().filter(|id| !converted.contains(id)));
         }
     }
     if forced.is_empty() {
@@ -1655,6 +1655,7 @@ impl<'a> FillPass<'a> {
         self.fill_preprinted_branch_combs();
         self.blank_empty_forced_cells(forced);
         self.align_row_amounts();
+        self.keep_converted_text_off_ink();
         self.unify_group_font_sizes();
         self.unify_row_value_sizes();
         self.continue_printed_prefixes();
@@ -3881,6 +3882,39 @@ impl<'a> FillPass<'a> {
         }
     }
 
+    /// `keep_text_off_ink` for every converted cell of the form's pages,
+    /// before a column and a row of amounts share one size.
+    fn keep_converted_text_off_ink(&mut self) {
+        let uprights: Vec<Vec<Vec<&RectRule>>> = self
+            .data
+            .papers
+            .iter()
+            .map(|paper| {
+                paper
+                    .pages
+                    .iter()
+                    .map(|page| ink_uprights(&page.rules))
+                    .collect()
+            })
+            .collect();
+        let slug = self.data.slug.as_str();
+        for work in self.cells.values_mut() {
+            if work.cell.comb_slots.is_empty() {
+                continue;
+            }
+            let Some(lines) = uprights
+                .get(work.paper)
+                .and_then(|pages| pages.get(work.page))
+            else {
+                continue;
+            };
+            let bounds =
+                work.rect_box
+                    .unwrap_or((work.cell.x, work.cell.y, work.cell.w, work.cell.h));
+            keep_text_off_ink(lines, bounds, &mut work.runs, slug);
+        }
+    }
+
     fn unify_group_font_sizes(&mut self) {
         let groups = amount_column_groups(self.data);
         for group in groups {
@@ -5571,6 +5605,125 @@ fn plain_lines(
 /// separators: the hairline between two rows.
 const SEPARATOR_REACH: f64 = 0.5;
 
+/// How far a converted text keeps from the inner edge of the ink drawn round
+/// its box, on either side: the inset every converted amount is fitted with
+/// (the room is the cell less 4 pt, the text ends 2 pt inside the cell).
+const TEXT_OFF_INK_PT: f64 = 2.0;
+/// An ink line counts as drawn round a box when it lies this near the box's
+/// side (a heavy frame is drawn centred on the cell edge, 0.72 pt each way).
+const FRAME_REACH_PT: f64 = 1.5;
+
+fn is_ink_colour(colour: &str) -> bool {
+    let hex = colour.trim_start_matches('#');
+    hex.len() == 6
+        && u32::from_str_radix(hex, 16)
+            .is_ok_and(|rgb| (rgb >> 16) + ((rgb >> 8) & 0xff) + (rgb & 0xff) < 384)
+}
+
+fn ink_uprights(rules: &[RuleData]) -> Vec<&RectRule> {
+    rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) if rect.h > rect.w && is_ink_colour(&rect.fill) => Some(rect),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A comb cell printed as one right-aligned line (a converted amount) keeps its text `TEXT_OFF_INK_PT`
+/// from the inner edge of the upright ink lines drawn round its box (`bounds`:
+/// x, y, w, h), whatever their weight, not from the box edge; a text that no
+/// longer fits shrinks to the room left.
+fn keep_text_off_ink(
+    uprights: &[&RectRule],
+    bounds: (f64, f64, f64, f64),
+    runs: &mut [FilledTextRun],
+    slug: &str,
+) {
+    let (left, right) = (bounds.0, bounds.0 + bounds.2);
+    let middle = (left + right) / 2.0;
+    for run in runs.iter_mut().filter(|run| {
+        run.input_id.is_none() && run.slot_index.is_none() && run.text.align == TextAlign::Right
+    }) {
+        let text = &mut run.text;
+        let (top, bottom) = (text.y, text.y + text.h);
+        let mut inner_left = left;
+        let mut inner_right = right;
+        for line in uprights {
+            if line.y >= bottom || line.y + line.h <= top {
+                continue;
+            }
+            if line.x + line.w > middle
+                && line.x < right + FRAME_REACH_PT
+                && line.x + line.w > right - FRAME_REACH_PT
+            {
+                inner_right = inner_right.min(line.x);
+            } else if line.x < middle
+                && line.x < left + FRAME_REACH_PT
+                && line.x + line.w > left - FRAME_REACH_PT
+            {
+                inner_left = inner_left.max(line.x + line.w);
+            }
+        }
+        let x0 = text.x.max(inner_left + TEXT_OFF_INK_PT);
+        let x1 = (text.x + text.w).min(inner_right - TEXT_OFF_INK_PT);
+        if x1 <= x0 || (x0 == text.x && x1 == text.x + text.w) {
+            continue;
+        }
+        text.x = x0;
+        text.w = x1 - x0;
+        let measure = TextMeasure {
+            face: Face::Arimo,
+            word_spacing_pt: word_spacing_for_slug(slug),
+            letter_spacing_pt: text.letter_spacing,
+        };
+        if measure.width(&text.text, text.size) > text.w + FIT_EPSILON_PT {
+            text.size = html_font_size(measure.fit(text.w, &text.text, text.size));
+        }
+    }
+}
+
+/// `keep_text_off_ink` for the cells of an extra sheet, after their
+/// separators left. A column of converted amounts keeps one size: the
+/// smallest any of them needs.
+fn keep_strip_text_off_ink(strips: &mut [crate::model::FlowStrip], slug: &str) {
+    let mut column_sizes: BTreeMap<(i64, i64), f64> = BTreeMap::new();
+    let column = |cell: &CellData| {
+        (
+            (cell.x * 100.0).round() as i64,
+            (cell.w * 100.0).round() as i64,
+        )
+    };
+    let converted = |run: &FilledTextRun| run.input_id.is_none() && run.slot_index.is_none();
+    for strip in strips.iter_mut() {
+        let uprights = ink_uprights(&strip.rules);
+        for cell in strip
+            .cells
+            .iter_mut()
+            .filter(|cell| !cell.cell.comb_slots.is_empty())
+        {
+            let before: Vec<f64> = cell.runs.iter().map(|run| run.text.size).collect();
+            let bounds = (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h);
+            keep_text_off_ink(&uprights, bounds, &mut cell.runs, slug);
+            for (run, size) in cell.runs.iter().zip(before) {
+                if converted(run) && run.text.size < size {
+                    let entry = column_sizes.entry(column(&cell.cell)).or_insert(size);
+                    *entry = entry.min(run.text.size);
+                }
+            }
+        }
+    }
+    for strip in strips.iter_mut() {
+        for cell in strip.cells.iter_mut() {
+            if let Some(size) = column_sizes.get(&column(&cell.cell)) {
+                for run in cell.runs.iter_mut().filter(|run| converted(run)) {
+                    run.text.size = run.text.size.min(*size);
+                }
+            }
+        }
+    }
+}
+
 /// Interior separators of every cell whose value prints as one plain
 /// rectangle (`boxes`: x, y, w, h) leave the page: comb ticks, group marks,
 /// grey decimal blocks, preprinted dots and centavo dividers. Outer borders and
@@ -6072,6 +6225,86 @@ fn amount_column_groups(data: &SheetData) -> Vec<Vec<String>> {
         }
     }
     groups
+}
+
+/// Two comb cells whose tops lie this close stand in one row (the committed
+/// rows differ by at most a rule's width between their cells).
+const SAME_ROW_PT: f64 = 1.0;
+
+/// The cells that print a peso amount: money and peso joins, and the joins
+/// whose writer key holds an amount.
+fn amount_cell_ids(data: &SheetData) -> BTreeSet<&str> {
+    let cells = &data.writer_cells;
+    cells
+        .money_joins
+        .iter()
+        .flat_map(|join| &join.cells)
+        .flat_map(|cells| {
+            std::iter::once(cells.peso_html_id.as_str()).chain(cells.decimal_html_id.as_deref())
+        })
+        .chain(
+            cells
+                .peso_joins
+                .iter()
+                .flat_map(|join| join.html_ids.iter().map(String::as_str)),
+        )
+        .chain(
+            cells
+                .joins
+                .iter()
+                .filter(|join| is_amount_comb_key(&join.writer_key))
+                .flat_map(|join| join.html_ids.iter().map(String::as_str)),
+        )
+        .collect()
+}
+
+/// The amount columns of one table print alike across a row as well as down a
+/// column: a column group of amounts joins every other one that has a cell in
+/// one of its rows. Groups that print no amount stay as they are.
+fn amount_tables(data: &SheetData, groups: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    let amounts = amount_cell_ids(data);
+    let geoms: BTreeMap<String, CombGeom> = comb_geometries(data)
+        .into_iter()
+        .map(|geom| (geom.id.clone(), geom))
+        .collect();
+    let rows: Vec<Vec<(usize, usize, f64)>> = groups
+        .iter()
+        .map(|group| {
+            if !group.iter().any(|id| amounts.contains(id.as_str())) {
+                return Vec::new();
+            }
+            group
+                .iter()
+                .filter_map(|id| geoms.get(id))
+                .map(|geom| (geom.paper, geom.page, geom.y))
+                .collect()
+        })
+        .collect();
+    let share_a_row = |a: usize, b: usize| {
+        rows[a].iter().any(|(paper, page, y)| {
+            rows[b]
+                .iter()
+                .any(|(p, q, z)| (paper, page) == (p, q) && (y - z).abs() <= SAME_ROW_PT)
+        })
+    };
+    let mut table_of: Vec<usize> = (0..groups.len()).collect();
+    for a in 0..groups.len() {
+        for b in (a + 1)..groups.len() {
+            if share_a_row(a, b) {
+                let (from, to) = (table_of[b], table_of[a]);
+                for table in &mut table_of {
+                    if *table == from {
+                        *table = to;
+                    }
+                }
+            }
+        }
+    }
+    let mut tables: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for (group, table) in groups.into_iter().zip(table_of) {
+        tables.entry(table).or_default().extend(group);
+    }
+    tables.into_values().collect()
 }
 
 #[derive(Clone)]

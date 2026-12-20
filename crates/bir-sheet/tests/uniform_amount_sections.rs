@@ -94,8 +94,9 @@ fn a_section_without_overflow_keeps_its_combs() {
 }
 
 #[test]
-fn spouse_columns_are_independent() {
-    // Overflow only in column B: column A keeps every comb.
+fn a_spouse_column_converts_with_its_row_siblings() {
+    // Overflow only in column B: column A stands in the same rows, so it
+    // prints as lines too, and a line never stands beside a comb.
     let profile = demo_profile();
     let mut d = Form1701Draft::new_from_profile(&profile, 2025, 12);
     for item in 1u8..=10 {
@@ -122,8 +123,8 @@ fn spouse_columns_are_independent() {
     let doc = filled_document("1701-2018", &d.print_field_map()).expect("1701-2018 render");
     for cell in PART7_A {
         assert!(
-            !line_not_comb(&doc, cell),
-            "column A has no overflow: {cell} must keep its comb"
+            line_not_comb(&doc, cell),
+            "column A shares its rows with column B: {cell} must print as a line"
         );
     }
     for cell in PART7_B {
@@ -132,6 +133,7 @@ fn spouse_columns_are_independent() {
             "column B overflowed: {cell} must print as a line"
         );
     }
+    assert_eq!(printed_cell(&doc, "p4c66").0, "1,001");
 }
 
 #[test]
@@ -364,8 +366,9 @@ fn s1701_part_iv_schedule3_is_one_group() {
     }
     let doc = filled_document("1701-2018", &map).expect("render");
     // Column A of Schedule 3 (items 8..=18) is the 18-row group
-    // p2c98..p2c156 of GROUPS.md: every one of its rows converts, and
-    // nothing outside the two Schedule 3 columns does.
+    // p2c98..p2c156 of GROUPS.md: every one of its rows converts, column B
+    // stands in the same rows and converts with it, and nothing outside the
+    // two Schedule 3 columns does.
     let mut in_column = 0;
     let mut outside = 0;
     for cell in doc
@@ -390,8 +393,8 @@ fn s1701_part_iv_schedule3_is_one_group() {
         }
     }
     assert_eq!(
-        in_column, 18,
-        "1701 Schedule 3 column A: all 18 rows must convert with item 10, saw {in_column}"
+        in_column, 36,
+        "1701 Schedule 3 columns A and B: all 18 rows of both must convert with item 10, saw {in_column}"
     );
     assert_eq!(
         outside, 0,
