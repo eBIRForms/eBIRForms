@@ -166,6 +166,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       const h = s.scheduleHighlight();
       return h && h.rowId === id ? { row: h.row, seq: h.seq } : null;
     },
+    addRowRef: (ref) => s.registerFocus(`add-row:${id}`, () => ref.focus()),
     summary: (r) => () =>
       columns
         .map((c) => {
@@ -892,6 +893,11 @@ export function ItemRow(props: RowProps) {
             </View>
           )}
         </Each>
+        <If when={Boolean(info().gateHint)}>
+          <View class="mb-1.5" testID={`fp-gate-hint-${id}`}>
+            <Text variant="meta" tone="fg2">{info().gateHint}</Text>
+          </View>
+        </If>
         <Controls s={s} id={id} it={it} narrow={props.narrow} info={info} describedBy={describedBy} errorDescription={errorDescription} pulseOpacity={highlightOpacity} pulsedGroup={pulsedGroup} />
         <If when={info().profileAsk}>
           {(pa) => (

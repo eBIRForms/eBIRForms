@@ -1,0 +1,439 @@
+{
+ "_doc": "A printed box no editor field shows (forms/print-key-exceptions.json and print-key-joins.json no_field) still gets a guide box: hovering it shows this one-line note instead of leading to a field. Written by scratch notes/gen.py from the official layouts; print_box_notes_cover_every_unfilled_box keeps it in step with the exceptions.",
+ "forms": {
+  "0619E": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/0619E.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "txtAgency19",
+     "txtAgency20",
+     "txtAgency22",
+     "txtAmount19",
+     "txtAmount20",
+     "txtAmount21",
+     "txtAmount22",
+     "txtDate19",
+     "txtDate20",
+     "txtDate21",
+     "txtDate22",
+     "txtNumber19",
+     "txtNumber20",
+     "txtNumber21",
+     "txtNumber22",
+     "txtParticular22"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/0619E.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "0619F": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/0619F.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "txtAgency20",
+     "txtAgency21",
+     "txtAgency23",
+     "txtAmount20",
+     "txtAmount21",
+     "txtAmount22",
+     "txtAmount23",
+     "txtDate20",
+     "txtDate21",
+     "txtDate22",
+     "txtDate23",
+     "txtNumber20",
+     "txtNumber21",
+     "txtNumber22",
+     "txtNumber23",
+     "txtParticular23"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/0619F.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "1601C": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1601Cv2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1601c:txtAgency37",
+     "frm1601c:txtAgency38",
+     "frm1601c:txtAgency40",
+     "frm1601c:txtAmount37",
+     "frm1601c:txtAmount38",
+     "frm1601c:txtAmount39",
+     "frm1601c:txtAmount40",
+     "frm1601c:txtDate37",
+     "frm1601c:txtDate38",
+     "frm1601c:txtDate39",
+     "frm1601c:txtDate40",
+     "frm1601c:txtNumber37",
+     "frm1601c:txtNumber38",
+     "frm1601c:txtNumber39",
+     "frm1601c:txtNumber40",
+     "frm1601c:txtParticular40"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1601Cv2018.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "1601EQ": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1601EQ.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1601EQ:txtAgency34",
+     "frm1601EQ:txtAgency36",
+     "frm1601EQ:txtAmount34",
+     "frm1601EQ:txtAmount35",
+     "frm1601EQ:txtAmount36",
+     "frm1601EQ:txtNumber34",
+     "frm1601EQ:txtNumber35",
+     "frm1601EQ:txtNumber36",
+     "frm1601EQ:txtParticular36"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1601EQ.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "1601FQ": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1601FQ.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1601FQ:txtAgency33",
+     "frm1601FQ:txtAgency34",
+     "frm1601FQ:txtAgency36",
+     "frm1601FQ:txtAmount33",
+     "frm1601FQ:txtAmount34",
+     "frm1601FQ:txtAmount35",
+     "frm1601FQ:txtAmount36",
+     "frm1601FQ:txtNumber33",
+     "frm1601FQ:txtNumber34",
+     "frm1601FQ:txtNumber35",
+     "frm1601FQ:txtNumber36",
+     "frm1601FQ:txtParticular36"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1601FQ.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "1603Q": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1603Qv2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1603Q:txtAgency24",
+     "frm1603Q:txtAgency25",
+     "frm1603Q:txtAgency27",
+     "frm1603Q:txtAmount24",
+     "frm1603Q:txtAmount25",
+     "frm1603Q:txtAmount26",
+     "frm1603Q:txtAmount27",
+     "frm1603Q:txtNumber24",
+     "frm1603Q:txtNumber25",
+     "frm1603Q:txtNumber26",
+     "frm1603Q:txtNumber27",
+     "frm1603Q:txtParticular27"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1603Qv2018.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "1701": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1701v2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1701:txtPg1I235Number",
+     "frm1701:txtPg1I34Agency",
+     "frm1701:txtPg1I34Amount",
+     "frm1701:txtPg1I34Date",
+     "frm1701:txtPg1I34Number",
+     "frm1701:txtPg1I35Agency",
+     "frm1701:txtPg1I35Amount",
+     "frm1701:txtPg1I35Date",
+     "frm1701:txtPg1I36Amount",
+     "frm1701:txtPg1I36Date",
+     "frm1701:txtPg1I36Number",
+     "frm1701:txtPg1I37Agency",
+     "frm1701:txtPg1I37Amount",
+     "frm1701:txtPg1I37Date",
+     "frm1701:txtPg1I37Number",
+     "frm1701:txtPg1I37Particular"
+    ]
+   }
+  ],
+  "1701Q": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1701Qv2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1701q:txtAgency32",
+     "frm1701q:txtAgency33",
+     "frm1701q:txtAgency35",
+     "frm1701q:txtAmount32",
+     "frm1701q:txtAmount33",
+     "frm1701q:txtAmount34",
+     "frm1701q:txtAmount35",
+     "frm1701q:txtDate32",
+     "frm1701q:txtDate33",
+     "frm1701q:txtDate34",
+     "frm1701q:txtDate35",
+     "frm1701q:txtNumber32",
+     "frm1701q:txtNumber33",
+     "frm1701q:txtNumber34",
+     "frm1701q:txtNumber35",
+     "frm1701q:txtParticular35"
+    ]
+   }
+  ],
+  "1702MX": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1702MXv2018C.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1702MX:txtPg1Pt1I26CashC1",
+     "frm1702MX:txtPg1Pt1I26CashC2",
+     "frm1702MX:txtPg1Pt1I26CashC3",
+     "frm1702MX:txtPg1Pt1I26CashC4",
+     "frm1702MX:txtPg1Pt1I27CheckC1",
+     "frm1702MX:txtPg1Pt1I27CheckC2",
+     "frm1702MX:txtPg1Pt1I27CheckC3",
+     "frm1702MX:txtPg1Pt1I27CheckC4",
+     "frm1702MX:txtPg1Pt1I28TaxDebitC2",
+     "frm1702MX:txtPg1Pt1I28TaxDebitC3",
+     "frm1702MX:txtPg1Pt1I28TaxDebitC4",
+     "frm1702MX:txtPg1Pt1I29Others",
+     "frm1702MX:txtPg1Pt1I29OthersC1",
+     "frm1702MX:txtPg1Pt1I29OthersC2",
+     "frm1702MX:txtPg1Pt1I29OthersC3",
+     "frm1702MX:txtPg1Pt1I29OthersC4"
+    ]
+   },
+   {
+    "note": "The official form keeps this box shut; it files blank.",
+    "evidence": "The official layout disables this input (asset/bir/layout/1702MXv2018C.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "frm1702MX:txtPg1Pt2TINofSignatory",
+     "frm1702MX:txtPg1Pt2TINofSignatory2",
+     "frm1702MX:txtPg1Pt2TitleofSignatory",
+     "frm1702MX:txtPg1Pt2TitleofSignatory2"
+    ]
+   }
+  ],
+  "1707": [
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1707v2021.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "frm1707:txtPg1Pt4DateOfExpiry",
+     "frm1707:txtPg1Pt4DateOfIssue",
+     "frm1707:txtPg1Pt4TaxAcredNo"
+    ]
+   }
+  ],
+  "1707A": [
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1707Av2021.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "frm1707Av2021:txtPg1Pt4DateOfExpiry",
+     "frm1707Av2021:txtPg1Pt4DateOfIssue",
+     "frm1707Av2021:txtPg1Pt4TaxAcredNo"
+    ]
+   }
+  ],
+  "1800": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/1800v2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm1800v2018:txtAgency20",
+     "frm1800v2018:txtAgency21",
+     "frm1800v2018:txtAgency23",
+     "frm1800v2018:txtAmount20",
+     "frm1800v2018:txtAmount21",
+     "frm1800v2018:txtAmount22",
+     "frm1800v2018:txtAmount23",
+     "frm1800v2018:txtDate20",
+     "frm1800v2018:txtDate21",
+     "frm1800v2018:txtDate22",
+     "frm1800v2018:txtDate23",
+     "frm1800v2018:txtNumber20",
+     "frm1800v2018:txtNumber21",
+     "frm1800v2018:txtNumber22",
+     "frm1800v2018:txtNumber23",
+     "frm1800v2018:txtParticular36"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/1800v2018.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "2000": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/2000v2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm2000:txtAgency20",
+     "frm2000:txtAgency21",
+     "frm2000:txtAgency22",
+     "frm2000:txtAgency23",
+     "frm2000:txtNumber20",
+     "frm2000:txtNumber21",
+     "frm2000:txtNumber22",
+     "frm2000:txtNumber23",
+     "frm2000:txtParticular36"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/2000v2018.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "2200AN": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/2200ANv2018.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm2200ANv2018:txtAgency24",
+     "frm2200ANv2018:txtAgency25",
+     "frm2200ANv2018:txtAgency27",
+     "frm2200ANv2018:txtAmount24",
+     "frm2200ANv2018:txtAmount25",
+     "frm2200ANv2018:txtAmount26",
+     "frm2200ANv2018:txtAmount27",
+     "frm2200ANv2018:txtDate24",
+     "frm2200ANv2018:txtDate25",
+     "frm2200ANv2018:txtDate26",
+     "frm2200ANv2018:txtDate27",
+     "frm2200ANv2018:txtNumber24",
+     "frm2200ANv2018:txtNumber25",
+     "frm2200ANv2018:txtNumber26",
+     "frm2200ANv2018:txtNumber27",
+     "frm2200ANv2018:txtParticular27"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/2200ANv2018.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ],
+  "2200C": [
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/2200Cv2018.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "frm2200C:txtPg1Pt4DateOfExpiry",
+     "frm2200C:txtPg1Pt4DateOfIssue",
+     "frm2200C:txtPg1Pt4TaxAcredNo"
+    ]
+   }
+  ],
+  "2200P": [
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/2200Pv2020.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "frm2200P:txtPg1Pt4DateOfExpiry",
+     "frm2200P:txtPg1Pt4DateOfIssue",
+     "frm2200P:txtPg1Pt4TaxAcredNo"
+    ]
+   }
+  ],
+  "2200S": [
+   {
+    "note": "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.",
+    "evidence": "Details of payment: the official layout disables these inputs (asset/bir/layout/2200S.html, the inputs are disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it); the return is filed and paid with the Authorized Agent Bank or the Revenue Collection Officer (help page).",
+    "keys": [
+     "frm2200S:txtAgency33",
+     "frm2200S:txtAgency34",
+     "frm2200S:txtAgency36",
+     "frm2200S:txtAmount33",
+     "frm2200S:txtAmount34",
+     "frm2200S:txtAmount35",
+     "frm2200S:txtAmount36",
+     "frm2200S:txtDate33",
+     "frm2200S:txtDate34",
+     "frm2200S:txtDate35",
+     "frm2200S:txtDate36",
+     "frm2200S:txtNumber33",
+     "frm2200S:txtNumber34",
+     "frm2200S:txtNumber35",
+     "frm2200S:txtNumber36",
+     "frm2200S:txtParticular36"
+    ]
+   },
+   {
+    "note": "For a tax agent's accreditation; the official form keeps it shut.",
+    "evidence": "Tax agent accreditation: the official layout disables these inputs (asset/bir/layout/2200S.html: disabled on the official page after it loads, as ebirforms-offline's test/capture-layout.test.ts captures it).",
+    "keys": [
+     "txtDateExpiry",
+     "txtDateIssue",
+     "txtTaxAgentNo"
+    ]
+   }
+  ]
+ }
+}

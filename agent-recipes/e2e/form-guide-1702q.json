@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 1702Q: items 8, 9, 13A, 14 to 25 and Schedules 1 to 4 each show a guide box that leads to the page.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Sample Dummy Corporation",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 1,
+  "code": "1702Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-1702q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "form-guide-1702q",
+   "file": "form-guide-1702q-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

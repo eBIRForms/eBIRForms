@@ -2739,8 +2739,9 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// 1702RT item 42 while shut (maintainer decision (pre-2020 MCIT is 2% of
 /// gross)), 1702EX's rows BIR's program keeps shut (maintainer decision
 /// (1702EX shut rows locked like 1702MX)), 2551Q Item 16 while its
-/// amended-return or 8% gate shuts it zeroed, and the amended-return
-/// previous-payment boxes, which are zero while shut.
+/// amended-return or 8% gate shuts it zeroed, the amended-return
+/// previous-payment boxes, which are zero while shut, and 1600WP item 11,
+/// which the form fixes on No.
 #[test]
 fn p4_14_no_new_return_lists_a_note_shown_always() {
     setup();
@@ -2753,6 +2754,15 @@ fn p4_14_no_new_return_lists_a_note_shown_always() {
                 .filter(|key| key.ends_with("Amt") || key.ends_with("Amount"))
                 .collect(),
             "2551Q" => vec![bir_core::forms::agent::draft_locks::item16_2551q::KEY.to_string()],
+            // Item 11 is fixed on No by the form, so its lock note shows
+            // while it holds that value.
+            "1600WP" => [
+                "frm1600WP:SpecialLaw_1",
+                "frm1600WP:SpecialLaw_2",
+                "frm1600WP:txtTax13",
+            ]
+            .map(str::to_string)
+            .to_vec(),
             _ => bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
                 .map(|spec| vec![spec.key.to_string()])
                 .unwrap_or_default(),

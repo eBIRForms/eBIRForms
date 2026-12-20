@@ -4225,12 +4225,12 @@
       "evidence": "N04: tax withheld is tax base x rate (form_1600wp.rs recompute, getRequiredWithheld)."
     },
     "frm1600WP:SpecialLaw_1": {
-      "kind": "hidden",
-      "evidence": "Item 3: the official control is disabled at load (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json: id frm1600WP:SpecialLaw_1, source line 819) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
+      "evidence": "Item 11: the official control is disabled at load and files No (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json); the page draws the choice locked on No so the form guide leads to it (rows_withholding::FIXED_BY_FORM).",
+      "label": "Yes"
     },
     "frm1600WP:SpecialLaw_2": {
-      "kind": "hidden",
-      "evidence": "Item 3: the official control is disabled at load (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json: id frm1600WP:SpecialLaw_2, source line 823) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
+      "evidence": "Item 11: the official control is disabled at load and files No (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json); the page draws the choice locked on No so the form guide leads to it (rows_withholding::FIXED_BY_FORM).",
+      "label": "No"
     },
     "frm1600WP:SpecialLawSelect": {
       "kind": "hidden",
@@ -4366,6 +4366,10 @@
               "no": "11",
               "l": "Are there payees availing of tax relief under Special Law or International Tax Treaty? (Yes/No; if yes, specify)",
               "p": 1,
+              "k": [
+                "frm1600WP:SpecialLaw_1",
+                "frm1600WP:SpecialLaw_2"
+              ],
               "note": "eBIRForms keeps this item disabled with No ticked, so this page has nothing to fill here."
             }
           ]
@@ -53618,28 +53622,22 @@
   },
   "2307": {
     "frm2307:txtPayorSignatoryTaxAgentNo": {
-      "kind": "hidden",
-      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payor_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     },
     "frm2307:txtPayorSignatoryDateIssue": {
-      "kind": "hidden",
-      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payor_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     },
     "frm2307:txtPayorSignatoryDateExpiry": {
-      "kind": "hidden",
-      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payor_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     },
     "frm2307:txtPayeeSignatoryTaxAgentNo": {
-      "kind": "hidden",
-      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payee_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     },
     "frm2307:txtPayeeSignatoryDateIssue": {
-      "kind": "hidden",
-      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payee_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     },
     "frm2307:txtPayeeSignatoryDateExpiry": {
-      "kind": "hidden",
-      "evidence": "2307 is not part of the official eBIRForms package, so no runtime control exists either way; this app's page never writes the tax agent accreditation boxes (as on the other forms, where the same boxes are hidden), so the box could never save; hidden."
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payee_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     }
   }
 }

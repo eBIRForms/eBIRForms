@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 0605 item 18: the printed No. of Installment box leads to item 18 with what opens it; Installment shows the number field, 3 prints in the box, Full Payment clears it.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Sample Dummy Corporation",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 1,
+  "code": "0605"
+ },
+ "recipes": [
+  {
+   "name": "setup-0605",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "form-guide-0605",
+   "file": "form-guide-0605-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

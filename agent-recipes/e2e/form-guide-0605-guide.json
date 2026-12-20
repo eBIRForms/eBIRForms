@@ -1,0 +1,292 @@
+{
+ "v": 1,
+ "name": "e2e-form-guide-0605-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "front-press-installments-shut",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "front-press-installments-shut-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-press-installments-shut"
+   ]
+  },
+  {
+   "id": "press-installments-shut",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 597,
+    "y": 452
+   },
+   "needs": [
+    "front-press-installments-shut-loaded"
+   ]
+  },
+  {
+   "id": "hover-box-shut",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-installments-shut"
+   ]
+  },
+  {
+   "id": "hint-item-18",
+   "op": "wait_until",
+   "target": "fp-gate-hint-1:9",
+   "timeout_ms": 8000,
+   "needs": [
+    "hover-box-shut"
+   ]
+  },
+  {
+   "id": "shot-1-shut-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "hint-item-18"
+   ]
+  },
+  {
+   "id": "shot-1-shut-page",
+   "op": "assert",
+   "target": "fp-item-1:9",
+   "screenshot": true,
+   "needs": [
+    "shot-1-shut-print"
+   ]
+  },
+  {
+   "id": "pick-installment",
+   "op": "click",
+   "target": "fp-frm0605:itemModeOfPayment:_1",
+   "needs": [
+    "shot-1-shut-page"
+   ]
+  },
+  {
+   "id": "number-field-shows",
+   "op": "wait_until",
+   "target": "fp-frm0605:txtNumOfInstallment",
+   "timeout_ms": 8000,
+   "needs": [
+    "pick-installment"
+   ]
+  },
+  {
+   "id": "hint-gone",
+   "op": "wait_until",
+   "target": "fp-gate-hint-1:9",
+   "exists": false,
+   "timeout_ms": 5000,
+   "needs": [
+    "number-field-shows"
+   ]
+  },
+  {
+   "id": "shot-2-field-shows",
+   "op": "assert",
+   "target": "fp-item-1:9",
+   "screenshot": true,
+   "needs": [
+    "hint-gone"
+   ]
+  },
+  {
+   "id": "focus-number",
+   "op": "click",
+   "target": "fp-frm0605:txtNumOfInstallment",
+   "needs": [
+    "shot-2-field-shows"
+   ]
+  },
+  {
+   "id": "type-3",
+   "op": "type",
+   "target": "fp-frm0605:txtNumOfInstallment",
+   "text": "3",
+   "key_delay_ms": 40,
+   "needs": [
+    "focus-number"
+   ]
+  },
+  {
+   "id": "leave-number",
+   "op": "key",
+   "needs": [
+    "type-3"
+   ],
+   "target": "fp-frm0605:txtNumOfInstallment",
+   "key": "Tab"
+  },
+  {
+   "id": "refocus-number",
+   "op": "click",
+   "target": "fp-frm0605:txtNumOfInstallment",
+   "needs": [
+    "leave-number"
+   ]
+  },
+  {
+   "id": "lit-p1c46",
+   "op": "wait_until",
+   "target": "print-guide-p1c46",
+   "timeout_ms": 15000,
+   "needs": [
+    "refocus-number"
+   ]
+  },
+  {
+   "id": "shot-3-three-printed",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-p1c46"
+   ]
+  },
+  {
+   "id": "front-press-installments-open",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-3-three-printed"
+   ]
+  },
+  {
+   "id": "front-press-installments-open-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-press-installments-open"
+   ]
+  },
+  {
+   "id": "press-installments-open",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 597,
+    "y": 452
+   },
+   "needs": [
+    "front-press-installments-open-loaded"
+   ]
+  },
+  {
+   "id": "pulse-number",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm0605:txtNumOfInstallment",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-installments-open"
+   ]
+  },
+  {
+   "id": "shot-4-leads-to-field",
+   "op": "assert",
+   "target": "fp-item-1:9",
+   "screenshot": true,
+   "needs": [
+    "pulse-number"
+   ]
+  },
+  {
+   "id": "pick-full",
+   "op": "click",
+   "target": "fp-frm0605:itemModeOfPayment:_3",
+   "needs": [
+    "shot-4-leads-to-field"
+   ]
+  },
+  {
+   "id": "number-field-gone",
+   "op": "wait_until",
+   "target": "fp-frm0605:txtNumOfInstallment",
+   "exists": false,
+   "timeout_ms": 8000,
+   "needs": [
+    "pick-full"
+   ]
+  },
+  {
+   "id": "shot-5-full-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "number-field-gone"
+   ]
+  },
+  {
+   "id": "shot-5-full-page",
+   "op": "assert",
+   "target": "fp-item-1:9",
+   "screenshot": true,
+   "needs": [
+    "shot-5-full-print"
+   ]
+  }
+ ]
+}

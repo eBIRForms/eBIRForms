@@ -9,7 +9,7 @@
 //
 // Shared helpers for controls (masks, date text, money text) live in nsh/ui (applyMask, formatMoney, shownDate,
 // parseTypedDate, formatMDY, DATE_ERROR ...): import them from "../../../ui", never re-implement them here.
-import type { Accessor, JSX } from "nsh";
+import type { Accessor, JSX, ViewRef } from "nsh";
 
 // ---------------------------------------------------------------- what controls/index.tsx exports (B2)
 //
@@ -122,7 +122,20 @@ export interface FormSchema {
   /** Layout quality 0..1. Kept in the data; no screen shows it. */
   q: number;
   parts: SchemaPart[];
+  /**
+   * The editor field each printed box shows when the box's own key is not that field's: a print-only `derived:` key
+   * (an address split over two lines, a TIN's digits on page 2, an amount's whole-peso comb) or a later page's copy of a
+   * header field. From `forms/print-key-sources.json` and `forms/print-key-joins.json`; the form guide resolves
+   * printed boxes through it. A list names every field the box prints (the first takes a click); a `{k, when}` entry
+   * holds only while each `when` box has its value (1600WP prints a row on the fixed line of the ATC it picked).
+   */
+  print_keys?: Record<string, PrintKeyJoin>;
+  /** Printed key -> the note a printed box no editor field shows gives on hover (forms/print-box-notes.json). */
+  print_notes?: Record<string, string>;
 }
+
+/** One printed box's field, several fields, or fields that hold only while other boxes have given values. */
+export type PrintKeyJoin = string | (string | { k: string; when?: Record<string, string> })[];
 
 // ---------------------------------------------------------------- what a control gets
 
@@ -270,4 +283,6 @@ export interface ScheduleProps {
   locked: Accessor<boolean>;
   /** The row a print-preview click lit up (its pulse sequence restarts the fade), or null. */
   highlightedRow?: Accessor<{ row: number; seq: number } | null>;
+  /** Add row's control, for a print-preview click on a box of a row not added yet (it takes the keyboard). */
+  addRowRef?: (ref: ViewRef) => void;
 }

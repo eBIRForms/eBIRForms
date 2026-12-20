@@ -1,0 +1,853 @@
+{
+ "_doc": "Printed keys the trial evidence cannot reach (period fields, gated or catalog boxes, boxes filled from other parts), joined by each form's own print writer. A value is one editor key, a list (the first takes the click; every one lights the box), or {k, when} entries that hold only while a box has a value. print_key_sources.rs proves every join against the samples. no_field: printed keys no editor field fills, with the reason the exception list carries.",
+ "forms": {
+  "1600WP": [
+   {
+    "why": "Attachment date: both ends print the withholding date's month and year (to_print_field_map att_{from,to}_{mm,yyyy})",
+    "keys": {
+     "derived:att_from_mm": "frm1600WP:DateWithholdingMonth",
+     "derived:att_to_mm": "frm1600WP:DateWithholdingMonth",
+     "derived:att_from_yyyy": "frm1600WP:DateWithholdingYear",
+     "derived:att_to_yyyy": "frm1600WP:DateWithholdingYear"
+    }
+   },
+   {
+    "why": "Attachment TIN comb: the branch code after the three TIN groups",
+    "keys": {
+     "derived:att_branch": "frm1600WP:txtBranchCode"
+    }
+   },
+   {
+    "why": "Part II prints one fixed row per ATC: a row's base and tax print on the row of the ATC it picked",
+    "keys": {
+     "derived:WB191_base": [
+      {
+       "k": "frm1600WP:txtTaxBase1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB191"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxBase2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB191"
+       }
+      }
+     ],
+     "derived:WB191_withheld": [
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB191"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB191"
+       }
+      }
+     ],
+     "derived:WB192_base": [
+      {
+       "k": "frm1600WP:txtTaxBase1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB192"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxBase2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB192"
+       }
+      }
+     ],
+     "derived:WB192_withheld": [
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB192"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB192"
+       }
+      }
+     ],
+     "derived:WB193_base": [
+      {
+       "k": "frm1600WP:txtTaxBase1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB193"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxBase2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB193"
+       }
+      }
+     ],
+     "derived:WB193_withheld": [
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB193"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB193"
+       }
+      }
+     ],
+     "derived:WB194_base": [
+      {
+       "k": "frm1600WP:txtTaxBase1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB194"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxBase2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB194"
+       }
+      }
+     ],
+     "derived:WB194_withheld": [
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld1",
+       "when": {
+        "frm1600WP:txtAtcCode1": "WB194"
+       }
+      },
+      {
+       "k": "frm1600WP:txtTaxbeWithHeld2",
+       "when": {
+        "frm1600WP:txtAtcCode2": "WB194"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "1601C": [
+   {
+    "why": "Item 13A: the relief the treaty list names",
+    "keys": {
+     "derived:line:tax_relief_specify": "frm1601c:selTreaty"
+    }
+   }
+  ],
+  "2551Q": [
+   {
+    "why": "Item 12A: the relief named on a Yes",
+    "keys": {
+     "derived:line:tax_relief_specify": "frm2551Qv2018:txtTaxReliefSpecify"
+    }
+   }
+  ],
+  "1601FQ": [
+   {
+    "why": "Part II rate comb: the row's rate over its whole and tenths boxes",
+    "keys": {
+     "derived:rate1_whole": "frm1601FQ:txtTaxRate1",
+     "derived:rate1_tenths": "frm1601FQ:txtTaxRate1",
+     "derived:rate2_whole": "frm1601FQ:txtTaxRate2",
+     "derived:rate2_tenths": "frm1601FQ:txtTaxRate2",
+     "derived:rate3_whole": "frm1601FQ:txtTaxRate3",
+     "derived:rate3_tenths": "frm1601FQ:txtTaxRate3",
+     "derived:rate4_whole": "frm1601FQ:txtTaxRate4",
+     "derived:rate4_tenths": "frm1601FQ:txtTaxRate4",
+     "derived:rate5_whole": "frm1601FQ:txtTaxRate5",
+     "derived:rate5_tenths": "frm1601FQ:txtTaxRate5",
+     "derived:rate6_whole": "frm1601FQ:txtTaxRate6",
+     "derived:rate6_tenths": "frm1601FQ:txtTaxRate6"
+    }
+   }
+  ],
+  "1606": [
+   {
+    "why": "ATC ticks: the seller type (item 13) and the rate pick one tick, so each tick joins both",
+    "keys": {
+     "derived:atc_corporate_3": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ],
+     "derived:atc_corporate_5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ],
+     "derived:atc_corporate_6": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ],
+     "derived:atc_individual_1.5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ],
+     "derived:atc_individual_3": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ],
+     "derived:atc_individual_5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ],
+     "derived:atc_individual_6": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_2"
+     ]
+    }
+   },
+   {
+    "why": "Schedule 1 rows: LOT prints when a land FMV is given, IMPROVEMENT when an improvement FMV is",
+    "keys": {
+     "derived:sched1_kind1": [
+      "frm1606:txtFMVLand",
+      "frm1606:txtFMVZonal"
+     ],
+     "derived:sched1_kind2": [
+      "frm1606:txtFMVImprovements",
+      "frm1606:txtFMVBIR"
+     ]
+    }
+   },
+   {
+    "why": "Schedule 3 item 1A: the gross selling price, or the bid price on a foreclosure sale",
+    "keys": {
+     "derived:sched3_1a": [
+      "frm1606:txtGross",
+      "frm1606:txtBid"
+     ]
+    }
+   },
+   {
+    "why": "ATC ticks: the seller type (item 13) and the rate pick one tick, so each tick joins both",
+    "keys": {
+     "derived:atc_corporate_1.5": [
+      "frm1606:txtTaxRate",
+      "frm1606:optATC13_3"
+     ]
+    }
+   },
+   {
+    "why": "Item 13A: the relief named on a Yes",
+    "keys": {
+     "derived:line:tax_relief_specify": [
+      "frm1606:selTreaty",
+      "frm1606:rdTreaty:_1",
+      "frm1606:rdTreaty:_2"
+     ]
+    }
+   }
+  ],
+  "1706": [
+   {
+    "why": "Schedule 1 rows: LOT prints when a land FMV is given, IMPROVEMENT when an improvement FMV is",
+    "keys": {
+     "derived:sched1_kind1": [
+      "frm1706:txtFMVLand",
+      "frm1706:txtFMVZonal"
+     ],
+     "derived:sched1_kind2": [
+      "frm1706:txtFMVImprovements",
+      "frm1706:txtFMVBIR"
+     ]
+    }
+   }
+  ],
+  "1700": [
+   {
+    "why": "Whole-peso combs of one amount each (item 36; Schedule 1 totals 5A/5B by column c/d/e)",
+    "keys": {
+     "derived:amount_36": "frm1700:txtPg1I36",
+     "derived:amount_sched1_5Ac": "frm1700:txtPg2ISched1c_5AREG",
+     "derived:amount_sched1_5Ad": "frm1700:txtPg2ISched1d_5ACIFR",
+     "derived:amount_sched1_5Ae": "frm1700:txtPg2ISched1e_5ATW",
+     "derived:amount_sched1_5Bc": "frm1700:txtPg2ISched1c_5BREG",
+     "derived:amount_sched1_5Bd": "frm1700:txtPg2ISched1d_5BCIFR",
+     "derived:amount_sched1_5Be": "frm1700:txtPg2ISched1e_5BTW"
+    }
+   },
+   {
+    "why": "Schedule 1 column d: each employer row's whole-peso comb",
+    "keys": {
+     "derived:amount_sched1_1d": "frm1700:txtPg2ISched1d_1CIFR",
+     "derived:amount_sched1_2d": "frm1700:txtPg2ISched1d_2CIFR",
+     "derived:amount_sched1_4d": "frm1700:txtPg2ISched1d_4CIFR"
+    }
+   }
+  ],
+  "1701": [
+   {
+    "why": "Item 33 comb: the number of attachments over tens and units",
+    "keys": {
+     "derived:attachments_tens": "frm1701:txtPg1I33NumberOfAttachments"
+    }
+   },
+   {
+    "why": "Schedule employer rows: one name split over two print lines",
+    "keys": {
+     "derived:sched1_row1_name_line2": "frm1701:txtPg2IShed1a_1TPName",
+     "derived:sched1_row2_name_line1": "frm1701:txtPg2IShed2a_2TPName",
+     "derived:sched1_row2_name_line2": "frm1701:txtPg2IShed2a_2TPName"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1701:txtPg1I9Address2": "frm1701:txtPg1I9Address"
+    }
+   }
+  ],
+  "1701A": [
+   {
+    "why": "Attachments comb: the number over tens and units",
+    "keys": {
+     "derived:attachments_tens": "frm1701A:txtNumberAttachments"
+    }
+   }
+  ],
+  "1701MS": [
+   {
+    "why": "Column amounts: print_amounts names each pN_M's draft amount; the upload writes that amount to its taxpayer (a) and spouse (b) keys",
+    "keys": {
+     "derived:sp_p2_19": "frm1701MS:txtIncomeTaxDueNo19b",
+     "derived:sp_p2_20": "frm1701MS:txtShareOfOtherNo20b",
+     "derived:sp_p2_21": "frm1701MS:txtNetSpecialRateNo21b",
+     "derived:sp_p2_22": "frm1701MS:txtIncomeTaxRegularNo22b",
+     "derived:sp_p2_23": "frm1701MS:txtTotalIncomeTaxDueNo23b",
+     "derived:sp_p2_24": "frm1701MS:txtTotalTaxCreditsPartIINo24b",
+     "derived:sp_p2_25": "frm1701MS:txtTaxPayableNo25b",
+     "derived:sp_p2_26": "frm1701MS:txtTaxDueAllowedNo26b",
+     "derived:sp_p2_27": "frm1701MS:txtAmountPayableNo27b",
+     "derived:sp_p2_28a": "frm1701MS:txtSurchangeNo28b",
+     "derived:sp_p2_28b": "frm1701MS:txtInterestNo28b",
+     "derived:sp_p2_28c": "frm1701MS:txtCompromise28b",
+     "derived:sp_p2_28d": "frm1701MS:txtTotalPenaltiesNo28b",
+     "derived:sp_p2_29": "frm1701MS:txtTotalAmountPayableNo29b",
+     "derived:sp_p4_1": "frm1701MS:txtGrossb",
+     "derived:sp_p4_10a": "frm1701MS:txtAllowableItemizedDeductionsNo10aSpouse",
+     "derived:sp_p4_10b": "frm1701MS:txtSpecialAllowableNo10b",
+     "derived:sp_p4_10c": "frm1701MS:txtNetOperatingLossNo10b",
+     "derived:sp_p4_10d": "frm1701MS:txtTotalAllowableItemixedDeductionsNo10b",
+     "derived:sp_p4_11": "frm1701MS:txtOptionalDeductionNo11b",
+     "derived:sp_p4_12": "frm1701MS:txtNetIncomeLossNo12b",
+     "derived:sp_p4_13": "frm1701MS:txtNonOperatingIncomeNo13b",
+     "derived:sp_p4_14": "frm1701MS:txtTaxableIncomeBusinesNo14b",
+     "derived:sp_p4_15": "frm1701MS:txtCompensationBusinessNo15b",
+     "derived:sp_p4_17": "frm1701MS:txtTaxDueSpecialb",
+     "derived:sp_p4_18a": "frm1701MS:TotalTaxDueCompensationASP",
+     "derived:sp_p4_18b": "frm1701MS:TotalTaxDueCompensationBSP",
+     "derived:sp_p4_19": "frm1701MS:txtSalesRevenuesFeesANo19b",
+     "derived:sp_p4_2": "frm1701MS:txtLessNonTaxableb",
+     "derived:sp_p4_20": "frm1701MS:txtOtherNonOperatingIncomeNo20b",
+     "derived:sp_p4_21": "frm1701MS:txtTotalIncomeNo21b",
+     "derived:sp_p4_22": "frm1701MS:txtLess22B",
+     "derived:sp_p4_23": "frm1701MS:txtTaxableIncomeLoss23B",
+     "derived:sp_p4_24": "frm1701MS:txtTaxDueBusinessIncome24B",
+     "derived:sp_p4_25": "frm1701MS:txtCompensationBusinessNo25b",
+     "derived:sp_p4_3": "frm1701MS:txtTaxableCompensationIncomeb",
+     "derived:sp_p4_4": "frm1701MS:txtTaxpayerNo4b",
+     "derived:sp_p4_5": "frm1701MS:txtSalesRevenueNo5b",
+     "derived:sp_p4_6": "frm1701MS:txtSalesReturnsNo6b",
+     "derived:sp_p4_7": "frm1701MS:txtTaxableCompensationIncomeNo7b",
+     "derived:sp_p4_8": "frm1701MS:txtCostofSalesNo8b",
+     "derived:sp_p4_9": "frm1701MS:txtGrossIncomeNo9b",
+     "derived:sp_p5_1": "frm1701MS:txtPriorYearsNo1b",
+     "derived:sp_p5_10": "frm1701MS:txtTotalTaxCreditsPaymentsPartVNo10b",
+     "derived:sp_p5_2": "frm1701MS:txtTaxPaymentsNo2b",
+     "derived:sp_p5_3": "frm1701MS:txtCreditableTaxNo3b",
+     "derived:sp_p5_4": "frm1701MS:txtCreditableFourthQuarterNo4b",
+     "derived:sp_p5_5": "frm1701MS:txtCreditableForm2316No5b",
+     "derived:sp_p5_6": "frm1701MS:txtTaxPaidPreviouslyFiledNo6b",
+     "derived:sp_p5_7": "frm1701MS:txtForeignTaxCreditsNo7b",
+     "derived:sp_p5_8": "frm1701MS:txtSpecialTaxCreditsNo8b",
+     "derived:sp_p5_9": "frm1701MS:txtOtherCreditsPaymentsNo9b",
+     "derived:sp_p6_1": "frm1701MS:totalTaxReliefAvailmentB",
+     "derived:tp_p2_19": "frm1701MS:txtIncomeTaxDueNo19a",
+     "derived:tp_p2_20": "frm1701MS:txtShareOfOtherNo20a",
+     "derived:tp_p2_21": "frm1701MS:txtNetSpecialRateNo21a",
+     "derived:tp_p2_22": "frm1701MS:txtIncomeTaxRegularNo22a",
+     "derived:tp_p2_23": "frm1701MS:txtTotalIncomeTaxDueNo23a",
+     "derived:tp_p2_24": "frm1701MS:txtTotalTaxCreditsPartIINo24a",
+     "derived:tp_p2_25": "frm1701MS:txtTaxPayableNo25a",
+     "derived:tp_p2_26": "frm1701MS:txtTaxDueAllowedNo26a",
+     "derived:tp_p2_27": "frm1701MS:txtAmountPayableNo27a",
+     "derived:tp_p2_28a": "frm1701MS:txtSurchangeNo28a",
+     "derived:tp_p2_28b": "frm1701MS:txtInterestNo28a",
+     "derived:tp_p2_28c": "frm1701MS:txtCompromise28a",
+     "derived:tp_p2_28d": "frm1701MS:txtTotalPenaltiesNo28a",
+     "derived:tp_p2_29": "frm1701MS:txtTotalAmountPayableNo29a",
+     "derived:tp_p4_1": "frm1701MS:txtGrossa",
+     "derived:tp_p4_10a": "frm1701MS:txtAllowableItemizedDeductionsNo10a",
+     "derived:tp_p4_10b": "frm1701MS:txtSpecialAllowableNo10a",
+     "derived:tp_p4_10c": "frm1701MS:txtNetOperatingLossNo10a",
+     "derived:tp_p4_10d": "frm1701MS:txtTotalAllowableItemixedDeductionsNo10a",
+     "derived:tp_p4_11": "frm1701MS:txtOptionalDeductionNo11a",
+     "derived:tp_p4_12": "frm1701MS:txtNetIncomeLossNo12a",
+     "derived:tp_p4_13": "frm1701MS:txtNonOperatingIncomeNo13a",
+     "derived:tp_p4_14": "frm1701MS:txtTaxableIncomeBusinesNo14a",
+     "derived:tp_p4_15": "frm1701MS:txtCompensationBusinessNo15a",
+     "derived:tp_p4_17": "frm1701MS:txtTaxDueSpeciala",
+     "derived:tp_p4_18a": "frm1701MS:TotalTaxDueCompensationATP",
+     "derived:tp_p4_18b": "frm1701MS:TotalTaxDueCompensationBTP",
+     "derived:tp_p4_19": "frm1701MS:txtSalesRevenuesFeesANo19a",
+     "derived:tp_p4_2": "frm1701MS:txtLessNonTaxablea",
+     "derived:tp_p4_20": "frm1701MS:txtOtherNonOperatingIncomeNo20a",
+     "derived:tp_p4_21": "frm1701MS:txtTotalIncomeNo21a",
+     "derived:tp_p4_22": "frm1701MS:txtLess22A",
+     "derived:tp_p4_23": "frm1701MS:txtTaxableIncomeLoss23A",
+     "derived:tp_p4_24": "frm1701MS:txtTaxDueBusinessIncome24A",
+     "derived:tp_p4_25": "frm1701MS:txtCompensationBusinessNo25a",
+     "derived:tp_p4_3": "frm1701MS:txtTaxableCompensationIncomea",
+     "derived:tp_p4_4": "frm1701MS:txtTaxpayerNo4a",
+     "derived:tp_p4_5": "frm1701MS:txtSalesRevenueNo5a",
+     "derived:tp_p4_6": "frm1701MS:txtSalesReturnsNo6a",
+     "derived:tp_p4_7": "frm1701MS:txtTaxableCompensationIncomeNo7a",
+     "derived:tp_p4_8": "frm1701MS:txtCostofSalesNo8a",
+     "derived:tp_p4_9": "frm1701MS:txtGrossIncomeNo9a",
+     "derived:tp_p5_1": "frm1701MS:txtPriorYearsNo1a",
+     "derived:tp_p5_10": "frm1701MS:txtTotalTaxCreditsPaymentsPartVNo10a",
+     "derived:tp_p5_2": "frm1701MS:txtTaxPaymentsNo2a",
+     "derived:tp_p5_3": "frm1701MS:txtCreditableTaxNo3a",
+     "derived:tp_p5_4": "frm1701MS:txtCreditableFourthQuarterNo4a",
+     "derived:tp_p5_5": "frm1701MS:txtCreditableForm2316No5a",
+     "derived:tp_p5_6": "frm1701MS:txtTaxPaidPreviouslyFiledNo6a",
+     "derived:tp_p5_7": "frm1701MS:txtForeignTaxCreditsNo7a",
+     "derived:tp_p5_8": "frm1701MS:txtSpecialTaxCreditsNo8a",
+     "derived:tp_p5_9": "frm1701MS:txtOtherCreditsPaymentsNo9a",
+     "derived:tp_p6_1": "frm1701MS:totalTaxReliefAvailmentA"
+    }
+   },
+   {
+    "why": "Items 13-16, tax relief: the upload writes each column's relief text to txtTaxpayerNo13-16",
+    "keys": {
+     "derived:tp_legal_basis": "frm1701MS:txtTaxpayerNo13a",
+     "derived:tp_agency": "frm1701MS:txtTaxpayerNo14a",
+     "derived:tp_activity": "frm1701MS:txtTaxpayerNo15a",
+     "derived:tp_effectivity_from": "frm1701MS:txtTaxpayerNo16a",
+     "derived:tp_effectivity_to": "frm1701MS:txtTaxpayerNo16a1",
+     "derived:sp_legal_basis": "frm1701MS:txtTaxpayerNo13b",
+     "derived:sp_agency": "frm1701MS:txtTaxpayerNo14b",
+     "derived:sp_activity": "frm1701MS:txtTaxpayerNo15b",
+     "derived:sp_effectivity_from": "frm1701MS:txtTaxpayerNo16b",
+     "derived:sp_effectivity_to": "frm1701MS:txtTaxpayerNo16b1"
+    }
+   },
+   {
+    "why": "Items 30-31: the aggregate and the overpayment amount of the ticked choice",
+    "keys": {
+     "derived:aggregate": "frm1701MS:txtAggregateAmountPayable30a",
+     "derived:refund_amount": "frm1701MS:txtToBeRefunded1",
+     "derived:tcc_amount": "frm1701MS:txtToBeIssued1",
+     "derived:carry_over_amount": "frm1701MS:txtToBeCarried1"
+    }
+   },
+   {
+    "why": "Page 1 TIN line: the taxpayer's TIN groups and branch",
+    "keys": {
+     "derived:tp_tin": "frm1701MS:txtPg1TIN1"
+    }
+   },
+   {
+    "why": "Special rate comb: the column's rate over its whole and fraction boxes",
+    "keys": {
+     "derived:tp_rate_whole": "frm1701MS:txtTaxRatea",
+     "derived:tp_rate_fraction": "frm1701MS:txtTaxRatea",
+     "derived:sp_rate_whole": "frm1701MS:txtTaxRateb",
+     "derived:sp_rate_fraction": "frm1701MS:txtTaxRateb"
+    }
+   }
+  ],
+  "1702EX": [
+   {
+    "why": "Item 2 Year Ended: the month and the year over their two digit boxes each",
+    "keys": {
+     "derived:year_end_mm1": "frm1702EX:ddlPg1I2Date",
+     "derived:year_end_mm2": "frm1702EX:ddlPg1I2Date",
+     "derived:year_end_yy1": "frm1702EX:txtPg1I2YearEnd",
+     "derived:year_end_yy2": "frm1702EX:txtPg1I2YearEnd"
+    }
+   },
+   {
+    "why": "Name and address split over their print lines",
+    "keys": {
+     "derived:name_line2": "frm1702EX:txtPg1Pt1I8RegisteredName",
+     "derived:name_line3": "frm1702EX:txtPg1Pt1I8RegisteredName",
+     "derived:address_line3": "frm1702EX:txtPg1Pt1I9RegisteredAddress"
+    }
+   }
+  ],
+  "1702MX": [
+   {
+    "why": "Item 2 Year Ended: the month and the year over their two digit boxes each",
+    "keys": {
+     "derived:year_end_mm1": "frm1702MX:ddlPg1I2Date",
+     "derived:year_end_mm2": "frm1702MX:ddlPg1I2Date",
+     "derived:year_end_yy1": "frm1702MX:txtPg1I2YearEnd",
+     "derived:year_end_yy2": "frm1702MX:txtPg1I2YearEnd"
+    }
+   }
+  ],
+  "1702Q": [
+   {
+    "why": "Item 2 Year Ended: the month and the year over their two digit boxes each",
+    "keys": {
+     "derived:year_end_mm1": "frm1702q:rbYrEndMonth",
+     "derived:year_end_mm2": "frm1702q:rbYrEndMonth",
+     "derived:year_end_yy1": "frm1702q:txtYrEndYear",
+     "derived:year_end_yy2": "frm1702q:txtYrEndYear"
+    }
+   },
+   {
+    "why": "Name split over its print lines",
+    "keys": {
+     "derived:name_line2": "frm1702q:txtTaxpayerName1"
+    }
+   },
+   {
+    "why": "ATC: the code and description of the picked ATC (Other ATC's list, or MCIT)",
+    "keys": {
+     "derived:atc_code": [
+      "frm1702q:cbATC_2",
+      "frm1702q:rbATC_2",
+      "frm1702q:rbATC_1"
+     ],
+     "derived:atc_description": [
+      "frm1702q:cbATC_2",
+      "frm1702q:rbATC_2",
+      "frm1702q:rbATC_1"
+     ]
+    }
+   },
+   {
+    "why": "Schedule rate combs: Schedule 1 item 10A/10B and Schedule 2 item 10",
+    "keys": {
+     "derived:sched1_rate_a": "frm1702q:Sched1:txtTax10A",
+     "derived:sched1_rate_b_tenths": "frm1702q:Sched1:txtTax10B",
+     "derived:sched2_rate": "frm1702q:Sched2:txtTax10"
+    }
+   },
+   {
+    "why": "Schedule 3 item 5 rate comb (MCIT)",
+    "keys": {
+     "derived:sched3_rate": "frm1702q:Sched3:txtTax5"
+    }
+   }
+  ],
+  "1702RT": [
+   {
+    "why": "Item 2 Year Ended: the month and the year over their two digit boxes each",
+    "keys": {
+     "derived:year_end_mm1": "frm1702RT:ddlPg1I2Month",
+     "derived:year_end_mm2": "frm1702RT:ddlPg1I2Month",
+     "derived:year_end_yy1": "frm1702RT:txtPg1I2Year",
+     "derived:year_end_yy2": "frm1702RT:txtPg1I2Year"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1702RT:txtPg1Pt1I9Address2": "frm1702RT:txtPg1Pt1I9Address1",
+     "frm1702RT:txtPg1Pt1I9Address3": "frm1702RT:txtPg1Pt1I9Address1"
+    }
+   }
+  ],
+  "1801": [
+   {
+    "why": "Page 2 header TIN: one comb of the taxpayer's TIN",
+    "keys": {
+     "derived:tin_digits": "frm1801v2018:tinA_1"
+    }
+   }
+  ],
+  "2000OT": [
+   {
+    "why": "Transaction date over its day, month and year boxes",
+    "keys": {
+     "derived:transaction_dd": "frm2000OT:txtTransactionDate",
+     "derived:transaction_mm": "frm2000OT:txtTransactionDate",
+     "derived:transaction_yyyy": "frm2000OT:txtTransactionDate"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2000OT:txtAddress2": "frm2000OT:txtAddress"
+    }
+   }
+  ],
+  "2200A": [
+   {
+    "why": "Place combs: region, province and city on one comb",
+    "keys": {
+     "derived:place_of_production": [
+      "frm2200Av2020:prodCity",
+      "frm2200Av2020:prodProvince",
+      "frm2200Av2020:prodRegion"
+     ],
+     "derived:place_of_removal": [
+      "frm2200Av2020:remCity",
+      "frm2200Av2020:remProvince",
+      "frm2200Av2020:remRegion"
+     ]
+    }
+   },
+   {
+    "why": "Contact number and email on one shared comb",
+    "keys": {
+     "derived:contact_email": [
+      "frm2200Av2020:phoneNumber",
+      "frm2200Av2020:txtEmail"
+     ]
+    }
+   }
+  ],
+  "2200C": [
+   {
+    "why": "Place comb: region, province and city on one comb",
+    "keys": {
+     "derived:place": [
+      "frm2200C:txtPg1Pt1I11City",
+      "frm2200C:txtPg1Pt1I11Province",
+      "frm2200C:txtPg1Pt1I11Region"
+     ]
+    }
+   },
+   {
+    "why": "Contact number and email on one shared comb",
+    "keys": {
+     "derived:contact_email": [
+      "frm2200C:txtPg1Pt1I9ContactNumber",
+      "frm2200C:txtPg1Pt1I10Email"
+     ]
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2200C:txtPg1Pt1I8RegisteredAddress2": "frm2200C:txtPg1Pt1I8RegisteredAddress"
+    }
+   }
+  ],
+  "2200P": [
+   {
+    "why": "Place combs: region, province and city on one comb",
+    "keys": {
+     "derived:place_of_production": [
+      "frm2200P:txtPg1Pt1I10City",
+      "frm2200P:txtPg1Pt1I10Province",
+      "frm2200P:txtPg1Pt1I10Region"
+     ],
+     "derived:place_of_removal": [
+      "frm2200P:txtPg1Pt1I11City",
+      "frm2200P:txtPg1Pt1I11Province",
+      "frm2200P:txtPg1Pt1I11Region"
+     ]
+    }
+   },
+   {
+    "why": "Contact number and email on one shared comb",
+    "keys": {
+     "derived:contact_email": [
+      "frm2200P:txtPg1Pt1I8ContactNumber",
+      "frm2200P:txtPg1Pt1I9Email"
+     ]
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2200P:txtPg1Pt1I7RegisteredAddress2": "frm2200P:txtPg1Pt1I7RegisteredAddress"
+    }
+   }
+  ],
+  "2200S": [
+   {
+    "why": "Place combs: region, province and city on one comb",
+    "keys": {
+     "derived:place_of_production": [
+      "frm2200SoptCity",
+      "frm2200SoptProvince",
+      "frm2200SoptRegion"
+     ],
+     "derived:place_of_removal": [
+      "frm2200SoptCity1",
+      "frm2200SoptProvince1",
+      "frm2200SoptRegion1"
+     ]
+    }
+   },
+   {
+    "why": "Contact number, line of business and PSIC on one shared comb",
+    "keys": {
+     "derived:contact_line": [
+      "frm2200S:txtTelNum",
+      "frm2200S:txtLineBus",
+      "frm2200S:txtPSIC"
+     ]
+    }
+   }
+  ],
+  "2200M": [
+   {
+    "why": "Items 10 and 11: region, province and city lines each print their own picker",
+    "keys": {
+     "derived:line:item10_region": "frm2200M:txtPg1Pt1I10Region",
+     "derived:line:item10_province": "frm2200M:txtPg1Pt1I10Province",
+     "derived:line:item10_city": "frm2200M:txtPg1Pt1I10City",
+     "derived:line:item11_region": "frm2200M:txtPg1Pt1I11Region",
+     "derived:line:item11_province": "frm2200M:txtPg1Pt1I11Province",
+     "derived:line:item11_city": "frm2200M:txtPg1Pt1I11City"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2200M:txtPg1Pt1I7RegisteredAddress2": "frm2200M:txtPg1Pt1I7RegisteredAddress"
+    }
+   }
+  ],
+  "2200AN": [
+   {
+    "why": "Items 10 and 11: region, province and city lines each print their own picker",
+    "keys": {
+     "derived:line:item10_region": "frm2200ANv2018optRegion",
+     "derived:line:item10_province": "frm2200ANv2018optProvince",
+     "derived:line:item10_city": "frm2200ANv2018optCity",
+     "derived:line:item11_region": "frm2200ANv2018optRegion1",
+     "derived:line:item11_province": "frm2200ANv2018optProvince1",
+     "derived:line:item11_city": "frm2200ANv2018optCity1"
+    }
+   }
+  ],
+  "1707": [
+   {
+    "why": "Later pages' header TIN: the page 2 TIN copies are written from the taxpayer's page 1 TIN groups",
+    "keys": {
+     "derived:tin_digits": "frm1707:txtPg1TIN1"
+    }
+   }
+  ],
+  "1600PT": [
+   {
+    "why": "Part II rate column: each ATC row's rate without its decimal",
+    "keys": {
+     "derived:rate1": "frm1600PT:txtPg1P2TaxRate1",
+     "derived:rate2": "frm1600PT:txtPg1P2TaxRate2",
+     "derived:rate3": "frm1600PT:txtPg1P2TaxRate3",
+     "derived:rate4": "frm1600PT:txtPg1P2TaxRate4",
+     "derived:rate5": "frm1600PT:txtPg1P2TaxRate5"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1600PT:txtPg1Pt1I8RegisteredAddress2": "frm1600PT:txtPg1Pt1I8RegisteredAddress"
+    }
+   }
+  ],
+  "1600VT": [
+   {
+    "why": "Part II rate column: each ATC row's rate without its decimal",
+    "keys": {
+     "derived:rate1": "frm1600VT:txtPg1P2TaxRate1",
+     "derived:rate2": "frm1600VT:txtPg1P2TaxRate2",
+     "derived:rate3": "frm1600VT:txtPg1P2TaxRate3",
+     "derived:rate4": "frm1600VT:txtPg1P2TaxRate4",
+     "derived:rate5": "frm1600VT:txtPg1P2TaxRate5"
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1600VT:txtPg1Pt1I8RegisteredAddress2": "frm1600VT:txtPg1Pt1I8RegisteredAddress"
+    }
+   }
+  ],
+  "1604C": [
+   {
+    "why": "Item 13: the first crediting month, chosen in select13",
+    "keys": {
+     "derived:crediting_month": "frm1604c:select13"
+    }
+   }
+  ],
+  "2000": [
+   {
+    "why": "Contact number and email on one shared comb",
+    "keys": {
+     "derived:contact_email": [
+      "frm2000:txtTelNum",
+      "txtEmail"
+     ]
+    }
+   },
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2000:txtAddress2": "frm2000:txtAddress"
+    }
+   }
+  ],
+  "2552": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm2552:txtPg1Pt1I7RegisteredAddress2": "frm2552:txtPg1Pt1I7RegisteredAddress"
+    }
+   }
+  ],
+  "1800": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1800v2018:txtRegAddress2": "frm1800v2018:txtRegAddress",
+     "frm1800v2018:txtResAddress2": "frm1800v2018:txtResAddress"
+    }
+   }
+  ],
+  "0619F": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm0619F:txtAddress2": "frm0619F:txtAddress"
+    }
+   }
+  ],
+  "1701Q": [
+   {
+    "why": "Registered address continuation: the form's writer splits the one address field over its printed lines (split_address)",
+    "keys": {
+     "frm1701q:txtAddress2": "frm1701q:txtAddress"
+    }
+   }
+  ],
+  "2307": [
+   {
+    "why": "Tax agent accreditation dates: print_map splits each signatory's date of issue and of expiry into its MM, DD and YYYY combs",
+    "keys": {
+     "derived:payor_issue_mm": "frm2307:txtPayorSignatoryDateIssue",
+     "derived:payor_issue_dd": "frm2307:txtPayorSignatoryDateIssue",
+     "derived:payor_issue_yyyy": "frm2307:txtPayorSignatoryDateIssue",
+     "derived:payor_expiry_mm": "frm2307:txtPayorSignatoryDateExpiry",
+     "derived:payor_expiry_dd": "frm2307:txtPayorSignatoryDateExpiry",
+     "derived:payor_expiry_yyyy": "frm2307:txtPayorSignatoryDateExpiry",
+     "derived:payee_issue_mm": "frm2307:txtPayeeSignatoryDateIssue",
+     "derived:payee_issue_dd": "frm2307:txtPayeeSignatoryDateIssue",
+     "derived:payee_issue_yyyy": "frm2307:txtPayeeSignatoryDateIssue",
+     "derived:payee_expiry_mm": "frm2307:txtPayeeSignatoryDateExpiry",
+     "derived:payee_expiry_dd": "frm2307:txtPayeeSignatoryDateExpiry",
+     "derived:payee_expiry_yyyy": "frm2307:txtPayeeSignatoryDateExpiry"
+    }
+   }
+  ]
+ },
+ "no_field": {}
+}

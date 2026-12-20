@@ -124,7 +124,8 @@ function TickBox(props: { p: FieldInput }) {
   );
 }
 
-/** A choice: a dropdown for a few, a search list for many. A pick reports once, the code. */
+/** A choice: a dropdown for a few, a search list for many. A pick reports once, the code. Opening the list (or the search box
+ *  taking the keys) is the box's focus, as for any box: the print preview lights its printed boxes. */
 function Choice(props: { p: FieldInput }) {
   const p = props.p;
   const model = () => selectModel(listedOptions(p.field, p.box.options()), p.box.value());
@@ -148,6 +149,7 @@ function Choice(props: { p: FieldInput }) {
             width={widthOf(p)}
             error={p.box.invalid() || Boolean(p.box.message?.())}
             focusRef={(ref) => giveFocus(p, ref)}
+            onOpen={() => p.onFocus()}
             onChange={pick}
           />
         </View>
@@ -164,6 +166,8 @@ function Choice(props: { p: FieldInput }) {
           width={widthOf(p)}
           error={p.box.invalid() || Boolean(p.box.message?.())}
           focusRef={(ref) => giveFocus(p, ref)}
+          onOpen={() => p.onFocus()}
+          onFocus={() => p.onFocus()}
           onPick={pick}
         />
       </View>
