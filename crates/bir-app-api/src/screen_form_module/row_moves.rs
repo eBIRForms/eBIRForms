@@ -38,7 +38,11 @@ fn same_value(value: Option<&Value>) -> String {
         None | Some(Value::Null) | Some(Value::Bool(false)) => String::new(),
         Some(Value::Number(number)) => {
             let amount = number.as_f64().unwrap_or(0.0);
-            if amount.abs() < 0.005 { String::new() } else { format!("{amount:.2}") }
+            if amount.abs() < 0.005 {
+                String::new()
+            } else {
+                format!("{amount:.2}")
+            }
         }
         Some(Value::String(text)) => text.trim().to_string(),
         Some(other) => other.to_string(),
@@ -80,7 +84,10 @@ fn changed_lists<'a>(before: &'a Value, after: &'a Value, out: &mut Vec<Changed<
             if old_rows.iter().chain(new_rows).any(Value::is_object) =>
         {
             if old_rows.len() != new_rows.len()
-                || old_rows.iter().zip(new_rows).any(|(old, new)| !same_row(old, new))
+                || old_rows
+                    .iter()
+                    .zip(new_rows)
+                    .any(|(old, new)| !same_row(old, new))
             {
                 out.push((old_rows, new_rows));
             }
@@ -99,7 +106,9 @@ fn new_place(before: &[Value], after: &[Value], row: usize) -> Option<usize> {
             continue;
         }
         // A row that kept its number first, then the first equal row.
-        let kept = after.get(index).is_some_and(|new| !claimed[index] && same_row(old, new));
+        let kept = after
+            .get(index)
+            .is_some_and(|new| !claimed[index] && same_row(old, new));
         let found = if kept {
             index
         } else {
@@ -114,7 +123,11 @@ fn new_place(before: &[Value], after: &[Value], row: usize) -> Option<usize> {
 
 /// A row with nothing in it.
 fn blank(row: &Value) -> bool {
-    row.as_object().is_some_and(|fields| fields.values().all(|value| same_value(Some(value)).is_empty()))
+    row.as_object().is_some_and(|fields| {
+        fields
+            .values()
+            .all(|value| same_value(Some(value)).is_empty())
+    })
 }
 
 /// Whether a row that is the same before and after the fill stands at
@@ -123,7 +136,10 @@ fn reordered(before: &[Value], after: &[Value]) -> bool {
     before.iter().enumerate().any(|(index, old)| {
         !blank(old)
             && !after.get(index).is_some_and(|new| same_row(old, new))
-            && after.iter().enumerate().any(|(at, new)| at != index && same_row(old, new))
+            && after
+                .iter()
+                .enumerate()
+                .any(|(at, new)| at != index && same_row(old, new))
     })
 }
 
@@ -138,7 +154,12 @@ pub(super) struct RowMoves {
     pub resorted: bool,
 }
 
-pub(super) fn row_moves(def: &AgentFormDef, edits: &Map<String, Value>, before: &Value, after: &Value) -> RowMoves {
+pub(super) fn row_moves(
+    def: &AgentFormDef,
+    edits: &Map<String, Value>,
+    before: &Value,
+    after: &Value,
+) -> RowMoves {
     let mut answer = RowMoves::default();
     let mut lists = Vec::new();
     changed_lists(before, after, &mut lists);
@@ -180,7 +201,10 @@ mod tests {
 
     #[test]
     fn a_box_key_splits_at_its_row_number() {
-        assert_eq!(numbered("frm1601EQ:txtTaxBase7"), Some(("frm1601EQ:txtTaxBase", 7)));
+        assert_eq!(
+            numbered("frm1601EQ:txtTaxBase7"),
+            Some(("frm1601EQ:txtTaxBase", 7))
+        );
         assert_eq!(numbered("frm1601EQ:optWithheld:Y"), None);
         assert_eq!(numbered("12"), None);
     }
