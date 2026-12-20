@@ -108,6 +108,16 @@ export interface FormTarget {
   openParts?: number[];
 }
 
+/** A fill's word on the order of its rows, for the open row drawer (FormSession.rowFill). */
+export interface RowFill {
+  moved: Record<string, string>;
+  resorted: boolean;
+  written: string[];
+  /** Boxes whose shown value this fill changed. */
+  changed: string[];
+  seq: number;
+}
+
 export interface ToastAction {
   label: string;
   onPress: () => void;
@@ -683,6 +693,19 @@ export class FormSession {
   /** A schedule cell whose note Queue is bringing into view: its row's drawer opens when the schedule is drawn (rows.tsx). */
   private sDrawerAsk = signal<string | null>(null);
   readonly drawerAsk: Accessor<string | null> = () => this.sDrawerAsk();
+  /** Each fill's word on its rows' order, with a sequence, for the open row drawer (rows.tsx): `moved` (a return that keeps its rows in a
+   *  code's order re-sorted them: each box of the row the fill wrote, to the same box of the row it is now) the drawer follows; `resorted`
+   *  (the rows changed order and no row is certain) closes it; `written` are the boxes the fill wrote, `changed` the boxes whose shown
+   *  value it changed. */
+  private sRowFill = signal<RowFill | null>(null);
+  readonly rowFill: Accessor<RowFill | null> = () => this.sRowFill();
+  private rowFillSeq = 0;
+  /** The last fills, oldest first: one edit can fill more than once before the drawer's effect runs, and each one counts. */
+  private rowFillLog: RowFill[] = [];
+  /** The fills after sequence `seq`, oldest first. */
+  rowFillsAfter(seq: number): RowFill[] {
+    return this.rowFillLog.filter((fill) => fill.seq > seq);
+  }
   private sReveal = signal<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null>(null);
   /** The preview-click highlight: a row's pulse sequence (0 none), so a second click restarts the fade, and the
    *  control key the click named when it targeted one field of a multi-field row (rows.tsx then pulses that
@@ -1208,6 +1231,14 @@ export class FormSession {
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
     this.publish();
+  }
+
+  /** An open row that a re-sort moved into another table of its schedule (1601EQ's rows 7-30 and the six on the page): the table
+   *  that holds k opens that row's drawer. */
+  followRow(k: string) {
+    this.sDrawerAsk.set(k);
+    const id = this.keyIndex.get(k);
+    if (id) this.jumpTo(Number(id.split(":")[0]), id);
   }
 
   /** The schedule opened the drawer of the row that holds k, as Queue asked: its note has been shown. */
@@ -2298,6 +2329,12 @@ export class FormSession {
     if (r.pools) s.poolTexts = r.pools;
     const always = (r as { notes_always?: string[] }).notes_always;
     if (Array.isArray(always)) s.notesAlways = new Set(always);
+    const moved = r.moved_rows ?? {};
+    if (Object.keys(moved).length) this.rekeyMovedRowState(moved);
+    const changed = Object.keys(s.values).filter((k) => String(before[k] ?? "") !== String(s.values[k] ?? ""));
+    const fill: RowFill = { moved, resorted: r.rows_resorted === true, written: Object.keys(edits), changed, seq: ++this.rowFillSeq };
+    this.rowFillLog = [...this.rowFillLog.slice(-31), fill];
+    this.sRowFill.set(fill);
     for (const [k, lock] of Object.entries(r.relocks || {})) {
       const note = r.relock_notes?.[k];
       if (lock == null) {
@@ -2378,6 +2415,29 @@ export class FormSession {
     }
     // An emptied number box the host holds as zero shows the zero (the box selects it, so the next digit replaces it).
     for (const k of r.cleared || []) if (!(k in s.pending)) this.sValue.get(k).set(this.shownText(k));
+  }
+
+  /**
+   * The rows moved under an open row drawer that held a refused box: what was typed there was never stored, and the row at that
+   * number is now another row, so the refused text is dropped (each box shows what the return holds) and a note says so.
+   */
+  dropRefusedRow(rowKeys: string[], rowName: string) {
+    const s = this.st;
+    let dropped = false;
+    for (const k of rowKeys) {
+      if (!(k in s.rejected)) continue;
+      delete s.rejected[k];
+      delete s.boxMessages[k];
+      s.unfixable.delete(k);
+      const id = this.keyIndex.get(k);
+      if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
+      this.sValue.get(k).set(this.shownText(k));
+      dropped = true;
+    }
+    if (!dropped) return;
+    this.setErrors(s.errors);
+    this.publish();
+    this.toast(`The rows were re-sorted, so what row ${rowName} held that was not taken was dropped.`, "info");
   }
 
   /** A shut box whose gate opened since its refusal drops the stale sentence (R7). */
@@ -2507,6 +2567,15 @@ export class FormSession {
         return null;
       };
     }
+    this.shiftRowState(rekey, false);
+  }
+
+  /**
+   * Move box-keyed page state (refusals, notes, typed-amount markers) by `rekey`: a key it maps to another key moves there, a key it maps
+   * to false is dropped, a key it maps to null stays. A row that moved (`withNotes`) takes its amount notes along; a delete drops them
+   * where the amount below moved up (applyFill's own rule).
+   */
+  private shiftRowState(rekey: (key: string) => string | null | false, withNotes: boolean) {
     const shiftRecord = (record: Record<string, unknown>) => {
       const moves: [string, string, unknown][] = [];
       for (const [key, value] of Object.entries(record)) {
@@ -2533,6 +2602,45 @@ export class FormSession {
     shiftRecord(s.kept);
     shiftSet(s.unfixable);
     shiftSet(this.amountEdited);
+    if (withNotes) {
+      shiftRecord(s.amountNotes);
+      shiftRecord(s.notesShown);
+      shiftRecord(s.boxNotes);
+    }
+  }
+
+  /**
+   * A fill re-sorted its rows and the row it wrote went from number n to number p (`moved_rows`): the page state of that row's boxes goes
+   * with it, and the rows between move one place, as the rows themselves did. Keys outside the row's schedule are never touched.
+   */
+  private rekeyMovedRowState(moved: Record<string, string>) {
+    const split = (key: string) => key.match(/^(.*?)(\d+)$/);
+    const [from, to] = Object.entries(moved)[0] ?? [];
+    const a = from ? split(from) : null;
+    const b = to ? split(to) : null;
+    if (!a || !b) return;
+    const n = Number(a[2]);
+    const p = Number(b[2]);
+    // Every box of the moved row, by its stem (a schedule the page draws as two tables shares its stems).
+    const stems = new Set<string>([a[1]]);
+    for (const part of this.schema?.parts ?? []) {
+      for (const item of part.items) {
+        const row = (item.keys ?? []).find((keys) => keys.includes(from!));
+        for (const key of row ?? []) {
+          const m = split(key);
+          if (m && Number(m[2]) === n) stems.add(m[1]);
+        }
+      }
+    }
+    this.shiftRowState((key) => {
+      const m = split(key);
+      if (!m || !stems.has(m[1])) return null;
+      const i = Number(m[2]);
+      if (i === n) return `${m[1]}${p}`;
+      if (p < n && i >= p && i < n) return `${m[1]}${i + 1}`;
+      if (p > n && i > n && i <= p) return `${m[1]}${i - 1}`;
+      return null;
+    }, true);
   }
 
   /** Delete one schedule row at once (no confirmation); Undo restores the draft exactly. */
