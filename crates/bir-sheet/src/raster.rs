@@ -20,7 +20,7 @@ use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
 use vello_cpu::peniko::{Blob, Fill, FontData, ImageAlphaType, ImageSampler};
 use vello_cpu::{
     Image, ImageSource, PaintType, PixelMetadata, Pixmap, RasterizerSettings, RenderContext,
-    RenderState, Resources, TargetInit, Tint,
+    RenderSettings, RenderState, Resources, TargetInit, Tint,
 };
 
 use crate::ops::{Op, PageOps};
@@ -146,6 +146,13 @@ pub fn rasterize_page_band_xy(
     rasterize_page_band_xy_inner(page, dpi_x, dpi_y, y0_px, y1_px, None)
 }
 
+/// Worker threads that rasterise one band: none, the band renders on the
+/// thread that asks for it. A band's memory is then the same on every
+/// machine and every run and grows with the band's height; worker threads
+/// each hold scratch of their own, so with them the peak depends on how
+/// many happen to be busy at once.
+const BAND_WORKERS: u16 = 0;
+
 fn rasterize_page_band_xy_inner(
     page: &PageOps,
     dpi_x: f64,
@@ -177,7 +184,14 @@ fn rasterize_page_band_xy_inner(
     let scene_height_px = padding_before + band_height_px + padding_after;
     let width = width_px as u16;
     let scene_height = scene_height_px as u16;
-    let mut context = RenderContext::new(width, scene_height);
+    let mut context = RenderContext::new_with(
+        width,
+        scene_height,
+        RenderSettings {
+            num_threads: BAND_WORKERS,
+            ..RenderSettings::default()
+        },
+    );
     let mut resources = Resources::new();
     let mut fonts = pdf::Fonts::default();
 
