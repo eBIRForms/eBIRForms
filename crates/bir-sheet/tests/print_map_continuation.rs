@@ -218,7 +218,19 @@ fn continuation_strip_values_match_v2_oracle_vertical_positions() {
         (ra - 235.641).abs() <= 0.5,
         "1702EX continuation row baseline {ra} differs from the v2 oracle 235.641"
     );
+}
 
+/// A value the form shortened prints in full in the first row of the
+/// "Entries continued from the form" table, right under that table's column
+/// headings, and the table starts below whatever the page prints above it
+/// (2200M).
+#[test]
+fn a_shortened_entry_prints_under_its_headings_below_the_continued_schedule() {
+    let samples = bir_sheet_test_fixtures::print_map_samples();
+    let sample = samples
+        .iter()
+        .find(|sample| sample.sample == "2200M-03142025")
+        .expect("the 2200M print-map sample");
     let entries = [TruncatedEntry {
         writer_key: "fixture".into(),
         page_number: 2,
@@ -228,11 +240,58 @@ fn continuation_strip_values_match_v2_oracle_vertical_positions() {
         kind: TruncationKind::Truncated,
         font_size_pt: 7.5,
     }];
-    let strips = strips_for_sample(by_name("2200M-03142025"), &entries);
-    let sand = transformed_anchor_y(&strips[0], "SAND AND GRAVEL");
+    let strips = strips_for_sample(sample, &entries);
+    let strip = &strips[0];
+    let heading = strip
+        .captions
+        .iter()
+        .find(|caption| caption.id.ends_with("-truncated-heading"))
+        .expect("the entries heading");
+    let rects: Vec<&RectRule> = strip
+        .rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect),
+            _ => None,
+        })
+        .collect();
+    let schedule_bottom = rects
+        .iter()
+        .filter(|rect| rect.y < heading.y)
+        .map(|rect| rect.y + rect.h)
+        .fold(f64::MIN, f64::max);
+    let mut first_column: Vec<&RectRule> = rects
+        .iter()
+        .copied()
+        .filter(|rect| rect.y > heading.y && (rect.x - 28.0).abs() < 0.01)
+        .collect();
+    first_column.sort_by(|a, b| a.y.total_cmp(&b.y));
+    let [headings_row, entry_row, ..] = first_column[..] else {
+        panic!("the entries table has a headings row and an entry row: {first_column:?}");
+    };
     assert!(
-        (sand - 258.033).abs() <= 0.5,
-        "2200M truncated-entry baseline {sand} differs from the v2 oracle 258.033"
+        heading.y > schedule_bottom,
+        "the entries heading at {} starts above the schedule's bottom {schedule_bottom}",
+        heading.y
+    );
+    assert!(
+        (entry_row.y - (headings_row.y + headings_row.h)).abs() < 0.01,
+        "the entry row at {} does not follow the headings row ending at {}",
+        entry_row.y,
+        headings_row.y + headings_row.h
+    );
+    let sand = strip
+        .cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .find(|run| run.text.text == "SAND AND GRAVEL")
+        .expect("the entry's full text");
+    assert!(
+        sand.text.anchor_y > entry_row.y && sand.text.anchor_y < entry_row.y + entry_row.h,
+        "the full text at {} prints outside its row {}..{}",
+        sand.text.anchor_y,
+        entry_row.y,
+        entry_row.y + entry_row.h
     );
 }
 
@@ -279,69 +338,6 @@ fn printed_row_columns(data: &SheetData) -> BTreeMap<String, (usize, String)> {
     }
     columns
 }
-
-/// Values whose continuation rows still leave them out, per sample, exactly:
-/// their sheets name the continued rows in other ways (2200M's (A) column,
-/// 2200P's rows named by product code, 2200S's rows named by key template).
-/// The test fails when a sample leaves out a value not listed here, and when
-/// a listed value prints.
-const KNOWN_GAPS: &[(&str, &[&str])] = &[
-    (
-        "2200M-03132025",
-        &[
-            "frm2200M:txtSched1_VOMRITaxableA13",
-            "frm2200M:txtSched1_VOMRITaxableA14",
-            "frm2200M:txtSched1_VOMRITaxableA15",
-            "frm2200M:txtSched1_VOMRITaxableA16",
-        ],
-    ),
-    (
-        "2200P-03132025",
-        &[
-            "frm2200P:txtSched1ATC30",
-            "frm2200P:txtSched1ATC31",
-            "frm2200P:txtSched1BasicExciseTaxDue28",
-            "frm2200P:txtSched1BasicExciseTaxDue29",
-            "frm2200P:txtSched1BasicExciseTaxDue30",
-            "frm2200P:txtSched1BasicExciseTaxDue31",
-            "frm2200P:txtSched1Exports28",
-            "frm2200P:txtSched1Exports29",
-            "frm2200P:txtSched1Exports30",
-            "frm2200P:txtSched1Exports31",
-            "frm2200P:txtSched1Imported28",
-            "frm2200P:txtSched1Imported29",
-            "frm2200P:txtSched1Imported30",
-            "frm2200P:txtSched1Imported31",
-            "frm2200P:txtSched1PlaceOfRemoval28",
-            "frm2200P:txtSched1PlaceOfRemoval29",
-            "frm2200P:txtSched1PlaceOfRemoval30",
-            "frm2200P:txtSched1PlaceOfRemoval31",
-        ],
-    ),
-    (
-        "2200S-06292025",
-        &[
-            "frm2200S:txtsched1AppTaxRate2",
-            "frm2200S:txtsched1AppTaxRate3",
-            "frm2200S:txtsched1AppTaxRate4",
-            "frm2200S:txtsched1Atc2",
-            "frm2200S:txtsched1Atc3",
-            "frm2200S:txtsched1Atc4",
-            "frm2200S:txtsched1BasicTaxDue2",
-            "frm2200S:txtsched1BasicTaxDue3",
-            "frm2200S:txtsched1BasicTaxDue4",
-            "frm2200S:txtsched1SalesValue2",
-            "frm2200S:txtsched1SalesValue3",
-            "frm2200S:txtsched1SalesValue4",
-            "frm2200S:txtsched1TaxBracket2",
-            "frm2200S:txtsched1TaxBracket3",
-            "frm2200S:txtsched1TaxBracket4",
-            "frm2200S:txtsched1VolumeRemovals2",
-            "frm2200S:txtsched1VolumeRemovals3",
-            "frm2200S:txtsched1VolumeRemovals4",
-        ],
-    ),
-];
 
 /// The texts each continuation row prints in cells that name no writer key
 /// (a plain strip's), left to right, one line each.
@@ -522,21 +518,8 @@ fn continued_rows_print_every_printed_column() {
         continued >= 10,
         "only {continued} samples continue a schedule"
     );
-    for keys in dropped.values_mut() {
-        keys.sort();
-    }
-    let known: BTreeMap<String, Vec<String>> = KNOWN_GAPS
-        .iter()
-        .map(|(sample, keys)| {
-            (
-                sample.to_string(),
-                keys.iter().map(|key| key.to_string()).collect(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        dropped,
-        known,
+    assert!(
+        dropped.is_empty(),
         "continuation rows leave out these values:\n{}",
         lines.join("\n")
     );
@@ -601,6 +584,221 @@ fn a_continued_1600wp_row_prints_its_tax_withheld() {
         cells
     };
     assert!(row_prints(&printed, "123.45"), "row 7 prints {printed:?}");
+}
+
+/// 2200P's Others (specify) rows past the page's rows 26 and 27 print every
+/// column of the row, the ones the page captions by product code included:
+/// ATC, description, unit of measure, applicable rate, place of removal and
+/// each amount.
+#[test]
+fn a_continued_2200p_others_row_prints_every_column() {
+    let sample = bir_sheet_test_fixtures::continuation_samples()
+        .into_iter()
+        .find(|sample| sample.sample == "2200P-03132025")
+        .expect("the 2200P sample");
+    let strips = strips_for_sample(&sample, &[]);
+    let plain = continuation_rows(&strips);
+    let mut missing = Vec::new();
+    for row in 28..=31 {
+        let values: Vec<(&String, &str)> = sample
+            .fields
+            .iter()
+            .filter(|(key, value)| {
+                key.strip_prefix("frm2200P:txtSched1")
+                    .and_then(|rest| rest.strip_suffix(&row.to_string()))
+                    .is_some_and(|stem| stem.chars().all(|ch| ch.is_ascii_alphabetic()))
+                    && !value.trim().is_empty()
+            })
+            .map(|(key, value)| (key, value.trim()))
+            .collect();
+        assert!(values.len() >= 8, "row {row} holds {values:?}");
+        let own = plain.iter().max_by_key(|line| {
+            values
+                .iter()
+                .filter(|(_, value)| row_prints(line, value))
+                .count()
+        });
+        for (key, value) in values {
+            let cells = cells_for_key(&strips, key);
+            let printed = if cells.is_empty() {
+                own.is_some_and(|line| row_prints(line, value))
+            } else {
+                row_prints(&cells, value)
+            };
+            if !printed {
+                missing.push(format!("{key} = {value:?}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "continued rows leave out {missing:?}");
+}
+
+#[test]
+fn a_rows_name_after_its_number_is_not_part_of_the_column() {
+    assert_eq!(
+        parse_schedule_row_and_column_pub("Schedule 1 row 9 (XM060 other 1) (A)"),
+        Some(("Schedule 1".to_string(), 9, "(A)".to_string()))
+    );
+    assert_eq!(
+        parse_schedule_row_and_column_pub(
+            "Schedule 1 row 10 (XM060 other 2) Description (specify)"
+        ),
+        Some((
+            "Schedule 1".to_string(),
+            10,
+            "Description (specify)".to_string()
+        ))
+    );
+    // A column letter or formula is the page's own column heading.
+    assert_eq!(
+        parse_schedule_row_and_column_pub("Schedule 1 row 2 (E = C-D) Capital Gains"),
+        Some((
+            "Schedule 1".to_string(),
+            2,
+            "(E = C-D) Capital Gains".to_string()
+        ))
+    );
+}
+
+/// The generated tables of every sample's continuation pages: each column
+/// heading, with the cell it heads.
+fn continuation_headings() -> Vec<(String, String, String, RectRule, f64)> {
+    let mut headings = Vec::new();
+    for sample in bir_sheet_test_fixtures::continuation_samples() {
+        let data = embedded_sheet(sample.slug).expect("embedded sheet");
+        let report = detect_overflow(&data, &sample.fields).expect("detect overflow");
+        for strip in strips_for_sample(&sample, &[]) {
+            if strip.kind != FlowStripKind::Continuation {
+                continue;
+            }
+            let rects: Vec<&RectRule> = strip
+                .rules
+                .iter()
+                .filter_map(|rule| match rule {
+                    RuleData::Rect(rect) => Some(rect),
+                    _ => None,
+                })
+                .collect();
+            for caption in &strip.captions {
+                let Some(rest) = caption.id.strip_prefix("continuation-schedule-") else {
+                    continue;
+                };
+                let Some((schedule, column)) = rest.split_once("-column-") else {
+                    continue;
+                };
+                let schedule_heading = strip
+                    .captions
+                    .iter()
+                    .find(|other| other.id == format!("continuation-schedule-{schedule}-heading"))
+                    .map(|other| other.text.trim_end_matches(" (continued)").to_string())
+                    .unwrap_or_default();
+                let is_amount = report
+                    .schedules
+                    .iter()
+                    .find(|sched| sched.heading == schedule_heading)
+                    .and_then(|sched| sched.columns.get(column.parse::<usize>().ok()?))
+                    .is_some_and(|column| column.is_amount);
+                let cell = rects
+                    .iter()
+                    .filter(|rect| {
+                        rect.x <= caption.x
+                            && caption.x < rect.x + rect.w
+                            && rect.y <= caption.y
+                            && caption.y <= rect.y + rect.h
+                    })
+                    .min_by(|a, b| a.w.total_cmp(&b.w))
+                    .copied()
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{}: no cell holds heading {:?}",
+                            sample.sample, caption.text
+                        )
+                    });
+                headings.push((
+                    sample.sample.clone(),
+                    schedule_heading,
+                    caption.text.clone(),
+                    cell,
+                    if is_amount { 0.0 } else { caption.size },
+                ));
+            }
+        }
+    }
+    headings
+}
+
+/// Every table of an extra sheet stays inside the page's margins (28 pt to
+/// 584 pt), and no text column is narrower than the longest word of its
+/// heading.
+#[test]
+fn continuation_tables_stay_inside_the_margins_with_room_for_their_headings() {
+    let mut faults = Vec::new();
+    for sample in bir_sheet_test_fixtures::continuation_samples() {
+        for strip in strips_for_sample(&sample, &[]) {
+            if strip.kind != FlowStripKind::Continuation {
+                continue;
+            }
+            for rule in &strip.rules {
+                if let RuleData::Rect(rect) = rule
+                    && (rect.x < 28.0 - 0.01 || rect.x + rect.w > 584.0 + 0.01)
+                {
+                    faults.push(format!(
+                        "{}: a box at {}..{} leaves the margins",
+                        sample.sample,
+                        rect.x,
+                        rect.x + rect.w
+                    ));
+                }
+            }
+        }
+    }
+    let mut headed = 0;
+    for (sample, schedule, heading, cell, text_size) in continuation_headings() {
+        if text_size == 0.0 {
+            continue;
+        }
+        headed += 1;
+        let word = heading
+            .split_whitespace()
+            .map(|word| arimo_width_pt(word, text_size))
+            .fold(0.0, f64::max);
+        if cell.w + 0.05 < word {
+            faults.push(format!(
+                "{sample} / {schedule}: column {heading:?} is {} pt, its longest word {word:.1} pt",
+                cell.w
+            ));
+        }
+    }
+    assert!(headed > 20, "only {headed} text columns were measured");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// No heading of an extra sheet's table is a row caption: it names no row
+/// ("row 9", "(XM060 other 1)") and no writer key.
+#[test]
+fn continuation_headings_name_no_row_and_no_writer_key() {
+    let mut faults = Vec::new();
+    let mut checked = 0;
+    for (sample, schedule, heading, _, _) in continuation_headings() {
+        checked += 1;
+        let lower = heading.to_ascii_lowercase();
+        let names_row = lower
+            .split("row ")
+            .skip(1)
+            .any(|after| after.bytes().next().is_some_and(|b| b.is_ascii_digit()))
+            || lower
+                .split(" other ")
+                .skip(1)
+                .any(|after| after.bytes().next().is_some_and(|b| b.is_ascii_digit()));
+        let names_key =
+            heading.contains("frm") || heading.contains("txt") || heading.contains("{n");
+        if names_row || names_key {
+            faults.push(format!("{sample} / {schedule}: {heading:?}"));
+        }
+    }
+    assert!(checked > 50, "only {checked} headings were read");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 #[test]

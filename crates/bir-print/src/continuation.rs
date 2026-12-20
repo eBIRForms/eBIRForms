@@ -359,10 +359,14 @@ pub fn detect_overflow(
             .find(|s| s.heading.eq_ignore_ascii_case(&popup_sched.heading))
         {
             // 1601C writer-cell discovery misses the columns whose cells use
-            // specialized split-date joins, so its explicit runtime-row shape is
-            // fuller. Other registry entries keep their long-standing discovered
-            // shapes; replacing those changes established continuation formatting.
-            if popup_sched.columns.len() > existing.columns.len() && slug == "1601c-2018" {
+            // specialized split-date joins, and 2200P's and 2200S's Others rows
+            // are discovered from their one captioned column only, so their
+            // explicit runtime-row shapes are fuller. Other registry entries
+            // keep their long-standing discovered shapes; replacing those
+            // changes established continuation formatting.
+            if popup_sched.columns.len() > existing.columns.len()
+                && matches!(slug, "1601c-2018" | "2200p-2020" | "2200s-2018")
+            {
                 *existing = popup_sched;
             }
         } else {
@@ -824,6 +828,25 @@ fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
 
 /// Keep the declared widths inside the content budget: take the excess out of
 /// the widest shrinkable text column, subject to that pass's floor.
+/// The floor of an amount column no row of `sched` fills: the longest word of
+/// its heading. `None` for any other column.
+fn empty_amount_floor(sched: &OverflowSchedule, index: usize) -> Option<f64> {
+    let column = &sched.columns[index];
+    let empty = sched.rows.iter().all(|row| {
+        row.values
+            .get(index)
+            .is_none_or(|value| value.trim().is_empty())
+    });
+    (column.is_amount && empty).then(|| {
+        column
+            .heading
+            .split_whitespace()
+            .map(|word| arimo_width_pt(word, WIDE_TABLE_FONT_PT))
+            .fold(0.0, f64::max)
+            + WIDE_CELL_PADDING_PT
+    })
+}
+
 fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
     // Description/place columns give up room first, then other text columns.
     // Their preferred floors keep whole words intact. If those floors alone
@@ -870,6 +893,25 @@ fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f
             let excess = total - budget;
             widths[widest] = round_up_tenth((widths[widest] - excess).max(floor));
         }
+    }
+    // Last, an amount column no row fills gives up its room, down to the
+    // longest word of its heading: a table still wider than the paper takes
+    // the room from a column with nothing to print.
+    for _ in 0..1000 {
+        let total: f64 = widths.iter().sum();
+        let excess = total - budget;
+        if excess <= 1e-9 {
+            return;
+        }
+        let widest = (0..widths.len())
+            .filter_map(|index| Some((index, empty_amount_floor(sched, index)?)))
+            .filter(|(index, floor)| widths[*index] > round_up_tenth(*floor) + 0.05)
+            .max_by(|a, b| widths[a.0].total_cmp(&widths[b.0]));
+        let Some((index, floor)) = widest else {
+            return;
+        };
+        widths[index] =
+            (((widths[index] - excess) * 10.0).floor() / 10.0).max(round_up_tenth(floor));
     }
 }
 
@@ -1665,7 +1707,9 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
         }
         group.entries.sort_by_key(|(r, _)| *r);
         let keys: Vec<&str> = group.entries.iter().map(|(_, k)| k.as_str()).collect();
-        let Some((stem, start_idx, end_idx)) = derive_stem_and_range(&keys) else {
+        let Some((stem, start_idx, end_idx)) =
+            group_stem_and_range(&group.group_key, &keys).or_else(|| derive_stem_and_range(&keys))
+        else {
             continue;
         };
         let is_amount = group.is_money_section || infer_is_amount(&group.col_heading, &stem);
@@ -1781,6 +1825,26 @@ fn infer_column_group_key(writer_key: &str, row_num: usize, col_heading: &str) -
     format!("col:{col_heading}")
 }
 
+/// The stem and printed index range of a column whose writer keys end in
+/// their row's own number (a `stem0:` or `stem1:` group): the stem stays the
+/// group's own where the page skips rows of that column (2200M's (A) column
+/// prints rows 1-3, 9 and 10), and the range runs from its first printed
+/// index to its last.
+fn group_stem_and_range(group_key: &str, keys: &[&str]) -> Option<(String, usize, usize)> {
+    let stem = group_key
+        .strip_prefix("stem0:")
+        .or_else(|| group_key.strip_prefix("stem1:"))?;
+    let indices = keys
+        .iter()
+        .map(|key| match_stem_index(key, stem))
+        .collect::<Option<Vec<usize>>>()?;
+    Some((
+        stem.to_string(),
+        *indices.iter().min()?,
+        *indices.iter().max()?,
+    ))
+}
+
 fn derive_stem_and_range(keys: &[&str]) -> Option<(String, usize, usize)> {
     if keys.len() < 2 {
         return None;
@@ -1893,12 +1957,29 @@ fn parse_schedule_row_and_column(printed: &str) -> Option<(String, usize, String
     // Shape 2: "Schedule <X> [continuation] row <N> <column>"
     if let Some((sched, row_num, after_row)) = extract_schedule_row_and_after(trimmed) {
         let col = after_row
-            .trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace())
-            .to_string();
-        return Some((sched, row_num, col));
+            .trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace());
+        return Some((sched, row_num, without_row_name(col).to_string()));
     }
 
     None
+}
+
+/// A column caption without the name of its row the caption may carry right
+/// after the row number: 2200M's "(XM060 other 1) (A)" heads the page's
+/// "(A)" column. Only a note holding a figure names a row; a column letter or
+/// formula ("(B) Name of Corporate Stock", "(E = C-D) Capital Gains") stays.
+fn without_row_name(column: &str) -> &str {
+    let Some(note) = column.strip_prefix('(') else {
+        return column;
+    };
+    let Some((name, rest)) = note.split_once(')') else {
+        return column;
+    };
+    let rest = rest.trim_start();
+    if name.contains('(') || !name.bytes().any(|b| b.is_ascii_digit()) || rest.is_empty() {
+        return column;
+    }
+    rest
 }
 
 fn extract_schedule_row_and_after(s: &str) -> Option<(String, usize, &str)> {
@@ -2053,6 +2134,151 @@ pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
             PopupColDef {
                 key_template: "frm2200Av2020:txtSched1_xa_others{n}_Due",
                 heading: "Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200P Schedule 1 Others (specify): the printed sheet has the schedule's
+    // rows 26 and 27; runtime rows continue the schedule's numbering from 28.
+    // Its fourteen columns print as the page groups them, in two tables of the
+    // same rows: the taxable removals, then the tax-paid, exempt and
+    // conditional tax-free removals with the excise tax due (headed "Exempt
+    // Removals" so the heading keeps to one line).
+    PopupScheduleDef {
+        slug: "2200p-2020",
+        heading: "Schedule 1 Others (specify)",
+        printed_capacity: 27,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ATC{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Description{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1UnitOfMeasure{n}",
+                heading: "Unit of Measure",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ApplicableRate{n}",
+                heading: "Applicable Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1LocalManuProd{n}",
+                heading: "Locally Manufactured/Produced",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Imported{n}",
+                heading: "Imported",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TotTaxRemovals{n}",
+                heading: "Total Taxable Removals",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200p-2020",
+        heading: "Schedule 1 Others (specify), Exempt Removals",
+        printed_capacity: 27,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ATC{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TaxPaidImported{n}",
+                heading: "Tax-Paid Imported Stocks",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1UnderBond{n}",
+                heading: "Under Bond",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Exports{n}",
+                heading: "Exports",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Others{n}",
+                heading: "Others (Special Law or International Agreement)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TotTaxPaid{n}",
+                heading: "Total Tax-Paid/Exempt/Conditional Tax-Free Removals",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1BasicExciseTaxDue{n}",
+                heading: "Basic Excise Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200S Schedule 1 Others: the printed sheet has rows 1 and 2 (key
+    // suffixes 0 and 1); runtime rows continue from suffix 2 (row 3).
+    PopupScheduleDef {
+        slug: "2200s-2018",
+        heading: "Schedule 1 Others",
+        printed_capacity: 2,
+        row_num_base: 1,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200S:txtsched1Atc{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1Desc{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1TaxBracket{n}",
+                heading: "Tax Bracket",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1AppTaxRate{n}",
+                heading: "Tax Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1SalesValue{n}",
+                heading: "Sales Value",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1VolumeRemovals{n}",
+                heading: "Volume of Removals",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1BasicTaxDue{n}",
+                heading: "Basic Tax Due",
                 is_amount: true,
             },
         ],
@@ -4239,7 +4465,7 @@ mod tests {
 
         assert_eq!(
             plain_wide,
-            vec!["2200m-2018 / Schedule 1 (13 columns)".to_string()]
+            vec!["2200m-2018 / Schedule 1 (15 columns)".to_string()]
         );
         assert_eq!(
             band_wide,
@@ -4282,6 +4508,14 @@ mod tests {
                 continue;
             }
 
+            // The writer keys the sheet prints: a column whose page skips rows
+            // (2200M's (A) and (B) columns) has no key on the skipped rows.
+            let joined: BTreeSet<&str> = ["joins", "money_joins", "peso_joins"]
+                .iter()
+                .filter_map(|section| parsed.get(*section).and_then(Value::as_array))
+                .flatten()
+                .filter_map(|join| join.get("writer_key").and_then(Value::as_str))
+                .collect();
             let mut fields: BTreeMap<String, String> = BTreeMap::new();
             // Expected (schedule_heading, row_num, col_heading, value, is_amount)
             let mut expected: Vec<(String, usize, String, String, bool)> = Vec::new();
@@ -4307,8 +4541,11 @@ mod tests {
                         // On official rows, only fill columns that actually exist on this row
                         // (e.g. 2200M Schedule 1 has different column subsets per mineral row).
                         // On overflowing rows (raw_idx >= extra_start), fill every column.
+                        let key = format!("{}{}", col.stem, raw_idx);
                         if raw_idx < extra_start
-                            && (raw_idx < col.start_idx || raw_idx > col.end_idx)
+                            && (raw_idx < col.start_idx
+                                || raw_idx > col.end_idx
+                                || !joined.contains(key.as_str()))
                         {
                             continue;
                         }
@@ -4318,7 +4555,6 @@ mod tests {
                         if split_rate && raw_idx < extra_start {
                             continue;
                         }
-                        let key = format!("{}{}", col.stem, raw_idx);
                         let is_date = {
                             let h = col.heading.to_ascii_lowercase();
                             h.contains("date") || h.contains("month")
@@ -4373,7 +4609,9 @@ mod tests {
                         } else {
                             format!("P{pi}R{row_num}C{ci}")
                         };
-                        fields.insert(key, val.clone());
+                        // A column two tables of the same rows share (2200P's
+                        // ATC) keeps the value the first table gave it.
+                        let val = fields.entry(key).or_insert(val).clone();
                         expected.push((
                             def.heading.to_string(),
                             row_num,
