@@ -39,6 +39,25 @@ const ENDS_ON: f64 = 0.15;
 const BETWEEN: f64 = 0.5;
 const FIT: f64 = 1e-6;
 
+/// An ink line the step merged, dropped or moved, by its area before
+/// (`from`) and the line it now prints as (`into`), in the page's own frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Moved {
+    pub(super) from: [f64; 4],
+    pub(super) into: [f64; 4],
+}
+
+/// Records `from` printing as `into`; what printed as `from` before now
+/// prints as `into` too.
+fn record(moves: &mut Vec<Moved>, from: [f64; 4], into: [f64; 4]) {
+    for moved in moves.iter_mut() {
+        if moved.into == from {
+            moved.into = into;
+        }
+    }
+    moves.push(Moved { from, into });
+}
+
 /// What two lines side by side print as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -319,15 +338,18 @@ fn close_joints(lines: &mut [RuleData]) {
 }
 
 /// The ink line pieces of a page with every edge drawn once and every joint
-/// closed; `areas`, the page's fills, follow the box edges that move.
-pub(super) fn edges_once(lines: &mut Vec<RuleData>, areas: &mut [RuleData]) {
-    pairs_once(lines, areas);
+/// closed; `areas`, the page's fills, follow the box edges that move. Returns
+/// each line merged, dropped or moved and the line it prints as.
+pub(super) fn edges_once(lines: &mut Vec<RuleData>, areas: &mut [RuleData]) -> Vec<Moved> {
+    let moves = pairs_once(lines, areas);
     close_joints(lines);
+    moves
 }
 
 /// The ink line pieces of a page with every pair of lines side by side
 /// drawn as one.
-fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
+fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) -> Vec<Moved> {
+    let mut moves = Vec::new();
     // Each round settles one pair; a pair settled leaves no pair behind it,
     // so the rounds end with the pairs.
     for _ in 0..lines.len() {
@@ -339,7 +361,7 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
             .into_iter()
             .find(|pair| pair.kind != Kind::Partial)
         else {
-            return;
+            return moves;
         };
         let upright = pair.upright;
         let (a, b) = (
@@ -364,6 +386,8 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
                 if let RuleData::Rect(rect) = &mut lines[pair.first] {
                     set(rect, one.area(upright));
                 }
+                record(&mut moves, a.area(upright), one.area(upright));
+                record(&mut moves, b.area(upright), one.area(upright));
                 gone = Some(pair.second);
             }
             Kind::IntoLine => {
@@ -374,6 +398,7 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
                 };
                 ends_to(lines, &edge, upright, before, line.middle());
                 fills_to(fills, &edge, upright, before, line.middle());
+                record(&mut moves, edge.area(upright), line.area(upright));
                 gone = Some(edge_index);
             }
             Kind::OnLighterLine => {
@@ -395,6 +420,8 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
                     if let RuleData::Rect(rect) = &mut lines[line_index] {
                         set(rect, one.area(upright));
                     }
+                    record(&mut moves, edge.area(upright), one.area(upright));
+                    record(&mut moves, line.area(upright), one.area(upright));
                     lines.remove(edge_index);
                     continue;
                 }
@@ -407,6 +434,14 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
                 if let RuleData::Rect(rect) = &mut lines[edge_index] {
                     set(rect, on.area(upright));
                 }
+                record(&mut moves, edge.area(upright), on.area(upright));
+                // The stretch of the line the box sits on.
+                let under = Line {
+                    from: edge.from.max(line.from),
+                    to: edge.to.min(line.to),
+                    ..line
+                };
+                record(&mut moves, under.area(upright), on.area(upright));
                 // The line before and after the box.
                 let (head, tail) = (
                     Line {
@@ -419,7 +454,7 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
                     },
                 );
                 let RuleData::Rect(rect) = &lines[line_index] else {
-                    return;
+                    return moves;
                 };
                 let mut tail_rule = rect.clone();
                 let keep_head = head.to - head.from > FIT;
@@ -438,12 +473,13 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
                     lines.push(RuleData::Rect(tail_rule));
                 }
             }
-            Kind::Partial => return,
+            Kind::Partial => return moves,
         }
         if let Some(index) = gone {
             lines.remove(index);
         }
     }
+    moves
 }
 
 #[cfg(test)]
