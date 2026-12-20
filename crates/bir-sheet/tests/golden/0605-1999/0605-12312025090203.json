@@ -2,9 +2,7 @@
   "schema_version": 1,
   "slug": "0605-1999",
   "sample": "0605-12312025090203",
-  "unprinted_keys": [
-    "frm0605:txtNumOfInstallment"
-  ],
+  "unprinted_keys": [],
   "cells": {
     "p1c1": {
       "text": "X",
@@ -176,6 +174,10 @@
     "p1c45": {
       "text": "X",
       "font_size_pt": 8.62
+    },
+    "p1c46": {
+      "text": "3",
+      "font_size_pt": 10.488
     },
     "p1c56": {
       "text": "12,345.68",
