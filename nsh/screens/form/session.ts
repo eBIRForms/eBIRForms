@@ -2417,6 +2417,29 @@ export class FormSession {
     for (const k of r.cleared || []) if (!(k in s.pending)) this.sValue.get(k).set(this.shownText(k));
   }
 
+  /**
+   * The rows moved under an open row drawer that held a refused box: what was typed there was never stored, and the row at that
+   * number is now another row, so the refused text is dropped (each box shows what the return holds) and a note says so.
+   */
+  dropRefusedRow(rowKeys: string[], rowName: string) {
+    const s = this.st;
+    let dropped = false;
+    for (const k of rowKeys) {
+      if (!(k in s.rejected)) continue;
+      delete s.rejected[k];
+      delete s.boxMessages[k];
+      s.unfixable.delete(k);
+      const id = this.keyIndex.get(k);
+      if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
+      this.sValue.get(k).set(this.shownText(k));
+      dropped = true;
+    }
+    if (!dropped) return;
+    this.setErrors(s.errors);
+    this.publish();
+    this.toast(`The rows were re-sorted, so what row ${rowName} held that was not taken was dropped.`, "info");
+  }
+
   /** A shut box whose gate opened since its refusal drops the stale sentence (R7). */
   private liftOpenGates() {
     const s = this.st;

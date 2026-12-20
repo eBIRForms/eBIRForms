@@ -15,8 +15,10 @@
 //! over is the row the fill wrote. When that is not certain (several rows
 //! changed, or one row matches nothing) and the rows changed order, the fill
 //! answers `rows_resorted` instead: the drawer closes, and the filer opens the
-//! row again by its code. A fill that clears a box (a row's code taken away)
-//! answers neither: the drawer stays where it is.
+//! row again by its code. A row whose code is taken away is matched the same
+//! way: where it keeps another value its drawer follows it to where the
+//! return sorts it; where it goes blank like the rows after it, no row is
+//! certainly its own and the drawer closes.
 
 use bir_core::forms::agent::AgentFormDef;
 use serde_json::{Map, Value};
@@ -143,10 +145,6 @@ pub(super) fn row_moves(def: &AgentFormDef, edits: &Map<String, Value>, before: 
     let [(rows_before, rows_after)] = lists.as_slice() else {
         return answer;
     };
-    // A box cleared (a row's code taken away): the drawer stays at its number.
-    if edits.values().any(|value| value.as_str().is_some_and(|text| text.trim().is_empty())) {
-        return answer;
-    }
     let numbered_keys: Vec<(&str, &str, usize)> = edits
         .keys()
         .filter(|key| def.box_def(key).is_some())

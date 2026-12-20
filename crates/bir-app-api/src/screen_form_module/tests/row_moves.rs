@@ -353,6 +353,25 @@ fn every_re_sorting_schedule_keeps_each_amount_with_its_code() {
                 continue;
             };
             let values = values_json(kind, &probe.draft).unwrap();
+            // Row 1's code taken away: when another row comes to row 1, the fill says where row 1 went (or that the rows changed
+            // order); when no row moves, it says nothing, and the drawer stays.
+            let cleared = fill(code, &probe.draft, json!({ table.code[0].clone(): "" }));
+            if cleared["rejected"].as_object().is_none_or(|refused| refused.is_empty()) {
+                let after = values_json(kind, &cleared["draft"]).unwrap();
+                let second = values[&table.code[1]].as_str().unwrap_or_default().trim().to_string();
+                let shifted = !second.is_empty() && after[&table.code[0]].as_str().unwrap_or_default().trim() == second;
+                let answered = cleared["moved_rows"].as_object().is_some_and(|moved| !moved.is_empty())
+                    || cleared["rows_resorted"] == json!(true);
+                lines.push(format!("{code} {}: clearing row 1's code moves the rows below: {shifted}", table.name));
+                if shifted != answered {
+                    failures.push(format!(
+                        "{code} {}: clearing row 1's code {} the rows below, and the fill answered {}",
+                        table.name,
+                        if shifted { "moved" } else { "kept" },
+                        json!({"moved_rows": cleared["moved_rows"], "rows_resorted": cleared["rows_resorted"]})
+                    ));
+                }
+            }
             let first = values[&table.code[0]].as_str().unwrap_or_default().trim().to_string();
             if first.is_empty() || first != shown_code(code, kind, &table, &draft, &list[0]) {
                 // Rows that stay where they are written move nothing.
@@ -580,14 +599,23 @@ fn a_fill_that_changes_two_rows_and_re_sorts_closes_the_drawer() {
     files_pairs(kind, &draft, &filed).unwrap();
 }
 
-/// A row's ATC taken away: nothing moves and nothing says the rows changed
-/// order, so the drawer stays where it is.
+/// A row's ATC taken away on 1601EQ removes the row: its tax base goes with
+/// it and the rows below move up. The removed row is as blank as the rows
+/// after it, so no row is certainly its own: the fill names no row and says
+/// the rows re-sorted, and the drawer closes rather than show the row that
+/// moved up.
 #[test]
-fn clearing_a_rows_code_moves_no_drawer() {
+fn clearing_a_rows_code_closes_its_drawer() {
     setup();
     let (draft, _) = drawer_1601eq(&[(1, "WI010", "10000"), (2, "WI020", "20000"), (3, "WI030", "30000")]);
     let answer = fill("1601EQ", &draft, json!({"frm1601EQ:txtAtcCd2": ""}));
     assert_eq!(answer["rejected"], json!({}));
     assert_eq!(answer["moved_rows"], json!({}));
-    assert_eq!(answer["rows_resorted"], json!(false));
+    assert_eq!(answer["rows_resorted"], json!(true));
+    let kind = AgentFormKind::from_code("1601EQ").unwrap();
+    let values = values_json(kind, &answer["draft"]).unwrap();
+    assert_eq!(values["frm1601EQ:txtAtcCd2"], json!("WI030"));
+    assert_eq!(amount_of(values["frm1601EQ:txtTaxBase2"].as_str().unwrap()), 30000.0);
+    assert_eq!(values["frm1601EQ:txtAtcCd3"].as_str().unwrap_or_default().trim(), "");
+    assert_eq!(amount_of(values["frm1601EQ:txtTaxBase3"].as_str().unwrap_or("0")), 0.0);
 }

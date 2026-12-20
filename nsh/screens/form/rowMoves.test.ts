@@ -4,7 +4,7 @@ import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { createDemoTaxpayer, DEMO, warmForms } from "../../bir/testing";
 import { scheduleProps } from "./rows";
-import { FormSession, type FormTarget } from "./session";
+import { FormSession, type FormTarget, type SessionHooks } from "./session";
 
 warmForms();
 
@@ -17,9 +17,9 @@ const door = bir as { screen_form_fill: Fill };
 const realFill = bir.screen_form_fill;
 
 /** 1601EQ with its schedule open and `rows` entered (ATC, tax base), and the first table's props (rows 1 to 6). */
-async function withRows(target: FormTarget, rows: [string, string][]) {
+async function withRows(target: FormTarget, rows: [string, string][], hooks?: SessionHooks) {
   createDemoTaxpayer();
-  const s = new FormSession(target);
+  const s = new FormSession(target, hooks);
   expect(await s.open()).toBe(null);
   await s.idle();
   s.choose({ "frm1601EQ:optWithheld:Y": "true", "frm1601EQ:optCategory:P": "true" });
@@ -132,8 +132,8 @@ test("1601EQ: a refused tax base moves with its row when the rows re-sort", asyn
   }
 }, 30_000);
 
-test("1601EQ: taking a row's ATC away leaves the drawer where it is", async () => {
-  const { s, table } = await withRows(quarter(2024, 1), [
+test("1601EQ: taking a row's ATC away removes the row: the drawer closes rather than show the row that moved up", async () => {
+  const { s, table, option } = await withRows(quarter(2024, 1), [
     ["WI010", "10000"],
     ["WI020", "20000"],
     ["WI030", "30000"],
@@ -141,8 +141,45 @@ test("1601EQ: taking a row's ATC away leaves the drawer where it is", async () =
   try {
     table.onOpenRow(1);
     s.choose({ [atc(2)]: "" });
+    expect(s.overlay()?.kind).toBe("removal");
+    s.confirmRemoval();
     await s.idle();
-    expect(table.openRow()).toBe(1);
+    // WI030 moves up to row 2; the removed row is blank like the rows after it, so no row is its own and the drawer closes.
+    expect(s.valueOf(atc(2))).toBe(option("WI030"));
+    expect(s.shownOf(base(2))).toBe("30,000.00");
+    expect(table.openRow()).toBe(null);
+    expect(s.valueOf(atc(3))).toBe("");
+  } finally {
+    s.dispose();
+  }
+}, 30_000);
+
+test("1601EQ: the rows re-sorting under a drawer that holds a refused box drop the refused text with a note and close the drawer", async () => {
+  const toasts: string[] = [];
+  const { s, table, option } = await withRows(quarter(2024, 2), [["WI050", "50000"]], { toast: (message) => void toasts.push(message) });
+  try {
+    table.onOpenRow(1);
+    // A tax base typed on row 2 before its ATC is refused, and stays in the open drawer.
+    s.edit(base(2), "100");
+    s.blur(base(2));
+    await s.idle();
+    expect(s.refusalOf(base(2))).not.toBe("");
+    await answering(
+      (r) => {
+        delete r.moved_rows;
+        delete r.rows_resorted;
+      },
+      async () => {
+        // A fill the drawer did not make puts WI010 on row 3; it sorts first, so row 2 now shows WI050.
+        s.choose({ [atc(3)]: option("WI010") });
+        await s.idle();
+      },
+    );
+    expect(s.valueOf(atc(2))).toBe(option("WI050"));
+    expect(table.openRow()).toBe(null);
+    expect(s.refusalOf(base(2))).toBe("");
+    expect(s.shownOf(base(2))).toBe("50,000.00");
+    expect(toasts.some((t) => t.includes("re-sorted"))).toBe(true);
   } finally {
     s.dispose();
   }
