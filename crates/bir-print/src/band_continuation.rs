@@ -1296,7 +1296,10 @@ fn build_single_band_continuation_page(
                             col_idx,
                             orig_writer_key,
                         } => {
-                            let val = row.values.get(*col_idx).cloned().unwrap_or_default();
+                            let val = crate::continuation::split_rate_part(
+                                orig_writer_key,
+                                row.values.get(*col_idx).cloned().unwrap_or_default(),
+                            );
                             if !val.is_empty() {
                                 let syn_key = format!("{orig_writer_key}__cont_{syn_id}");
                                 // Whole-peso amount combs cloned onto a band
@@ -1339,7 +1342,10 @@ fn build_single_band_continuation_page(
                             col_idx,
                             orig_writer_key,
                         } => {
-                            let val = row.values.get(*col_idx).cloned().unwrap_or_default();
+                            let val = crate::continuation::split_rate_part(
+                                orig_writer_key,
+                                row.values.get(*col_idx).cloned().unwrap_or_default(),
+                            );
                             if !val.is_empty() {
                                 let syn_key = format!("{orig_writer_key}__cont_{syn_id}");
                                 syn_fields.insert(syn_key.clone(), val);

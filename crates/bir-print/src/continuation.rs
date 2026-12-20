@@ -1612,9 +1612,11 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
 
     let mut col_groups: Vec<ColGroup> = Vec::new();
     for (order, join) in raw_joins.iter().enumerate() {
-        if join.writer_key.starts_with("derived:") {
-            continue;
-        }
+        let writer_key = match split_rate_source(&join.writer_key) {
+            Some(source) => source,
+            None if join.writer_key.starts_with("derived:") => continue,
+            None => join.writer_key.clone(),
+        };
         if !looks_like_schedule_row_caption(&join.printed) {
             continue;
         }
@@ -1626,12 +1628,12 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
         if schedule_heading.is_empty() || col_heading.is_empty() {
             continue;
         }
-        let group_key = infer_column_group_key(&join.writer_key, row_num, &col_heading);
+        let group_key = infer_column_group_key(&writer_key, row_num, &col_heading);
         if let Some(existing) = col_groups.iter_mut().find(|g| {
             g.schedule_heading.eq_ignore_ascii_case(&schedule_heading)
                 && g.group_key.eq_ignore_ascii_case(&group_key)
         }) {
-            existing.entries.push((row_num, join.writer_key.clone()));
+            existing.entries.push((row_num, writer_key));
             existing.is_money_section |= join.is_money_section;
             if row_num == 1 && col_heading.len() > existing.col_heading.len() {
                 existing.col_heading = col_heading;
@@ -1643,7 +1645,7 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
                 col_heading,
                 group_key,
                 is_money_section: join.is_money_section,
-                entries: vec![(row_num, join.writer_key.clone())],
+                entries: vec![(row_num, writer_key)],
             });
         }
     }
@@ -1728,6 +1730,41 @@ fn schedule_has_total(raw_joins: &[RawJoin], schedule_heading: &str, sample_stem
     // its total in Part II); wait — for 1600WP the official Schedule 1.1 has no
     // total box, so returning false here accurately matches the official sheet!
     false
+}
+
+/// The writer key a continued row prints for a rate the sheet splits over a
+/// whole-percent comb and a tenths box: 1601FQ's Part II rate
+/// (`derived:rate{n}_whole` and `derived:rate{n}_tenths`, both made from
+/// `frm1601FQ:txtTaxRate{n}`) prints as that row's rate in its Tax Rate
+/// column; the tenths half adds no column of its own.
+fn split_rate_source(writer_key: &str) -> Option<String> {
+    let row = writer_key
+        .strip_prefix("derived:rate")?
+        .strip_suffix("_whole")?;
+    (!row.is_empty() && row.chars().all(|ch| ch.is_ascii_digit()))
+        .then(|| format!("{SPLIT_RATE_STEM}{row}"))
+}
+
+/// The writer stem of the rate [`split_rate_source`] reads: 1601FQ's Part II
+/// rate, a percent such as `15.0`.
+const SPLIT_RATE_STEM: &str = "frm1601FQ:txtTaxRate";
+
+/// The part of a split rate (`15.0`) a sheet cell prints, as the form's own
+/// print map splits it: the whole percent (`15`) in a `derived:rate{n}_whole`
+/// comb, the tenths (`0`) in a `derived:rate{n}_tenths` box. Any other cell
+/// prints the value as it is.
+pub(crate) fn split_rate_part(cell_writer_key: &str, value: String) -> String {
+    let Some(rest) = cell_writer_key.strip_prefix("derived:rate") else {
+        return value;
+    };
+    let row_digits = |row: &str| !row.is_empty() && row.chars().all(|ch| ch.is_ascii_digit());
+    let rate = value.trim();
+    let (whole, tenths) = rate.split_once('.').unwrap_or((rate, ""));
+    match (rest.strip_suffix("_whole"), rest.strip_suffix("_tenths")) {
+        (Some(row), _) if row_digits(row) => whole.to_string(),
+        (_, Some(row)) if row_digits(row) => tenths.chars().take(1).collect(),
+        _ => value,
+    }
 }
 
 fn infer_column_group_key(writer_key: &str, row_num: usize, col_heading: &str) -> String {
@@ -4275,12 +4312,20 @@ mod tests {
                         {
                             continue;
                         }
+                        let split_rate = col.stem == SPLIT_RATE_STEM;
+                        // The sheet's own rows print a split rate from the form's derived keys,
+                        // which this test does not make; its continued rows print the rate itself.
+                        if split_rate && raw_idx < extra_start {
+                            continue;
+                        }
                         let key = format!("{}{}", col.stem, raw_idx);
                         let is_date = {
                             let h = col.heading.to_ascii_lowercase();
                             h.contains("date") || h.contains("month")
                         };
-                        let val = if col.is_amount {
+                        let val = if split_rate {
+                            format!("{}.5", 70 + row_num)
+                        } else if col.is_amount {
                             format!("{}.00", 10_000 + si * 1000 + row_num * 17 + ci)
                         } else if is_date {
                             format!("01/{:02}/2026", ((row_num + ci) % 28) + 1)
@@ -4288,13 +4333,21 @@ mod tests {
                             format!("S{si}R{row_num}C{ci}")
                         };
                         fields.insert(key, val.clone());
+                        // A split rate prints its whole percent and its tenths in
+                        // separate boxes; the whole percent (`77` of `77.5`) is
+                        // looked for.
+                        let printed = if split_rate {
+                            val.split('.').next().unwrap_or_default().to_string()
+                        } else {
+                            val
+                        };
                         // Always verify every overflowing row (and official rows for non-date).
                         if raw_idx >= extra_start || !is_date {
                             expected.push((
                                 spec.heading.clone(),
                                 row_num,
                                 col.heading.clone(),
-                                val,
+                                printed,
                                 col.is_amount,
                             ));
                         }

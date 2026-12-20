@@ -2226,7 +2226,10 @@ fn emit_band_rows(
                 } => {
                     let format_key = writer_key.clone();
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
-                    let value = row.values.get(*col_idx).cloned().unwrap_or_default();
+                    let value = crate::continuation::split_rate_part(
+                        writer_key,
+                        row.values.get(*col_idx).cloned().unwrap_or_default(),
+                    );
                     let whole_peso_comb =
                         !cloned.comb_slots.is_empty() && is_whole_peso_comb_key(writer_key);
                     if whole_peso_comb {
