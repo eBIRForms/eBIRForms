@@ -409,8 +409,9 @@ pub fn collect_truncated_entries(
 ) -> Vec<TruncatedEntry> {
     let cell_labels = load_cell_printed_labels(slug);
     let cell_keys = load_cell_writer_keys(slug);
-    let mut entries = Vec::new();
-    let mut entry_rows: Vec<Option<String>> = Vec::new();
+    let mut entries: Vec<TruncatedEntry> = Vec::new();
+    // The writer key each entry prints, where the sheet names one.
+    let mut entry_keys: Vec<Option<String>> = Vec::new();
     let mut page_number = 0usize;
 
     for page_slice in split_page_divs(document_html) {
@@ -446,30 +447,31 @@ pub fn collect_truncated_entries(
                 label,
                 full_text: warning.value,
             };
-            if !entries
-                .iter()
-                .any(|kept| same_shortened_value(entry_key(kept), entry_key(&entry)))
-            {
+            // One shortened value is listed once: the same full text on the
+            // same page from one field, printed in its own box or in a box
+            // the form copies it into (2200M's continuation description).
+            let key = cell_keys.get(cell_id).cloned();
+            let listed = entries.iter().zip(&entry_keys).any(|(kept, kept_key)| {
+                kept.page_number == entry.page_number
+                    && kept.full_text == entry.full_text
+                    && matches!((kept_key, &key), (Some(a), Some(b)) if source_key(a) == source_key(b))
+            });
+            if !listed {
                 entries.push(entry);
-                entry_rows.push(
-                    cell_keys
-                        .get(cell_id)
-                        .and_then(|key| key_row(key))
-                        .map(str::to_string),
-                );
+                entry_keys.push(key);
             }
         }
     }
 
     // Where two entries would read the same, each names the row of its box.
-    let shared = shared_labels(entries.iter().map(|entry| entry.label.as_str()));
-    for (entry, row) in entries.iter_mut().zip(entry_rows) {
-        let Some(row) = row else {
-            continue;
-        };
-        if shared.contains(&entry.label) && label_row(&entry.label).is_none() {
-            entry.label = row_named(&entry.label, &row);
-        }
+    let keyed: Vec<(&str, Option<&str>)> = entries
+        .iter()
+        .zip(&entry_keys)
+        .map(|(entry, key)| (entry.label.as_str(), key.as_deref()))
+        .collect();
+    let labels = row_named_labels(&keyed);
+    for (entry, label) in entries.iter_mut().zip(labels) {
+        entry.label = label;
     }
     entries
 }
@@ -491,16 +493,35 @@ fn row_named(label: &str, row: &str) -> String {
     }
 }
 
-/// The labels that two or more of `labels` share.
-fn shared_labels<'a>(labels: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
-    let mut seen = BTreeSet::new();
-    let mut shared = BTreeSet::new();
-    for label in labels {
-        if !seen.insert(label) {
-            shared.insert(label.to_string());
+/// The labels of one sheet's entries, given with the writer key each prints.
+/// Where two or more share a label and their keys end in distinct row
+/// numbers, each names its row; keys numbered from 0 count rows from 1.
+fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
+    let mut labels: Vec<String> = entries.iter().map(|(label, _)| label.to_string()).collect();
+    let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, (label, _)) in entries.iter().enumerate() {
+        groups.entry(label).or_default().push(index);
+    }
+    for (label, members) in groups {
+        if members.len() < 2 || label_row(label).is_some() {
+            continue;
+        }
+        let Some(rows) = members
+            .iter()
+            .map(|&index| entries[index].1.and_then(key_row)?.parse::<usize>().ok())
+            .collect::<Option<Vec<usize>>>()
+        else {
+            continue;
+        };
+        if rows.iter().collect::<BTreeSet<_>>().len() != rows.len() {
+            continue;
+        }
+        let first = usize::from(rows.contains(&0));
+        for (&index, row) in members.iter().zip(rows) {
+            labels[index] = row_named(label, &(row + first).to_string());
         }
     }
-    shared
+    labels
 }
 
 /// The row an entry's label names ("Schedule 1 continuation, row 9, ..." →
@@ -519,20 +540,16 @@ fn label_row(label: &str) -> Option<&str> {
     None
 }
 
-/// An entry's page, label and full text.
-fn entry_key(entry: &TruncatedEntry) -> (usize, &str, &str) {
-    (
-        entry.page_number,
-        entry.label.as_str(),
-        entry.full_text.as_str(),
-    )
+/// The box whose value a form copies into `key`: 2200M prints each row's
+/// description again beside its (G) to (L) columns.
+fn copied_from(key: &str) -> Option<String> {
+    key.strip_prefix("frm2200M:txtSched1_descriptionCont")
+        .map(|row| format!("frm2200M:txtSched1_description{row}"))
 }
 
-/// Whether two entries name one shortened value: the same full text on the
-/// same page in the same row, as when the form copies a row's description
-/// into a second box (2200M's continuation description).
-fn same_shortened_value(a: (usize, &str, &str), b: (usize, &str, &str)) -> bool {
-    a.0 == b.0 && a.2 == b.2 && label_row(a.1).is_some() && label_row(a.1) == label_row(b.1)
+/// The field a box prints: the one the form copies it from, if any.
+fn source_key(key: &str) -> String {
+    copied_from(key).unwrap_or_else(|| key.to_string())
 }
 
 /// Render one coherent set of plain `.page-continuation` sheets containing
