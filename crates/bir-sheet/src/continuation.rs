@@ -3911,7 +3911,7 @@ pub fn continuation_covers_key(slug: &str, key: &str) -> bool {
 /// capacity from the entry's own key templates (2200M, 2200P, 2200S). A key of
 /// such a row that the page leaves out (2200M prints A and B only on some of
 /// its first ten rows) is no extra row.
-fn page_prints_registry_rows(slug: &str) -> bool {
+pub(crate) fn page_prints_registry_rows(slug: &str) -> bool {
     matches!(slug, "2200m-2018" | "2200p-2020" | "2200s-2018")
 }
 
