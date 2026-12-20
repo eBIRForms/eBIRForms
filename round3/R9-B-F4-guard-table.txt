@@ -1,0 +1,5 @@
+R9-B F4 + T1 identity (27b4a51f, vs b377143d/af68e30a output), 304 pages (blank + filled samples):
+ink lost 0 px, gained 0 px outside stored lines (guard).
+Pages that differ: 1800 p2 (row line one weight 1.44), 1706 p1 (0.48 stretch of a 0.96 line now 0.96),
+0619E p1 and 1702Q p2 (heavy frame pieces reach through a gap a rule across fills only in part). Nothing else.
+1701MS p1: unchanged (box covers under half of the uprights: stays a box on a lighter line, named in the list).
