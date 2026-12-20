@@ -353,7 +353,15 @@ pub fn detect_overflow(
     // Also detect popup/modal overflow rows whose writer keys use a separate
     // popup naming scheme from the printed rows (1700, 1701A, 1702EX, 1702MX,
     // 1702RT, 1707, 1707A).
-    for popup_sched in detect_popup_overflow(slug, fields, &unprinted) {
+    let popups = detect_popup_overflow(slug, fields, &unprinted);
+    // 2200M's discovered schedule joins the page's two groups into one table
+    // too wide for the cells' inner pad; its registry entries print the
+    // groups apart. Once either group has extra rows, the joined table goes,
+    // so no column prints twice.
+    if slug == "2200m-2018" && !popups.is_empty() {
+        schedules.retain(|s| !s.heading.eq_ignore_ascii_case("Schedule 1"));
+    }
+    for popup_sched in popups {
         if let Some(existing) = schedules
             .iter_mut()
             .find(|s| s.heading.eq_ignore_ascii_case(&popup_sched.heading))
@@ -361,19 +369,11 @@ pub fn detect_overflow(
             // 1601C writer-cell discovery misses the columns whose cells use
             // specialized split-date joins, and 2200P's and 2200S's Others rows
             // are discovered from their one captioned column only, so their
-            // explicit runtime-row shapes are fuller. 2200M's discovered
-            // schedule joins the page's two groups into one table too wide for
-            // the cells' inner pad; its registry entries print the groups
-            // apart. Other registry entries keep their long-standing
-            // discovered shapes; replacing those changes established
-            // continuation formatting.
-            let replaces = match slug {
-                "2200m-2018" => true,
-                "1601c-2018" | "2200p-2020" | "2200s-2018" => {
-                    popup_sched.columns.len() > existing.columns.len()
-                }
-                _ => false,
-            };
+            // explicit runtime-row shapes are fuller. Other registry entries
+            // keep their long-standing discovered shapes; replacing those
+            // changes established continuation formatting.
+            let replaces = matches!(slug, "1601c-2018" | "2200p-2020" | "2200s-2018")
+                && popup_sched.columns.len() > existing.columns.len();
             if replaces {
                 *existing = popup_sched;
             }
@@ -408,7 +408,9 @@ pub fn collect_truncated_entries(
     overflow: &OverflowReport,
 ) -> Vec<TruncatedEntry> {
     let cell_labels = load_cell_printed_labels(slug);
+    let cell_keys = load_cell_writer_keys(slug);
     let mut entries = Vec::new();
+    let mut entry_rows: Vec<Option<String>> = Vec::new();
     let mut page_number = 0usize;
 
     for page_slice in split_page_divs(document_html) {
@@ -449,11 +451,56 @@ pub fn collect_truncated_entries(
                 .any(|kept| same_shortened_value(entry_key(kept), entry_key(&entry)))
             {
                 entries.push(entry);
+                entry_rows.push(
+                    cell_keys
+                        .get(cell_id)
+                        .and_then(|key| key_row(key))
+                        .map(str::to_string),
+                );
             }
         }
     }
 
+    // Where two entries would read the same, each names the row of its box.
+    let shared = shared_labels(entries.iter().map(|entry| entry.label.as_str()));
+    for (entry, row) in entries.iter_mut().zip(entry_rows) {
+        let Some(row) = row else {
+            continue;
+        };
+        if shared.contains(&entry.label) && label_row(&entry.label).is_none() {
+            entry.label = row_named(&entry.label, &row);
+        }
+    }
     entries
+}
+
+/// The row number a writer key ends in ("frm2200P:txtSched1UnitOfMeasure26"
+/// → "26"), if it ends in one.
+fn key_row(key: &str) -> Option<&str> {
+    let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    let row = &key[stem.len()..];
+    (!row.is_empty()).then_some(row)
+}
+
+/// A label that names the row of its box: "Others, Unit of Measure column"
+/// on row 26 reads "Others row 26, Unit of Measure column".
+fn row_named(label: &str, row: &str) -> String {
+    match label.split_once(", ") {
+        Some((head, tail)) => format!("{head} row {row}, {tail}"),
+        None => format!("{label}, row {row}"),
+    }
+}
+
+/// The labels that two or more of `labels` share.
+fn shared_labels<'a>(labels: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+    let mut seen = BTreeSet::new();
+    let mut shared = BTreeSet::new();
+    for label in labels {
+        if !seen.insert(label) {
+            shared.insert(label.to_string());
+        }
+    }
+    shared
 }
 
 /// The row an entry's label names ("Schedule 1 continuation, row 9, ..." →
@@ -872,8 +919,6 @@ fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
     widths
 }
 
-/// Keep the declared widths inside the content budget: take the excess out of
-/// the widest shrinkable text column, subject to that pass's floor.
 /// The floor of an amount column no row of `sched` fills: the longest word of
 /// its heading. `None` for any other column.
 fn empty_amount_floor(sched: &OverflowSchedule, index: usize) -> Option<f64> {
@@ -893,6 +938,8 @@ fn empty_amount_floor(sched: &OverflowSchedule, index: usize) -> Option<f64> {
     })
 }
 
+/// Keep the declared widths inside the content budget: take the excess out of
+/// the widest shrinkable text column, subject to that pass's floor.
 fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
     // Description/place columns give up room first, then other text columns.
     // Their preferred floors keep whole words intact. If those floors alone
@@ -1363,6 +1410,42 @@ fn split_page_divs(html: &str) -> Vec<&str> {
         slices.push(&html[start..end]);
     }
     slices
+}
+
+/// Each cell id of the sheet with the writer key it prints.
+fn load_cell_writer_keys(slug: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Some(parsed) = frozen_html::writer_cells_json(slug)
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+    else {
+        return map;
+    };
+    for section in ["joins", "money_joins", "peso_joins", "xbox_joins", "boxes"] {
+        for item in parsed
+            .get(section)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(key) = item.get("writer_key").and_then(Value::as_str) else {
+                continue;
+            };
+            let ids = ["html_id", "peso_id", "cents_id"]
+                .into_iter()
+                .filter_map(|name| item.get(name).and_then(Value::as_str))
+                .chain(
+                    item.get("html_ids")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
+                );
+            for id in ids {
+                map.entry(id.to_string()).or_insert_with(|| key.to_string());
+            }
+        }
+    }
+    map
 }
 
 fn load_cell_printed_labels(slug: &str) -> BTreeMap<String, String> {
@@ -2940,6 +3023,14 @@ pub fn continuation_covers_key(slug: &str, key: &str) -> bool {
     })
 }
 
+/// Whether the form's page prints a registry entry's rows up to its printed
+/// capacity from the entry's own key templates (2200M, 2200P, 2200S). A key of
+/// such a row that the page leaves out (2200M prints A and B only on some of
+/// its first ten rows) is no extra row.
+fn page_prints_registry_rows(slug: &str) -> bool {
+    matches!(slug, "2200m-2018" | "2200p-2020" | "2200s-2018")
+}
+
 fn detect_popup_overflow(
     slug: &str,
     fields: &BTreeMap<String, String>,
@@ -2965,6 +3056,9 @@ fn detect_popup_overflow(
         let mut col_sums: Vec<f64> = vec![0.0; def.columns.len()];
         let mut col_has_numeric: Vec<bool> = vec![false; def.columns.len()];
         for n in indices {
+            if page_prints_registry_rows(slug) && def.row_num_base + n <= def.printed_capacity {
+                continue;
+            }
             let mut values = Vec::with_capacity(def.columns.len());
             let mut keys = Vec::with_capacity(def.columns.len());
             let mut has_meaningful = false;
@@ -4736,10 +4830,17 @@ mod tests {
                 }
             }
 
-            // 2. Fill all popup schedules with 3 popup overflow rows.
+            // 2. Fill all popup schedules with 3 popup overflow rows. Where the
+            // page prints a registry entry's first rows itself (2200M, 2200P,
+            // 2200S), the overflow rows are the three past them.
             for (pi, def) in popup_defs.iter().enumerate() {
                 checked_schedules += 1;
-                for n in 1..=3 {
+                let first = if page_prints_registry_rows(slug) {
+                    def.printed_capacity - def.row_num_base + 1
+                } else {
+                    1
+                };
+                for n in first..first + 3 {
                     let row_num = def.row_num_base + n;
                     for (ci, col) in def.columns.iter().enumerate() {
                         let key = col.key_template.replace("{n}", &n.to_string());
@@ -5043,6 +5144,86 @@ mod tests {
             .flat_map(|chunk| chunk.rows.iter().map(|row| row.row_number))
             .collect();
         assert_eq!(row_numbers, (1..=18).collect::<Vec<_>>());
+    }
+
+    /// 2200M's Schedule 1 boxes `stem`{n} with `value`, as the form writes them.
+    fn report_2200m(cells: &[(&str, &str)]) -> OverflowReport {
+        let fields: BTreeMap<String, String> = cells
+            .iter()
+            .map(|(key, value)| (format!("frm2200M:txtSched1_{key}"), (*value).to_string()))
+            .collect();
+        detect_overflow("2200m-2018", &fields).expect("overflow report")
+    }
+
+    #[test]
+    fn a_2200m_box_its_page_leaves_out_on_the_first_ten_rows_is_no_extra_row() {
+        // The page prints (A) on rows 1-3, 9 and 10 only, and (F) on all ten.
+        let report = report_2200m(&[
+            ("VOMRITaxableA4", "1000.00"),
+            ("LocallyExtractedTaxDueF4", "50.00"),
+            ("description11", "OTHER MINERAL ROW 11"),
+            ("LocallyExtractedTaxDueF11", "500.00"),
+        ]);
+        let rows: Vec<(&str, usize)> = report
+            .schedules
+            .iter()
+            .flat_map(|schedule| {
+                schedule
+                    .rows
+                    .iter()
+                    .map(move |row| (schedule.heading.as_str(), row.row_number))
+            })
+            .collect();
+        assert_eq!(rows, [("Schedule 1", 11)]);
+        let subtotal = report.schedules[0]
+            .columns
+            .iter()
+            .find(|column| column.heading == "(F)")
+            .and_then(|column| column.subtotal.as_deref());
+        assert_eq!(subtotal, Some("500.00"), "(F) adds only the extra rows");
+    }
+
+    #[test]
+    fn a_2200m_row_with_only_g_to_l_prints_once_in_the_second_table() {
+        let report = report_2200m(&[("ImportedTaxableG11", "100.00")]);
+        let headings: Vec<&str> = report
+            .schedules
+            .iter()
+            .map(|schedule| schedule.heading.as_str())
+            .collect();
+        assert_eq!(headings, ["Schedule 1 \u{2013} continuation"]);
+        let g_columns = report
+            .schedules
+            .iter()
+            .flat_map(|schedule| &schedule.columns)
+            .filter(|column| column.heading == "(G)")
+            .count();
+        assert_eq!(g_columns, 1, "(G) prints once: {report:#?}");
+    }
+
+    #[test]
+    fn entries_that_would_read_the_same_name_their_rows() {
+        let mut fields = BTreeMap::new();
+        fields.insert("derived:tin".into(), "00012345300000".into());
+        for row in [26, 27] {
+            fields.insert(
+                format!("frm2200P:txtSched1UnitOfMeasure{row}"),
+                "PER LITER OF FINISHED PRODUCT".into(),
+            );
+        }
+        let doc = frozen_html::filled_document_with_report("2200p-2020", &fields, None).unwrap();
+        for row in [26, 27] {
+            let label = format!("Others row {row}, Unit of Measure column");
+            assert!(
+                doc.html.contains(&label),
+                "{label} is missing: {}",
+                doc.html
+            );
+        }
+        assert!(
+            !doc.html.contains("Others, Unit of Measure column"),
+            "no entry keeps the shared label"
+        );
     }
 
     #[test]
