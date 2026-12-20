@@ -84,7 +84,7 @@ fn open_any(code: &str) -> Value {
 
 /// A schedule's boxes: per row, the code box and the amount box, in page
 /// order (a schedule the page draws as two tables is one schedule).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Table {
     name: String,
     code: Vec<String>,
