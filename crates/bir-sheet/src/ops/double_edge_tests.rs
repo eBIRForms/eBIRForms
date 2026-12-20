@@ -111,8 +111,19 @@ const DESIGNED_DOUBLE_RULES: &[(&str, usize, f64, f64)] = &[
 
 /// A box edge on a lighter line: form, page, the edge's extent along the
 /// line, the line's middle, the line's weight, the box edge's weight,
-/// whether it has sides, and whether the line is upright.
-type OnLighterLine = (&'static str, usize, (f64, f64), f64, f64, f64, bool, bool);
+/// whether it has sides, whether the line is upright, and how far the box
+/// edge's middle may lie from the line's middle.
+type OnLighterLine = (
+    &'static str,
+    usize,
+    (f64, f64),
+    f64,
+    f64,
+    f64,
+    bool,
+    bool,
+    f64,
+);
 
 /// The box edges that lie beside a lighter line running past them, on the
 /// blank forms: (form, page, the edge's extent along the line, the line's
@@ -129,6 +140,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         1.00,
         true,
         false,
+        ROUNDING,
     ),
     (
         "1702mx-2018c",
@@ -139,6 +151,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.60,
         false,
         false,
+        ROUNDING,
     ),
     (
         "1702mx-2018c",
@@ -149,6 +162,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.60,
         false,
         false,
+        ROUNDING,
     ),
     (
         "2200a-2020",
@@ -159,6 +173,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200a-2020",
@@ -169,6 +184,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200an-2018",
@@ -179,6 +195,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200m-2018",
@@ -189,6 +206,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200t-2020",
@@ -199,6 +217,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200t-2020",
@@ -209,6 +228,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -219,6 +239,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -229,6 +250,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -239,6 +261,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -249,6 +272,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -259,9 +283,11 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
-    // The sides of 1701MS's total box, below a lighter upright, centred on
-    // it (the box covers under half of the line).
+    // The sides of 1701MS's total box, below a lighter upright (the box
+    // covers under half of the line), 0.05 off its middle: within half a
+    // 600 dpi pixel.
     (
         "1701ms-2024",
         1,
@@ -271,6 +297,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         1.50,
         false,
         true,
+        HALF_PIXEL,
     ),
     (
         "1701ms-2024",
@@ -281,6 +308,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         1.50,
         false,
         true,
+        HALF_PIXEL,
     ),
 ];
 
@@ -341,7 +369,7 @@ fn the_designed_double_rules_stay_two_lines_of_one_weight() {
 fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
     let documents = documents();
     let mut faults = Vec::new();
-    for &(slug, number, (from, to), middle, line_weight, edge_weight, sides, upright) in
+    for &(slug, number, (from, to), middle, line_weight, edge_weight, sides, upright, off) in
         BOX_ON_A_LIGHTER_LINE
     {
         let (_, filled) = documents
@@ -368,10 +396,10 @@ fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
                     && (area[3] - area[1] - weight).abs() < ROUNDING
             })
         };
-        // The box edge: on the line's middle, within half a 600 dpi pixel,
+        // The box edge: on the line's middle (within the entry's allowance),
         // at the box's weight (an underline with no sides: the whole line at
         // its weight).
-        if !level_at(edge_weight, HALF_PIXEL).any(|area| {
+        if !level_at(edge_weight, off).any(|area| {
             if sides {
                 (area[0] - from).abs() < ROUNDING && (area[2] - to).abs() < ROUNDING
             } else {
@@ -606,6 +634,90 @@ fn no_heavy_line_has_a_gap_that_a_line_across_does_not_fill_across_its_whole_wid
     assert!(
         faults.is_empty(),
         "{} of {gaps} gaps: {faults:#?}",
+        faults.len()
+    );
+}
+
+/// A painted rectangle (left, top, right, bottom) in the page's own frame,
+/// with whether it is ink and whether it is white (a box's own interior).
+fn painted(rule: &crate::model::RuleData) -> Option<(Area, bool, bool)> {
+    match rule {
+        crate::model::RuleData::Rect(rect)
+            if paints(&rect.fill) && rect.matrix == crate::model::identity_matrix() =>
+        {
+            Some((
+                [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h],
+                is_ink(&rect.fill),
+                rect.fill.eq_ignore_ascii_case("#ffffff"),
+            ))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn no_unpainted_strip_opens_between_a_fill_and_a_line_it_touched_as_stored() {
+    // Just outside a fill's edge: half a printer pixel at 600 dpi.
+    const OUT: f64 = HALF_PIXEL;
+    let inside =
+        |area: &Area, x: f64, y: f64| x >= area[0] && x <= area[2] && y >= area[1] && y <= area[3];
+    let (mut touched, mut faults) = (0usize, Vec::new());
+    for (name, filled) in &documents() {
+        let before = super::stored_pieces(filled);
+        let after = super::lines_after_edges(filled);
+        for (number, (lines_before, (lines_after, areas_after))) in
+            before.iter().zip(&after).enumerate()
+        {
+            let ink_before: Vec<Area> = lines_before
+                .iter()
+                .filter_map(painted)
+                .filter(|(_, ink, _)| *ink)
+                .map(|(area, ..)| area)
+                .collect();
+            // Any paint covers paper, a box's white interior included.
+            let cover_after: Vec<Area> = lines_after
+                .iter()
+                .chain(areas_after)
+                .filter_map(painted)
+                .map(|(area, ..)| area)
+                .collect();
+            // Fills, and grey pieces thin enough to be line pieces.
+            for fill in areas_after
+                .iter()
+                .chain(lines_after)
+                .filter_map(painted)
+                .filter(|(_, ink, white)| !*ink && !*white)
+                .map(|(area, ..)| area)
+            {
+                let (mx, my) = ((fill[0] + fill[2]) / 2.0, (fill[1] + fill[3]) / 2.0);
+                for (x, y) in [
+                    (fill[0] - OUT, my),
+                    (fill[2] + OUT, my),
+                    (mx, fill[1] - OUT),
+                    (mx, fill[3] + OUT),
+                ] {
+                    if !ink_before.iter().any(|line| inside(line, x, y)) {
+                        continue;
+                    }
+                    touched += 1;
+                    if !cover_after.iter().any(|area| inside(area, x, y)) {
+                        faults.push(format!(
+                            "{name} p{}: unpainted paper at {x:.2},{y:.2} beside the fill {:.2},{:.2}..{:.2},{:.2}, where a stored line was",
+                            number + 1,
+                            fill[0],
+                            fill[1],
+                            fill[2],
+                            fill[3]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(touched > 0, "no fill beside a line read");
+    assert!(
+        faults.is_empty(),
+        "{} of {touched}: {faults:#?}",
         faults.len()
     );
 }

@@ -345,7 +345,118 @@ pub(super) fn edges_once(lines: &mut Vec<RuleData>, areas: &mut [RuleData]) -> V
     even_lines(lines, &mut moves);
     bridge_heavy_gaps(lines, &mut moves);
     close_joints(lines);
+    fills_follow(areas, &moves);
+    fills_follow(lines, &moves);
     moves
+}
+
+/// Each ink line piece of `stored`, recorded as printing as the line of
+/// `drawn` of the same way that overlaps it most across its thickness and
+/// runs its whole length: itself, the line it joined, or the line it was left
+/// out for, thinned to or moved onto.
+pub(super) fn left_out(stored: &[RuleData], drawn: &[RuleData]) -> Vec<Moved> {
+    let drawn: Vec<[f64; 4]> = drawn.iter().filter_map(ink_area).collect();
+    let mut moves = Vec::new();
+    for piece in stored.iter().filter_map(ink_area) {
+        let Some(upright) = way(&piece) else {
+            continue;
+        };
+        let line = Line::of(piece, upright);
+        let mut best: Option<(f64, Line)> = None;
+        for kept in drawn
+            .iter()
+            .filter(|area| way(area) == Some(upright))
+            .map(|area| Line::of(*area, upright))
+            .filter(|kept| kept.from <= line.from + SAME_END && kept.to >= line.to - SAME_END)
+        {
+            let overlap = kept.far.min(line.far) - kept.near.max(line.near);
+            if overlap > FIT && best.is_none_or(|(most, _)| overlap > most) {
+                best = Some((overlap, kept));
+            }
+        }
+        if let Some((_, kept)) = best {
+            moves.push(Moved {
+                from: piece,
+                into: kept.area(upright),
+            });
+        }
+    }
+    moves
+}
+
+/// A fill that ended on or inside an edge the step dropped or merged into a
+/// heavier line reaches that line's middle: no bare paper opens between a
+/// fill and the line its edge now prints as. Only a fill within the edge's
+/// length (with the stored pieces joined to it) follows, and only toward the
+/// line.
+pub(super) fn fills_follow(areas: &mut [RuleData], moves: &[Moved]) {
+    for moved in moves {
+        let Some(upright) = way(&moved.from) else {
+            continue;
+        };
+        if way(&moved.into) != Some(upright) {
+            continue;
+        }
+        let (edge, line) = (Line::of(moved.from, upright), Line::of(moved.into, upright));
+        // An edge still drawn across its whole thickness leaves no paper bare.
+        if line.near <= edge.near + FIT && line.far >= edge.far - FIT {
+            continue;
+        }
+        let at = line.middle();
+        // The stretch of the line the stored pieces printing as it covered
+        // end to end, this edge among them.
+        let (from, to) = joined_span(moves, moved, upright);
+        for rule in areas.iter_mut() {
+            let RuleData::Rect(rect) = rule else {
+                continue;
+            };
+            if is_ink(&rect.fill) || rect.matrix != identity_matrix() {
+                continue;
+            }
+            let mut fill = Line::of([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], upright);
+            if fill.from < from - ENDS_ON || fill.to > to + ENDS_ON {
+                continue;
+            }
+            let on_edge = |end: f64| end >= edge.near - ENDS_ON && end <= edge.far + ENDS_ON;
+            if on_edge(fill.near) && fill.far > edge.far && at < fill.near {
+                fill.near = at;
+            } else if on_edge(fill.far) && fill.near < edge.near && at > fill.far {
+                fill.far = at;
+            } else {
+                continue;
+            }
+            set(rect, fill.area(upright));
+        }
+    }
+}
+
+/// The stretch along `moved`'s line that the stored pieces printing as the
+/// same line cover end to end (gaps under [`SAME_END`]), `moved`'s own piece
+/// among them.
+fn joined_span(moves: &[Moved], moved: &Moved, upright: bool) -> (f64, f64) {
+    let mut spans: Vec<(f64, f64)> = moves
+        .iter()
+        .filter(|other| other.into == moved.into && way(&other.from) == Some(upright))
+        .map(|other| {
+            let piece = Line::of(other.from, upright);
+            (piece.from, piece.to)
+        })
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let own = Line::of(moved.from, upright);
+    let (mut from, mut to) = (own.from, own.to);
+    // Grow the piece's own stretch through the pieces that meet it.
+    loop {
+        let before = (from, to);
+        for &(a, b) in &spans {
+            if a <= to + SAME_END && b >= from - SAME_END {
+                (from, to) = (from.min(a), to.max(b));
+            }
+        }
+        if (from, to) == before {
+            return (from, to);
+        }
+    }
 }
 
 /// The shortest piece of a line that takes part in its weight along its
@@ -889,5 +1000,55 @@ mod tests {
             line(16.8, 118.82, 577.44, 0.96),
         ]);
         assert!(whole.contains(&[1680, 5640, 1824, 11882]), "{whole:?}");
+    }
+
+    #[test]
+    fn a_fill_that_ended_inside_a_dropped_edge_reaches_the_line_it_was_dropped_into() {
+        // 1701MS page 1: a 0.5 side 280.30..280.80 dropped into the 1.0 side
+        // 279.50..280.50; the grey to its right starts at 280.80.
+        let moves = [Moved {
+            from: [280.3, 109.54, 280.8, 120.09],
+            into: [279.5, 109.32, 280.5, 120.36],
+        }];
+        let mut fills = vec![
+            RuleData::Rect(RectRule {
+                x: 280.8,
+                y: 116.4,
+                w: 2.55,
+                h: 1.5,
+                fill: "#d9d9d9".into(),
+                stroke: String::new(),
+                stroke_width: 0.0,
+                matrix: identity_matrix(),
+            }),
+            // Inside the box: ends short of the line's middle already past it.
+            RuleData::Rect(RectRule {
+                x: 269.75,
+                y: 110.0,
+                w: 10.8,
+                h: 9.0,
+                fill: "#ffffff".into(),
+                stroke: String::new(),
+                stroke_width: 0.0,
+                matrix: identity_matrix(),
+            }),
+        ];
+        fills_follow(&mut fills, &moves);
+        let RuleData::Rect(grey) = &fills[0] else {
+            unreachable!()
+        };
+        assert_eq!(
+            (grey.x, grey.x + grey.w),
+            (280.0, 283.35),
+            "the grey reaches the line's middle"
+        );
+        let RuleData::Rect(white) = &fills[1] else {
+            unreachable!()
+        };
+        assert_eq!(
+            (white.x, white.x + white.w),
+            (269.75, 280.55),
+            "a fill already past the middle stays"
+        );
     }
 }
