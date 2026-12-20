@@ -15711,7 +15711,7 @@ no bundle
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
-        assert_eq!(total, 1523, "band boxes");
+        assert_eq!(total, 1524, "band boxes");
         if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
             || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {

@@ -623,7 +623,7 @@
         "derived:refund_dd": "frm1604c:txtRefDate",
         "derived:refund_mm": "frm1604c:txtRefMonth",
         "derived:refund_yyyy": "frm1604c:txtRefYear",
-        "derived:crediting_month": "frm1604c:txtRefMonth"
+        "derived:crediting_month": "frm1604c:select13"
       }
     },
     "locks": {

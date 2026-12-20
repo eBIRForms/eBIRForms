@@ -4366,6 +4366,10 @@
               "no": "11",
               "l": "Are there payees availing of tax relief under Special Law or International Tax Treaty? (Yes/No; if yes, specify)",
               "p": 1,
+              "k": [
+                "frm1600WP:SpecialLaw_1",
+                "frm1600WP:SpecialLaw_2"
+              ],
               "note": "eBIRForms keeps this item disabled with No ticked, so this page has nothing to fill here."
             }
           ]

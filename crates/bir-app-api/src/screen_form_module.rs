@@ -1196,7 +1196,8 @@ impl KeyPlaces {
 /// table: that cell becomes a field of the item (the table is then taken
 /// apart, so a layout naming one of its cells names them all). An item with
 /// no control but a `note` is a printed item the official program gives no
-/// box; the page shows its caption and the note.
+/// box; the page shows its caption and the note. An item with both a `k` and
+/// a `note` draws its boxes with the note under them.
 fn apply_layout(form: &mut Value, layout: &Value) {
     let Some(old_parts) = form["parts"].as_array().cloned() else {
         return;
@@ -1385,7 +1386,7 @@ fn apply_layout(form: &mut Value, layout: &Value) {
             }
             // A printed item with no box in the official program (1601EQ's
             // item 24): its number and caption, and the note saying so.
-            if let Some(note) = entry["note"].as_str() {
+            if let (Some(note), None) = (entry["note"].as_str(), entry.get("k")) {
                 items.push(json!({ "no": entry["no"].clone(), "l": entry["l"].clone(), "p": entry["p"].clone(), "f": [], "note": note }));
                 continue;
             }
@@ -1404,7 +1405,13 @@ fn apply_layout(form: &mut Value, layout: &Value) {
                 })
                 .collect();
             if !chosen.is_empty() {
-                items.push(json!({ "no": entry["no"].clone(), "l": entry["l"].clone(), "p": page, "f": chosen }));
+                let mut item = json!({ "no": entry["no"].clone(), "l": entry["l"].clone(), "p": page, "f": chosen });
+                // Boxes the official program fixes (1600WP item 11): drawn,
+                // locked, with the note saying why.
+                if let Some(note) = entry.get("note") {
+                    item["note"] = note.clone();
+                }
+                items.push(item);
             } else if let Some(note) = entry["note"].as_str() {
                 // A printed item the official program has no control for
                 // (2550Q's Part III payment lines): its caption and why it
