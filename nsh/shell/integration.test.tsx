@@ -71,14 +71,15 @@ test("desktop: a choice clear that removes typed values still asks; Continue rem
   await app.waitFor("id:toast-action", { timeout: 10_000 });
   expect(app.texts()).toContain("Removed the row.");
   expect(app.texts().some((t) => t.startsWith("WI010"))).toBe(false);
+  // The cleared row goes blank like the rows after it, so no row is certainly its own:
+  // the row editor closes rather than show another row.
+  await app.waitFor("id:fp-table-frm1601EQ:txtAtcCd1-drawer", { state: "gone", timeout: 10_000 });
 
   await app.press("id:toast-action");
   await app.waitFor("id:toast-action", { state: "gone" });
   await app.waitFor(row, { timeout: 10_000 });
-  // Confirming the choice clear does not close the row editor; close it once, then reopen
-  // the restored row and read the draft exactly as the screen shows it.
-  await app.press("id:fp-table-frm1601EQ:txtAtcCd1-done");
-  await app.waitFor("id:fp-table-frm1601EQ:txtAtcCd1-drawer", { state: "gone" });
+  // Undo restores the row: reopen it and read the draft exactly as the screen shows it.
+  expect(app.texts().some((t) => t.startsWith("WI010"))).toBe(true);
   await app.press(row);
   await app.waitFor("id:fp-table-frm1601EQ:txtAtcCd1-done");
   expect(app.value(atcBox) ?? "").toContain("WI010");
