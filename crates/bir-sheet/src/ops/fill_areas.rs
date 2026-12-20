@@ -29,13 +29,25 @@ const SAME_EDGE: f64 = 1e-6;
 const HAIR: f64 = 0.72;
 /// The widest bare strip between a fill and a line drawn after it along its
 /// edge that the fill reaches over to the line, in the fills' own units.
+/// Measured from every fill (not white) to every later line along its edge,
+/// on every page of all forms: most strips are 0.12 (23,094), 0.01 (4,356),
+/// 0.10 (900) and 0.24 (419) wide. 0.3 takes these in, with the 253 strips
+/// between 0.25 and 0.30, and leaves the next rows, 0.31 (183) and 0.36
+/// (689, half an ordinary ruled line), as the form draws them.
 const RIM: f64 = 0.3;
 /// Two colours that differ by less than this in every channel are one
-/// colour where their fills touch.
+/// colour where their fills touch. Measured over every pair of touching
+/// fills of two colours (not white, not ink) on every page of all forms: the
+/// largest channel difference is 1 (24 pairs, `#bfbfbf` and `#c0c0c0`), then
+/// 26 (84 pairs, `#bfbfbf` and `#d9d9d9`), 51 and 63. 8 joins the first and
+/// keeps the shades the form sets apart.
 const NEAR_COLOUR: u8 = 8;
 /// A rectangle whose red, green and blue add up to less than this is ink: a
 /// line or a piece of one. Lines keep their own order and are not joined
-/// here.
+/// here. Measured over the colours of every rectangle on every page of all
+/// forms: the lines are `#000000` (sum 0, 214,543 rectangles) and `#404040`
+/// (192, 278); the darkest fill is `#808080` (384, 6,010), then `#a6a6a6`
+/// (498).
 const INK_BELOW: u32 = 384;
 /// A hair no wider than the rounding of stored numbers is an edge the two
 /// rectangles share.
@@ -46,7 +58,11 @@ const EDGE_AGAIN: f64 = 1.5;
 /// The least overlap, in page points, that puts one operation over another.
 const OVER: f64 = 1e-9;
 /// An area this near a line, in the fills' own units, can wipe the line's
-/// edge in a painter that rounds fills outwards.
+/// edge in a painter that rounds fills outwards. Measured from every fill
+/// (not white) to every later line along its edge, on every page of all
+/// forms: 4,356 edges lie 0.01 from the line, the rounding of the stored
+/// numbers, 36 lie 0.02 and the next 0.04 (6). 0.02 takes in the rounding
+/// and stays below the next gap.
 const MEETS: f64 = 0.02;
 /// The widest lighter rule lying alone on one darker fill that is no line of
 /// the form, in the sheet's own units: an ordinary ruled line. The narrowest
