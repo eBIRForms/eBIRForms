@@ -5536,13 +5536,6 @@ fn plain_lines(
 /// separators: the hairline between two rows.
 const SEPARATOR_REACH: f64 = 0.5;
 
-/// Interior separators of every cell whose value prints as one plain
-/// rectangle (`boxes`: x, y, w, h) leave the page: comb ticks, group marks,
-/// grey decimal blocks, preprinted dots and centavo dividers. Outer borders and
-/// the lines of neighbouring rows stay; a vertical line that runs on into the
-/// next row keeps the part outside the cell. A rule that stands clear of the
-/// cell, further above or below it than `SEPARATOR_REACH`, belongs to another
-/// row and stays whole.
 /// How far a converted text keeps from the inner edge of the ink drawn round
 /// its box, on either side: the inset every converted amount is fitted with
 /// (the room is the cell less 4 pt, the text ends 2 pt inside the cell).
@@ -5662,6 +5655,13 @@ fn keep_strip_text_off_ink(strips: &mut [crate::model::FlowStrip], slug: &str) {
     }
 }
 
+/// Interior separators of every cell whose value prints as one plain
+/// rectangle (`boxes`: x, y, w, h) leave the page: comb ticks, group marks,
+/// grey decimal blocks, preprinted dots and centavo dividers. Outer borders and
+/// the lines of neighbouring rows stay; a vertical line that runs on into the
+/// next row keeps the part outside the cell. A rule that stands clear of the
+/// cell, further above or below it than `SEPARATOR_REACH`, belongs to another
+/// row and stays whole.
 fn strip_rect_separators(
     rules: &mut Vec<RuleData>,
     captions: &mut Vec<crate::model::TextData>,

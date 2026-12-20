@@ -2193,11 +2193,11 @@ fn emit_band_rows(
                     let whole_peso_comb =
                         !cloned.comb_slots.is_empty() && is_whole_peso_comb_key(writer_key);
                     if whole_peso_comb {
-                        if is_numeric_zero(&value) && uniform_rect_cols.contains(col_idx) {
+                        if value.trim().is_empty() && uniform_rect_cols.contains(col_idx) {
                             strip
                                 .cells
                                 .push(filled_amount_rect_cell(data, &cloned, "", events));
-                        } else if is_numeric_zero(&value) {
+                        } else if is_numeric_zero(&value) && !uniform_rect_cols.contains(col_idx) {
                             strip.cells.push(FilledCell {
                                 cell: cloned,
                                 runs: Vec::new(),
@@ -2247,7 +2247,7 @@ fn emit_band_rows(
                     let format_key = writer_key.clone();
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
-                    if uniform_rect_cols.contains(col_idx) && is_numeric_zero(&value) {
+                    if uniform_rect_cols.contains(col_idx) && value.trim().is_empty() {
                         strip
                             .cells
                             .push(filled_amount_rect_cell(data, &cloned, "", events));

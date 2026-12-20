@@ -77,7 +77,24 @@ fn documents() -> Vec<(String, String, BTreeMap<String, String>)> {
             }
         }),
     ));
+    docs.push((
+        "1701A Part IV-A, zero rows on the page and the extra sheet".to_owned(),
+        "1701a-2018".to_owned(),
+        zero_rows_1701a(),
+    ));
     docs
+}
+
+/// Part IV-A of 1701A over nine rows: row 2 has centavos (the table prints as
+/// text), rows 1, 5 and 9 are zero in both columns, spouse amounts are zero.
+fn zero_rows_1701a() -> BTreeMap<String, String> {
+    let mut fields = other_income_1701a(9, |n| match n {
+        1 | 5 | 9 => "0.00".to_owned(),
+        2 => "2000.50".to_owned(),
+        _ => format!("{}.00", 1000 * n),
+    });
+    fields.insert("frm1701A:txtmodalPartIVA_9C3".to_owned(), "0".to_owned());
+    fields
 }
 
 /// Part IV-A of 1701A with `rows` taxpayer amounts and blank spouse amounts.
@@ -436,7 +453,8 @@ fn a_converted_text_keeps_its_inset_from_every_ink_line_beside_it() {
             }
         }
     }
-    assert!(texts > 0, "no converted text was checked");
+    // 353 converted amounts on the inputs when this check was written.
+    assert!(texts >= 353, "only {texts} converted texts were checked");
     assert!(
         faults.is_empty(),
         "{} converted texts nearer than {TEXT_OFF_INK_PT} pt to ink, of {texts}:\n{}",
@@ -445,8 +463,81 @@ fn a_converted_text_keeps_its_inset_from_every_ink_line_beside_it() {
     );
 }
 
+/// The columns of the forms' tables that no field writes, that carry no
+/// heading or text inside the table, and that stand beside a text field: the
+/// tables holding them, as "slug band". The form page draws them (official grey filler); an extra sheet
+/// does not.
+fn unused_table_columns() -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for slug in bir_sheet::embedded_slugs() {
+        let data = bir_sheet::embedded_sheet(slug).expect("sheet");
+        for page in data.papers.iter().flat_map(|paper| &paper.pages) {
+            let cells: BTreeMap<&str, &bir_sheet::CellData> = page
+                .cells
+                .iter()
+                .map(|cell| (cell.id.as_str(), cell))
+                .collect();
+            for band in &page.bands {
+                let (Some(top), Some(bottom)) = (band.row_y.first(), band.row_y.last()) else {
+                    continue;
+                };
+                for row in &band.rows {
+                    for unused in &row.cells {
+                        let Some(cell) = cells.get(unused.id.as_str()) else {
+                            continue;
+                        };
+                        if !(cell.writer_key.is_empty()
+                            && cell.inputs.is_empty()
+                            && cell.comb_slots.is_empty())
+                        {
+                            continue;
+                        }
+                        let (left, right) = (cell.x, cell.x + cell.w);
+                        let inside =
+                            |x: f64| x >= left - SHARED_EDGE_PT && x < right - SHARED_EDGE_PT;
+                        let printed = page.captions.iter().any(|caption| {
+                            inside(caption.x)
+                                && caption.y >= *top
+                                && caption.y < *bottom + band.row_pitch
+                                && !caption.text.trim().is_empty()
+                        }) || band
+                            .rows
+                            .iter()
+                            .flat_map(|row| &row.texts)
+                            .any(|text| inside(text.x) && !text.text.trim().is_empty());
+                        if printed {
+                            continue;
+                        }
+                        let beside = row.cells.iter().any(|other| {
+                            cells.get(other.id.as_str()).is_some_and(|text| {
+                                !text.inputs.is_empty()
+                                    && text.comb_slots.is_empty()
+                                    && ((text.x + text.w - left).abs() <= SHARED_EDGE_PT
+                                        || (text.x - right).abs() <= SHARED_EDGE_PT)
+                            })
+                        });
+                        if beside {
+                            found.insert(format!("{slug} {}", band.id));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
 #[test]
 fn an_extra_sheet_draws_no_unused_column_beside_a_text_field() {
+    let named: BTreeSet<String> = ["1701-2018 p4g1", "1701a-2018 p2g0", "1701a-2018 p2g1"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        unused_table_columns(),
+        named,
+        "the tables with an unused column beside a text field"
+    );
     let mut faults = Vec::new();
     let mut checked = 0;
     for (name, slug, fields) in documents() {
@@ -502,6 +593,98 @@ fn an_extra_sheet_draws_no_unused_column_beside_a_text_field() {
     );
 }
 
+fn is_zero(value: &str) -> bool {
+    let bare: String = value
+        .trim()
+        .chars()
+        .filter(|ch| !matches!(ch, ',' | '(' | ')' | '-'))
+        .collect();
+    !bare.is_empty() && bare.parse::<f64>().is_ok_and(|amount| amount == 0.0)
+}
+
+/// An extra sheet prints a zero in a table that prints as text exactly as its
+/// form page prints a zero in the same column; a row nobody filled in stays
+/// blank.
+#[test]
+fn an_extra_sheet_prints_a_zero_as_its_form_page_does() {
+    let mut faults = Vec::new();
+    let mut zeros = 0;
+    let mut matched = 0;
+    for (name, slug, fields) in documents() {
+        let (data, filled) = fill(&slug, &fields);
+        let (amounts, _) = amount_cells(&data);
+        let all = sheets(&name, &filled);
+        // Each form page column (by its left edge) and the zero texts it
+        // prints as text.
+        let mut page_zeros: BTreeMap<(String, i64), BTreeSet<String>> = BTreeMap::new();
+        for sheet in all.iter().filter(|sheet| sheet.schedule.is_none()) {
+            for (cell, text) in amounts_on(sheet, &amounts) {
+                if let (true, Some(run)) = (text, text_run(cell)) {
+                    if is_zero(&run.text) {
+                        page_zeros
+                            .entry((name.clone(), (cell.cell.x * 2.0).round() as i64))
+                            .or_default()
+                            .insert(run.text.trim().to_owned());
+                    }
+                }
+            }
+        }
+        for sheet in all.iter().filter(|sheet| sheet.schedule.is_some()) {
+            for (cell, text) in amounts_on(sheet, &amounts) {
+                if !text {
+                    continue;
+                }
+                let printed = text_run(cell).map(|run| run.text.trim()).unwrap_or("");
+                let value = fields
+                    .get(&cell.cell.writer_key)
+                    .map(|v| v.trim())
+                    .unwrap_or("");
+                let id = source_id(&cell.cell.id);
+                if value.is_empty() {
+                    if !printed.is_empty() {
+                        faults.push(format!(
+                            "{}: {id} prints {printed:?} on a row nobody filled in",
+                            sheet.name
+                        ));
+                    }
+                    continue;
+                }
+                if !is_zero(value) {
+                    continue;
+                }
+                zeros += 1;
+                if printed.is_empty() || !is_zero(printed) {
+                    faults.push(format!(
+                        "{}: {id} zero {value:?} prints {printed:?}",
+                        sheet.name
+                    ));
+                    continue;
+                }
+                let key = (name.clone(), (cell.cell.x * 2.0).round() as i64);
+                if let Some(page) = page_zeros.get(&key) {
+                    matched += 1;
+                    if !page.contains(printed) {
+                        faults.push(format!(
+                            "{}: {id} zero prints {printed:?}, its form page column prints {page:?}",
+                            sheet.name
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        zeros > 0 && matched > 0,
+        "zeros {zeros}, beside a page zero {matched}"
+    );
+    assert!(
+        faults.is_empty(),
+        "{} extra-sheet zeros unlike their page, of {zeros} ({matched} beside a page zero):\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
 /// The owner's case: the description takes the unused column's width, so it
 /// reaches the taxpayer amount on every row of the extra sheet.
 #[test]
@@ -548,4 +731,18 @@ fn the_1701a_description_reaches_the_taxpayer_amount_on_its_extra_sheet() {
         }
     }
     assert_eq!(rows, 12, "all twelve rows print on the extra sheet");
+    let printed: BTreeSet<String> = filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .flat_map(|strip| &strip.cells)
+        .filter(|cell| source_id(&cell.cell.id) == "p2c31")
+        .filter_map(text_run)
+        .map(|text| text.text.trim().to_owned())
+        .collect();
+    let expected: BTreeSet<String> = (1..=12).map(|n| format!("{n},000.50")).collect();
+    assert_eq!(
+        printed, expected,
+        "the twelve taxpayer amounts print on the extra sheet"
+    );
 }
