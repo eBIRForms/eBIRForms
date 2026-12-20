@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
+use crate::bands::{BandCellRefData, BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
 use crate::fill::{
     default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect,
@@ -156,6 +156,9 @@ struct MatchedBand<'a> {
     band: &'a BandTemplateData,
     cell_map: BTreeMap<String, CellJoinKind>,
     first_printed_row_cell_ids: Vec<String>,
+    /// The schedule columns whose amounts print as one line of text on every
+    /// row of an extra sheet, because one amount of the table does.
+    text_amount_cols: BTreeSet<usize>,
 }
 
 struct ScheduleBandPlan<'a> {
@@ -684,6 +687,7 @@ fn match_schedule_to_bands<'a>(
                     band,
                     cell_map,
                     first_printed_row_cell_ids: row1_ids,
+                    text_amount_cols: BTreeSet::new(),
                 });
             }
         }
@@ -2154,51 +2158,7 @@ fn emit_band_rows(
         let row_cells_start = strip.cells.len();
         let mut money_parts_by_col: MoneyPartsByCol = BTreeMap::new();
         let mut date_parts_by_col: DatePartsByCol = BTreeMap::new();
-        let mut whole_peso_slots: BTreeMap<usize, usize> = BTreeMap::new();
-        for cell_ref in &template_row.cells {
-            let Some(kind) = matched.cell_map.get(&cell_ref.id) else {
-                continue;
-            };
-            let (col_idx, whole_peso) = match kind {
-                CellJoinKind::Text {
-                    col_idx,
-                    writer_key,
-                } => (*col_idx, is_whole_peso_comb_key(writer_key)),
-                CellJoinKind::Peso { col_idx, .. } => (*col_idx, true),
-                _ => (usize::MAX, false),
-            };
-            if !whole_peso {
-                continue;
-            }
-            let slots = page
-                .cells
-                .iter()
-                .find(|cell| cell.id == cell_ref.id)
-                .map(|cell| cell.comb_slots.len())
-                .unwrap_or(0);
-            whole_peso_slots
-                .entry(col_idx)
-                .and_modify(|known| *known = (*known).max(slots))
-                .or_insert(slots);
-        }
-        let mut uniform_rect_cols = BTreeSet::new();
-        for row in rows {
-            for (col_idx, value) in row.values.iter().enumerate() {
-                let Some(slots) = whole_peso_slots.get(&col_idx).copied() else {
-                    continue;
-                };
-                if is_numeric_zero(value) {
-                    continue;
-                }
-                let rect = match peso_print(value, data.negative_style) {
-                    crate::fill::PesoPrint::Rect(_) => true,
-                    crate::fill::PesoPrint::Boxes(pesos) => pesos.chars().count() > slots,
-                };
-                if rect {
-                    uniform_rect_cols.insert(col_idx);
-                }
-            }
-        }
+        let uniform_rect_cols = &matched.text_amount_cols;
 
         for cell_ref in &template_row.cells {
             let Some(source_cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
@@ -2233,11 +2193,22 @@ fn emit_band_rows(
                     let whole_peso_comb =
                         !cloned.comb_slots.is_empty() && is_whole_peso_comb_key(writer_key);
                     if whole_peso_comb {
-                        if is_numeric_zero(&value) {
+                        if value.trim().is_empty() && uniform_rect_cols.contains(col_idx) {
+                            strip
+                                .cells
+                                .push(filled_amount_rect_cell(data, &cloned, "", events));
+                        } else if is_numeric_zero(&value) && !uniform_rect_cols.contains(col_idx) {
                             strip.cells.push(FilledCell {
                                 cell: cloned,
                                 runs: Vec::new(),
                             });
+                        } else if is_numeric_zero(&value) {
+                            // A zero prints as the form page prints this
+                            // column's zero: the value as entered.
+                            let text = format_comb_amount_for_rect(&value, data.negative_style);
+                            strip
+                                .cells
+                                .push(filled_amount_rect_cell(data, &cloned, &text, events));
                         } else if uniform_rect_cols.contains(col_idx) {
                             let text = match peso_print(&value, data.negative_style) {
                                 crate::fill::PesoPrint::Boxes(pesos) => {
@@ -2257,6 +2228,14 @@ fn emit_band_rows(
                                 events,
                             ));
                         }
+                    } else if !cloned.comb_slots.is_empty()
+                        && uniform_rect_cols.contains(col_idx)
+                        && (value.trim().is_empty() || is_amount_comb_value(&value))
+                    {
+                        let text = format_comb_amount_for_rect(&value, data.negative_style);
+                        strip
+                            .cells
+                            .push(filled_amount_rect_cell(data, &cloned, &text, events));
                     } else {
                         strip.cells.push(filled_cell_with_format_key(
                             data,
@@ -2275,7 +2254,11 @@ fn emit_band_rows(
                     let format_key = writer_key.clone();
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
-                    if uniform_rect_cols.contains(col_idx) {
+                    if uniform_rect_cols.contains(col_idx) && value.trim().is_empty() {
+                        strip
+                            .cells
+                            .push(filled_amount_rect_cell(data, &cloned, "", events));
+                    } else if uniform_rect_cols.contains(col_idx) {
                         let text = match peso_print(&value, data.negative_style) {
                             crate::fill::PesoPrint::Boxes(pesos) => {
                                 format_comb_amount_for_rect(&pesos, data.negative_style)
@@ -2342,19 +2325,34 @@ fn emit_band_rows(
             }
         }
 
-        for (_, (peso, cents)) in money_parts_by_col {
+        for (col_idx, (peso, cents)) in money_parts_by_col {
             let Some((peso_cell, value)) = peso else {
                 continue;
             };
             let peso_id = peso_cell.id.clone();
             let cents_id = cents.as_ref().map(|cell| cell.id.clone());
             let cells = money_continuation_cells(data, &peso_cell, cents.as_ref(), None);
-            match money_join_print(
-                &value,
-                data.negative_style,
-                cells.peso_slot_count,
-                cells.cent_slot_count,
-            ) {
+            let print = if uniform_rect_cols.contains(&col_idx) {
+                MoneyJoinPrint::Rect(if value.trim().is_empty() {
+                    String::new()
+                } else {
+                    money_rect_print(&value, data.negative_style)
+                })
+            } else if value.trim().is_empty() {
+                // A blank row of a column that keeps its combs keeps them too.
+                MoneyJoinPrint::Split {
+                    peso: String::new(),
+                    cents: String::new(),
+                }
+            } else {
+                money_join_print(
+                    &value,
+                    data.negative_style,
+                    cells.peso_slot_count,
+                    cells.cent_slot_count,
+                )
+            };
+            match print {
                 MoneyJoinPrint::Split {
                     peso: peso_text,
                     cents: cents_text,
@@ -2435,6 +2433,264 @@ fn emit_band_rows(
     Ok(())
 }
 
+/// Cell edges that meet do so within the width of the rule between them
+/// (0.24 to 0.48 pt on the committed sheets).
+const SHARED_EDGE_PT: f64 = 0.6;
+
+/// One schedule's tables as its extra sheet draws them. A column that no
+/// field writes and that carries no heading or printed text is left out, and
+/// the text field beside it takes its width. A table where one amount prints
+/// as text prints every amount column of every row as text.
+struct SheetTables {
+    page: FormPageData,
+    bands: Vec<BandTemplateData>,
+    text_amount_cols: Vec<BTreeSet<usize>>,
+}
+
+impl SheetTables {
+    fn matched<'a>(&'a self, index: usize, matched: &MatchedBand<'_>) -> MatchedBand<'a> {
+        MatchedBand {
+            page_index: matched.page_index,
+            band: &self.bands[index],
+            cell_map: matched.cell_map.clone(),
+            first_printed_row_cell_ids: matched.first_printed_row_cell_ids.clone(),
+            text_amount_cols: self.text_amount_cols[index].clone(),
+        }
+    }
+}
+
+fn sheet_tables(
+    data: &SheetData,
+    page: &FormPageData,
+    plan: &ScheduleBandPlan<'_>,
+    header_ranges: &[(f64, f64)],
+    sched: &OverflowSchedule,
+) -> SheetTables {
+    let mut tables = SheetTables {
+        page: page.clone(),
+        bands: Vec::new(),
+        text_amount_cols: Vec::new(),
+    };
+    for (matched, (header_top, _)) in plan.bands.iter().zip(header_ranges) {
+        let mut band = matched.band.clone();
+        for (unused, text) in unused_columns(page, matched, *header_top) {
+            drop_column(&mut tables.page, &mut band, &unused, &text);
+        }
+        tables
+            .text_amount_cols
+            .push(amount_columns_as_text(data, page, matched, sched));
+        tables.bands.push(band);
+    }
+    tables
+}
+
+/// The template cells of a table column that no field writes and that has no
+/// heading or printed text, each with the text field beside it.
+fn unused_columns(
+    page: &FormPageData,
+    matched: &MatchedBand<'_>,
+    header_top: f64,
+) -> Vec<(BandCellRefData, BandCellRefData)> {
+    let band = matched.band;
+    let Some(template) = band.rows.get(band.template_row as usize) else {
+        return Vec::new();
+    };
+    let bottom = band.row_y.last().copied().unwrap_or(header_top);
+    let cell = |id: &str| page.cells.iter().find(|cell| cell.id == id);
+    let unwritten = |id: &str| {
+        !matched.cell_map.contains_key(id)
+            && cell(id).is_none_or(|cell| {
+                cell.writer_key.is_empty() && cell.inputs.is_empty() && cell.comb_slots.is_empty()
+            })
+    };
+    let text_field = |id: &str| {
+        matched.cell_map.contains_key(id)
+            && cell(id).is_some_and(|cell| !cell.inputs.is_empty() && cell.comb_slots.is_empty())
+    };
+    let mut out = Vec::new();
+    for unused in &template.cells {
+        if !unwritten(&unused.id) {
+            continue;
+        }
+        let (left, right) = (unused.x, unused.x + unused.w);
+        let inside = |x: f64| x >= left - SHARED_EDGE_PT && x < right - SHARED_EDGE_PT;
+        let printed = band
+            .rows
+            .iter()
+            .flat_map(|row| &row.texts)
+            .any(|text| inside(text.x))
+            || page.captions.iter().any(|caption| {
+                inside(caption.x)
+                    && caption.y >= header_top - 0.5
+                    && caption.y < bottom
+                    && !caption.text.trim().is_empty()
+            });
+        if printed {
+            continue;
+        }
+        let beside = template.cells.iter().find(|text| {
+            text_field(&text.id)
+                && ((text.x + text.w - left).abs() <= SHARED_EDGE_PT
+                    || (text.x - right).abs() <= SHARED_EDGE_PT)
+        });
+        if let Some(text) = beside {
+            out.push((unused.clone(), text.clone()));
+        }
+    }
+    out
+}
+
+/// Leave one unused column out of a table on every row and give its width to
+/// the text field beside it, with the field's box in the form guide.
+fn drop_column(
+    page: &mut FormPageData,
+    band: &mut BandTemplateData,
+    unused: &BandCellRefData,
+    text: &BandCellRefData,
+) {
+    let (left, right) = (unused.x, unused.x + unused.w);
+    let shared_edge = if text.x < left { left } else { right };
+    let within = |x: f64, w: f64| x >= left - SHARED_EDGE_PT && x + w <= right + SHARED_EDGE_PT;
+    let widen = |x: &mut f64, w: &mut f64| {
+        let end = (*x + *w).max(right);
+        *x = x.min(left);
+        *w = end - *x;
+    };
+    let mut dropped = BTreeSet::new();
+    let mut widened = BTreeSet::new();
+    for row in &mut band.rows {
+        for cell in &row.cells {
+            if cell.col == unused.col {
+                dropped.insert(cell.id.clone());
+            } else if cell.col == text.col {
+                widened.insert(cell.id.clone());
+            }
+        }
+        row.cells.retain(|cell| cell.col != unused.col);
+        for cell in row.cells.iter_mut().filter(|cell| cell.col == text.col) {
+            widen(&mut cell.x, &mut cell.w);
+        }
+        row.rules.retain(|rule| !within(rule.x, rule.w));
+    }
+    band.spanning
+        .retain(|line| (line.rect.x + line.rect.w / 2.0 - shared_edge).abs() > SHARED_EDGE_PT);
+    page.cells.retain(|cell| !dropped.contains(&cell.id));
+    for cell in page
+        .cells
+        .iter_mut()
+        .filter(|cell| widened.contains(&cell.id))
+    {
+        widen(&mut cell.x, &mut cell.w);
+        if let Some(hit_box) = &mut cell.hit_box {
+            widen(&mut hit_box.x, &mut hit_box.w);
+        }
+    }
+}
+
+/// Every amount column of a table when any amount of the schedule, on any of
+/// its rows, prints as text; none otherwise.
+fn amount_columns_as_text(
+    data: &SheetData,
+    page: &FormPageData,
+    matched: &MatchedBand<'_>,
+    sched: &OverflowSchedule,
+) -> BTreeSet<usize> {
+    let band = matched.band;
+    let Some(template) = band.rows.get(band.template_row as usize) else {
+        return BTreeSet::new();
+    };
+    let cell = |id: &str| page.cells.iter().find(|cell| cell.id == id);
+    let values = |col: usize| {
+        sched
+            .rows
+            .iter()
+            .map(move |row| row.values.get(col).cloned().unwrap_or_default())
+    };
+    let peso_as_text = |value: &str, slots: usize| {
+        !is_numeric_zero(value)
+            && match peso_print(value, data.negative_style) {
+                crate::fill::PesoPrint::Rect(_) => true,
+                crate::fill::PesoPrint::Boxes(pesos) => pesos.chars().count() > slots,
+            }
+    };
+    let cents_cells: BTreeMap<usize, &CellData> = template
+        .cells
+        .iter()
+        .filter_map(|cell_ref| match matched.cell_map.get(&cell_ref.id) {
+            Some(CellJoinKind::Money {
+                col_idx,
+                is_peso: false,
+                ..
+            }) => cell(&cell_ref.id).map(|cents| (*col_idx, cents)),
+            _ => None,
+        })
+        .collect();
+    let mut amount_cols = BTreeSet::new();
+    let mut as_text = false;
+    for cell_ref in &template.cells {
+        let (Some(kind), Some(source)) = (matched.cell_map.get(&cell_ref.id), cell(&cell_ref.id))
+        else {
+            continue;
+        };
+        let slots = source.comb_slots.len();
+        match kind {
+            CellJoinKind::Text {
+                col_idx,
+                writer_key,
+            } if slots > 0 => {
+                if is_whole_peso_comb_key(writer_key) {
+                    amount_cols.insert(*col_idx);
+                    as_text |= values(*col_idx).any(|value| peso_as_text(&value, slots));
+                } else if sched
+                    .columns
+                    .get(*col_idx)
+                    .is_some_and(|column| column.is_amount)
+                {
+                    amount_cols.insert(*col_idx);
+                    let amount_key = is_amount_comb_key(writer_key);
+                    as_text |= values(*col_idx).any(|value| {
+                        is_amount_comb_value(&value)
+                            && (amount_key || is_formatted_money_amount(&value))
+                            && (value.chars().count() > slots
+                                || (amount_key && value.contains('.')))
+                    });
+                }
+            }
+            CellJoinKind::Peso { col_idx, .. } => {
+                amount_cols.insert(*col_idx);
+                as_text |= values(*col_idx).any(|value| peso_as_text(&value, slots));
+            }
+            CellJoinKind::Money {
+                col_idx,
+                is_peso: true,
+                ..
+            } => {
+                amount_cols.insert(*col_idx);
+                let cells =
+                    money_continuation_cells(data, source, cents_cells.get(col_idx).copied(), None);
+                as_text |= values(*col_idx).any(|value| {
+                    !value.trim().is_empty()
+                        && matches!(
+                            money_join_print(
+                                &value,
+                                data.negative_style,
+                                cells.peso_slot_count,
+                                cells.cent_slot_count,
+                            ),
+                            MoneyJoinPrint::Rect(_)
+                        )
+                });
+            }
+            _ => {}
+        }
+    }
+    if as_text {
+        amount_cols
+    } else {
+        BTreeSet::new()
+    }
+}
+
 fn render_band_schedule_strips(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
@@ -2491,6 +2747,8 @@ fn render_band_schedule_strips(
     } else {
         15
     };
+
+    let tables = sheet_tables(data, page, plan, &ranges, sched);
 
     let mut strips = Vec::new();
     let mut row_offset = 0usize;
@@ -2575,8 +2833,8 @@ fn render_band_schedule_strips(
             emit_band_rows(
                 &mut strip,
                 data,
-                page,
-                matched,
+                &tables.page,
+                &tables.matched(band_index, matched),
                 rows,
                 band_top_y,
                 *pitch,
