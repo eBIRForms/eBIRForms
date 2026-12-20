@@ -993,6 +993,123 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
     assert!(next_white_width >= 0.76 - 1e-6, "{next_white_width}");
 }
 
+/// Each operation that paints, as it lies on the page inside its clips: its
+/// place in the order, its page bounds and whether it paints ink.
+struct Laid {
+    index: usize,
+    b: Bounds,
+    ink: bool,
+}
+
+/// The operations of a page that paint, by the 24 pt cell they lie in.
+struct LaidOut {
+    laid: Vec<Laid>,
+    cells: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl LaidOut {
+    fn of(page: &PageOps) -> Self {
+        let mut laid = Vec::new();
+        let mut clips: Vec<Bounds> = Vec::new();
+        for (index, op) in page.ops.iter().enumerate() {
+            let (b, paints_ink) = match shape(op) {
+                Shape::Fill(colour, b, _) => (b, ink(colour)),
+                Shape::Other(b, colour) => (b, colour.is_some_and(ink)),
+                Shape::NotOpaque(b) => (b, false),
+                Shape::Text => continue,
+                Shape::Clip(b) => {
+                    clips.push(clipped(b, &clips));
+                    continue;
+                }
+                Shape::PopClip => {
+                    clips.pop();
+                    continue;
+                }
+            };
+            let b = clipped(b, &clips);
+            if b[0] <= b[2] && b[1] <= b[3] {
+                laid.push(Laid {
+                    index,
+                    b,
+                    ink: paints_ink,
+                });
+            }
+        }
+        let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (at, piece) in laid.iter().enumerate() {
+            for across in cell(piece.b[0])..=cell(piece.b[2]) {
+                for down in cell(piece.b[1])..=cell(piece.b[3]) {
+                    cells.entry((across, down)).or_default().push(at);
+                }
+            }
+        }
+        Self { laid, cells }
+    }
+
+    /// The operation drawn last over the point paints ink.
+    fn ink_on_top(&self, x: f64, y: f64) -> bool {
+        self.cells
+            .get(&(cell(x), cell(y)))
+            .into_iter()
+            .flatten()
+            .map(|at| &self.laid[*at])
+            .filter(|piece| {
+                piece.b[0] <= x && x <= piece.b[2] && piece.b[1] <= y && y <= piece.b[3]
+            })
+            .max_by_key(|piece| piece.index)
+            .is_some_and(|piece| piece.ink)
+    }
+}
+
+/// At the middle of every ink rectangle of every page, ink is on top with the
+/// fills joined wherever it is on top with every stored rectangle drawn on
+/// its own: no fill is drawn over a line, however thin, in the drawing
+/// operations themselves (the paint check reads a half-point grid).
+#[test]
+fn ink_stays_on_top_at_the_middle_of_every_ink_rectangle_on_every_page() {
+    let mut lines = 0_usize;
+    let mut found = Vec::new();
+    for_each_document(|slug, sample, filled| {
+        let pieces = layout_pieces(filled).expect("layout");
+        let mut joined = pieces.clone();
+        for page in &mut joined {
+            join_fill_areas(&mut page.ops);
+        }
+        for (index, (before, after)) in pieces.iter().zip(&joined).enumerate() {
+            let (was, is) = (LaidOut::of(before), LaidOut::of(after));
+            for op in &after.ops {
+                let Shape::Fill(colour, b, _) = shape(op) else {
+                    continue;
+                };
+                if !ink(colour) {
+                    continue;
+                }
+                lines += 1;
+                let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+                if was.ink_on_top(x, y) && !is.ink_on_top(x, y) {
+                    found.push(format!(
+                        "{slug} {sample} p{}: a fill covers the middle of the ink at {}",
+                        index + 1,
+                        place(&b)
+                    ));
+                }
+            }
+        }
+    });
+    assert!(lines > 100_000, "{lines} ink rectangles");
+    assert!(
+        found.is_empty(),
+        "{} of {lines}:\n{}",
+        found.len(),
+        found
+            .iter()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
 /// Screen sizes: 110, 144 and 220 dpi, and a zoom between them.
 const SCREEN_DPI: [f64; 4] = [110.0, 144.0, 157.3, 220.0];
 
