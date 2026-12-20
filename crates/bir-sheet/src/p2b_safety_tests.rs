@@ -457,7 +457,10 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
                         let heading = column.heading.to_ascii_lowercase();
                         heading.contains("month/s") || heading.contains("mm/yyyy")
                     };
-                    let value = if column.is_amount {
+                    let value = if column.stem == crate::continuation::SPLIT_RATE_STEM {
+                        // A percent, as the rate's narrow cell holds it.
+                        format!("{}.5", 70 + row_num)
+                    } else if column.is_amount {
                         format!(
                             "{}.00",
                             10_000 + schedule_index * 1000 + row_num * 17 + column_index

@@ -809,6 +809,39 @@ pub fn print_map_samples() -> Vec<PrintMapSample> {
     out
 }
 
+/// 1601FQ with eight Part II rows: rows 7 and 8 continue past the six the
+/// sheet prints, each with its ATC, tax base, rate and tax withheld.
+fn sample_1601fq_more_rows() -> BTreeMap<String, String> {
+    let mut draft = sample_payloads::form_1601fq::sample_1601fq();
+    // Popup positions not yet on the return.
+    for index in [1, 3, 4] {
+        draft.add_atc(index).expect("a 1601FQ ATC");
+    }
+    for (row, base) in draft
+        .schedule
+        .iter_mut()
+        .filter(|row| row.tax_base == 0.0)
+        .zip([60_000.0, 70_000.0, 80_000.0])
+    {
+        row.tax_base = base;
+    }
+    draft.recompute();
+    draft.to_print_field_map()
+}
+
+/// The print-map samples plus samples that only continuation tests read:
+/// returns with more schedule rows than their sheets print (1601FQ's eight
+/// Part II rows).
+pub fn continuation_samples() -> Vec<PrintMapSample> {
+    let mut out = print_map_samples();
+    out.push(PrintMapSample {
+        slug: "1601-fq-2020",
+        sample: "1601FQ-2025Q2-eight-rows".to_string(),
+        fields: sample_1601fq_more_rows(),
+    });
+    out
+}
+
 /// The named print-map sample used by the transitional golden harness.
 pub fn print_map_sample(slug: &str, sample: &str) -> Option<PrintMapSample> {
     print_map_samples()

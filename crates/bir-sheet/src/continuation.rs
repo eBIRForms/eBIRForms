@@ -1702,9 +1702,11 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
 
     let mut col_groups: Vec<ColGroup> = Vec::new();
     for (order, join) in raw_joins.iter().enumerate() {
-        if join.writer_key.starts_with("derived:") {
-            continue;
-        }
+        let writer_key = match split_rate_source(&join.writer_key) {
+            Some(source) => source,
+            None if join.writer_key.starts_with("derived:") => continue,
+            None => join.writer_key.clone(),
+        };
         if !looks_like_schedule_row_caption(&join.printed) {
             continue;
         }
@@ -1716,12 +1718,12 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
         if schedule_heading.is_empty() || col_heading.is_empty() {
             continue;
         }
-        let group_key = infer_column_group_key(&join.writer_key, row_num, &col_heading);
+        let group_key = infer_column_group_key(&writer_key, row_num, &col_heading);
         if let Some(existing) = col_groups.iter_mut().find(|g| {
             g.schedule_heading.eq_ignore_ascii_case(&schedule_heading)
                 && g.group_key.eq_ignore_ascii_case(&group_key)
         }) {
-            existing.entries.push((row_num, join.writer_key.clone()));
+            existing.entries.push((row_num, writer_key));
             existing.is_money_section |= join.is_money_section;
             if row_num == 1 && col_heading.len() > existing.col_heading.len() {
                 existing.col_heading = col_heading;
@@ -1733,7 +1735,7 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
                 col_heading,
                 group_key,
                 is_money_section: join.is_money_section,
-                entries: vec![(row_num, join.writer_key.clone())],
+                entries: vec![(row_num, writer_key)],
             });
         }
     }
@@ -1818,6 +1820,41 @@ fn schedule_has_total(raw_joins: &[RawJoin], schedule_heading: &str, sample_stem
     // its total in Part II); wait — for 1600WP the official Schedule 1.1 has no
     // total box, so returning false here accurately matches the official sheet!
     false
+}
+
+/// The writer key a continued row prints for a rate the sheet splits over a
+/// whole-percent comb and a tenths box: 1601FQ's Part II rate
+/// (`derived:rate{n}_whole` and `derived:rate{n}_tenths`, both made from
+/// `frm1601FQ:txtTaxRate{n}`) prints as that row's rate in its Tax Rate
+/// column; the tenths half adds no column of its own.
+fn split_rate_source(writer_key: &str) -> Option<String> {
+    let row = writer_key
+        .strip_prefix("derived:rate")?
+        .strip_suffix("_whole")?;
+    (!row.is_empty() && row.chars().all(|ch| ch.is_ascii_digit()))
+        .then(|| format!("{SPLIT_RATE_STEM}{row}"))
+}
+
+/// The writer stem of the rate [`split_rate_source`] reads: 1601FQ's Part II
+/// rate, a percent such as `15.0`.
+pub(crate) const SPLIT_RATE_STEM: &str = "frm1601FQ:txtTaxRate";
+
+/// The part of a split rate (`15.0`) a sheet cell prints, as the form's own
+/// print map splits it: the whole percent (`15`) in a `derived:rate{n}_whole`
+/// comb, the tenths (`0`) in a `derived:rate{n}_tenths` box. Any other cell
+/// prints the value as it is.
+pub(crate) fn split_rate_part(cell_writer_key: &str, value: String) -> String {
+    let Some(rest) = cell_writer_key.strip_prefix("derived:rate") else {
+        return value;
+    };
+    let row_digits = |row: &str| !row.is_empty() && row.chars().all(|ch| ch.is_ascii_digit());
+    let rate = value.trim();
+    let (whole, tenths) = rate.split_once('.').unwrap_or((rate, ""));
+    match (rest.strip_suffix("_whole"), rest.strip_suffix("_tenths")) {
+        (Some(row), _) if row_digits(row) => whole.to_string(),
+        (_, Some(row)) if row_digits(row) => tenths.chars().take(1).collect(),
+        _ => value,
+    }
 }
 
 fn infer_column_group_key(writer_key: &str, row_num: usize, col_heading: &str) -> String {
@@ -1928,6 +1965,18 @@ fn parse_schedule_row_and_column(printed: &str) -> Option<(String, usize, String
             let col = trimmed[..open].trim().to_string();
             return Some((sched, row_num, col));
         }
+    }
+
+    // Shape 3: "<column>, <part> row <N>", with at most a note in
+    // parentheses after the row ("ATC, Part II row 1 (item 13)",
+    // "Tax Base, Part II row 1"): the column comes before the comma.
+    if let Some((before, row_num, after_row)) = extract_schedule_row_and_after(trimmed)
+        && (after_row.is_empty() || (after_row.starts_with('(') && after_row.ends_with(')')))
+        && let Some((col, sched)) = before.rsplit_once(", ")
+        && !col.trim().is_empty()
+        && !sched.trim().is_empty()
+    {
+        return Some((sched.trim().to_string(), row_num, col.trim().to_string()));
     }
 
     // Shape 2: "Schedule <X> [continuation] row <N> <column>"
