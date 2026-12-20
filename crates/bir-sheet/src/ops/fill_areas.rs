@@ -853,63 +853,76 @@ fn leave_out_hairlines(ops: &mut Vec<Op>) {
     }
 }
 
-/// Where fills of two colours that differ by less than `NEAR_COLOUR` in every
-/// channel touch, every fill of the colour that covers less of the page takes
-/// the other colour: no edge of two nearly equal greys can show.
+/// Fills that touch, of one colour or of colours that differ by less than
+/// `NEAR_COLOUR` in every channel, are one group. Where a group holds near
+/// colours, each of its fills takes the colour that covers most of the
+/// group: no edge of two nearly equal greys can show. A fill elsewhere on
+/// the page keeps its colour, and white, the page's own colour, never
+/// changes.
 fn near_colours_as_one(ops: &mut [Op]) {
     let painted: Vec<Painted> = ops.iter().map(painted).collect();
-    let fills: Vec<([u8; 3], Bounds)> = painted
+    // The fills that may change colour: white, the page's own colour, never
+    // does.
+    let fills: Vec<(usize, [u8; 3], Bounds)> = painted
         .iter()
-        .filter_map(|piece| match piece {
-            Painted::Fill { key, page, .. } => Some((key.colour, *page)),
+        .enumerate()
+        .filter_map(|(at, piece)| match piece {
+            Painted::Fill { key, page, .. } if key.colour != WHITE => Some((at, key.colour, *page)),
             _ => None,
         })
         .collect();
     let near = |a: [u8; 3], b: [u8; 3]| {
         a != b && a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) < NEAR_COLOUR)
     };
-    let area = |colour: [u8; 3]| -> f64 {
-        fills
-            .iter()
-            .filter(|(other, _)| *other == colour)
-            .map(|(_, b)| (b[2] - b[0]) * (b[3] - b[1]))
-            .sum()
+    // Fills that touch, of one colour or of near colours, are one group.
+    let mut group: Vec<usize> = (0..fills.len()).collect();
+    let root = |group: &mut Vec<usize>, mut at: usize| {
+        while group[at] != at {
+            group[at] = group[group[at]];
+            at = group[at];
+        }
+        at
     };
-    let mut to: Vec<([u8; 3], [u8; 3])> = Vec::new();
-    for (at, (a, first)) in fills.iter().enumerate() {
-        for (b, second) in &fills[at + 1..] {
-            if !near(*a, *b) || !meet(first, second, SAME_EDGE) {
+    let mut any_near = false;
+    for (at, (_, a, first)) in fills.iter().enumerate() {
+        for (other, (_, b, second)) in fills.iter().enumerate().skip(at + 1) {
+            let is_near = near(*a, *b);
+            if (a != b && !is_near) || !meet(first, second, SAME_EDGE) {
                 continue;
             }
-            let (from, into) = if area(*a) < area(*b) {
-                (*a, *b)
-            } else {
-                (*b, *a)
-            };
-            if !to.iter().any(|(colour, _)| *colour == from) {
-                to.push((from, into));
+            any_near |= is_near;
+            let (from, into) = (root(&mut group, at), root(&mut group, other));
+            if from != into {
+                group[from] = into;
             }
         }
     }
-    if to.is_empty() {
+    if !any_near {
         return;
     }
-    // A colour that takes another takes that one's colour too.
-    let target = |mut colour: [u8; 3]| {
-        for _ in 0..to.len() {
-            match to.iter().find(|(from, _)| *from == colour) {
-                Some((_, into)) => colour = *into,
-                None => break,
-            }
+    // Each group's colours and the area each covers in it.
+    let mut areas: Vec<(usize, [u8; 3], f64)> = Vec::new();
+    for (at, (_, colour, b)) in fills.iter().enumerate() {
+        let of = root(&mut group, at);
+        let area = (b[2] - b[0]) * (b[3] - b[1]);
+        match areas.iter_mut().find(|(g, c, _)| *g == of && c == colour) {
+            Some((_, _, sum)) => *sum += area,
+            None => areas.push((of, *colour, area)),
         }
-        colour
-    };
-    for (op, piece) in ops.iter_mut().zip(&painted) {
-        if let (Op::Rect(rect), Painted::Fill { key, .. }) = (op, piece) {
-            let colour = target(key.colour);
-            if colour != key.colour {
-                rect.fill = format!("#{:02x}{:02x}{:02x}", colour[0], colour[1], colour[2]);
-            }
+    }
+    for (at, (index, colour, _)) in fills.iter().enumerate() {
+        let of = root(&mut group, at);
+        // The colour that covers most of the group (the lighter on a tie).
+        let into = areas
+            .iter()
+            .filter(|(g, ..)| *g == of)
+            .max_by(|a, b| a.2.total_cmp(&b.2).then(a.1.cmp(&b.1)))
+            .map(|(_, c, _)| *c)
+            .unwrap_or(*colour);
+        if into != *colour
+            && let Op::Rect(rect) = &mut ops[*index]
+        {
+            rect.fill = format!("#{:02x}{:02x}{:02x}", into[0], into[1], into[2]);
         }
     }
 }
