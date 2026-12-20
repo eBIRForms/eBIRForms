@@ -1,0 +1,702 @@
+{
+ "v": 1,
+ "name": "e2e-add-more-1707a-sixth-gain",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-atc",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:rdoI4ATCIC110",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-atc",
+   "op": "click",
+   "target": "fp-frm1707Av2021:rdoI4ATCIC110",
+   "needs": [
+    "wait-atc"
+   ]
+  },
+  {
+   "id": "open-schedules",
+   "op": "click",
+   "target": "fp-part-4-toggle",
+   "needs": [
+    "set-atc"
+   ]
+  },
+  {
+   "id": "wait-add",
+   "op": "wait_until",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-add",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-schedules"
+   ]
+  },
+  {
+   "id": "add-1",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-add",
+   "needs": [
+    "wait-add"
+   ]
+  },
+  {
+   "id": "wait-1",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI1",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-1"
+   ]
+  },
+  {
+   "id": "date-1",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C1DateOfTransactionI1",
+   "text": "03/15/2020",
+   "key_delay_ms": 20,
+   "needs": [
+    "wait-1"
+   ]
+  },
+  {
+   "id": "name-1",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI1",
+   "text": "ALPHA CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "date-1"
+   ]
+  },
+  {
+   "id": "price-1",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C3SellingPriceI1",
+   "text": "100000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-1"
+   ]
+  },
+  {
+   "id": "cost-1",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C4CostI1",
+   "text": "60000",
+   "key_delay_ms": 20,
+   "needs": [
+    "price-1"
+   ]
+  },
+  {
+   "id": "blur-1",
+   "op": "key",
+   "target": "fp-frm1707Av2021:txtS1C4CostI1",
+   "key": "Tab",
+   "needs": [
+    "cost-1"
+   ]
+  },
+  {
+   "id": "done-1",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-done",
+   "needs": [
+    "blur-1"
+   ]
+  },
+  {
+   "id": "add-2",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-add",
+   "needs": [
+    "done-1"
+   ]
+  },
+  {
+   "id": "wait-2",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI2",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-2"
+   ]
+  },
+  {
+   "id": "date-2",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C1DateOfTransactionI2",
+   "text": "04/15/2020",
+   "key_delay_ms": 20,
+   "needs": [
+    "wait-2"
+   ]
+  },
+  {
+   "id": "name-2",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI2",
+   "text": "BETA CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "date-2"
+   ]
+  },
+  {
+   "id": "price-2",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C3SellingPriceI2",
+   "text": "90000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-2"
+   ]
+  },
+  {
+   "id": "cost-2",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C4CostI2",
+   "text": "50000",
+   "key_delay_ms": 20,
+   "needs": [
+    "price-2"
+   ]
+  },
+  {
+   "id": "blur-2",
+   "op": "key",
+   "target": "fp-frm1707Av2021:txtS1C4CostI2",
+   "key": "Tab",
+   "needs": [
+    "cost-2"
+   ]
+  },
+  {
+   "id": "done-2",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-done",
+   "needs": [
+    "blur-2"
+   ]
+  },
+  {
+   "id": "add-3",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-add",
+   "needs": [
+    "done-2"
+   ]
+  },
+  {
+   "id": "wait-3",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI3",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-3"
+   ]
+  },
+  {
+   "id": "date-3",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C1DateOfTransactionI3",
+   "text": "05/15/2020",
+   "key_delay_ms": 20,
+   "needs": [
+    "wait-3"
+   ]
+  },
+  {
+   "id": "name-3",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStockI3",
+   "text": "GAMMA CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "date-3"
+   ]
+  },
+  {
+   "id": "price-3",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C3SellingPriceI3",
+   "text": "80000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-3"
+   ]
+  },
+  {
+   "id": "cost-3",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C4CostI3",
+   "text": "40000",
+   "key_delay_ms": 20,
+   "needs": [
+    "price-3"
+   ]
+  },
+  {
+   "id": "blur-3",
+   "op": "key",
+   "target": "fp-frm1707Av2021:txtS1C4CostI3",
+   "key": "Tab",
+   "needs": [
+    "cost-3"
+   ]
+  },
+  {
+   "id": "done-3",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransactionI1-done",
+   "needs": [
+    "blur-3"
+   ]
+  },
+  {
+   "id": "add-4",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransaction_1-add",
+   "needs": [
+    "done-3"
+   ]
+  },
+  {
+   "id": "wait-4",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStock_1",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "add-4"
+   ]
+  },
+  {
+   "id": "date-4",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C1DateOfTransaction_1",
+   "text": "06/14/2020",
+   "key_delay_ms": 20,
+   "needs": [
+    "wait-4"
+   ]
+  },
+  {
+   "id": "name-4",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStock_1",
+   "text": "DELTA CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "date-4"
+   ]
+  },
+  {
+   "id": "price-4",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C3SellingPrice_1",
+   "text": "70000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-4"
+   ]
+  },
+  {
+   "id": "cost-4",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C4Cost_1",
+   "text": "30000",
+   "key_delay_ms": 20,
+   "needs": [
+    "price-4"
+   ]
+  },
+  {
+   "id": "blur-4",
+   "op": "key",
+   "target": "fp-frm1707Av2021:txtS1C4Cost_1",
+   "key": "Tab",
+   "needs": [
+    "cost-4"
+   ]
+  },
+  {
+   "id": "done-4",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransaction_1-done",
+   "needs": [
+    "blur-4"
+   ]
+  },
+  {
+   "id": "listed-4",
+   "op": "wait_until",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-0",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "done-4"
+   ]
+  },
+  {
+   "id": "assert-4-more-row-1",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-0",
+   "name": "Row 4, June 14, 2020 · DELTA CORP · 70,000.00 · 30,000.00 · 40,000.00. Open",
+   "needs": [
+    "listed-4"
+   ]
+  },
+  {
+   "id": "add-5",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransaction_1-add",
+   "needs": [
+    "assert-4-more-row-1"
+   ]
+  },
+  {
+   "id": "wait-5",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStock_2",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "add-5"
+   ]
+  },
+  {
+   "id": "date-5",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C1DateOfTransaction_2",
+   "text": "07/15/2020",
+   "key_delay_ms": 20,
+   "needs": [
+    "wait-5"
+   ]
+  },
+  {
+   "id": "name-5",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStock_2",
+   "text": "EPSILON CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "date-5"
+   ]
+  },
+  {
+   "id": "price-5",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C3SellingPrice_2",
+   "text": "60000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-5"
+   ]
+  },
+  {
+   "id": "cost-5",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C4Cost_2",
+   "text": "20000",
+   "key_delay_ms": 20,
+   "needs": [
+    "price-5"
+   ]
+  },
+  {
+   "id": "blur-5",
+   "op": "key",
+   "target": "fp-frm1707Av2021:txtS1C4Cost_2",
+   "key": "Tab",
+   "needs": [
+    "cost-5"
+   ]
+  },
+  {
+   "id": "done-5",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransaction_1-done",
+   "needs": [
+    "blur-5"
+   ]
+  },
+  {
+   "id": "listed-5",
+   "op": "wait_until",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-1",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "done-5"
+   ]
+  },
+  {
+   "id": "assert-5-more-row-1",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-0",
+   "name": "Row 4, June 14, 2020 · DELTA CORP · 70,000.00 · 30,000.00 · 40,000.00. Open",
+   "needs": [
+    "listed-5"
+   ]
+  },
+  {
+   "id": "assert-5-more-row-2",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-1",
+   "name": "Row 5, July 15, 2020 · EPSILON CORP · 60,000.00 · 20,000.00 · 40,000.00. Open",
+   "needs": [
+    "assert-5-more-row-1"
+   ]
+  },
+  {
+   "id": "add-6",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransaction_1-add",
+   "needs": [
+    "assert-5-more-row-2"
+   ]
+  },
+  {
+   "id": "wait-6",
+   "op": "wait_until",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStock_3",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "add-6"
+   ]
+  },
+  {
+   "id": "date-6",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C1DateOfTransaction_3",
+   "text": "08/15/2020",
+   "key_delay_ms": 20,
+   "needs": [
+    "wait-6"
+   ]
+  },
+  {
+   "id": "name-6",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C2NameOfCorporateStock_3",
+   "text": "ZETA CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "date-6"
+   ]
+  },
+  {
+   "id": "price-6",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C3SellingPrice_3",
+   "text": "50000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-6"
+   ]
+  },
+  {
+   "id": "cost-6",
+   "op": "type",
+   "target": "fp-frm1707Av2021:txtS1C4Cost_3",
+   "text": "10000",
+   "key_delay_ms": 20,
+   "needs": [
+    "price-6"
+   ]
+  },
+  {
+   "id": "blur-6",
+   "op": "key",
+   "target": "fp-frm1707Av2021:txtS1C4Cost_3",
+   "key": "Tab",
+   "needs": [
+    "cost-6"
+   ]
+  },
+  {
+   "id": "done-6",
+   "op": "click",
+   "target": "fp-table-frm1707Av2021:txtS1C1DateOfTransaction_1-done",
+   "needs": [
+    "blur-6"
+   ]
+  },
+  {
+   "id": "listed-6",
+   "op": "wait_until",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-2",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "done-6"
+   ]
+  },
+  {
+   "id": "assert-6-printed-row-1",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransactionI1-0",
+   "name": "Row 1, March 15, 2020 · ALPHA CORP · 100,000.00 · 60,000.00 · 40,000.00. Open",
+   "needs": [
+    "listed-6"
+   ]
+  },
+  {
+   "id": "assert-6-printed-row-2",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransactionI1-1",
+   "name": "Row 2, April 15, 2020 · BETA CORP · 90,000.00 · 50,000.00 · 40,000.00. Open",
+   "needs": [
+    "assert-6-printed-row-1"
+   ]
+  },
+  {
+   "id": "assert-6-printed-row-3",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransactionI1-2",
+   "name": "Row 3, May 15, 2020 · GAMMA CORP · 80,000.00 · 40,000.00 · 40,000.00. Open",
+   "needs": [
+    "assert-6-printed-row-2"
+   ]
+  },
+  {
+   "id": "assert-6-printed-row-4",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransactionI1-3",
+   "name": "Row 4, OTHERS · 180,000.00 · 60,000.00 · 120,000.00. Open",
+   "needs": [
+    "assert-6-printed-row-3"
+   ]
+  },
+  {
+   "id": "assert-6-more-row-1",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-0",
+   "name": "Row 4, June 14, 2020 · DELTA CORP · 70,000.00 · 30,000.00 · 40,000.00. Open",
+   "needs": [
+    "assert-6-printed-row-4"
+   ]
+  },
+  {
+   "id": "assert-6-more-row-2",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-1",
+   "name": "Row 5, July 15, 2020 · EPSILON CORP · 60,000.00 · 20,000.00 · 40,000.00. Open",
+   "needs": [
+    "assert-6-more-row-1"
+   ]
+  },
+  {
+   "id": "assert-6-more-row-3",
+   "op": "assert",
+   "target": "fp-row-frm1707Av2021:txtS1C1DateOfTransaction_1-2",
+   "name": "Row 6, August 15, 2020 · ZETA CORP · 50,000.00 · 10,000.00 · 40,000.00. Open",
+   "needs": [
+    "assert-6-more-row-2"
+   ]
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "assert-6-more-row-3"
+   ]
+  },
+  {
+   "id": "preview-window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "preview-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 30000,
+   "needs": [
+    "preview-window"
+   ]
+  },
+  {
+   "id": "preview-to-end",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 6000,
+   "needs": [
+    "preview-loaded"
+   ]
+  },
+  {
+   "id": "preview-sheet-3",
+   "op": "wait_until",
+   "target": "print-sheet-3",
+   "timeout_ms": 30000,
+   "needs": [
+    "preview-to-end"
+   ]
+  },
+  {
+   "id": "additional-sheet-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -700,
+   "needs": [
+    "preview-sheet-3"
+   ]
+  },
+  {
+   "id": "additional-sheet-lists-rows-4-to-6",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "screenshot": true,
+   "needs": [
+    "additional-sheet-top"
+   ]
+  },
+  {
+   "id": "page-2-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1300,
+   "needs": [
+    "additional-sheet-lists-rows-4-to-6"
+   ]
+  },
+  {
+   "id": "page-2-row-4-reads-others",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "screenshot": true,
+   "needs": [
+    "page-2-top"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "page-2-row-4-reads-others"
+   ]
+  }
+ ]
+}
