@@ -94,6 +94,15 @@ fn zero_rows_1701a() -> BTreeMap<String, String> {
         _ => format!("{}.00", 1000 * n),
     });
     fields.insert("frm1701A:txtmodalPartIVA_9C3".to_owned(), "0".to_owned());
+    // The page lines the app derives from the rows: 41 zero, 42 with centavos.
+    for (key, value) in [
+        ("derived:amount_41A", "0.00"),
+        ("derived:amount_41B", "0"),
+        ("derived:amount_42A", "2000.50"),
+        ("derived:amount_42B", "0.00"),
+    ] {
+        fields.insert(key.to_owned(), value.to_owned());
+    }
     fields
 }
 
@@ -619,13 +628,13 @@ fn an_extra_sheet_prints_a_zero_as_its_form_page_does() {
         let mut page_zeros: BTreeMap<(String, i64), BTreeSet<String>> = BTreeMap::new();
         for sheet in all.iter().filter(|sheet| sheet.schedule.is_none()) {
             for (cell, text) in amounts_on(sheet, &amounts) {
-                if let (true, Some(run)) = (text, text_run(cell)) {
-                    if is_zero(&run.text) {
-                        page_zeros
-                            .entry((name.clone(), (cell.cell.x * 2.0).round() as i64))
-                            .or_default()
-                            .insert(run.text.trim().to_owned());
-                    }
+                if let (true, Some(run)) = (text, text_run(cell))
+                    && is_zero(&run.text)
+                {
+                    page_zeros
+                        .entry((name.clone(), (cell.cell.x * 2.0).round() as i64))
+                        .or_default()
+                        .insert(run.text.trim().to_owned());
                 }
             }
         }
@@ -674,14 +683,15 @@ fn an_extra_sheet_prints_a_zero_as_its_form_page_does() {
         }
     }
     assert!(
-        zeros > 0 && matched > 0,
-        "zeros {zeros}, beside a page zero {matched}"
-    );
-    assert!(
         faults.is_empty(),
         "{} extra-sheet zeros unlike their page, of {zeros} ({matched} beside a page zero):\n{}",
         faults.len(),
         faults.join("\n")
+    );
+    // 47 zeros, 12 beside a page zero, on the inputs when this was written.
+    assert!(
+        zeros >= 47 && matched >= 12,
+        "only {zeros} zeros, {matched} beside a page zero"
     );
 }
 

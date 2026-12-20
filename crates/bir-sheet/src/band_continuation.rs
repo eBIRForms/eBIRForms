@@ -2202,6 +2202,13 @@ fn emit_band_rows(
                                 cell: cloned,
                                 runs: Vec::new(),
                             });
+                        } else if is_numeric_zero(&value) {
+                            // A zero prints as the form page prints this
+                            // column's zero: the value as entered.
+                            let text = format_comb_amount_for_rect(&value, data.negative_style);
+                            strip
+                                .cells
+                                .push(filled_amount_rect_cell(data, &cloned, &text, events));
                         } else if uniform_rect_cols.contains(col_idx) {
                             let text = match peso_print(&value, data.negative_style) {
                                 crate::fill::PesoPrint::Boxes(pesos) => {

@@ -1245,6 +1245,70 @@ const ROW_SIBLING_TEXT_CELLS: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Extra-sheet cells where the oracle prints nothing and native prints the
+/// row's zero as its form page prints a zero in that column: a table that
+/// prints as text leaves only a row nobody filled in blank (`uniform_text_columns`
+/// pins it on every extra sheet). Each entry names a sample and the cells.
+const EXTRA_SHEET_ZERO_CELLS: &[(&str, &[&str])] = &[
+    (
+        "1701A-122025-joint-many",
+        &[
+            "cont_s0_p0_b0_r0_p2c32",
+            "cont_s0_p0_b0_r10_p2c32",
+            "cont_s0_p0_b0_r11_p2c32",
+            "cont_s0_p0_b0_r1_p2c32",
+            "cont_s0_p0_b0_r2_p2c32",
+            "cont_s0_p0_b0_r3_p2c32",
+            "cont_s0_p0_b0_r4_p2c32",
+            "cont_s0_p0_b0_r5_p2c32",
+            "cont_s0_p0_b0_r6_p2c32",
+            "cont_s0_p0_b0_r7_p2c32",
+            "cont_s0_p0_b0_r8_p2c32",
+            "cont_s0_p0_b0_r9_p2c32",
+        ],
+    ),
+    (
+        "1701A-122025-joint-more",
+        &[
+            "cont_s0_p0_b0_r0_p2c32",
+            "cont_s0_p0_b0_r1_p2c32",
+            "cont_s0_p0_b0_r2_p2c32",
+        ],
+    ),
+    (
+        "1701A-122025-more",
+        &["cont_s0_p0_b0_r0_p2c65", "cont_s0_p0_b0_r1_p2c65"],
+    ),
+];
+
+fn with_extra_sheet_zeros(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, cells) in EXTRA_SHEET_ZERO_CELLS
+        .iter()
+        .filter(|(name, _)| *name == sample)
+    {
+        for cell in *cells {
+            let Some(native) = actual.get(*cell) else {
+                continue;
+            };
+            let digits = figures(&native.text);
+            if !expected.contains_key(*cell)
+                && native.slots.is_none()
+                && digits.contains('0')
+                && digits.chars().all(|ch| matches!(ch, '0' | '.'))
+            {
+                matched.insert((*name, *cell));
+                expected.insert((*cell).to_string(), native.clone());
+            }
+        }
+    }
+    expected
+}
+
 /// The figures of an amount, whatever its spacing and grouping.
 fn figures(text: &str) -> String {
     text.chars()
@@ -1342,6 +1406,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_typed_amounts = BTreeSet::new();
     let mut matched_row_sizes = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
+    let mut matched_extra_zeros = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1402,6 +1467,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             expected_cells,
             &actual,
             &mut matched_row_siblings,
+        );
+        let expected_cells = with_extra_sheet_zeros(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_extra_zeros,
         );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
@@ -1485,5 +1556,15 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_row_siblings.is_empty(),
         "stale ROW_SIBLING_TEXT_CELLS entries matched no cell: {unmatched_row_siblings:?}"
+    );
+    let unmatched_extra_zeros: Vec<_> = EXTRA_SHEET_ZERO_CELLS
+        .iter()
+        .flat_map(|(sample, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_extra_zeros.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_extra_zeros.is_empty(),
+        "stale EXTRA_SHEET_ZERO_CELLS entries matched no cell: {unmatched_extra_zeros:?}"
     );
 }
