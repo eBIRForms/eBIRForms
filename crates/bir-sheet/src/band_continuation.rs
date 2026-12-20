@@ -729,8 +729,54 @@ fn is_total_join(writer_key: &str, printed: &str) -> bool {
         && !printed_lower.contains("sub-total")
 }
 
+/// A writer key's namespace: everything up to and including its last colon
+/// (`frm1801v2018:`), as [`find_schedule_total_join`] derives it.
+fn writer_namespace(writer_key: &str) -> Option<&str> {
+    writer_key.rfind(':').map(|colon| &writer_key[..=colon])
+}
+
+/// The schedule a printed caption names (`"schedule 1"` from "TOTAL
+/// (Schedule 1)"), lower-cased, if it names one.
+fn named_schedule(printed: &str) -> Option<String> {
+    let lower = printed.to_ascii_lowercase();
+    let at = lower.find("schedule")?;
+    let name: String = lower[at + "schedule".len()..]
+        .trim_start()
+        .chars()
+        .take_while(|ch| ch.is_ascii_alphanumeric())
+        .collect();
+    (!name.is_empty()).then(|| format!("schedule {name}"))
+}
+
+/// The printed caption of the join that writes `writer_key`, if any.
+fn join_printed<'a>(data: &'a SheetData, writer_key: &str) -> Option<&'a str> {
+    let cells = &data.writer_cells;
+    cells
+        .joins
+        .iter()
+        .filter(|join| join.writer_key == writer_key)
+        .find_map(|join| join.printed.as_deref())
+        .or_else(|| {
+            cells
+                .money_joins
+                .iter()
+                .filter(|join| join.writer_key == writer_key)
+                .find_map(|join| join.printed.as_deref())
+        })
+        .or_else(|| {
+            cells
+                .peso_joins
+                .iter()
+                .filter(|join| join.writer_key == writer_key)
+                .find_map(|join| join.printed.as_deref())
+        })
+}
+
 /// The other totals printed on the row of `total` (1801 Schedule 1's
-/// Conjugal/Communal total beside its Exclusive one), left to right.
+/// Conjugal/Communal total beside its Exclusive one), left to right. A
+/// sibling shares the total's writer-key namespace, and when both captions
+/// name a schedule it is the same one, as [`find_schedule_total_join`] asks
+/// of the total itself.
 fn row_sibling_totals(
     data: &SheetData,
     page: &FormPageData,
@@ -739,6 +785,8 @@ fn row_sibling_totals(
     let Some(total_cell) = page.cells.iter().find(|cell| cell.id == total.html_id) else {
         return Vec::new();
     };
+    let total_namespace = writer_namespace(&total.writer_key);
+    let total_schedule = join_printed(data, &total.writer_key).and_then(named_schedule);
     let on_row = |html_id: &str| {
         page.cells.iter().find(|cell| {
             cell.id == html_id && cell.id != total.html_id && (cell.y - total_cell.y).abs() < 1.0
@@ -752,6 +800,15 @@ fn row_sibling_totals(
                    is_money: bool,
                    is_peso: bool| {
         if writer_key == total.writer_key || !is_total_join(writer_key, printed.unwrap_or("")) {
+            return;
+        }
+        if writer_namespace(writer_key) != total_namespace {
+            return;
+        }
+        if let (Some(theirs), Some(ours)) =
+            (printed.and_then(named_schedule), total_schedule.as_ref())
+            && theirs != *ours
+        {
             return;
         }
         let Some(cell) = html_id.and_then(on_row) else {
@@ -819,7 +876,7 @@ fn find_schedule_total_join(
     let namespaces: BTreeSet<String> = matched_bands
         .iter()
         .flat_map(|band| band.cell_map.values().map(cell_join_writer_key))
-        .filter_map(|key| key.rfind(':').map(|colon| key[..=colon].to_string()))
+        .filter_map(|key| writer_namespace(key).map(str::to_string))
         .collect();
     let sched_lower = sched.heading.to_ascii_lowercase();
     let mut best_exact = None;

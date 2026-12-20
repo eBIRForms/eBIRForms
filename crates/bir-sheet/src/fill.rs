@@ -1573,6 +1573,45 @@ impl<'a> FillPass<'a> {
         });
     }
 
+    /// A rate whose boxes hold one decimal but whose value has a digit other
+    /// than 0 past the tenths (`12.55`) leaves its boxes blank
+    /// ([`crate::derived::rate_parts`]) and is listed in full on the extra
+    /// sheet, like any other value that does not fit its box.
+    fn list_rates_beyond_tenths(&mut self) {
+        let rates: Vec<_> = self
+            .data
+            .writer_cells
+            .derived_joins
+            .iter()
+            .filter_map(|join| match &join.op {
+                DerivedJoinOp::Whole { source } => {
+                    let value = self.fields.get(source)?.trim().to_string();
+                    crate::derived::rate_beyond_tenths(&value).then(|| {
+                        let caption = join.printed.as_deref().map(|printed| {
+                            printed
+                                .strip_suffix(" (whole)")
+                                .unwrap_or(printed)
+                                .to_string()
+                        });
+                        (source.clone(), join.html_id.clone(), value, caption)
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        for (source, cell_id, value, caption) in rates {
+            self.record_fit(
+                &source,
+                &cell_id,
+                &value,
+                "",
+                crate::continuation::TruncationKind::Truncated,
+                PLAIN_MAX_PT,
+                caption.as_deref(),
+            );
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn record_overflow_text(
         &mut self,
@@ -2176,6 +2215,7 @@ impl<'a> FillPass<'a> {
                 override_fill.as_ref(),
             );
         }
+        self.list_rates_beyond_tenths();
         for (cell_id, fill) in plan.clone() {
             self.clear_cell_runs(&cell_id);
             match fill {

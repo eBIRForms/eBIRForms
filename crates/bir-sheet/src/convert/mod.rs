@@ -1968,11 +1968,22 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
                 writer_keys: string_list(row, "writer_key", "writer_keys"),
                 reason: text(row, "reason").unwrap_or_default(),
             })
+            .chain(native_not_joined(slug))
             .collect(),
         not_joined_cells,
     };
     remove_donor_estate_exclusions(&mut data);
     Ok(data)
+}
+
+fn native_not_joined(slug: &str) -> impl Iterator<Item = NotJoined> + '_ {
+    crate::derived::NATIVE_NOT_JOINED
+        .iter()
+        .filter(move |(sheet, _, _)| *sheet == slug)
+        .map(|(_, key, reason)| NotJoined {
+            writer_keys: vec![(*key).to_string()],
+            reason: (*reason).to_string(),
+        })
 }
 
 // ------------------------------------------------------------------------------------------------ band templates

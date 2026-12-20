@@ -4245,6 +4245,14 @@ fn writer_cells(slug: &str) -> Result<WriterCells, String> {
     };
     merge_sheet_joins(&mut cells, sheet_joins(slug));
     add_donor_estate_joins(slug, &mut cells);
+    for (sheet, key, reason) in NATIVE_NOT_JOINED {
+        if *sheet == slug && !cells.joined_keys().contains(key) {
+            cells
+                .not_joined
+                .entry((*key).to_string())
+                .or_insert_with(|| (*reason).to_string());
+        }
+    }
     let negative = NegativeStyle::of_sheet(slug);
     for join in &mut cells.money_joins {
         join.negative_style = negative;
@@ -4254,6 +4262,28 @@ fn writer_cells(slug: &str) -> Result<WriterCells, String> {
     }
     Ok(cells)
 }
+
+/// Keys the official XML carries that the paper sheet has no box for, beyond
+/// writer-cells.json's own `not_joined`: `(sheet, key, reason)`, the same
+/// list as `bir_sheet::derived::NATIVE_NOT_JOINED` (bir-sheet is only a
+/// dev-dependency here; a test keeps the two equal).
+const NATIVE_NOT_JOINED: &[(&str, &str, &str)] = &[
+    (
+        "1701-2018",
+        "frm1701:txtLineBus",
+        "not on the paper form: the 1701 sheet has no line-of-business box",
+    ),
+    (
+        "1701-2018",
+        "frm1701:txtPg2I1BranchCode",
+        "branch code: the sheet preprints 0 0 0 0 0 beside the page 2 TIN comb",
+    ),
+    (
+        "1701a-2018",
+        "frm1701A:txtSpouseBranchCode",
+        "branch code: the sheet preprints 0 0 0 0 0 beside the spouse's TIN comb",
+    ),
+];
 
 /// `slug`'s [`SHEET_JOINS`].
 fn sheet_joins(slug: &str) -> &'static [SheetJoin] {
@@ -4410,13 +4440,18 @@ enum SheetValue {
 }
 
 /// The whole part and the tenths digit of a rate such as `25.00` or `12.5%`
-/// (`bir_sheet::derived::rate_parts`); anything else prints nothing.
+/// (`bir_sheet::derived::rate_parts`); anything else prints nothing, a rate
+/// with a digit other than 0 past the tenths (`12.55`) among them.
 fn rate_parts(value: &str) -> Option<(String, String)> {
     let text = value.trim();
     let text = text.strip_suffix('%').unwrap_or(text).trim_end();
     let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
     let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
-    if whole.is_empty() || !digits(whole) || !digits(fraction) {
+    if whole.is_empty()
+        || !digits(whole)
+        || !digits(fraction)
+        || fraction.bytes().skip(1).any(|byte| byte != b'0')
+    {
         return None;
     }
     let whole = whole.trim_start_matches('0');
@@ -11155,6 +11190,13 @@ no bundle
     }
 
     use super::*;
+
+    /// The frozen writer leaves out the same keys as the native sheets, for
+    /// the same reasons.
+    #[test]
+    fn native_not_joined_matches_bir_sheet() {
+        assert_eq!(NATIVE_NOT_JOINED, bir_sheet::derived::NATIVE_NOT_JOINED);
+    }
     use serde_json::json;
 
     fn sample_draft() -> Form2551QDraft {

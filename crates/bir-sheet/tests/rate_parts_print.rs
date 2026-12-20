@@ -71,6 +71,10 @@ fn rate_parts_split_whole_and_tenths() {
     assert_eq!(parts("12.5%").as_deref(), Some("12|5"));
     assert_eq!(parts("05").as_deref(), Some("5|0"));
     assert_eq!(parts("0.00").as_deref(), Some("0|0"));
+    assert_eq!(parts("12.50").as_deref(), Some("12|5"));
+    // 12.55 would print as 12.5, a different rate: no parts.
+    assert_eq!(parts("12.55"), None);
+    assert_eq!(parts("5.125"), None);
     assert_eq!(parts(""), None);
     assert_eq!(parts("."), None);
     assert_eq!(parts("1,5"), None);
@@ -97,4 +101,35 @@ fn schedule_1_dates_schedule_6_rows_and_schedule_9_columns_print() {
     assert!(printed_cell(&sheet, "p3c190").0.contains("1,234"));
     assert!(printed_cell(&sheet, "p3c210").0.contains("9,876"));
     assert_eq!(printed_cell(&sheet, "p4c127").0, "4321");
+}
+
+/// A stored rate with a digit other than 0 past the tenths never prints as
+/// a different rate: its boxes stay blank and the extra sheet lists it in
+/// full under the box's name.
+#[test]
+fn a_rate_past_the_tenths_leaves_its_boxes_blank_and_is_listed_in_full() {
+    let sheet = fill_sheet(
+        "1702mx-2018c",
+        &fields(&[("txtPg2Sc2It14B", "12.55"), ("txtPg2Sc2It14C", "25.00")]),
+    )
+    .unwrap();
+    assert_eq!(printed_cell(&sheet, "p2c146").0, "");
+    assert_eq!(printed_cell(&sheet, "p2c148").0, "");
+    assert_eq!(printed_cell(&sheet, "p2c151").0, "25");
+    let listed: Vec<String> = sheet
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .flat_map(|strip| &strip.cells)
+        .flat_map(|cell| &cell.runs)
+        .map(|run| run.text.text.clone())
+        .collect();
+    assert!(
+        listed.iter().any(|text| text.contains("12.55")),
+        "the extra sheet lists 12.55 in full: {listed:?}"
+    );
+    assert!(
+        !listed.iter().any(|text| text.contains("25.00")),
+        "a rate that fits is not listed: {listed:?}"
+    );
 }

@@ -1160,47 +1160,33 @@ fn write_print_gaps() {
 }
 
 /// Drawn fields the official XML carries that no trial moves a printed box for, with no reason in their sheet's
-/// `not_joined`: (form, key, why). Each one either prints through a join a trial cannot reach, or has no box.
+/// `not_joined`: (form, key, why). Each one prints through a join a trial cannot reach; a key with no box takes
+/// its reason in the sheet's `not_joined` instead.
 const PRINTS_OR_REASON_EXCEPTIONS: &[(&str, &str, &str)] = &[
     (
         "1700",
         "frm1700:rdoPg2I1PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 1's mark cell (p2c72-i0, an X-box join)",
+        "prints as the upper box of Schedule 1 row 1's mark cell (p2c72-i0, an X-box join); a trial cannot move a radio's box",
     ),
     (
         "1700",
         "frm1700:rdoPg2I2PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 2's mark cell (p2c77-i0, an X-box join)",
+        "prints as the upper box of Schedule 1 row 2's mark cell (p2c77-i0, an X-box join); a trial cannot move a radio's box",
     ),
     (
         "1700",
         "frm1700:rdoPg2I3PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 3's mark cell (p2c82-i0, an X-box join)",
+        "prints as the upper box of Schedule 1 row 3's mark cell (p2c82-i0, an X-box join); a trial cannot move a radio's box",
     ),
     (
         "1700",
         "frm1700:rdoPg2I4PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 4's mark cell (p2c87-i0, an X-box join)",
-    ),
-    (
-        "1701",
-        "frm1701:txtLineBus",
-        "not on the paper form: the 1701 sheet has no line-of-business box",
-    ),
-    (
-        "1701",
-        "frm1701:txtPg2I1BranchCode",
-        "branch code: the sheet preprints 0 0 0 0 0 beside the page 2 TIN comb",
-    ),
-    (
-        "1701A",
-        "frm1701A:txtSpouseBranchCode",
-        "branch code: the sheet preprints 0 0 0 0 0 beside the spouse's TIN comb",
+        "prints as the upper box of Schedule 1 row 4's mark cell (p2c87-i0, an X-box join); a trial cannot move a radio's box",
     ),
     (
         "1801",
         "frm1801v2018:txtDateYear",
-        "prints its last two digits in the date comb p1c4 (a short-date join)",
+        "prints its last two digits in the date comb p1c4 (a short-date join); a trial cannot move a derived join's source",
     ),
 ];
 

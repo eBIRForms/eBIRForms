@@ -2720,6 +2720,8 @@ fn pr8_form_1702mx_rates_are_typed_percents() {
     for (key, text) in [
         ("txtPg2Pt4I34SpecialTaxRate", "5.25"),
         ("txtPg2Sc2It14B", "5.125"),
+        ("txtPg2Sc2It14B", "12.55"),
+        ("txtPg2Sc2It14C", "12.55"),
         ("txtPg2Sc2It14C", "100"),
         ("txtPg2Sc2It14C", "abc"),
         // Round 2: never wrapped (42949673 * 100 overflows an i32 into 0.04).
@@ -2734,12 +2736,42 @@ fn pr8_form_1702mx_rates_are_typed_percents() {
         assert!(refused["rejected"].get(mx(key)).is_some(), "{key} {text}");
         assert_eq!(refused["draft"], *draft, "{key} {text}");
     }
+    for key in ["txtPg2Sc2It14B", "txtPg2Sc2It14C"] {
+        let tenths = typed("1702MX", draft, json!({ mx(key): "12.5" }));
+        assert_eq!(
+            tenths["values"][mx(key)],
+            "12.50",
+            "{key}: one decimal is kept"
+        );
+    }
     let cleared = typed("1702MX", draft, json!({ mx("txtPg2Sc2It14B"): "" }));
     assert_eq!(
         cleared["draft"]["schedule_2"]["item_14_special_rate"],
         json!({"hundredths": null, "raw": ""})
     );
     assert_eq!(cleared["values"][mx("txtPg2Sc2It14B")], "");
+}
+
+/// 1702MX's rate boxes print one digit after the point, so each takes at
+/// most one decimal: 12.55 is refused with the reason in the box's message
+/// and the draft keeps what it had.
+#[test]
+fn form_1702mx_rates_take_one_decimal_and_say_why() {
+    setup();
+    let opened = open("1702MX", 0);
+    for key in [
+        "txtPg2Pt4I34SpecialTaxRate",
+        "txtPg2Sc2It14B",
+        "txtPg2Sc2It14C",
+    ] {
+        let refused = fill("1702MX", &opened["draft"], json!({ mx(key): "12.55" }));
+        assert_eq!(
+            refused["rejected"][mx(key)],
+            rows_annual_corporate::MX_RATE_REFUSAL,
+            "{key}"
+        );
+        assert_eq!(refused["draft"], opened["draft"], "{key}");
+    }
 }
 
 /// PR 8 review H4 and round 2 item 1: 1702RT item 42 MCIT Due follows the

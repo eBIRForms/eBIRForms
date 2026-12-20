@@ -87,16 +87,14 @@ const MX_RATES: [(&str, &str, usize); 3] = [
     ("txtPg2Sc2It14C", "/schedule_2/item_14_regular_rate", 2),
 ];
 
-/// What a 1702MX rate box says when it is not a rate it files as typed
-/// (`decimals` is the official field map's).
-pub(super) fn mx_rate_refusal(decimals: usize) -> String {
-    let places = if decimals == 1 {
-        "one decimal"
-    } else {
-        "two decimals"
-    };
-    format!("Enter the rate as a percent below 100, with at most {places}.")
-}
+/// The decimals a 1702MX rate box takes: the paper form prints every rate
+/// as a whole part, the printed point and one tenths box, so a second
+/// decimal would print as a different rate.
+const MX_RATE_TYPED_DECIMALS: usize = 1;
+
+/// What a 1702MX rate box says when it is not a rate it can print and file
+/// as typed.
+pub(super) const MX_RATE_REFUSAL: &str = "Enter the rate as a percent below 100, with at most one decimal: the form has one box after the point.";
 
 /// 1707A Item 12's radios: Yes and No.
 const TAX_RELIEF_YES: &str = "frm1707Av2021:rdoI11TaxTreatyYes";
@@ -187,9 +185,9 @@ fn refuse_1702rt(draft: &Value, key: &str, value: &Value) -> Option<String> {
         .then(|| format!("`{key}` is {RT_FOLDED_LOCK}"))
 }
 
-/// A 1702MX rate: blank clears it, a percent below 100 with no more
-/// decimals than the official field map writes keeps it (with that
-/// lexeme), anything else is refused.
+/// A 1702MX rate: blank clears it, a percent below 100 with at most one
+/// decimal keeps it (with the lexeme the official field map writes, `decimals`
+/// places), anything else is refused.
 #[inline(never)]
 fn fill_1702mx_rate(
     draft: &mut Value,
@@ -204,8 +202,12 @@ fn fill_1702mx_rate(
     } else {
         let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
         let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
-        if whole.is_empty() || !digits(whole) || !digits(fraction) || fraction.len() > decimals {
-            return Err(mx_rate_refusal(decimals));
+        if whole.is_empty()
+            || !digits(whole)
+            || !digits(fraction)
+            || fraction.len() > MX_RATE_TYPED_DECIMALS
+        {
+            return Err(MX_RATE_REFUSAL.to_string());
         }
         // Checked: a long number is refused, never wrapped into a small rate.
         let fraction: i32 = format!("{fraction:0<2}").parse().unwrap_or(0);
@@ -215,7 +217,7 @@ fn fill_1702mx_rate(
             .and_then(|whole| whole.checked_mul(100))
             .and_then(|whole| whole.checked_add(fraction))
             .filter(|hundredths| (0..10_000).contains(hundredths))
-            .ok_or_else(|| mx_rate_refusal(decimals))?;
+            .ok_or_else(|| MX_RATE_REFUSAL.to_string())?;
         let raw = format!("{:.*}", decimals, f64::from(hundredths) / 100.0);
         json!({"hundredths": hundredths, "raw": raw})
     };
