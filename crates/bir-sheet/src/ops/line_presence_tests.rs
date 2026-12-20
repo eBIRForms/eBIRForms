@@ -1,9 +1,11 @@
 //! Every page of the 44 blank forms and of the print samples: no line is
 //! lost and none is gained. Every stretch of a stored ink line that shows in
 //! sheet order (the page's rules, then the backings of its values) has ink
-//! along it in the operations `layout` hands to the painters (itself, or the
-//! line at least as heavy it is drawn into, a hair beside it), and no ink line
-//! is drawn along a stretch where sheet order shows none.
+//! along it in the operations `layout` hands to the painters (itself, the
+//! line at least as heavy it is drawn into a hair beside it, or, for a line
+//! the edge step recorded as merged, dropped or moved, the line it now prints
+//! as), and no ink line is drawn along a stretch where sheet order shows none
+//! (the line the edge step drew for recorded lines shows where they did).
 //!
 //! Sheet order is read here from the rules alone: a line shows where no
 //! later rectangle of another colour lies over it, a lighter line crossing it
@@ -11,6 +13,7 @@
 //! them). Where a later path or
 //! picture lies, what shows is not known from the rules, and nothing is asked.
 
+use super::double_edges::Moved;
 use super::line_weight_tests::documents;
 use super::{
     Bounds, Cover, LINE_MAX_PT, Op, PageOps, backings_of, cover_of, is_ink, is_line, leaves_whole,
@@ -30,14 +33,13 @@ const THIN: f64 = 0.05;
 /// row and its slots).
 const BESIDE_SHOWN: f64 = 2.0;
 /// How far beside a stored line the line at least as heavy it is drawn into
-/// may lie, edge to edge: a hairline drawn against a box's edge, a box edge a
-/// hair from the line beside it, two box edges a hair apart, print as one
-/// line (a hairline drawn into a box edge that is drawn into the line beside
-/// it lies up to a thin line's width further).
-const INTO_HEAVIER: f64 = super::double_edges::APART + 0.48;
-/// How far from a stored line that shows a line drawn once for two may lie:
-/// the shared edge of two boxes under a point apart, at the middle of the gap.
-const BETWEEN_TWO: f64 = super::double_edges::APART / 2.0;
+/// may lie, edge to edge: a hairline drawn against a box's edge prints as
+/// that edge.
+const INTO_HEAVIER: f64 = 0.48;
+/// How far beside a line the edge step recorded may lie from it: the line it
+/// was merged, dropped or moved into is at most a point away, and a hairline
+/// drawn into such a line before lies up to a thin line's width further.
+const RECORDED: f64 = super::double_edges::APART + 0.48;
 /// How far across a line its ink may lie from where the stored line showed:
 /// a line brought to another weight keeps its middle.
 const ACROSS: f64 = 0.12;
@@ -149,6 +151,36 @@ fn along(line: &Area, upright: bool, others: &[Area], reach: f64) -> Vec<(f64, f
         .collect()
 }
 
+/// The along-extents of `line` (running `upright`) that the edge step
+/// moved: for each recorded edge within `RECORDED` of it, the stretch the
+/// line it now prints as runs along.
+fn moved_along(line: &Area, upright: bool, moves: &[Moved]) -> Vec<(f64, f64)> {
+    moves
+        .iter()
+        .filter(|moved| !along(line, upright, &[moved.from], RECORDED).is_empty())
+        .flat_map(|moved| along(line, upright, &[moved.into], RECORDED))
+        .collect()
+}
+
+/// The along-extents of a drawn `piece` that a recorded edge printing as it
+/// stands for: the stored lines that show along each such edge's place
+/// before it moved.
+fn drawn_for_moved(
+    piece: &Area,
+    upright: bool,
+    moves: &[Moved],
+    shown: &[Area],
+) -> Vec<(f64, f64)> {
+    let ((from, to), _) = spans(piece, upright);
+    moves
+        .iter()
+        .filter(|moved| !along(piece, upright, &[moved.into], ACROSS).is_empty())
+        .flat_map(|moved| along(&moved.from, upright, shown, RECORDED))
+        .map(|(start, end)| (start.max(from), end.min(to)))
+        .filter(|(start, end)| end > start)
+        .collect()
+}
+
 /// Each form page of a filled sheet with the page `layout` made of it.
 pub(super) fn form_pages<'a>(
     filled: &'a FilledSheet,
@@ -177,7 +209,12 @@ fn no_line_is_lost_and_none_is_gained_on_any_form_or_sample() {
     let mut gained = Vec::new();
     for (name, filled) in &documents() {
         let pages = crate::layout(filled).expect("layout");
-        for (number, (page, ops)) in form_pages(filled, &pages).into_iter().enumerate() {
+        let moves = super::edge_moves(filled);
+        for (number, ((page, ops), moves)) in form_pages(filled, &pages)
+            .into_iter()
+            .zip(&moves)
+            .enumerate()
+        {
             let number = number + 1;
             let (shown, unknown) = shown(page);
             let drawn = drawn(page, ops);
@@ -199,6 +236,7 @@ fn no_line_is_lost_and_none_is_gained_on_any_form_or_sample() {
                     .collect();
                 let mut covered = along(part, upright, &drawn, -FIT);
                 covered.extend(along(part, upright, &heavier, INTO_HEAVIER));
+                covered.extend(moved_along(part, upright, moves));
                 covered.extend(along(part, upright, &unknown, 0.0));
                 for (start, end) in open(from, to, covered, BESIDE_SHOWN) {
                     lost.push(format!(
@@ -216,7 +254,7 @@ fn no_line_is_lost_and_none_is_gained_on_any_form_or_sample() {
                 }
                 pieces += 1;
                 let mut covered = along(piece, upright, &shown, ACROSS);
-                covered.extend(along(piece, upright, &shown, BETWEEN_TWO));
+                covered.extend(drawn_for_moved(piece, upright, moves, &shown));
                 covered.extend(along(piece, upright, &unknown, 0.0));
                 for (start, end) in open(from, to, covered, BESIDE_SHOWN) {
                     gained.push(format!(

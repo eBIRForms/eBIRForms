@@ -1538,6 +1538,40 @@ fn frame_scale(transform: [f64; 6]) -> f64 {
     }
 }
 
+/// Each form page's rules ready to paint, paper by paper, and each edge the
+/// edge step merged, dropped or moved on that page.
+fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edges::Moved>>) {
+    let mut form_lines: Vec<Vec<PageLines>> = filled
+        .papers
+        .iter()
+        .map(|paper| paper.pages.iter().map(lines_of_page).collect())
+        .collect();
+    comb_lines::one_weight(
+        &mut form_lines
+            .iter_mut()
+            .flatten()
+            .zip(filled.papers.iter().flat_map(|paper| &paper.pages))
+            .map(|(page_lines, page)| comb_lines::Page {
+                lines: &mut page_lines.lines,
+                cells: &page.cells,
+                scale: frame_scale(page.transform),
+            })
+            .collect::<Vec<_>>(),
+    );
+    let moves = form_lines
+        .iter_mut()
+        .flatten()
+        .map(|page_lines| double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas))
+        .collect();
+    (form_lines, moves)
+}
+
+/// Each edge the edge step merged, dropped or moved, form page by form page.
+#[cfg(test)]
+fn edge_moves(filled: &FilledSheet) -> Vec<Vec<double_edges::Moved>> {
+    form_lines(filled).1
+}
+
 /// The one geometry source for preview canvas, PDF and raster output. Paint
 /// order is: rules in `rule_paint_order`, captions, then final field value
 /// runs; a run's backing rectangle immediately precedes that run.
@@ -1562,26 +1596,7 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
     filled.validate()?;
     let mut pages: Vec<PageOps> = Vec::new();
     let document_top = |pages: &[PageOps]| pages.iter().map(|page| page.size_pt[1]).sum::<f64>();
-    let mut form_lines: Vec<Vec<PageLines>> = filled
-        .papers
-        .iter()
-        .map(|paper| paper.pages.iter().map(lines_of_page).collect())
-        .collect();
-    comb_lines::one_weight(
-        &mut form_lines
-            .iter_mut()
-            .flatten()
-            .zip(filled.papers.iter().flat_map(|paper| &paper.pages))
-            .map(|(page_lines, page)| comb_lines::Page {
-                lines: &mut page_lines.lines,
-                cells: &page.cells,
-                scale: frame_scale(page.transform),
-            })
-            .collect::<Vec<_>>(),
-    );
-    for page_lines in form_lines.iter_mut().flatten() {
-        double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas);
-    }
+    let (form_lines, _) = form_lines(filled);
     for (paper_index, (paper, paper_lines)) in filled.papers.iter().zip(form_lines).enumerate() {
         if !positive_finite(paper.width) || !positive_finite(paper.height) {
             return Err(invalid_geometry(format!(
@@ -1667,7 +1682,7 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
             let (mut rules, first_line) =
                 rule_paint_order(&strip_rules, &backings_of(&strip.cells));
             let mut strip_lines = rules.split_off(first_line);
-            double_edges::edges_once(&mut strip_lines, &mut rules);
+            let _ = double_edges::edges_once(&mut strip_lines, &mut rules);
             rules.extend(strip_lines);
             ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
@@ -4667,11 +4682,11 @@ mod raster_invariance_tests {
     //! mark or end brought to its form's weight keeps its middle: inside a
     //! stored line there is ink at the pixel or within one line width of it
     //! (or, where a mark was brought to the height of its comb, a little
-    //! further along the line; where two lines a hair apart are drawn once,
-    //! within a point across). Past a stored line's end only ink is new: a gap
-    //! closed between two stretches of one line, a mark brought to its comb's
-    //! height or to the line it rises from, and between two lines a hair apart
-    //! the one line drawn for both. No fill, and nothing else outside a stored
+    //! further along the line); where the edge step recorded a line as merged,
+    //! dropped or moved, there is ink across from it in the line it prints as.
+    //! Past a stored line's end only ink is new: a gap closed between two
+    //! stretches of one line, a mark brought to its comb's height or to the
+    //! line it rises from, and the line the edge step drew for recorded lines. No fill, and nothing else outside a stored
     //! ink line, differs.
     use std::collections::BTreeMap;
 
@@ -4684,9 +4699,6 @@ mod raster_invariance_tests {
     /// How far across a stored line, in device pixels, the ink of a line
     /// brought to another weight reaches past it.
     const ACROSS_PX: f64 = 2.0;
-    /// How far from a stored line, in device pixels, the line it is drawn
-    /// into lies when two lines a hair apart are drawn once: under a point.
-    const ONE_EDGE_PX: f64 = double_edges::APART * DPI / 72.0;
 
     fn sheet_order(filled: &FilledSheet, index: usize, laid: &PageOps) -> PageOps {
         assert!(filled.papers.iter().all(|paper| paper.strips.is_empty()));
@@ -4747,6 +4759,40 @@ mod raster_invariance_tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Each line the edge step merged, dropped or moved on a form page and the
+    /// line it prints as, in device pixels.
+    fn moves_px(filled: &FilledSheet, index: usize) -> Vec<([f64; 4], [f64; 4])> {
+        let page = filled
+            .papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter())
+            .nth(index)
+            .expect("form page");
+        let scale = DPI / 72.0;
+        let px = |area: [f64; 4]| {
+            let [x0, y0, x1, y1] = rect_bounds(&RectRule {
+                x: area[0],
+                y: area[1],
+                w: area[2] - area[0],
+                h: area[3] - area[1],
+                fill: String::new(),
+                stroke: String::new(),
+                stroke_width: 0.0,
+                matrix: page.transform,
+            });
+            [x0 * scale, y0 * scale, x1 * scale, y1 * scale]
+        };
+        edge_moves(filled)[index]
+            .iter()
+            .map(|moved| (px(moved.from), px(moved.into)))
+            .collect()
+    }
+
+    /// Whether a pixel lies within `area`, a pixel's rounding apart.
+    fn within(area: &[f64; 4], px: f64, py: f64) -> bool {
+        px + 1.0 >= area[0] && px <= area[2] + 1.0 && py + 1.0 >= area[1] && py <= area[3] + 1.0
     }
 
     /// Differing pixels, and those whose whole 3x3 neighbourhood also differs
@@ -4814,6 +4860,7 @@ mod raster_invariance_tests {
             let b = crate::raster::rasterize_page(&laid, DPI).expect("layout raster");
             let (differing, wide) = differences(&a, &b);
             let lines = ink_lines(filled, *index);
+            let moves = moves_px(filled, *index);
             let (w, h) = (b.width_px as usize, b.height_px as usize);
             // Whether `layout` paints ink within `reach` pixels of a point.
             let ink_near = |px: f64, py: f64, reach: [f64; 2]| {
@@ -4834,18 +4881,32 @@ mod raster_invariance_tests {
             let (mut stray, mut bare) = (0usize, 0usize);
             for &(x, y) in &wide {
                 let (px, py) = (x as f64, y as f64);
-                let inside = lines.iter().find(|line| {
-                    px + 1.0 >= line[0]
-                        && px <= line[2] + 1.0
-                        && py + 1.0 >= line[1]
-                        && py <= line[3] + 1.0
-                });
-                if let Some(line) = inside {
+                let inside = lines.iter().find(|line| within(line, px, py));
+                let moved = moves.iter().find(|(from, _)| within(from, px, py));
+                if let Some((_, into)) = moved {
+                    // Where the edge step moved a line: the line it prints as
+                    // has ink across from the pixel.
+                    whole_lines += 1;
+                    let reach = if into[3] - into[1] > into[2] - into[0] {
+                        [
+                            (px - into[0]).abs().max((px - into[2]).abs()) + 1.0,
+                            ALONG_PX,
+                        ]
+                    } else {
+                        [
+                            ALONG_PX,
+                            (py - into[1]).abs().max((py - into[3]).abs()) + 1.0,
+                        ]
+                    };
+                    if !ink_near(px, py, reach) {
+                        bare += 1;
+                    }
+                } else if let Some(line) = inside {
                     // Inside a stored ink line: its ink is at the pixel, within
                     // one line width of it, or a little further along the line.
                     let (wide_x, wide_y) = (line[2] - line[0], line[3] - line[1]);
                     let width = wide_x.min(wide_y).max(1.0);
-                    let across = width + ONE_EDGE_PX;
+                    let across = width;
                     let reach = if wide_y > wide_x {
                         [across, ALONG_PX]
                     } else {
@@ -4857,18 +4918,20 @@ mod raster_invariance_tests {
                     }
                 } else {
                     // Past the end of a stored ink line, on that line, and ink.
-                    let on_a_line = lines.iter().any(|line| {
-                        let across = ACROSS_PX.max(ONE_EDGE_PX / 2.0);
-                        let (reach_x, reach_y) = if line[3] - line[1] > line[2] - line[0] {
-                            (across, ALONG_PX)
-                        } else {
-                            (ALONG_PX, across)
-                        };
-                        px + reach_x >= line[0]
-                            && px <= line[2] + reach_x
-                            && py + reach_y >= line[1]
-                            && py <= line[3] + reach_y
-                    });
+                    let drawn_for_moved = moves.iter().any(|(_, into)| within(into, px, py));
+                    let on_a_line = drawn_for_moved
+                        || lines.iter().any(|line| {
+                            let across = ACROSS_PX;
+                            let (reach_x, reach_y) = if line[3] - line[1] > line[2] - line[0] {
+                                (across, ALONG_PX)
+                            } else {
+                                (ALONG_PX, across)
+                            };
+                            px + reach_x >= line[0]
+                                && px <= line[2] + reach_x
+                                && py + reach_y >= line[1]
+                                && py <= line[3] + reach_y
+                        });
                     if !(on_a_line && ink_near(px, py, [0.0, 0.0])) {
                         stray += 1;
                     }
