@@ -469,7 +469,8 @@ pub fn collect_truncated_entries(
         .zip(&entry_keys)
         .map(|(entry, key)| (entry.label.as_str(), key.as_deref()))
         .collect();
-    let labels = row_named_labels(&keyed);
+    let sheet_keys: BTreeSet<&str> = cell_keys.values().map(String::as_str).collect();
+    let labels = row_named_labels(&keyed, &sheet_keys);
     for (entry, label) in entries.iter_mut().zip(labels) {
         entry.label = label;
     }
@@ -493,10 +494,20 @@ fn row_named(label: &str, row: &str) -> String {
     }
 }
 
+/// The row of the sheet a writer key prints on: the number it ends in, one
+/// more where the sheet numbers that key from 0 (prints its stem with "0").
+fn sheet_row(key: &str, sheet_keys: &BTreeSet<&str>) -> Option<usize> {
+    let digits = key_row(key)?;
+    let stem = &key[..key.len() - digits.len()];
+    let first = usize::from(sheet_keys.contains(format!("{stem}0").as_str()));
+    Some(digits.parse::<usize>().ok()? + first)
+}
+
 /// The labels of one sheet's entries, given with the writer key each prints.
 /// Where two or more share a label and their keys end in distinct row
-/// numbers, each names its row; keys numbered from 0 count rows from 1.
-fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
+/// numbers, each names its row. A key's rows count from 1 when the sheet
+/// (`sheet_keys`, the writer keys it prints) numbers that key from 0.
+fn row_named_labels(entries: &[(&str, Option<&str>)], sheet_keys: &BTreeSet<&str>) -> Vec<String> {
     let mut labels: Vec<String> = entries.iter().map(|(label, _)| label.to_string()).collect();
     let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (index, (label, _)) in entries.iter().enumerate() {
@@ -508,7 +519,7 @@ fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
         }
         let Some(rows) = members
             .iter()
-            .map(|&index| entries[index].1.and_then(key_row)?.parse::<usize>().ok())
+            .map(|&index| sheet_row(entries[index].1?, sheet_keys))
             .collect::<Option<Vec<usize>>>()
         else {
             continue;
@@ -516,9 +527,8 @@ fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
         if rows.iter().collect::<BTreeSet<_>>().len() != rows.len() {
             continue;
         }
-        let first = usize::from(rows.contains(&0));
         for (&index, row) in members.iter().zip(rows) {
-            labels[index] = row_named(label, &(row + first).to_string());
+            labels[index] = row_named(label, &row.to_string());
         }
     }
     labels
@@ -5216,6 +5226,64 @@ mod tests {
             .filter(|column| column.heading == "(G)")
             .count();
         assert_eq!(g_columns, 1, "(G) prints once: {report:#?}");
+    }
+
+    #[test]
+    fn a_row_named_label_counts_rows_as_the_sheet_numbers_its_keys() {
+        // 2000-DST prints its ATC boxes from drpATCCode0: rows 2 and 3 alone
+        // still read rows 2 and 3. 2200P's rows 26 and 27 have no row 0.
+        let sheet_keys: BTreeSet<&str> = [
+            "drpATCCode0",
+            "drpATCCode1",
+            "drpATCCode2",
+            "frm2200P:txtSched1UnitOfMeasure26",
+            "frm2200P:txtSched1UnitOfMeasure27",
+        ]
+        .into_iter()
+        .collect();
+        let labels = row_named_labels(
+            &[
+                ("ATC", Some("drpATCCode1")),
+                ("ATC", Some("drpATCCode2")),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure26"),
+                ),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure27"),
+                ),
+                ("Total", Some("txtTotal1")),
+            ],
+            &sheet_keys,
+        );
+        assert_eq!(
+            labels,
+            [
+                "ATC, row 2",
+                "ATC, row 3",
+                "Others row 26, Unit of Measure column",
+                "Others row 27, Unit of Measure column",
+                "Total",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shortened_2000_dst_atc_names_its_own_row() {
+        let mut fields = BTreeMap::new();
+        fields.insert("derived:tin".into(), "00012345300000".into());
+        for row in [1, 2] {
+            fields.insert(
+                format!("drpATCCode{row}"),
+                "DS106 DOCUMENTARY STAMP TAX ON ORIGINAL ISSUE OF SHARES OF STOCK".into(),
+            );
+        }
+        let doc = frozen_html::filled_document_with_report("2000-dst-2018", &fields, None).unwrap();
+        for label in ["ATC, row 2", "ATC, row 3"] {
+            assert!(doc.html.contains(label), "{label} is missing: {}", doc.html);
+        }
+        assert!(!doc.html.contains("ATC, row 1"), "no entry reads row 1");
     }
 
     #[test]

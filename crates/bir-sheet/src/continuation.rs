@@ -482,12 +482,15 @@ pub fn detect_overflow(
 
 /// The entries of one sheet, where two would read the same each naming the
 /// row of its box.
-fn with_rows_named(entries: Vec<&TruncatedEntry>) -> Vec<TruncatedEntry> {
+fn with_rows_named(
+    entries: Vec<&TruncatedEntry>,
+    sheet_keys: &BTreeSet<&str>,
+) -> Vec<TruncatedEntry> {
     let keyed: Vec<(&str, Option<&str>)> = entries
         .iter()
         .map(|entry| (entry.label.as_str(), Some(entry.writer_key.as_str())))
         .collect();
-    let labels = row_named_labels(&keyed);
+    let labels = row_named_labels(&keyed, sheet_keys);
     entries
         .into_iter()
         .zip(labels)
@@ -514,10 +517,20 @@ fn row_named(label: &str, row: &str) -> String {
     }
 }
 
+/// The row of the sheet a writer key prints on: the number it ends in, one
+/// more where the sheet numbers that key from 0 (prints its stem with "0").
+fn sheet_row(key: &str, sheet_keys: &BTreeSet<&str>) -> Option<usize> {
+    let digits = key_row(key)?;
+    let stem = &key[..key.len() - digits.len()];
+    let first = usize::from(sheet_keys.contains(format!("{stem}0").as_str()));
+    Some(digits.parse::<usize>().ok()? + first)
+}
+
 /// The labels of one sheet's entries, given with the writer key each prints.
 /// Where two or more share a label and their keys end in distinct row
-/// numbers, each names its row; keys numbered from 0 count rows from 1.
-fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
+/// numbers, each names its row. A key's rows count from 1 when the sheet
+/// (`sheet_keys`, the writer keys it prints) numbers that key from 0.
+fn row_named_labels(entries: &[(&str, Option<&str>)], sheet_keys: &BTreeSet<&str>) -> Vec<String> {
     let mut labels: Vec<String> = entries.iter().map(|(label, _)| label.to_string()).collect();
     let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (index, (label, _)) in entries.iter().enumerate() {
@@ -529,7 +542,7 @@ fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
         }
         let Some(rows) = members
             .iter()
-            .map(|&index| entries[index].1.and_then(key_row)?.parse::<usize>().ok())
+            .map(|&index| sheet_row(entries[index].1?, sheet_keys))
             .collect::<Option<Vec<usize>>>()
         else {
             continue;
@@ -537,9 +550,8 @@ fn row_named_labels(entries: &[(&str, Option<&str>)]) -> Vec<String> {
         if rows.iter().collect::<BTreeSet<_>>().len() != rows.len() {
             continue;
         }
-        let first = usize::from(rows.contains(&0));
         for (&index, row) in members.iter().zip(rows) {
-            labels[index] = row_named(label, &(row + first).to_string());
+            labels[index] = row_named(label, &row.to_string());
         }
     }
     labels
@@ -3553,7 +3565,7 @@ pub(crate) fn plain_continuation_strips_beside(
     height: f64,
     page_sides: &PageColumnSides,
 ) -> Result<Vec<FlowStrip>, String> {
-    let named = with_rows_named(listed_once(truncated_entries));
+    let named = with_rows_named(listed_once(truncated_entries), &joined_writer_keys(data));
     let truncated_entries: Vec<&TruncatedEntry> = named.iter().collect();
     if report.is_empty() && truncated_entries.is_empty() {
         return Ok(Vec::new());
@@ -4591,6 +4603,47 @@ fn first_matching_field(fields: &BTreeMap<String, String>, suffixes: &[&str]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_named_label_counts_rows_as_the_sheet_numbers_its_keys() {
+        // 2000-DST prints its ATC boxes from drpATCCode0: rows 2 and 3 alone
+        // still read rows 2 and 3. 2200P's rows 26 and 27 have no row 0.
+        let sheet_keys: BTreeSet<&str> = [
+            "drpATCCode0",
+            "drpATCCode1",
+            "drpATCCode2",
+            "frm2200P:txtSched1UnitOfMeasure26",
+            "frm2200P:txtSched1UnitOfMeasure27",
+        ]
+        .into_iter()
+        .collect();
+        let labels = row_named_labels(
+            &[
+                ("ATC", Some("drpATCCode1")),
+                ("ATC", Some("drpATCCode2")),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure26"),
+                ),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure27"),
+                ),
+                ("Total", Some("txtTotal1")),
+            ],
+            &sheet_keys,
+        );
+        assert_eq!(
+            labels,
+            [
+                "ATC, row 2",
+                "ATC, row 3",
+                "Others row 26, Unit of Measure column",
+                "Others row 27, Unit of Measure column",
+                "Total",
+            ]
+        );
+    }
 
     /// 2200M's Schedule 1 boxes `stem`{n} with `value`, as the form writes them.
     fn report_2200m(cells: &[(&str, &str)]) -> OverflowReport {
