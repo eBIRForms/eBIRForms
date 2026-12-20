@@ -111,8 +111,19 @@ const DESIGNED_DOUBLE_RULES: &[(&str, usize, f64, f64)] = &[
 
 /// A box edge on a lighter line: form, page, the edge's extent along the
 /// line, the line's middle, the line's weight, the box edge's weight,
-/// whether it has sides, and whether the line is upright.
-type OnLighterLine = (&'static str, usize, (f64, f64), f64, f64, f64, bool, bool);
+/// whether it has sides, whether the line is upright, and how far the box
+/// edge's middle may lie from the line's middle.
+type OnLighterLine = (
+    &'static str,
+    usize,
+    (f64, f64),
+    f64,
+    f64,
+    f64,
+    bool,
+    bool,
+    f64,
+);
 
 /// The box edges that lie beside a lighter line running past them, on the
 /// blank forms: (form, page, the edge's extent along the line, the line's
@@ -129,6 +140,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         1.00,
         true,
         false,
+        ROUNDING,
     ),
     (
         "1702mx-2018c",
@@ -139,6 +151,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.60,
         false,
         false,
+        ROUNDING,
     ),
     (
         "1702mx-2018c",
@@ -149,6 +162,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.60,
         false,
         false,
+        ROUNDING,
     ),
     (
         "2200a-2020",
@@ -159,6 +173,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200a-2020",
@@ -169,6 +184,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200an-2018",
@@ -179,6 +195,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200m-2018",
@@ -189,6 +206,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200t-2020",
@@ -199,6 +217,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2200t-2020",
@@ -209,6 +228,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -219,6 +239,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -229,6 +250,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -239,6 +261,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -249,6 +272,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
     (
         "2551q-2018",
@@ -259,9 +283,11 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         0.72,
         true,
         false,
+        ROUNDING,
     ),
-    // The sides of 1701MS's total box, below a lighter upright, centred on
-    // it (the box covers under half of the line).
+    // The sides of 1701MS's total box, below a lighter upright (the box
+    // covers under half of the line), 0.05 off its middle: within half a
+    // 600 dpi pixel.
     (
         "1701ms-2024",
         1,
@@ -271,6 +297,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         1.50,
         false,
         true,
+        HALF_PIXEL,
     ),
     (
         "1701ms-2024",
@@ -281,6 +308,7 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         1.50,
         false,
         true,
+        HALF_PIXEL,
     ),
 ];
 
@@ -341,7 +369,7 @@ fn the_designed_double_rules_stay_two_lines_of_one_weight() {
 fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
     let documents = documents();
     let mut faults = Vec::new();
-    for &(slug, number, (from, to), middle, line_weight, edge_weight, sides, upright) in
+    for &(slug, number, (from, to), middle, line_weight, edge_weight, sides, upright, off) in
         BOX_ON_A_LIGHTER_LINE
     {
         let (_, filled) = documents
@@ -368,10 +396,10 @@ fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
                     && (area[3] - area[1] - weight).abs() < ROUNDING
             })
         };
-        // The box edge: on the line's middle, within half a 600 dpi pixel,
+        // The box edge: on the line's middle (within the entry's allowance),
         // at the box's weight (an underline with no sides: the whole line at
         // its weight).
-        if !level_at(edge_weight, HALF_PIXEL).any(|area| {
+        if !level_at(edge_weight, off).any(|area| {
             if sides {
                 (area[0] - from).abs() < ROUNDING && (area[2] - to).abs() < ROUNDING
             } else {
