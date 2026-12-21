@@ -965,7 +965,9 @@ export class FormSession {
   }
   private sFocusedRow = signal<{ row: string; seq: number } | null>(null);
   /** The box that last took the keyboard, for the form guide's page-to-preview outline (kept after it lets go). */
-  private sGuideFocus = signal<{ key: string; seq: number; row?: string } | null>(null);
+  private sGuideFocus = signal<{ key: string; seq: number; row?: string; reveal?: boolean } | null>(null);
+  /** The field a preview click's reveal is focusing (its anchor key), until a focus arrives (focusRevealed). */
+  private revealFocusKey: string | null = null;
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
   /** Messages shown now, each counted once: the pill's red count, the part badges' sum and Check's toast agree on it. */
@@ -2062,9 +2064,10 @@ export class FormSession {
     // A note under the box stays when focus arrives (the filer's or the page's): only an edit of the box, a shut box or a moved row ends it.
     const here = this.keyIndex.get(this.anchorKey(k));
     if (here) this.sFocusedRow.set({ row: here, seq: ++this.revealSeq });
-    // A radio group's control is keyed by its row ("radio:" and the row id).
-    const guideRow = here ?? (k.startsWith("radio:") && this.items.has(k.slice(6)) ? k.slice(6) : undefined);
-    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq, ...(guideRow ? { row: guideRow } : {}) });
+    // The focus a preview click's reveal asked for is the click's own; any other focus ends that ask.
+    const reveal = this.revealFocusKey !== null && this.revealFocusKey === this.anchorKey(k);
+    this.revealFocusKey = null;
+    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq, ...(here ? { row: here } : {}), ...(reveal ? { reveal: true } : {}) });
     if (this.endProfileEdit([...s.editing].filter((key) => this.keyIndex.get(key) !== here))) this.publish();
   }
 
@@ -4224,22 +4227,41 @@ export class FormSession {
     this.revealTarget(target.part, target.row);
   }
 
+  /**
+   * The keyboard into the row a reveal brought into view: the control the reveal names, else the row's own (focusRow).
+   * A preview click's reveal marks the field it focuses, so the focus that arrives is known as the click's own
+   * (GuideFocus.reveal). A control that is no field (an Add row button, a radio group, which report no focus), a field
+   * that has the keyboard already, a reveal with nothing to focus, or one the filer stopped by scrolling marks nothing.
+   */
+  focusRevealed(row: string, focusKey: string | undefined, fromPreview: boolean): void {
+    this.revealFocusKey = null;
+    const key = focusKey && this.focusers.has(focusKey) ? focusKey : this.rowFocusKey(row);
+    if (key === null) return;
+    if (fromPreview && this.st.focusKey !== key && this.keyIndex.has(this.anchorKey(key))) this.revealFocusKey = this.anchorKey(key);
+    this.focusers.get(key)!();
+  }
+
   /** The keyboard into a row's box: its first stop box, else its first empty required box, else its first open box. */
   focusRow(row: string): boolean {
+    const key = this.rowFocusKey(row);
+    if (key === null) return false;
+    this.focusers.get(key)!();
+    return true;
+  }
+
+  /** The control focusRow puts the keyboard in, when the page draws it: null for a row with none. */
+  private rowFocusKey(row: string): string | null {
     const s = this.st;
     const it = this.items.get(row);
-    if (!it || it.rows || !s.editable) return false;
+    if (!it || it.rows || !s.editable) return null;
     const fs = (it.f || []).filter((f) => !f.c && !this.isLocked(f.k));
     const entry = this.todoNow().find((r) => r.id === row);
     const empty = (f: SchemaField) => (f.t === "radio" || f.t === "chk" ? s.values[f.k] !== "true" : !String(s.values[f.k] ?? "").trim());
     const pick = fs.find((f) => entry?.stops.includes(f.k)) || fs.find((f) => f.r && empty(f)) || fs[0];
-    if (!pick) return false;
+    if (!pick) return null;
     const date = oneDates(it).find((candidate) => [candidate.month.k, candidate.day?.k, candidate.year.k].includes(pick.k));
     const key = date ? date.oneKey : pick.t === "radio" ? `radio:${row}` : pick.k;
-    const focus = this.focusers.get(key);
-    if (!focus) return false;
-    focus();
-    return true;
+    return this.focusers.has(key) ? key : null;
   }
 
   /** Messages as they show: a row's after it was touched, every one after Check. */

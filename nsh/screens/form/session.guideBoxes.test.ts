@@ -148,13 +148,31 @@ test("1700 Schedule 1: each employer row lights its name and TIN band and its ow
   });
 });
 
-test("a focused box's guide focus names its row: the row a preview click on its printed box reveals (1701A item 43A)", async () => {
+test("a focused box's guide focus names its row, and only the field a preview click's reveal focused is the click's (1701A item 43A)", async () => {
   await withSession("1701A", (s) => {
-    const target = s.resolvePreviewCell("p2c39", "derived:amount_43A");
-    expect(target?.focusKey).toBeTruthy();
-    s.focus(target!.focusKey!);
-    const focus = guideFocusFor("1701A");
-    expect(focus?.key).toBe(target!.focusKey!);
-    expect(focus?.row).toBe(target!.rowId);
+    const target = s.resolvePreviewCell("p2c39", "derived:amount_43A")!;
+    const key = target.focusKey!;
+    expect(key).toBeTruthy();
+    // The page's controls: the field reports its focus; the table's Add row button reports none.
+    s.registerFocus(key, () => s.focus(key));
+    s.registerFocus(`add-row:${target.rowId}`, () => {});
+    // The reveal of a preview click focuses the field: the click's own focus, in the row the click revealed.
+    s.focusRevealed(target.rowId, key, true);
+    expect(guideFocusFor("1701A")?.key).toBe(key);
+    expect(guideFocusFor("1701A")?.row).toBe(target.rowId);
+    expect(guideFocusFor("1701A")?.reveal).toBe(true);
+    // The filer's own focus of the same field.
+    s.blur(key);
+    s.focus(key);
+    expect(guideFocusFor("1701A")?.reveal).toBeFalsy();
+    // A reveal that puts the keyboard on Add row focuses no field: the focus after it is the filer's.
+    s.blur(key);
+    s.focusRevealed(target.rowId, `add-row:${target.rowId}`, true);
+    s.focus(key);
+    expect(guideFocusFor("1701A")?.reveal).toBeFalsy();
+    // A step's reveal (not a preview click) marks nothing either.
+    s.blur(key);
+    s.focusRevealed(target.rowId, key, false);
+    expect(guideFocusFor("1701A")?.reveal).toBeFalsy();
   });
 });

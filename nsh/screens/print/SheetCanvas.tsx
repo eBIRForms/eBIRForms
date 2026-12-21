@@ -742,9 +742,10 @@ export function guidedRects(page: SheetOpsPage, size: { width: number; height: n
  * locked or computed one too, outlines it alone, and a click on empty paper outlines nothing. `owner` is the page
  * (SheetCanvas) the box is on. `seq` is the form page's focus (GuideFocus.seq) when the click came, and `rowId` the
  * row the click reveals on the form page (null for a box with a note, empty paper, or a page that took no reveal).
- * The first focus that lands in that row is the click's own (`ownSeq`): the clicked field, or for a locked box the
- * row's first open box. Any other focus is the filer's, and the form page leads from then on: the box is dropped for
- * good and the focused field is outlined again (guidedRects), the field focused before the click included.
+ * The focus the reveal puts in that row (GuideFocus.reveal) is the click's own (`ownSeq`): the clicked field, or for a
+ * locked box the row's first open box. Any other focus is the filer's, a field of that row included when the reveal
+ * focused no field (an empty schedule row's Add row) or was stopped, and the form page leads from then on: the box is
+ * dropped for good and the focused field is outlined again (guidedRects), the field focused before the click included.
  */
 interface CurrentBox {
   owner: object;
@@ -773,7 +774,7 @@ function liveBox(previewKey: string): CurrentBox | null {
   if (!box || box.dropped) return null;
   const focus = guideFocusFor(previewKey);
   if (focus === null || focus.seq === box.seq || focus.seq === box.ownSeq) return box;
-  if (box.ownSeq === null && box.rowId !== null && focus.row === box.rowId) {
+  if (box.ownSeq === null && box.rowId !== null && focus.reveal === true && focus.row === box.rowId) {
     box.ownSeq = focus.seq;
     return box;
   }

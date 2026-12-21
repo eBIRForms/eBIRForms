@@ -41,13 +41,14 @@ export interface PreviewFormBridge {
 }
 
 /**
- * The page's focused field: its key, a count that moves at every focus (so the preview scrolls to it again), and the
- * row it is in (the preview knows the focus a click's own reveal of that row causes).
+ * The page's focused field: its key, a count that moves at every focus (so the preview scrolls to it again), the row
+ * it is in, and whether a preview click's reveal put it there (the field that reveal focused, and no other focus).
  */
 export interface GuideFocus {
   key: string;
   seq: number;
   row?: string;
+  reveal?: boolean;
 }
 
 /** The form pages that have registered and not gone, oldest first. The last is the page on top: it alone answers. */

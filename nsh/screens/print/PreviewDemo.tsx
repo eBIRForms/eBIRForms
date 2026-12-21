@@ -22,7 +22,7 @@ const asked = signal<string[]>([]);
 /** The demo form page's focused field, for the form guide's outline. */
 const formFocus = signal<GuideFocus | null>(null);
 let focusSeq = 0;
-const focusField = () => formFocus.set({ key: "demoField", seq: ++focusSeq, row: "0:0" });
+const focusField = (reveal = false) => formFocus.set({ key: "demoField", seq: ++focusSeq, row: "0:0", ...(reveal ? { reveal } : {}) });
 const previewOpen = signal(true);
 
 /** The A4 page the canvas path draws four times: a rule, a caption and a field value. */
@@ -142,7 +142,7 @@ function Demo() {
       resolveCell: (_cellId, writerKey) => (writerKey === "demoField" ? { groupId: "key:demoField", mode: "multi", rowId: "0:0" } : null),
       focusTarget: (target) => {
         calls.update((all) => [...all, `focus ${target.rowId}`]);
-        focusField();
+        focusField(true);
         return true;
       },
       guideFocus: () => formFocus(),
@@ -218,7 +218,7 @@ function Demo() {
       <Button testID="pd-revise" onPress={revise}>
         <Text>Test: a newer document</Text>
       </Button>
-      <Button testID="pd-focus-form" onPress={focusField}>
+      <Button testID="pd-focus-form" onPress={() => focusField()}>
         <Text>Test: focus on the form</Text>
       </Button>
       <Button testID="pd-close" onPress={() => previewOpen.set(false)}>

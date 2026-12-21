@@ -184,31 +184,38 @@ test("a Rule 6 cell and its continuation band share the cell id: the boxes' keys
   }
 });
 
-/** The click tests' form rows: the amount ("amt", computed, locked) shares its row with an open box ("atc1"). */
+/**
+ * The click tests' form rows: the amount ("amt", computed, locked) shares its row with an open box ("atc1"); "0:4" is a
+ * schedule table whose row N ("amt1") is not added yet, so a click on it leads to Add row, and row M ("rate1") is.
+ */
 const GUIDE_ROWS: Record<string, string> = { tin1: "0:1", tin2: "0:1", tin3: "0:1", tinB: "0:1", cal: "0:2", fisc: "0:2", amt: "0:3", atc1: "0:3", amt1: "0:4", rate1: "0:4" };
 const GUIDE_LOCKED = new Set(["amt"]);
 
 /**
  * A form page for the click tests: a box it can focus takes the page's focus, and Form guide follows the focus. A click
- * on the locked amount reveals its row, and the row's first open box takes the focus (the page's focusRow). The specify
- * box has a note: no field shows it, and a click on it leaves the form as it is. `focusAtOnce` false: the reveal's
- * focus comes later, when the test calls focusInForm.
+ * on the locked amount reveals its row, and the row's first open box takes the focus (the page's focusRow). A click on
+ * schedule row N reveals its table and puts the keyboard on Add row, no field. The specify box has a note: no field
+ * shows it, and a click on it leaves the form as it is. `focusAtOnce` false: the reveal's focus comes later, when the
+ * test calls focusInForm(key, true), or never (a reveal the filer stopped by scrolling). focusInForm(key) alone is the
+ * filer's own focus.
  */
-function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string) => void; focus: () => GuideFocus | null } {
+function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string, reveal?: boolean) => void; focus: () => GuideFocus | null } {
   const focus = signal<GuideFocus | null>(null);
   let seq = 0;
-  const focusInForm = (key: string) => focus.set({ key, seq: ++seq, row: GUIDE_ROWS[key] });
+  const focusInForm = (key: string, reveal = false) => focus.set({ key, seq: ++seq, row: GUIDE_ROWS[key], ...(reveal ? { reveal } : {}) });
   const target = (writerKey: string): PreviewTarget =>
     writerKey === "specify"
       ? { groupId: "key:specify", mode: "union", rowId: "", note: "No field on the form shows this box." }
-      : { groupId: `key:${writerKey}`, mode: "union", rowId: GUIDE_ROWS[writerKey], focusKey: writerKey };
+      : writerKey === "amt1"
+        ? { groupId: "key:amt1", mode: "union", rowId: "0:4", focusKey: "add-row:0:4" }
+        : { groupId: `key:${writerKey}`, mode: "union", rowId: GUIDE_ROWS[writerKey], focusKey: writerKey };
   const firstOpen = (row: string) => Object.keys(GUIDE_ROWS).find((key) => GUIDE_ROWS[key] === row && !GUIDE_LOCKED.has(key))!;
   const leave = registerFormBridge({
     formCode: "GUIDE",
     resolveCell: (_cellId, writerKey) => target(writerKey),
     focusTarget: (t) => {
       if (t.note !== undefined) return false;
-      if (focusAtOnce) focusInForm(GUIDE_LOCKED.has(t.focusKey!) ? firstOpen(t.rowId) : t.focusKey!);
+      if (focusAtOnce && !t.focusKey!.startsWith("add-row:")) focusInForm(GUIDE_LOCKED.has(t.focusKey!) ? firstOpen(t.rowId) : t.focusKey!, true);
       return true;
     },
     guideFocus: () => focus(),
@@ -234,6 +241,7 @@ const AMOUNT = { x: 310, y: 205 };
 const FISCAL = { x: 165, y: 145 };
 const PAPER = { x: 500, y: 700 };
 const SPECIFY = { x: 110, y: 505 };
+const SCHEDULE_ROW_N = { x: 130, y: 305 };
 
 test("a click on a locked box after another box outlines the locked box alone", () => {
   const { leave } = guideBridge();
@@ -341,7 +349,7 @@ test("a click on a locked box keeps its outline when its row's open box takes th
     click(page, owner, AMOUNT);
     expect(outlined(page, owner)).toEqual(["current key:amt"]);
     // The page's reveal of the amount's row focuses the row's first open box (focusRow): the click's own focus.
-    focusInForm("atc1");
+    focusInForm("atc1", true);
     expect(outlined(page, owner)).toEqual(["current key:amt"]);
     expect(focusFromPress("GUIDE", focus()!)).toBe(true);
     // The filer focuses a box of another row.
@@ -368,6 +376,40 @@ test("after a click on a locked box, focusing the field focused before the click
     // Gone for good: a later focus in the amount's row does not bring the amount back.
     focusInForm("atc1");
     expect(currentPreviewBox("GUIDE", owner)).toBe(null);
+    expect(outlined(page, owner)).toEqual(["guide-p2c14"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a click on an empty schedule row leads to Add row, no field: a cell of another row focused after Add row is outlined alone", () => {
+  const { leave, focusInForm } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    click(page, owner, SCHEDULE_ROW_N);
+    expect(outlined(page, owner)).toEqual(["current key:amt1"]);
+    // Add row is pressed (a button, no field's focus), and the filer focuses row M's cell in the same table.
+    focusInForm("rate1");
+    expect(currentPreviewBox("GUIDE", owner)).toBe(null);
+    expect(outlined(page, owner)).toEqual(["guide-p2c18"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a reveal the filer stops by scrolling focuses nothing: their own focus in the clicked row is outlined", () => {
+  const { leave, focusInForm } = guideBridge(false);
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    focusInForm("atc1");
     expect(outlined(page, owner)).toEqual(["guide-p2c14"]);
   } finally {
     releasePreviewBox(owner);
