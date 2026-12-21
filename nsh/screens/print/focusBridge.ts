@@ -6,7 +6,8 @@ import { Window } from "nsh/desktop";
 export interface PreviewTarget {
   /** Stable key grouping cells that light up together on hover. */
   groupId: string;
-  /** "union" draws one bounding box around all cells in the group (Schedule 1 row, peso+cent money join);
+  /** "union" draws one bounding box round each place the group's cells sit in (guidePlaces: a peso+cent money join is
+   *  one box; 1700's Schedule 1 row is two, its name and TIN band and its amounts in the continuation part);
    *  "multi" draws individual bounding boxes around every cell in the group simultaneously (TIN [3]-[3]-[3]-[5], multi-line address, Rule 6 specify + band, Year Ended MM/YYYY);
    *  "single" draws one box around only this cell (split option charboxes like Calendar vs Fiscal). */
   mode: "union" | "multi" | "single";

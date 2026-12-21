@@ -121,6 +121,41 @@ test("a schedule row is one union box over its cells", () => {
   }
 });
 
+test("a schedule row printed in two places gets one box in each, never one over the row printed between them", () => {
+  // 1700's Schedule 1: each row's name over its TIN up top, its amount in the continuation part below the other rows.
+  const cell = (id: string, writerKey: string, x: number, y: number, w: number, h: number) => ({ id, writerKey, x, y, w, h });
+  const page: SheetOpsPage = {
+    label: "Page 2 of 2",
+    width: 600,
+    height: 800,
+    ops: [],
+    cells: [
+      cell("p2c1", "name1", 80, 100, 500, 18),
+      cell("p2c2", "tin1", 380, 118, 200, 18),
+      cell("p2c3", "name2", 80, 136, 500, 18),
+      cell("p2c4", "tin2", 380, 154, 200, 18),
+      cell("p2c5", "amt1", 250, 200, 120, 18),
+      cell("p2c6", "amt2", 250, 218, 120, 18),
+    ],
+  };
+  const row = (index: number): PreviewTarget => ({ groupId: `sched:5:0:${index}`, mode: "union", rowId: "5:0", scheduleRow: index });
+  const targets: Record<string, PreviewTarget> = { name1: row(0), tin1: row(0), amt1: row(0), name2: row(1), tin2: row(1), amt2: row(1) };
+  const leave = registerFormBridge({ formCode: "TWO", resolveCell: (_cellId, writerKey) => targets[writerKey] ?? null, focusTarget: () => true });
+  try {
+    const first = computeHit({ x: 100, y: 105 }, page, SCALE_SIZE, "TWO");
+    expect(first!.rects).toEqual([
+      { key: "sched:5:0:0-union", x: 80, y: 100, w: 500, h: 36 },
+      { key: "sched:5:0:0-union-1", x: 250, y: 200, w: 120, h: 18 },
+    ]);
+    // The amount leads to the same row and lights the same two boxes.
+    expect(computeHit({ x: 300, y: 205 }, page, SCALE_SIZE, "TWO")!.rects).toEqual(first!.rects);
+    // Row 2: one rectangle round its name and its amount would cover row 1's amount, so two boxes as well.
+    expect(computeHit({ x: 100, y: 140 }, page, SCALE_SIZE, "TWO")!.rects.length).toBe(2);
+  } finally {
+    leave();
+  }
+});
+
 test("an unmapped cell (no form counterpart) and a missing bridge give nothing", () => {
   const leave = fakeBridge();
   try {

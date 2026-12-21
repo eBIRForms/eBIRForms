@@ -1106,6 +1106,75 @@ fn print_boxes_match_the_sheets() {
     );
 }
 
+const PRINT_BOX_RECTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../forms/print-box-rects.json"
+);
+
+/// Where every cell of each form's sheet sits, for the guide-box test (nsh reads it; the sheets are too large to load
+/// there): form code -> [[page, cell id, writer key, x, y, w, h]] in sheet order, in form-page points to 0.01. A box
+/// the preview hovers (a fillable cell with a writer key) gives its writer key and its hit box; any other cell (a
+/// label, a heading) gives "" and its whole rectangle.
+fn print_box_rects() -> Value {
+    let round = |value: f64| (value * 100.0).round() / 100.0;
+    let mut out = Map::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let Some(slug) = crate::bir_module::print_slug_for(code) else {
+            continue;
+        };
+        let sheet =
+            bir_sheet::embedded_sheet(slug).unwrap_or_else(|error| panic!("{code} sheet: {error}"));
+        let mut cells = Vec::new();
+        let mut page_no = 0;
+        for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
+            page_no += 1;
+            for cell in &page.cells {
+                let hovered = cell.fillable() && !cell.writer_key.is_empty();
+                let (key, x, y, w, h) = if hovered {
+                    let hit = cell.hit_box();
+                    (cell.writer_key.as_str(), hit.x, hit.y, hit.w, hit.h)
+                } else {
+                    ("", cell.x, cell.y, cell.w, cell.h)
+                };
+                cells.push(json!([
+                    page_no,
+                    cell.id,
+                    key,
+                    round(x),
+                    round(y),
+                    round(w),
+                    round(h)
+                ]));
+            }
+        }
+        out.insert(code.to_string(), Value::Array(cells));
+    }
+    Value::Object(out)
+}
+
+#[test]
+#[ignore = "writes forms/print-box-rects.json from the sheets (cargo test -p bir-app-api write_print_box_rects -- --ignored)"]
+fn write_print_box_rects() {
+    std::fs::write(
+        PRINT_BOX_RECTS,
+        serde_json::to_string(&print_box_rects()).unwrap() + "\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn print_box_rects_match_the_sheets() {
+    let committed: Value = serde_json::from_str(
+        &std::fs::read_to_string(PRINT_BOX_RECTS).expect("forms/print-box-rects.json"),
+    )
+    .expect("JSON");
+    assert!(
+        committed == print_box_rects(),
+        "forms/print-box-rects.json is stale: run write_print_box_rects"
+    );
+}
+
 /// Every printed box no editor field shows (an exception or a `no_field` key) has a note in forms/print-box-notes.json,
 /// and every note belongs to such a box: a printed box never shows nothing on hover.
 #[test]
