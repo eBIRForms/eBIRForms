@@ -40,10 +40,14 @@ export interface PreviewFormBridge {
   guideCell?(cellId: string, writerKey: string): boolean;
 }
 
-/** The page's focused field: its key, and a count that moves at every focus (so the preview scrolls to it again). */
+/**
+ * The page's focused field: its key, a count that moves at every focus (so the preview scrolls to it again), and the
+ * row it is in (the preview knows the focus a click's own reveal of that row causes).
+ */
 export interface GuideFocus {
   key: string;
   seq: number;
+  row?: string;
 }
 
 /** The form pages that have registered and not gone, oldest first. The last is the page on top: it alone answers. */

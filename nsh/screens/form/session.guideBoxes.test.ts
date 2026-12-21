@@ -9,6 +9,7 @@ import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { FormSession } from "./session";
 import { computeHit, overlaps, type HoveredHighlight } from "../print/SheetCanvas";
+import { guideFocusFor } from "../print/focusBridge";
 import type { SheetCell, SheetOpsPage } from "../print/native";
 import printBoxRects from "../../../forms/print-box-rects.json";
 
@@ -144,5 +145,16 @@ test("1700 Schedule 1: each employer row lights its name and TIN band and its ow
       expect(boxesOf(byAmount)).toEqual(boxesOf(byName));
     });
     expect(groups.size).toBe(4);
+  });
+});
+
+test("a focused box's guide focus names its row: the row a preview click on its printed box reveals (1701A item 43A)", async () => {
+  await withSession("1701A", (s) => {
+    const target = s.resolvePreviewCell("p2c39", "derived:amount_43A");
+    expect(target?.focusKey).toBeTruthy();
+    s.focus(target!.focusKey!);
+    const focus = guideFocusFor("1701A");
+    expect(focus?.key).toBe(target!.focusKey!);
+    expect(focus?.row).toBe(target!.rowId);
   });
 });

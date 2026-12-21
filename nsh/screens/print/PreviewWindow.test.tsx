@@ -206,3 +206,39 @@ test("desktop: with the form guide OFF a canvas press focuses nothing; toggled O
   await app.press("id:print-sheet-1");
   await app.waitFor("text:/focus 0:0/");
 });
+
+test("desktop: a press on page 3 keeps the view on page 3; a focus on the form page brings the field's first box into view and outlines it", async () => {
+  const app = await open(DEMO, { width: 560, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1-visible");
+  await app.press("id:print-form-guide");
+  await app.scroll("id:print-sheet", 1526);
+  await app.waitFor("id:print-sheet-3-visible");
+  // The press focuses the demo field, whose first printed box is on page 1: the view stays where the click was.
+  await app.press("id:print-sheet-3");
+  await app.waitFor("text:/focus 0:0/");
+  await app.waitFor("id:print-hover-box");
+  await app.wait(600);
+  expect(app.shows("id:print-sheet-3-visible")).toBe(true);
+  expect(app.shows("id:print-guide-p1c50")).toBe(false);
+  // The filer focuses the field on the form page: the form takes the outline back and the view goes to its first box.
+  await app.press("id:pd-focus-form");
+  await app.waitFor("id:print-sheet-1-visible");
+  await app.waitFor("id:print-guide-p1c50");
+  expect(app.shows("id:print-hover-box")).toBe(false);
+});
+
+test("desktop: a closed preview lets go of its clicked box: opened again, the form's focused field is outlined", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux" });
+  await app.waitFor("id:print-sheet-1");
+  await app.press("id:print-form-guide");
+  await app.press("id:print-sheet-1");
+  await app.waitFor("id:print-hover-box");
+  expect(app.shows("id:print-guide-p1c50")).toBe(false);
+  await app.press("id:pd-close");
+  await app.waitUntil(() => !app.shows("id:print-window"));
+  await app.press("id:pd-open");
+  await app.waitFor("id:print-sheet-1");
+  await app.press("id:print-form-guide");
+  await app.waitFor("id:print-guide-p1c50");
+  expect(app.shows("id:print-hover-box")).toBe(false);
+});

@@ -965,7 +965,7 @@ export class FormSession {
   }
   private sFocusedRow = signal<{ row: string; seq: number } | null>(null);
   /** The box that last took the keyboard, for the form guide's page-to-preview outline (kept after it lets go). */
-  private sGuideFocus = signal<{ key: string; seq: number } | null>(null);
+  private sGuideFocus = signal<{ key: string; seq: number; row?: string } | null>(null);
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
   /** Messages shown now, each counted once: the pill's red count, the part badges' sum and Check's toast agree on it. */
@@ -2062,7 +2062,9 @@ export class FormSession {
     // A note under the box stays when focus arrives (the filer's or the page's): only an edit of the box, a shut box or a moved row ends it.
     const here = this.keyIndex.get(this.anchorKey(k));
     if (here) this.sFocusedRow.set({ row: here, seq: ++this.revealSeq });
-    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq });
+    // A radio group's control is keyed by its row ("radio:" and the row id).
+    const guideRow = here ?? (k.startsWith("radio:") && this.items.has(k.slice(6)) ? k.slice(6) : undefined);
+    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq, ...(guideRow ? { row: guideRow } : {}) });
     if (this.endProfileEdit([...s.editing].filter((key) => this.keyIndex.get(key) !== here))) this.publish();
   }
 

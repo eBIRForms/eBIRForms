@@ -1,8 +1,8 @@
 // One preview page drawn natively from bir-sheet `PageOps`: committed sheet data laid out by Rust,
 // painted with a canvas instead of a web view or an HTML-derived raster.
-import { Canvas, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, cleanup, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
-import { focusPreviewTarget, guideFocusFor, guidesCell, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
+import { focusPreviewTarget, guideFocusFor, guidesCell, resolvePreviewCell, type GuideFocus, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { Text } from "../../ui";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
@@ -738,63 +738,96 @@ export function guidedRects(page: SheetOpsPage, size: { width: number; height: n
 }
 
 /**
- * The box the preview's user clicked last. There is one across every page of the preview: a click on any box, a locked
- * or computed one too, outlines it alone, and a click on empty paper outlines nothing. `owner` is the page
- * (SheetCanvas) the box is on. `guideKey` is the field the form page had focused when the click came: its outline
- * (guidedRects) gives way to the clicked box until the form page focuses another field, which is outlined again. The
- * field the click itself leads to is not another field: the clicked box stays the current one when it takes the focus.
+ * The box the preview's user clicked last, one per preview (by its key) across every page of it: a click on any box, a
+ * locked or computed one too, outlines it alone, and a click on empty paper outlines nothing. `owner` is the page
+ * (SheetCanvas) the box is on. `seq` is the form page's focus (GuideFocus.seq) when the click came, and `rowId` the
+ * row the click reveals on the form page (null for a box with a note, empty paper, or a page that took no reveal).
+ * The first focus that lands in that row is the click's own (`ownSeq`): the clicked field, or for a locked box the
+ * row's first open box. Any other focus is the filer's, and the form page leads from then on: the box is dropped for
+ * good and the focused field is outlined again (guidedRects), the field focused before the click included.
  */
 interface CurrentBox {
-  previewKey: string;
   owner: object;
   hit: HoveredHighlight | null;
-  guideKey: string | null;
+  seq: number | null;
+  rowId: string | null;
+  ownSeq: number | null;
+  dropped: boolean;
 }
 
-const currentBox = signal<CurrentBox | null>(null);
+const currentBoxes = signal<ReadonlyMap<string, CurrentBox>>(new Map());
+
+function withBox(previewKey: string, box: CurrentBox | null): void {
+  const next = new Map(currentBoxes());
+  if (box) next.set(previewKey, box);
+  else next.delete(previewKey);
+  currentBoxes.set(next);
+}
+
+/**
+ * The current box of the preview of `previewKey` while the form page has not taken the lead since the click, or null.
+ * Reading it notes what the form page's focus did since (the click's own reveal, or the filer's focus that ends it).
+ */
+function liveBox(previewKey: string): CurrentBox | null {
+  const box = currentBoxes().get(previewKey);
+  if (!box || box.dropped) return null;
+  const focus = guideFocusFor(previewKey);
+  if (focus === null || focus.seq === box.seq || focus.seq === box.ownSeq) return box;
+  if (box.ownSeq === null && box.rowId !== null && focus.row === box.rowId) {
+    box.ownSeq = focus.seq;
+    return box;
+  }
+  box.dropped = true;
+  return null;
+}
 
 /**
  * A press on the page `owner` draws, at `hit` (null on empty paper). The pressed box becomes the preview's one current
  * box, and every other outline on every page goes. A box an editor field shows leads to its field; a box with a note
- * leaves the form as it is.
+ * leaves the form as it is. The box is in place before the form page hears of the click, so the focus the click
+ * causes is known as the click's own however soon it comes.
  */
 export function pressPreviewBox(previewKey: string, owner: object, hit: HoveredHighlight | null): void {
-  if (hit && hit.target.note === undefined) focusPreviewTarget(previewKey, hit.target);
-  currentBox.set({ previewKey, owner, hit, guideKey: guideFocusFor(previewKey)?.key ?? null });
-}
-
-/**
- * Whether the form page's focus draws the outline: since the last click on the preview it has focused another field, one
- * the clicked box does not print.
- */
-function formLeads(previewKey: string): boolean {
-  const box = currentBox();
-  if (!box || box.previewKey !== previewKey) return true;
-  if ((guideFocusFor(previewKey)?.key ?? null) === box.guideKey) return false;
-  return !(box.hit?.cells.some((cell) => guidesCell(previewKey, cell.id, cell.writerKey)) ?? false);
+  const reveals = hit !== null && hit.target.note === undefined;
+  const box: CurrentBox = { owner, hit, seq: guideFocusFor(previewKey)?.seq ?? null, rowId: reveals ? hit.target.rowId : null, ownSeq: null, dropped: false };
+  withBox(previewKey, box);
+  if (reveals && !focusPreviewTarget(previewKey, hit.target)) box.rowId = null;
 }
 
 /** The current box when it is on `owner`'s page, or null: it is on another page, the paper was clicked, or the form leads. */
 export function currentPreviewBox(previewKey: string, owner: object): HoveredHighlight | null {
-  const box = currentBox();
-  if (!box || box.owner !== owner || box.previewKey !== previewKey || formLeads(previewKey)) return null;
-  return box.hit;
+  const box = liveBox(previewKey);
+  return box && box.owner === owner ? box.hit : null;
 }
 
-/** Whether the field the form page focused is outlined on the preview (guidedRects): no click on the preview since. */
+/** Whether the field the form page focused is outlined on the preview (guidedRects): no click on the preview leads. */
 export function formGuideShown(previewKey: string): boolean {
-  return guideFocusFor(previewKey) !== null && formLeads(previewKey);
+  return guideFocusFor(previewKey) !== null && liveBox(previewKey) === null;
 }
 
-/** Whether the box clicked last is on another page than `owner`'s (or the paper there was clicked). */
-export function pressedElsewhere(owner: object): boolean {
-  const box = currentBox();
+/**
+ * Whether `focus` is one a click on the preview of `previewKey` caused (its reveal of the clicked row): the preview
+ * stays where the click was, and does not scroll to the field's first printed box.
+ */
+export function focusFromPress(previewKey: string, focus: GuideFocus): boolean {
+  const box = liveBox(previewKey);
+  return box !== null && box.ownSeq === focus.seq;
+}
+
+/** Whether the box clicked last on the preview of `previewKey` is on another page than `owner`'s (or the paper there was clicked). */
+export function pressedElsewhere(previewKey: string, owner: object): boolean {
+  const box = liveBox(previewKey);
   return box !== null && box.owner !== owner;
 }
 
-/** Lets go of the current box when it is on `owner`'s page (the page is no longer interactive). */
+/** Forgets the current box of the preview of `previewKey` once the form page has taken the lead. */
+export function settlePreviewBox(previewKey: string): void {
+  if (currentBoxes().has(previewKey) && liveBox(previewKey) === null) withBox(previewKey, null);
+}
+
+/** Lets go of the current box when it is on `owner`'s page (the page is no longer interactive, or it has gone). */
 export function releasePreviewBox(owner: object): void {
-  if (currentBox()?.owner === owner) currentBox.set(null);
+  for (const [key, box] of currentBoxes()) if (box.owner === owner) withBox(key, null);
 }
 
 /**
@@ -844,10 +877,16 @@ export function SheetCanvas(props: {
       releasePreviewBox(owner);
     }
   });
+  // A page that goes (the preview closes, or the pages are made again for another page count) takes its box along.
+  cleanup(() => releasePreviewBox(owner));
   // A press on another page ends this page's hover too: the pointer may have left it with no leave event (the form
   // window came forward, or a touch).
   effect(() => {
-    if (pressedElsewhere(owner)) hovered.set(null);
+    if (props.previewKey && pressedElsewhere(props.previewKey, owner)) hovered.set(null);
+  });
+  // Once the form page leads, the clicked box is gone for good.
+  effect(() => {
+    if (props.previewKey) settlePreviewBox(props.previewKey);
   });
   // The field the form page focused: its boxes on this page stay outlined while Form guide is on, until a click on the
   // preview makes another box the current one.
