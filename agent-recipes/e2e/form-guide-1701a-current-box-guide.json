@@ -240,11 +240,64 @@
    ]
   },
   {
+   "id": "form-focus-item43",
+   "op": "click",
+   "target": "fp-frm1701A:txt43A",
+   "needs": [
+    "shot-03-p2-item45"
+   ]
+  },
+  {
+   "id": "front-06",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "form-focus-item43"
+   ]
+  },
+  {
+   "id": "front-06-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-06"
+   ]
+  },
+  {
+   "id": "form-outline-item43-back",
+   "op": "wait_until",
+   "target": "print-guide-p2c39",
+   "timeout_ms": 5000,
+   "needs": [
+    "front-06-loaded"
+   ]
+  },
+  {
+   "id": "no-box-after-form-focus",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "form-outline-item43-back"
+   ]
+  },
+  {
+   "id": "shot-03b-p2-form-takes-item43-back",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-box-after-form-focus"
+   ]
+  },
+  {
    "id": "front-04",
    "op": "click",
    "target": "print-zoom-100",
    "needs": [
-    "shot-03-p2-item45"
+    "shot-03b-p2-form-takes-item43-back"
    ]
   },
   {
