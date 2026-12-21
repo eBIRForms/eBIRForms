@@ -90,8 +90,13 @@ fn drawn(shown: &BTreeMap<String, Value>, key: &str) -> bool {
 
 fn sample_drafts(code: &str) -> Vec<Value> {
     let mut drafts = Vec::new();
-    for entry in std::fs::read_dir(SAMPLES).expect("tests/v2-print-input") {
-        let path = entry.expect("a sample").path();
+    // By file name, so every system reads the samples in one order.
+    let mut paths: Vec<_> = std::fs::read_dir(SAMPLES)
+        .expect("tests/v2-print-input")
+        .map(|entry| entry.expect("a sample").path())
+        .collect();
+    paths.sort();
+    for path in paths {
         let sample: Value =
             serde_json::from_str(&std::fs::read_to_string(&path).expect("a sample")).expect("JSON");
         if sample["form_code"] == code {
@@ -1115,9 +1120,13 @@ fn form_print_gaps(kind: AgentFormKind) -> Option<Map<String, Value>> {
                 }
                 status = json!({"status": "never moves a printed box"});
             }
+            // A box that moves for any sample moves, whichever sample came first.
             let keep = match found.get(*key) {
                 None => true,
-                Some(seen) => seen["status"] == "refused" && status["status"] != "refused",
+                Some(seen) => {
+                    status["status"] == "moves a printed box"
+                        || (seen["status"] == "refused" && status["status"] != "refused")
+                }
             };
             if keep {
                 found.insert((*key).clone(), status);
@@ -1167,11 +1176,6 @@ const PRINTS_OR_REASON_EXCEPTIONS: &[(&str, &str, &str)] = &[
         "1700",
         "frm1700:rdoPg2I1PartVIEmployeeT",
         "prints as the upper box of Schedule 1 row 1's mark cell (p2c72-i0, an X-box join); a trial cannot move a radio's box",
-    ),
-    (
-        "1700",
-        "frm1700:rdoPg2I2PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 2's mark cell (p2c77-i0, an X-box join); a trial cannot move a radio's box",
     ),
     (
         "1700",
