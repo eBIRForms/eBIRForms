@@ -5,7 +5,7 @@
 // "fail-revision" (the first PageOps call answers and a revision fails). The recorded
 // calls are the text under the window (testID pd-log); under it, the window's PageOps questions (pd-asked), the
 // counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does. The
-// demo form page has one field (demoField, row 0:0): a press on its box focuses it, `Test: focus on the form` focuses it
+// demo form page has one field (demoField, row 0:0): a press on its box focuses it, `Test: pick the field on the form` focuses it
 // as the filer does, and `Test: close` / `Test: open` close and open the preview again.
 import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
@@ -219,7 +219,7 @@ function Demo() {
         <Text>Test: a newer document</Text>
       </Button>
       <Button testID="pd-focus-form" onPress={() => focusField()}>
-        <Text>Test: focus on the form</Text>
+        <Text>Test: pick the field on the form</Text>
       </Button>
       <Button testID="pd-close" onPress={() => previewOpen.set(false)}>
         <Text>Test: close</Text>

@@ -307,8 +307,8 @@ test("a clicked box keeps its outline when the field it leads to takes the form'
     focusInForm("cal");
     click(page, owner, TIN1);
     expect(outlined(page, owner)).toEqual(["current key:tin1"]);
-    // The form page focuses the TIN once its window is in front: still the clicked box alone.
-    focusInForm("tin1");
+    // The form page's reveal focuses the TIN once its window is in front: still the clicked box alone.
+    focusInForm("tin1", true);
     expect(outlined(page, owner)).toEqual(["current key:tin1"]);
     // Then the filer focuses another field on the form page.
     focusInForm("fisc");
