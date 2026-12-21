@@ -200,7 +200,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       // A table's radio column (1700 Schedule 1's Taxpayer / Spouse) is a tick box in the row's drawer; ticking one
       // unticks the row's other radio columns, as a radio does.
       const radio = col.t === "radio";
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, e: col.e, o: col.o };
+      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o };
       const base = fieldProps(s, f, narrow, `${col.l}, row ${rowName(r)}`, controlWidth(f, 320));
       if (!radio) return { ...base, amountStored: () => filled(r) };
       return {

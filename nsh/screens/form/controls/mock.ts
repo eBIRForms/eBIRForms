@@ -158,7 +158,7 @@ export function mockSchedule(log: Reports, item: SchemaItem, init: Record<string
     cell: (r, c) => {
       const col = cols[c];
       const k = keys[r][c];
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : col.t, c: col.c, w: col.w, e: col.e, o: col.o };
+      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o };
       const mock = boxes[k];
       return {
         field: f,

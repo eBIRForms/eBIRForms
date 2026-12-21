@@ -310,6 +310,7 @@ function TypedBox(props: { p: FieldInput }) {
         entry={p.field.e}
         prefix={kind() === "num" ? "" : undefined}
         negative
+        noMinus={!!p.field.n}
         unroundedOnLeave={/^frm1800v2018:txtDeductionAmount(?:28|29|30|31|32)$/.test(p.field.k)}
         placeholder={p.placeholder}
         trailing={p.trailing}

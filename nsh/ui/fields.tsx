@@ -10,7 +10,7 @@ import { AppButton } from "./buttons";
 import type { IconName } from "./icons";
 import { cx, T_H, T_MIN_H, T_MIN_W, T_PX, T_SIZE, TOUCH } from "./look";
 import {
-  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, insertOnly, intMask, isZeroAmount, type Mask, insertedText, moneyEntryMask,
+  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, insertOnly, intMask, isZeroAmount, type Mask, insertedText, minusEntryNote, moneyEntryMask,
   parseTypedDate, PERCENT_MASK, settleWhole, WHOLE_PERCENT_MASK, type WholeEntry, wholeEntryMask, wholeEntryNote, readAmount, readAmountWithCommas, reconcile, sameAmount, shownMoney, TIN_LENGTH, TIN_MASK, type CommaState, initialCommaState, nextCommaState, validAmountWithCommas, type TextSelection, validAmountText,
 } from "./mask";
 import { Chip } from "./status";
@@ -216,6 +216,9 @@ interface MaskedProps {
   /** The box takes digits only, whole pesos or plain numbers: what is typed or pasted goes through the mask's insert rule (with
    *  noLiveFormat too), and a line under the box says when a point did nothing or a paste was refused. */
   digitsOnly?: "pesos" | "numbers";
+  /** The official box takes no minus, an amount or a plain number: what is typed or pasted goes through the mask's insert rule, and
+   *  a line under the box names a refused negative. */
+  noMinus?: "amount" | "number";
   /** Whether focused text reads as a value; when false nothing is reported and the error state shows. */
   valid?: (text: string) => boolean;
   /** Money comma attribution is tracked for this box. */
@@ -317,16 +320,18 @@ function MaskedField(props: MaskedProps) {
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
   const leftUnreadable = signal<string | null>(null);
-  // The line a digits-only box draws after a point that did nothing or a refused paste, until the box takes the keys again.
+  // The line a box draws after a point that did nothing (digits only) or a refused paste, until the box takes the keys again.
   const entryNote = signal<{ text: string; refused: boolean } | null>(null);
   // The digits typed since a comma that did nothing: one or two of them on leaving were meant as centavos.
   let sinceComma: number | undefined;
   /** Sets that line for one edit that leaves `held` in the box; the line about a point stays while the digits it tells of do. */
   const noteEntry = (inserted: string, typed: boolean, held: string) => {
-    if (!props.digitsOnly) return;
-    const said = wholeEntryNote(inserted, props.mask, typed, props.digitsOnly);
+    if (!props.digitsOnly && !props.noMinus) return;
+    const minus = props.noMinus ? minusEntryNote(inserted, typed, props.noMinus) : null;
+    const said = minus ?? (props.digitsOnly ? wholeEntryNote(inserted, props.mask, typed, props.digitsOnly) : null);
     if (said) entryNote.set({ text: said, refused: !typed });
     else if (held === "" || untracked(entryNote)?.refused) entryNote.set(null);
+    if (!props.digitsOnly) return;
     if (!typed || inserted === "") sinceComma = undefined;
     else for (const ch of inserted) sinceComma = ch === "," ? 0 : sinceComma === undefined ? undefined : sinceComma + 1;
   };
@@ -416,10 +421,11 @@ function MaskedField(props: MaskedProps) {
     editTyped = false;
     if (props.noLiveFormat) {
       // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
-      // box holds and reports once. No mask rewrite is computed for focused text; a digits-only box only refuses
-      // what its mask's insert rule refuses (a typed point does nothing, a pasted fraction is refused).
+      // box holds and reports once. No mask rewrite is computed for focused text; a digits-only box and one that
+      // takes no minus only refuse what their mask's insert rule refuses (a typed point or minus does nothing, a pasted
+      // fraction or negative is refused).
       let held = raw;
-      if (props.digitsOnly) {
+      if (props.digitsOnly || props.noMinus) {
         const taken = insertOnly(prev, raw, props.mask, typed, from);
         noteEntry(insertedText(prev, raw, from), typed, taken.text);
         if (taken.text !== raw) {
@@ -708,6 +714,9 @@ export interface MoneyInputProps extends MaskedFieldProps {
   prefix?: string;
   /** A minus may be typed or pasted; unset, a pasted negative is refused and a typed minus does nothing (a negative value that is there stays negative). */
   negative?: boolean;
+  /** The official box takes no minus: a typed one does nothing and a pasted negative is refused with a line. A negative that is there
+   *  still shows, can be edited and is reported as it is. */
+  noMinus?: boolean;
   /** Leave reports the typed reading without centavo rounding (for a host that must refuse it itself). */
   unroundedOnLeave?: boolean;
 }
@@ -719,6 +728,9 @@ export interface MoneyInputProps extends MaskedFieldProps {
  * Nothing is reported while the box has the keys: the value is written once, when the box is left.
  */
 export function MoneyInput(props: MoneyInputProps) {
+  // A box that takes no minus still reads one that is there.
+  const negative = () => props.negative || props.noMinus;
+  const mask = () => ({ negative: negative(), noMinus: props.noMinus });
   return (
     <MaskedField
       field={props}
@@ -726,18 +738,19 @@ export function MoneyInput(props: MoneyInputProps) {
       onChange={props.onChange}
       prefix={props.prefix ?? "₱"}
       align="right"
-      mask={props.entry === "digits" ? wholeEntryMask({ negative: props.negative }) : moneyEntryMask({ negative: props.negative })}
+      mask={props.entry === "digits" ? wholeEntryMask(mask()) : moneyEntryMask(mask())}
       shown={(v) => shownMoney(v, props.whole)}
       zeroPlaceholder={props.whole ? "0" : "0.00"}
       settle={(t) => (props.whole ? settleWhole(t, props.entry) : formatMoney(t))}
-      valueOf={(t) => readAmount(t, props.negative) ?? ""}
-      valid={(t) => validAmountText(t, props.negative)}
+      valueOf={(t) => readAmount(t, negative()) ?? ""}
+      valid={(t) => validAmountText(t, negative())}
       same={sameAmount}
       keyboardType={props.entry === "digits" ? "number-pad" : "decimal-pad"}
       noLiveFormat
       digitsOnly={props.entry === "digits" ? (props.prefix === "" ? "numbers" : "pesos") : undefined}
+      noMinus={props.noMinus ? (props.prefix === "" ? "number" : "amount") : undefined}
       commaStates
-      commaNegative={props.negative}
+      commaNegative={negative()}
       reportUnrounded={props.unroundedOnLeave}
     />
   );
