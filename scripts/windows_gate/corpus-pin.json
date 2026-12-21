@@ -1,6 +1,6 @@
 {
   "filled_inputs_source": {
-    "ref": "69b0a8642a6baf8e1327db70e5b836399bd6a857",
+    "ref": "ba07e292262b6d04981b9fd63f20e118022345aa",
     "path": "crates/bir-app-api/tests/v2-print-input"
   },
   "blank_stems": [
@@ -72,19 +72,19 @@
     "1604F-2025.print-input.json": "d2f0ef071132e0f1e1776068233fe6ca62535ddf22a1d7a58c18bb98e24d91c4",
     "1606-06152025_T123456.print-input.json": "029a453ed402bdb37dc3b7694ef8f334a3bac06009a7297edeadae1e54183d69",
     "1700-2025-joint.print-input.json": "c531dc2f3d06bcaa40e483eac252e4e093157b578b4c75ab3cb4f2aea7e7c2e7",
-    "1700-2025-others.print-input.json": "7484b73c4481b5af0a70fd800911d335cd42e0d759579dbf4743ddefe6033dcc",
+    "1700-2025-others.print-input.json": "dad821864a4257bf0ecdeadad11150390e0536d394a322cad0edcee8faf8cf75",
     "1700-2025.print-input.json": "28583c1d72131ec92e413c48c5a79062c558d3a945680d5b8080e2b64e623faa",
     "1701-122025-joint.print-input.json": "a236bb21f039f26d0f53821c47619c76a5f3eedd4319046f7772d53ccb2c6716",
     "1701-122025.print-input.json": "76305eb138e05095f99b68b3fb68161093de06863697b5c41c3b3c6265308081",
-    "1701A-122025-joint-many.print-input.json": "b379c63579777fc794b8000317f6bae4811759914bc47223bd2a954adee5dc6d",
-    "1701A-122025-joint-more.print-input.json": "ce4d229e0cdda7b5c754f74c69570fbc17b4d1303b20afcba9ff41c71e1b6e57",
+    "1701A-122025-joint-many.print-input.json": "de8cd250dc7217833293334e7ddad64182677d7b626f852ca00fc21162103e3a",
+    "1701A-122025-joint-more.print-input.json": "c7b7a66e1fcb97d9b875e7e70c16d72d6b1d14bf004e1d19ac6b44b4e604515d",
     "1701A-122025-joint.print-input.json": "bc850426d2938cf8c942024b84249bec3d9231bae4c29022e10c9e9df807178f",
-    "1701A-122025-more.print-input.json": "c8d6ff979053745a9dd8e6ce0be7ff4d492a02315cb0c53fb9a94ee12db178e4",
+    "1701A-122025-more.print-input.json": "afc0ea3aeb953e0c4439a656810ab73774383997a06430e74ef46d212bfc423d",
     "1701A-122025.print-input.json": "08ae85c2bacdd3e9f6f4e8bf1f53de7446b91099f175521fac78576eb0916db5",
     "1701MS-122025-special.print-input.json": "b1dc9b63c4288f883fd297fe31c1f3557de5664ec39f0374021b904e412e3b40",
     "1701MS-122025.print-input.json": "ca9b11dc7e04860cb01ecf5c470ec58593a0f984a37eb978c808f2231a48a8a7",
     "1701Q-2025Q2.print-input.json": "c4caab2d9464f57612e46e6b43206e3c669da02fd148ffb6a1578991e303ba76",
-    "1702EX-122025-popups.print-input.json": "4751a3939ab9c51a4e1ebc0fe0a1cbc0303821aa3d91bf10ff0d7497d8e6e0aa",
+    "1702EX-122025-popups.print-input.json": "14422649b9866b68a12acfdb86353d1591e68b025ce59e66f24621aab9691408",
     "1702EX-122025.print-input.json": "d6a67aedebd81b549bd9c73fe0e86ba7b76e0d8b0550b7f4cdb6a1eedf5f449a",
     "1702MX-0625-fiscal.print-input.json": "21c5da4b833270d0583c240e7aecc29e26262c9d82942827de863e133a85addf",
     "1702MX-1225-sched6.print-input.json": "fb99f6cc7c0dab650deebb9f49dcecca2e176628e4a7fbf990c0433365335365",
