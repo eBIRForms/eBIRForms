@@ -1424,9 +1424,137 @@ fn next_section(page: &FormPageData, y: f64) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-fn section_start(text: &str) -> bool {
+pub(crate) fn section_start(text: &str) -> bool {
+    part_start(text) || subsection_start(text)
+}
+
+/// Whether `text` opens a part or schedule of a form: a table of its own.
+pub(crate) fn part_start(text: &str) -> bool {
     let low = text.trim_start().to_ascii_lowercase();
     low.starts_with("part ") || low.starts_with("schedule ")
+}
+
+/// Whether `text` opens a section of a part, as `IV.B – ...` does.
+fn subsection_start(text: &str) -> bool {
+    let low = text.trim_start().to_ascii_lowercase();
+    let numeral = low.bytes().take_while(|byte| b"ivx".contains(byte)).count();
+    let rest = &low.as_bytes()[numeral..];
+    numeral > 0
+        && rest.first() == Some(&b'.')
+        && rest.get(1).is_some_and(u8::is_ascii_alphabetic)
+        && rest.get(2).is_none_or(|byte| !byte.is_ascii_alphanumeric())
+}
+
+/// Where a band's rules and captions come from: the table's own column
+/// heading from the page before it grew, a column-label band from the page
+/// being cut (both stand where they stood above the cut).
+struct BandSource<'a> {
+    rules: &'a [RuleData],
+    captions: &'a [TextData],
+}
+
+fn page_rows_from<'a>(
+    source: &'a FormPageData,
+    page: &'a FormPageData,
+    columns: Option<f64>,
+) -> BandSource<'a> {
+    let from = if columns.is_some() { page } else { source };
+    BandSource {
+        rules: &from.rules,
+        captions: &from.captions,
+    }
+}
+
+/// The band of a page that labels the columns a cut at `cut` carries on
+/// (`A) Taxpayer/Filer | B) Spouse`): the lowest row of captions above the
+/// cut, inside the part the cut continues, standing over the columns of the
+/// cells right under the cut and in no cell. `None` where the cut starts a
+/// part or schedule. Returns its top, bottom and the left of its columns.
+fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f64, f64, f64)> {
+    let mut columns: Vec<(f64, f64)> = page
+        .cells
+        .iter()
+        .filter(|cell| {
+            cell.y >= cut - 0.3 && cell.y < cut + 60.0 && cell.w > 20.0 && cell.w < page.width * 0.4
+        })
+        .map(|cell| (cell.x, cell.x + cell.w))
+        .collect();
+    columns.sort_by(|a, b| a.0.total_cmp(&b.0));
+    columns.dedup_by(|a, b| (a.0 - b.0).abs() < 1.0);
+    let part = page
+        .captions
+        .iter()
+        .filter(|text| part_start(&text.text))
+        .map(|text| text_extent(text).0)
+        .filter(|y| *y < cut + 3.0)
+        .fold(header_bottom, f64::max);
+    if columns.is_empty() || part >= cut - 3.0 {
+        return None;
+    }
+    let column_of = |text: &TextData| {
+        let (y0, y1) = text_extent(text);
+        let left = text.transform[0] * text.x + text.transform[4];
+        let middle = (left + left + text.transform[0] * text.w) / 2.0;
+        let y = f64::midpoint(y0, y1);
+        let in_cell = page.cells.iter().any(|cell| {
+            cell.y < y && cell.y + cell.h > y && middle > cell.x && middle < cell.x + cell.w
+        });
+        (y0 >= part - 0.5
+            && y0 >= header_bottom
+            && y1 <= cut + 0.3
+            && !in_cell
+            && !text.text.trim().is_empty())
+        .then(|| {
+            columns
+                .iter()
+                .position(|(x0, x1)| middle > *x0 && middle < *x1)
+        })
+        .flatten()
+    };
+    // Each row of column captions (by its top): the columns it labels.
+    let mut rows: BTreeMap<i64, (f64, f64, BTreeSet<usize>)> = BTreeMap::new();
+    for text in &page.captions {
+        if let Some(column) = column_of(text) {
+            let (y0, y1) = text_extent(text);
+            let row = rows
+                .entry((y0 * 2.0).round() as i64)
+                .or_insert((y0, y1, BTreeSet::new()));
+            row.1 = row.1.max(y1);
+            row.2.insert(column);
+        }
+    }
+    let wanted = columns.len().min(2);
+    let (top, bottom, _) = rows
+        .into_values()
+        .rev()
+        .find(|(_, _, labelled)| labelled.len() >= wanted)?;
+    let left = columns[0].0;
+    let lines: Vec<(f64, f64)> = page
+        .rules
+        .iter()
+        .filter(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return false;
+            };
+            let (y0, y1) = rule_extent(rule);
+            let (x0, x1) = rect_across(rect);
+            y1 - y0 <= LINE_MAX && x1 - x0 >= 20.0 && x1 > left && x0 < columns[columns.len() - 1].1
+        })
+        .map(rule_extent)
+        .collect();
+    let band_top = lines
+        .iter()
+        .map(|(_, y1)| *y1)
+        .filter(|y| *y <= top + 0.5)
+        .fold(top - 1.0, f64::max)
+        .min(top);
+    let band_bottom = lines
+        .iter()
+        .map(|(y0, _)| *y0)
+        .filter(|y| *y >= bottom - 0.5)
+        .fold(bottom + 1.0, f64::min)
+        .max(bottom);
+    Some((band_top, band_bottom, left))
 }
 
 /// Moves what no longer fits on the page at `paper.pages[index]` onto new
@@ -1592,9 +1720,21 @@ fn paginate(
             .iter()
             .find(|table| cut > table.first_row + 0.5 && cut < table.end - 0.5)
             .map(|table| table.heading);
-        let room = heading.map_or(0.0, |(heading_top, heading_bottom)| {
-            heading_bottom - heading_top
+        // The bands the new page repeats over the moved rows, top first: the
+        // row labelling the columns they carry on, then the cut table's own
+        // column heading.
+        let page = &data.papers[paper_index].pages[index];
+        let columns = column_labels(page, header_bottom, cut).filter(|(top, bottom, _)| {
+            heading.is_none_or(|(heading_top, heading_bottom)| {
+                *bottom < heading_top - 0.5 || *top > heading_bottom + 0.5
+            })
         });
+        let bands: Vec<(f64, f64, Option<f64>)> = columns
+            .map(|(top, bottom, left)| (top, bottom, Some(left)))
+            .into_iter()
+            .chain(heading.map(|(top, bottom)| (top, bottom, None)))
+            .collect();
+        let room: f64 = bands.iter().map(|(top, bottom, _)| bottom - top).sum();
         // Values snap to whole pixels counted from the top of the printed
         // document: the moved rows keep the pixel phase they had on their own
         // page, so every value stands in its row as it stood there.
@@ -1606,15 +1746,18 @@ fn paginate(
         let phase = (offset * PX_PER_UNIT).fract();
         let dy = (((header_end + room - cut) * PX_PER_UNIT - phase).ceil() + phase) / PX_PER_UNIT;
         let top = cut + dy;
-        if let Some((heading_top, heading_bottom)) = heading {
-            // The column heading ends where the moved rows begin; the line
-            // they were cut at is its bottom border.
-            let dy = top - heading_bottom;
-            for rule in &source.rules {
+        let mut band_end = top - room;
+        for (band, &(heading_top, heading_bottom, left)) in bands.iter().enumerate() {
+            band_end += heading_bottom - heading_top;
+            // Each band ends where the next (or the moved rows) begins; the
+            // line under it is the next one's top border.
+            let dy = band_end - heading_bottom;
+            let rows_from = page_rows_from(source, page, left);
+            for rule in rows_from.rules {
                 let (y0, y1) = rule_extent(rule);
                 let border = y0 >= heading_bottom - 1.5 && y1 - y0 <= LINE_MAX;
-                // The heading's top border is the line under the header.
-                if y0 <= heading_top + BOUNDARY_NEAR && at_boundary(rule, dy) {
+                // The top band's top border is the line under the header.
+                if band == 0 && y0 <= heading_top + BOUNDARY_NEAR && at_boundary(rule, dy) {
                     continue;
                 }
                 if y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border {
@@ -1629,19 +1772,30 @@ fn paginate(
                         x1 - x0 <= LINE_MAX
                     }
                 {
-                    // A side running down into the heading (the frame's)
-                    // goes on beside it, from the junction.
+                    // A side running down into the band (the frame's or a
+                    // column's) goes on beside it, from the junction.
                     let mut moved = rule.clone();
                     shift_rule(&mut moved, dy);
-                    let from = junction_top.unwrap_or(heading_top + dy);
+                    let from = match junction_top {
+                        Some(junction) if band == 0 => junction,
+                        _ => heading_top + dy,
+                    };
                     rules.extend(rect_piece(&moved, from, heading_bottom + dy));
                 }
             }
-            for text in &source.captions {
+            for text in rows_from.captions {
                 let (y0, _) = text_extent(text);
-                if y0 >= heading_top - 0.5 && y0 < heading_bottom - 0.5 {
+                let middle = text.transform[0] * (text.x + text.w / 2.0) + text.transform[4];
+                if y0 >= heading_top - 0.5
+                    && y0 < heading_bottom - 0.5
+                    && left.is_none_or(|left| middle > left)
+                {
                     let mut copy = text.clone();
-                    copy.id = format!("{}{suffix}-heading", text.id);
+                    copy.id = format!(
+                        "{}{suffix}-{}",
+                        text.id,
+                        if left.is_some() { "columns" } else { "heading" }
+                    );
                     shift_text(&mut copy, dy);
                     texts.push(copy);
                 }

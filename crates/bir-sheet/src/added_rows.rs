@@ -301,6 +301,10 @@ const FORM_1702MX_SCHEDULE_6: &[(&str, &str)] = &[
         "frm1702MX:txtPg6Sc6_{n}Col1",
     ),
     ("frm1702MX:txtPg3Sc6I4legal", "frm1702MX:txtPg6Sc6_{n}Col2"),
+    ("frm1702MX:txtPg3Sc6I4CA", "frm1702MX:txtPg6Sc6_{n}Col3"),
+    ("frm1702MX:txtPg3Sc6I4CB", "frm1702MX:txtPg6Sc6_{n}Col4"),
+    ("frm1702MX:txtPg3Sc6I4CC", "frm1702MX:txtPg6Sc6_{n}Col5"),
+    ("frm1702MX:txtPg3Sc6I4CD", "frm1702MX:txtPg6Sc6_{n}Col6"),
 ];
 
 const FORM_1702RT_PART_IV_ITEM_54: &[(&str, &str)] = &[
@@ -623,15 +627,6 @@ mod tests {
         data.papers.iter().flat_map(|paper| paper.pages.iter())
     }
 
-    /// Registry columns the sheet prints in none of the anchor row's cells:
-    /// 1702-MX Schedule 6 keys no amount cell in rows 1 to 4.
-    const UNPRINTED_COLUMNS: &[&str] = &[
-        "frm1702MX:txtPg6Sc6_{n}Col3",
-        "frm1702MX:txtPg6Sc6_{n}Col4",
-        "frm1702MX:txtPg6Sc6_{n}Col5",
-        "frm1702MX:txtPg6Sc6_{n}Col6",
-    ];
-
     /// Every column the continuation registry lists for a schedule with added
     /// rows is one of its added rows' boxes, on screen or in print.
     #[test]
@@ -668,9 +663,6 @@ mod tests {
                     })
             };
             for column in entry.columns {
-                if UNPRINTED_COLUMNS.contains(&column.key_template) {
-                    continue;
-                }
                 assert!(
                     printed(column.key_template),
                     "{} {}: {} is no added row box",

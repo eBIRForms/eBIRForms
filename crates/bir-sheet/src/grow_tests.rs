@@ -1009,3 +1009,273 @@ fn an_added_row_counts_on_from_the_ordinal_its_tables_last_row_prints() {
         wrong.join("\n")
     );
 }
+
+/// 1702-MX Schedule 6: every amount column of an added row (4.1, 4.2, ...)
+/// has a cell, and each amount prints exactly once.
+#[test]
+fn every_1702mx_schedule_6_amount_prints_once() {
+    let sheet = crate::embedded_sheet("1702mx-2018c").expect("sheet");
+    let mut fields = BTreeMap::new();
+    fields.insert(
+        "frm1702MX:txtPg3Sc6I4description".to_string(),
+        "OTHERS".to_string(),
+    );
+    let mut amounts = Vec::new();
+    for (index, letter) in ["A", "B", "C", "D"].iter().enumerate() {
+        let value = format!("{}", 9_100_000 + index);
+        fields.insert(format!("frm1702MX:txtPg3Sc6I4C{letter}"), value.clone());
+        amounts.push(value);
+    }
+    for n in 1..=3 {
+        fields.insert(
+            format!("frm1702MX:txtPg6Sc6_{n}Col1"),
+            format!("ADDED INCOME {n}"),
+        );
+        fields.insert(format!("frm1702MX:txtPg6Sc6_{n}Col2"), format!("RR {n}"));
+        for column in 3..=6 {
+            let value = format!("{}", 9_200_000 + n * 10 + column);
+            fields.insert(format!("frm1702MX:txtPg6Sc6_{n}Col{column}"), value.clone());
+            amounts.push(value);
+        }
+    }
+    let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
+    let printed: Vec<String> = filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| {
+            digits(
+                &cell
+                    .runs
+                    .iter()
+                    .map(|run| run.text.text.as_str())
+                    .collect::<String>(),
+            )
+        })
+        .collect();
+    let wrong: Vec<String> = amounts
+        .iter()
+        .filter_map(|amount| {
+            let times = printed.iter().filter(|text| *text == amount).count();
+            (times != 1).then(|| format!("{amount} prints {times} times"))
+        })
+        .collect();
+    assert_eq!(amounts.len(), 16);
+    assert!(
+        wrong.is_empty(),
+        "Schedule 6 amounts:\n{}",
+        wrong.join("\n")
+    );
+}
+
+fn extent_of(text: &crate::model::TextData) -> (f64, f64) {
+    let top = text.transform[3] * text.y + text.transform[5];
+    (
+        top,
+        top + text.line_height.max(text.h) * text.transform[3].abs(),
+    )
+}
+
+fn bottom_of(page: &crate::model::FormPageData) -> f64 {
+    let rules = page.rules.iter().filter_map(|rule| match rule {
+        RuleData::Rect(rect) => {
+            let y0 = rect.matrix[3] * rect.y + rect.matrix[5];
+            let y1 = rect.matrix[3] * (rect.y + rect.h) + rect.matrix[5];
+            Some(y0.max(y1))
+        }
+        _ => None,
+    });
+    let texts = page.captions.iter().map(|text| extent_of(text).1);
+    let cells = page.cells.iter().map(|cell| cell.y + cell.h);
+    rules.chain(texts).chain(cells).fold(0.0, f64::max)
+}
+
+/// Each lettered page with what moved onto it: (sample, page before it,
+/// the lettered page, the top of the moved rows).
+fn lettered_pages(
+    mut each: impl FnMut(&str, f64, &crate::model::FormPageData, &crate::model::FormPageData, f64),
+) {
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+        let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
+            continue;
+        };
+        let limit = sheet
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .map(bottom_of)
+            .fold(0.0, f64::max);
+        for paper in &grown.data.papers {
+            for (index, page) in paper.pages.iter().enumerate().skip(1) {
+                if !page
+                    .captions
+                    .iter()
+                    .any(|text| overflow_page_label(&text.text))
+                {
+                    continue;
+                }
+                let start = page
+                    .captions
+                    .iter()
+                    .filter(|text| !text.id.contains('@'))
+                    .map(|text| extent_of(text).0)
+                    .chain(
+                        page.cells
+                            .iter()
+                            .filter(|cell| !cell.id.contains('@'))
+                            .map(|cell| cell.y),
+                    )
+                    .fold(f64::INFINITY, f64::min);
+                if start.is_finite() {
+                    each(sample.sample, limit, &paper.pages[index - 1], page, start);
+                }
+            }
+        }
+    }
+}
+
+/// A page keeps what fits: the space left under what it keeps is less than
+/// the first block (the section a cut at a section start moves, else the
+/// first row) that moved onto its lettered page.
+#[test]
+fn a_page_keeps_every_block_that_fits_before_its_lettered_page() {
+    let mut checked = BTreeSet::new();
+    let mut loose = Vec::new();
+    lettered_pages(|sample, limit, before, page, start| {
+        let moved_tops = |section: bool| {
+            page.captions
+                .iter()
+                .filter(|text| !text.id.contains('@'))
+                .filter(move |text| !section || crate::grow::section_start(&text.text))
+                .map(|text| extent_of(text).0)
+                .collect::<Vec<_>>()
+        };
+        let opens_section = page.captions.iter().any(|text| {
+            !text.id.contains('@')
+                && (extent_of(text).0 - start).abs() < 3.0
+                && crate::grow::section_start(&text.text)
+        });
+        let next = if opens_section {
+            moved_tops(true)
+        } else {
+            page.cells
+                .iter()
+                .filter(|cell| !cell.id.contains('@'))
+                .map(|cell| cell.y)
+                .collect()
+        }
+        .into_iter()
+        .filter(|y| *y > start + 3.0)
+        .fold(bottom_of(page), f64::min);
+        checked.insert(sample.to_string());
+        let free = limit - bottom_of(before);
+        if free > next - start + 0.5 {
+            loose.push(format!(
+                "{sample}: {free:.1} free on the page before, the first moved block is {:.1} tall",
+                next - start
+            ));
+        }
+    });
+    assert!(
+        checked.contains("1701A-122025-joint-many"),
+        "the 1701-A sample has a lettered page: {checked:?}"
+    );
+    assert!(
+        loose.is_empty(),
+        "blocks moved that fit:\n{}",
+        loose.join("\n")
+    );
+}
+
+/// A lettered page that carries on a table's columns shows the text that
+/// labels those columns above the moved rows.
+#[test]
+fn a_lettered_page_shows_the_column_heading_of_the_table_it_continues() {
+    let mut checked = BTreeSet::new();
+    let mut missing = Vec::new();
+    lettered_pages(|sample, _, before, page, start| {
+        if page.captions.iter().any(|text| {
+            !text.id.contains('@')
+                && (extent_of(text).0 - start).abs() < 3.0
+                && crate::grow::part_start(&text.text)
+        }) {
+            return;
+        }
+        let mut columns: Vec<(f64, f64)> = page
+            .cells
+            .iter()
+            .filter(|cell| {
+                !cell.id.contains('@')
+                    && cell.y < start + 60.0
+                    && cell.w > 20.0
+                    && cell.w < page.width * 0.4
+            })
+            .map(|cell| (cell.x, cell.x + cell.w))
+            .collect();
+        columns.sort_by(|a, b| a.0.total_cmp(&b.0));
+        columns.dedup_by(|a, b| (a.0 - b.0).abs() < 1.0);
+        if columns.is_empty() {
+            return;
+        }
+        let kept = before
+            .cells
+            .iter()
+            .map(|cell| cell.y + cell.h)
+            .fold(0.0, f64::max);
+        let part = before
+            .captions
+            .iter()
+            .filter(|text| crate::grow::part_start(&text.text))
+            .map(|text| extent_of(text).0)
+            .filter(|y| *y < kept)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let mut rows: BTreeMap<i64, (BTreeSet<usize>, Vec<&str>)> = BTreeMap::new();
+        for text in &before.captions {
+            let (y0, y1) = extent_of(text);
+            let middle = text.transform[0] * (text.x + text.w / 2.0) + text.transform[4];
+            let y = f64::midpoint(y0, y1);
+            let in_cell = before.cells.iter().any(|cell| {
+                cell.y < y && cell.y + cell.h > y && middle > cell.x && middle < cell.x + cell.w
+            });
+            let Some(column) = columns
+                .iter()
+                .position(|(x0, x1)| middle > *x0 && middle < *x1)
+            else {
+                continue;
+            };
+            if y0 >= part - 0.5 && y1 <= kept && !in_cell && !text.text.trim().is_empty() {
+                let row = rows.entry((y0 * 2.0).round() as i64).or_default();
+                row.0.insert(column);
+                row.1.push(text.text.trim());
+            }
+        }
+        let Some((_, labels)) = rows
+            .into_values()
+            .rev()
+            .find(|(labelled, _)| labelled.len() >= columns.len().min(2))
+        else {
+            return;
+        };
+        checked.insert(sample.to_string());
+        for label in labels {
+            let shown = page
+                .captions
+                .iter()
+                .any(|text| text.text.trim() == label && extent_of(text).0 < start);
+            if !shown {
+                missing.push(format!("{sample}: {label:?}"));
+            }
+        }
+    });
+    assert!(
+        checked.contains("1701A-122025-joint-many"),
+        "the 1701-A sample's Page 2-A carries on Part IV's columns: {checked:?}"
+    );
+    assert!(
+        missing.is_empty(),
+        "column headings missing:\n{}",
+        missing.join("\n")
+    );
+}
