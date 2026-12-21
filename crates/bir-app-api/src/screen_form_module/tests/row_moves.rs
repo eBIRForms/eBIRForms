@@ -16,7 +16,7 @@
 use super::*;
 
 /// Answers a schedule needs before its rows take a code, by form.
-const OPENS_ROWS: &[(&str, &[(&str, &str)])] = &[
+pub(super) const OPENS_ROWS: &[(&str, &[(&str, &str)])] = &[
     (
         "1600PT",
         &[
@@ -69,7 +69,7 @@ const SKIPPED: &[&str] = &[
     "2000 drpATCCode / frm2000:sched1:txtTaxBase",
 ];
 
-fn open_any(code: &str) -> Value {
+pub(super) fn open_any(code: &str) -> Value {
     [1i64, 3, 0, 6, 7, 12]
         .into_iter()
         .find_map(|period| {
