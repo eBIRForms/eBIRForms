@@ -114,7 +114,13 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
     // (`ops::row_line_clearance_tests` names each with its raise).
     assert_eq!(
         forms_with_raised_rows.into_iter().collect::<Vec<_>>(),
-        ["1801-2018", "2307-2018", "2550m-2007", "2550q-2024"],
+        [
+            "1800-2018",
+            "1801-2018",
+            "2307-2018",
+            "2550m-2007",
+            "2550q-2024"
+        ],
         "forms with a value off the pixel grid"
     );
     assert!(page_values > 1000, "{page_values}");

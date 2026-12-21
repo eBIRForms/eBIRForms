@@ -98492,6 +98492,12 @@
           "frm1701A:txtCurrentPage"
         ],
         "reason": "page counter of the eBIRForms page, not a box on the paper form"
+      },
+      {
+        "writer_keys": [
+          "frm1701A:txtSpouseBranchCode"
+        ],
+        "reason": "branch code: the sheet preprints 0 0 0 0 0 beside the spouse's TIN comb"
       }
     ],
     "not_joined_cells": []

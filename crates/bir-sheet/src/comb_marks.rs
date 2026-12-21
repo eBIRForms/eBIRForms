@@ -266,6 +266,74 @@ mod tests {
         assert_eq!(marked, 3973, "combs the form marks at every boundary");
     }
 
+    /// A box that takes one character (no comb divisions, one input of
+    /// length one: a rate's tenths, a year's digits, an attachment count)
+    /// prints it in the box's middle, on every form.
+    #[test]
+    fn every_one_character_box_prints_its_character_in_the_middle() {
+        let mut boxes = 0_usize;
+        let mut failures = Vec::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            let one_character = |cell: &crate::CellData| {
+                cell.comb_slots.is_empty()
+                    && !cell.writer_key.is_empty()
+                    && cell.inputs.len() == 1
+                    && cell.inputs[0].max_length == Some(1)
+            };
+            let fields: std::collections::BTreeMap<String, String> = sheet
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(|cell| one_character(cell))
+                .map(|cell| (cell.writer_key.clone(), "8".to_string()))
+                .collect();
+            if fields.is_empty() {
+                continue;
+            }
+            let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
+            for paper in &filled.papers {
+                for page in &paper.pages {
+                    for cell in page.cells.iter().filter(|cell| one_character(&cell.cell)) {
+                        for run in cell.runs.iter().filter(|run| run.text.text == "8") {
+                            boxes += 1;
+                            // The middle of the box, or of the writing line the
+                            // character is set on inside a wider box.
+                            let inset_left = run.text.x - cell.cell.x;
+                            let inset_right = cell.cell.x + cell.cell.w - run.text.x - run.text.w;
+                            let on_line = inset_left.max(inset_right) >= 3.0;
+                            let middle = if on_line {
+                                run.text.x + run.text.w / 2.0
+                            } else {
+                                cell.cell.x + cell.cell.w / 2.0
+                            };
+                            let off = (character_middle(&run.text) - middle) * page.transform[0];
+                            if off.abs() > CHARACTER_OFF_DIVISION_PT {
+                                failures.push(format!(
+                                    "{slug} {}: {off:+.2} pt (text x {:.2} w {:.2} {:?}, box x {:.2} w {:.2})",
+                                    cell.cell.id,
+                                    run.text.x,
+                                    run.text.w,
+                                    run.text.align,
+                                    cell.cell.x,
+                                    cell.cell.w
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} one-character boxes print off their middle:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        assert_eq!(boxes, 34, "one-character boxes measured");
+    }
+
     #[test]
     fn every_comb_character_prints_in_the_middle_of_its_division() {
         let mut characters = 0_usize;
@@ -327,6 +395,6 @@ mod tests {
             ["contact number", "e-mail"],
             "the 2200T combs a sample fills"
         );
-        assert_eq!(characters, 31564, "comb characters measured");
+        assert_eq!(characters, 31690, "comb characters measured");
     }
 }

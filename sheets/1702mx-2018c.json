@@ -68832,7 +68832,7 @@
             },
             {
               "id": "p2c36",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CA",
               "field_name": "p2c36",
               "field_kind": "comb",
               "x": 169.58,
@@ -68911,7 +68911,7 @@
             },
             {
               "id": "p2c37",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CA",
               "field_name": "p2c37",
               "field_kind": "comb",
               "x": 199.97,
@@ -68990,7 +68990,7 @@
             },
             {
               "id": "p2c38",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CA",
               "field_name": "p2c38",
               "field_kind": "comb",
               "x": 230.33,
@@ -69157,7 +69157,7 @@
             },
             {
               "id": "p2c41",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CB",
               "field_name": "p2c41",
               "field_kind": "comb",
               "x": 321.29,
@@ -69236,7 +69236,7 @@
             },
             {
               "id": "p2c42",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CB",
               "field_name": "p2c42",
               "field_kind": "comb",
               "x": 351.55,
@@ -69315,7 +69315,7 @@
             },
             {
               "id": "p2c43",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CB",
               "field_name": "p2c43",
               "field_kind": "comb",
               "x": 381.91,
@@ -69482,7 +69482,7 @@
             },
             {
               "id": "p2c46",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CC",
               "field_name": "p2c46",
               "field_kind": "comb",
               "x": 472.9,
@@ -69561,7 +69561,7 @@
             },
             {
               "id": "p2c47",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CC",
               "field_name": "p2c47",
               "field_kind": "comb",
               "x": 503.14,
@@ -69640,7 +69640,7 @@
             },
             {
               "id": "p2c48",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I35CC",
               "field_name": "p2c48",
               "field_kind": "comb",
               "x": 533.5,
@@ -69793,7 +69793,7 @@
             },
             {
               "id": "p2c50",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CA",
               "field_name": "p2c50",
               "field_kind": "comb",
               "x": 169.58,
@@ -69872,7 +69872,7 @@
             },
             {
               "id": "p2c51",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CA",
               "field_name": "p2c51",
               "field_kind": "comb",
               "x": 199.97,
@@ -69951,7 +69951,7 @@
             },
             {
               "id": "p2c52",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CA",
               "field_name": "p2c52",
               "field_kind": "comb",
               "x": 230.33,
@@ -70118,7 +70118,7 @@
             },
             {
               "id": "p2c55",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CB",
               "field_name": "p2c55",
               "field_kind": "comb",
               "x": 321.29,
@@ -70197,7 +70197,7 @@
             },
             {
               "id": "p2c56",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CB",
               "field_name": "p2c56",
               "field_kind": "comb",
               "x": 351.55,
@@ -70276,7 +70276,7 @@
             },
             {
               "id": "p2c57",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CB",
               "field_name": "p2c57",
               "field_kind": "comb",
               "x": 381.91,
@@ -70443,7 +70443,7 @@
             },
             {
               "id": "p2c60",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CC",
               "field_name": "p2c60",
               "field_kind": "comb",
               "x": 472.9,
@@ -70522,7 +70522,7 @@
             },
             {
               "id": "p2c61",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CC",
               "field_name": "p2c61",
               "field_kind": "comb",
               "x": 503.14,
@@ -70601,7 +70601,7 @@
             },
             {
               "id": "p2c62",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg2Pt4I36CC",
               "field_name": "p2c62",
               "field_kind": "comb",
               "x": 533.5,
@@ -95854,7 +95854,7 @@
             },
             {
               "id": "p3c189",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I1CA",
               "field_name": "p3c189",
               "field_kind": "text",
               "x": 230.33,
@@ -95870,7 +95870,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -95892,7 +95892,7 @@
             },
             {
               "id": "p3c190",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg3Sc6I1CB",
               "field_name": "p3c190",
               "field_kind": "text",
               "x": 321.29,
@@ -95908,7 +95908,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -95930,7 +95930,7 @@
             },
             {
               "id": "p3c191",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I1CC",
               "field_name": "p3c191",
               "field_kind": "text",
               "x": 412.15,
@@ -95946,7 +95946,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -95968,7 +95968,7 @@
             },
             {
               "id": "p3c192",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I1CD",
               "field_name": "p3c192",
               "field_kind": "text",
               "x": 503.14,
@@ -95984,7 +95984,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     0.48
                   ],
@@ -96087,7 +96087,7 @@
             },
             {
               "id": "p3c195",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I2CA",
               "field_name": "p3c195",
               "field_kind": "text",
               "x": 230.33,
@@ -96103,7 +96103,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96125,7 +96125,7 @@
             },
             {
               "id": "p3c196",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg3Sc6I2CB",
               "field_name": "p3c196",
               "field_kind": "text",
               "x": 321.29,
@@ -96141,7 +96141,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96163,7 +96163,7 @@
             },
             {
               "id": "p3c197",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I2CC",
               "field_name": "p3c197",
               "field_kind": "text",
               "x": 412.15,
@@ -96179,7 +96179,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96201,7 +96201,7 @@
             },
             {
               "id": "p3c198",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I2CD",
               "field_name": "p3c198",
               "field_kind": "text",
               "x": 503.14,
@@ -96217,7 +96217,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     0.48
                   ],
@@ -96320,7 +96320,7 @@
             },
             {
               "id": "p3c201",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I3CA",
               "field_name": "p3c201",
               "field_kind": "text",
               "x": 230.33,
@@ -96336,7 +96336,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96358,7 +96358,7 @@
             },
             {
               "id": "p3c202",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg4Sc6I3CB",
               "field_name": "p3c202",
               "field_kind": "text",
               "x": 321.29,
@@ -96374,7 +96374,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96396,7 +96396,7 @@
             },
             {
               "id": "p3c203",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I3CC",
               "field_name": "p3c203",
               "field_kind": "text",
               "x": 412.15,
@@ -96412,7 +96412,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96434,7 +96434,7 @@
             },
             {
               "id": "p3c204",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg6Sc6I3CD",
               "field_name": "p3c204",
               "field_kind": "text",
               "x": 503.14,
@@ -96450,7 +96450,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     0.48
                   ],
@@ -96553,7 +96553,7 @@
             },
             {
               "id": "p3c207",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg3Sc6I4CA",
               "field_name": "p3c207",
               "field_kind": "text",
               "x": 230.33,
@@ -96569,7 +96569,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96591,7 +96591,7 @@
             },
             {
               "id": "p3c208",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg3Sc6I4CB",
               "field_name": "p3c208",
               "field_kind": "text",
               "x": 321.29,
@@ -96607,7 +96607,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96629,7 +96629,7 @@
             },
             {
               "id": "p3c209",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg3Sc6I4CC",
               "field_name": "p3c209",
               "field_kind": "text",
               "x": 412.15,
@@ -96645,7 +96645,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    0.48,
+                    2.48,
                     0.48,
                     0.48
                   ],
@@ -96667,7 +96667,7 @@
             },
             {
               "id": "p3c210",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg3Sc6I4CD",
               "field_name": "p3c210",
               "field_kind": "text",
               "x": 503.14,
@@ -96683,7 +96683,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     0.48
                   ],
@@ -98612,7 +98612,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          0.48,
+                          2.48,
                           0.48,
                           0.48
                         ],
@@ -98649,7 +98649,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          0.48,
+                          2.48,
                           0.48,
                           0.48
                         ],
@@ -98686,7 +98686,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          0.48,
+                          2.48,
                           0.48,
                           0.48
                         ],
@@ -98723,7 +98723,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          1.44,
+                          3.44,
                           0.48,
                           0.48
                         ],
@@ -123098,7 +123098,7 @@
             },
             {
               "id": "p4c120",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I1CD",
               "field_name": "p4c120",
               "field_kind": "comb",
               "x": 33.24,
@@ -123387,7 +123387,7 @@
             },
             {
               "id": "p4c121",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I1CE",
               "field_name": "p4c121",
               "field_kind": "comb",
               "x": 169.58,
@@ -123676,7 +123676,7 @@
             },
             {
               "id": "p4c122",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I1CF",
               "field_name": "p4c122",
               "field_kind": "comb",
               "x": 306.05,
@@ -123995,7 +123995,7 @@
             },
             {
               "id": "p4c123",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I1CG",
               "field_name": "p4c123",
               "field_kind": "comb",
               "x": 457.75,
@@ -124298,7 +124298,7 @@
             },
             {
               "id": "p4c125",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I2CD",
               "field_name": "p4c125",
               "field_kind": "comb",
               "x": 33.24,
@@ -124587,7 +124587,7 @@
             },
             {
               "id": "p4c126",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I2CE",
               "field_name": "p4c126",
               "field_kind": "comb",
               "x": 169.58,
@@ -124876,7 +124876,7 @@
             },
             {
               "id": "p4c127",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I2CF",
               "field_name": "p4c127",
               "field_kind": "comb",
               "x": 306.05,
@@ -125195,7 +125195,7 @@
             },
             {
               "id": "p4c128",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I2CG",
               "field_name": "p4c128",
               "field_kind": "comb",
               "x": 457.75,
@@ -125498,7 +125498,7 @@
             },
             {
               "id": "p4c130",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I3CD",
               "field_name": "p4c130",
               "field_kind": "comb",
               "x": 33.24,
@@ -125787,7 +125787,7 @@
             },
             {
               "id": "p4c131",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I3CE",
               "field_name": "p4c131",
               "field_kind": "comb",
               "x": 169.58,
@@ -126076,7 +126076,7 @@
             },
             {
               "id": "p4c132",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I3CF",
               "field_name": "p4c132",
               "field_kind": "comb",
               "x": 306.05,
@@ -126395,7 +126395,7 @@
             },
             {
               "id": "p4c133",
-              "writer_key": "",
+              "writer_key": "frm1702MX:txtPg7Sc9I3CG",
               "field_name": "p4c133",
               "field_kind": "comb",
               "x": 457.75,
@@ -136519,6 +136519,150 @@
         "catalog_id": null,
         "printed": "Schedule 8.1 item 7, E",
         "reason": "the cell under the Schedule 8.1 E column header on the item 7 row (the table rows 4-7 carry no printed number; row 7 is the 4th printed row, as the layout numbers them)"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I1CA",
+        "html_ids": [
+          "p3c189"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 1, A. Total Exempt",
+        "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg3Sc6I1CB",
+        "html_ids": [
+          "p3c190"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 1, B. Total Special",
+        "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I1CC",
+        "html_ids": [
+          "p3c191"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 1, C. Total Regular",
+        "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I1CD",
+        "html_ids": [
+          "p3c192"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 1, D. Total All Columns",
+        "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I2CA",
+        "html_ids": [
+          "p3c195"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 2, A. Total Exempt",
+        "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg3Sc6I2CB",
+        "html_ids": [
+          "p3c196"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 2, B. Total Special",
+        "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I2CC",
+        "html_ids": [
+          "p3c197"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 2, C. Total Regular",
+        "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I2CD",
+        "html_ids": [
+          "p3c198"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 2, D. Total All Columns",
+        "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I3CA",
+        "html_ids": [
+          "p3c201"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 3, A. Total Exempt",
+        "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg4Sc6I3CB",
+        "html_ids": [
+          "p3c202"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 3, B. Total Special",
+        "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I3CC",
+        "html_ids": [
+          "p3c203"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 3, C. Total Regular",
+        "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg6Sc6I3CD",
+        "html_ids": [
+          "p3c204"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 3, D. Total All Columns",
+        "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg3Sc6I4CA",
+        "html_ids": [
+          "p3c207"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 4, A. Total Exempt",
+        "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg3Sc6I4CB",
+        "html_ids": [
+          "p3c208"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 4, B. Total Special",
+        "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg3Sc6I4CC",
+        "html_ids": [
+          "p3c209"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 4, C. Total Regular",
+        "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg3Sc6I4CD",
+        "html_ids": [
+          "p3c210"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 6 row 4, D. Total All Columns",
+        "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
       }
     ],
     "money_joins": [],
@@ -136746,6 +136890,102 @@
         ],
         "printed": "Sch 9 item 4 Total Excess MCIT Applied",
         "reason": "whole-peso comb with no centavo comb; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I1CD",
+        "html_ids": [
+          "p4c120"
+        ],
+        "printed": "Sch 9 item 1 D) Excess MCIT Applied/Used in Previous Years",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I1CE",
+        "html_ids": [
+          "p4c121"
+        ],
+        "printed": "Sch 9 item 1 E) Expired Portion of Excess MCIT",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I1CF",
+        "html_ids": [
+          "p4c122"
+        ],
+        "printed": "Sch 9 item 1 F) Excess MCIT Applied this Current Taxable Year",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I1CG",
+        "html_ids": [
+          "p4c123"
+        ],
+        "printed": "Sch 9 item 1 G) Balance of Excess MCIT Allowable as Tax Credit for Succeeding Year/s",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I2CD",
+        "html_ids": [
+          "p4c125"
+        ],
+        "printed": "Sch 9 item 2 D) Excess MCIT Applied/Used in Previous Years",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I2CE",
+        "html_ids": [
+          "p4c126"
+        ],
+        "printed": "Sch 9 item 2 E) Expired Portion of Excess MCIT",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I2CF",
+        "html_ids": [
+          "p4c127"
+        ],
+        "printed": "Sch 9 item 2 F) Excess MCIT Applied this Current Taxable Year",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I2CG",
+        "html_ids": [
+          "p4c128"
+        ],
+        "printed": "Sch 9 item 2 G) Balance of Excess MCIT Allowable as Tax Credit for Succeeding Year/s",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I3CD",
+        "html_ids": [
+          "p4c130"
+        ],
+        "printed": "Sch 9 item 3 D) Excess MCIT Applied/Used in Previous Years",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I3CE",
+        "html_ids": [
+          "p4c131"
+        ],
+        "printed": "Sch 9 item 3 E) Expired Portion of Excess MCIT",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I3CF",
+        "html_ids": [
+          "p4c132"
+        ],
+        "printed": "Sch 9 item 3 F) Excess MCIT Applied this Current Taxable Year",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg7Sc9I3CG",
+        "html_ids": [
+          "p4c133"
+        ],
+        "printed": "Sch 9 item 3 G) Balance of Excess MCIT Allowable as Tax Credit for Succeeding Year/s",
+        "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
       }
     ],
     "date_joins": [
@@ -136788,6 +137028,54 @@
         "yyyy_html_id": "p1c127",
         "printed": "Part III item I2, Date (MM/DD/YYYY)",
         "reason": "MM, DD and YYYY combs under the Part III Date column on that payment row (column C3 between Number C2 and Amount C4); one writer date split across the three"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg2Pt4I35CA",
+        "mm_html_id": "p2c36",
+        "dd_html_id": "p2c37",
+        "yyyy_html_id": "p2c38",
+        "printed": "Schedule 1 item 5 Effectivity Date of Tax Relief/Exemption FROM (MM/DD/YYYY), column A. Total Exempt",
+        "reason": "MM, DD and YYYY combs on the Schedule 1 item 5 row under the column A header; one writer date split across the three"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg2Pt4I35CB",
+        "mm_html_id": "p2c41",
+        "dd_html_id": "p2c42",
+        "yyyy_html_id": "p2c43",
+        "printed": "Schedule 1 item 5 Effectivity Date of Tax Relief/Exemption FROM (MM/DD/YYYY), column B. Special",
+        "reason": "MM, DD and YYYY combs on the Schedule 1 item 5 row under the column B header; one writer date split across the three"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg2Pt4I35CC",
+        "mm_html_id": "p2c46",
+        "dd_html_id": "p2c47",
+        "yyyy_html_id": "p2c48",
+        "printed": "Schedule 1 item 5 Effectivity Date of Tax Relief/Exemption FROM (MM/DD/YYYY), column C. Special Tax Relief (Under Regular/Normal Rate)",
+        "reason": "MM, DD and YYYY combs on the Schedule 1 item 5 row under the column C header; one writer date split across the three"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg2Pt4I36CA",
+        "mm_html_id": "p2c50",
+        "dd_html_id": "p2c51",
+        "yyyy_html_id": "p2c52",
+        "printed": "Schedule 1 item 6 Expiration Date of Tax Relief/Exemption TO (MM/DD/YYYY), column A. Total Exempt",
+        "reason": "MM, DD and YYYY combs on the Schedule 1 item 6 row under the column A header; one writer date split across the three"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg2Pt4I36CB",
+        "mm_html_id": "p2c55",
+        "dd_html_id": "p2c56",
+        "yyyy_html_id": "p2c57",
+        "printed": "Schedule 1 item 6 Expiration Date of Tax Relief/Exemption TO (MM/DD/YYYY), column B. Special",
+        "reason": "MM, DD and YYYY combs on the Schedule 1 item 6 row under the column B header; one writer date split across the three"
+      },
+      {
+        "writer_key": "frm1702MX:txtPg2Pt4I36CC",
+        "mm_html_id": "p2c60",
+        "dd_html_id": "p2c61",
+        "yyyy_html_id": "p2c62",
+        "printed": "Schedule 1 item 6 Expiration Date of Tax Relief/Exemption TO (MM/DD/YYYY), column C. Special Tax Relief (Under Regular/Normal Rate)",
+        "reason": "MM, DD and YYYY combs on the Schedule 1 item 6 row under the column C header; one writer date split across the three"
       }
     ],
     "xbox_joins": [
@@ -136918,7 +137206,68 @@
         "reason": "the box at the end of the second ATC row (the other-code row); the model: other_selected"
       }
     ],
-    "derived_joins": [],
+    "derived_joins": [
+      {
+        "writer_key": "derived:rate_whole:p2c30",
+        "html_id": "p2c30",
+        "op": {
+          "type": "whole",
+          "source": "frm1702MX:txtPg2Pt4I34SpecialTaxRate"
+        },
+        "printed": "Schedule 1 item 4 Special Tax Rate, column B (whole)",
+        "reason": "the whole box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+      },
+      {
+        "writer_key": "derived:rate_tenths:p2c32",
+        "html_id": "p2c32",
+        "op": {
+          "type": "tenths",
+          "source": "frm1702MX:txtPg2Pt4I34SpecialTaxRate"
+        },
+        "printed": "Schedule 1 item 4 Special Tax Rate, column B (tenths)",
+        "reason": "the tenths box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+      },
+      {
+        "writer_key": "derived:rate_whole:p2c146",
+        "html_id": "p2c146",
+        "op": {
+          "type": "whole",
+          "source": "frm1702MX:txtPg2Sc2It14B"
+        },
+        "printed": "Schedule 2 item 14 Applicable Income Tax Rate, column B (whole)",
+        "reason": "the whole box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+      },
+      {
+        "writer_key": "derived:rate_tenths:p2c148",
+        "html_id": "p2c148",
+        "op": {
+          "type": "tenths",
+          "source": "frm1702MX:txtPg2Sc2It14B"
+        },
+        "printed": "Schedule 2 item 14 Applicable Income Tax Rate, column B (tenths)",
+        "reason": "the tenths box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+      },
+      {
+        "writer_key": "derived:rate_whole:p2c151",
+        "html_id": "p2c151",
+        "op": {
+          "type": "whole",
+          "source": "frm1702MX:txtPg2Sc2It14C"
+        },
+        "printed": "Schedule 2 item 14 Applicable Income Tax Rate, column C (whole)",
+        "reason": "the whole box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+      },
+      {
+        "writer_key": "derived:rate_tenths:p2c153",
+        "html_id": "p2c153",
+        "op": {
+          "type": "tenths",
+          "source": "frm1702MX:txtPg2Sc2It14C"
+        },
+        "printed": "Schedule 2 item 14 Applicable Income Tax Rate, column C (tenths)",
+        "reason": "the tenths box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+      }
+    ],
     "rewrites": [],
     "not_joined": [
       {
@@ -137038,86 +137387,6 @@
         "reason": "attach authorization letter line: no layout key"
       },
       {
-        "html_id": "p2c30",
-        "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-      },
-      {
-        "html_id": "p2c32",
-        "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-      },
-      {
-        "html_id": "p2c36",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c37",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c38",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c41",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c42",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c43",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c46",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c47",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c48",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c50",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c51",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c52",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c55",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c56",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c57",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c60",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c61",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
-        "html_id": "p2c62",
-        "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-      },
-      {
         "html_id": "p2c126",
         "reason": "Schedule 2 \"OR\" line under item 11 (Sec 27(A) and 28(A)(1) alternative): no layout key for this line; left blank"
       },
@@ -137132,134 +137401,6 @@
       {
         "html_id": "p2c129",
         "reason": "Schedule 2 \"OR\" line under item 11 (Sec 27(A) and 28(A)(1) alternative): no layout key for this line; left blank"
-      },
-      {
-        "html_id": "p2c146",
-        "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-      },
-      {
-        "html_id": "p2c148",
-        "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-      },
-      {
-        "html_id": "p2c151",
-        "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-      },
-      {
-        "html_id": "p2c153",
-        "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-      },
-      {
-        "html_id": "p3c189",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c190",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c191",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c192",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c195",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c196",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c197",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c198",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c201",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c202",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c203",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c204",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c207",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c208",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c209",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p3c210",
-        "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-      },
-      {
-        "html_id": "p4c120",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c121",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c122",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c123",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c125",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c126",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c127",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c128",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c130",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c131",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c132",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-      },
-      {
-        "html_id": "p4c133",
-        "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
       }
     ]
   }

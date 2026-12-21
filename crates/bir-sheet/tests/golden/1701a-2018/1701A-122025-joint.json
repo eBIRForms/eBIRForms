@@ -2,9 +2,7 @@
   "schema_version": 1,
   "slug": "1701a-2018",
   "sample": "1701A-122025-joint",
-  "unprinted_keys": [
-    "frm1701A:txtSpouseBranchCode"
-  ],
+  "unprinted_keys": [],
   "cells": {
     "p1c101": {
       "text": "   56848",
