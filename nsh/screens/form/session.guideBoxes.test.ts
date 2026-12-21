@@ -60,17 +60,28 @@ function strayUnder(rect: { x: number; y: number; w: number; h: number }, own: S
   });
 }
 
+/** A call into JS has a CPU budget, so a long sweep (1701) hands the turn back every 100 ms, on any machine's speed. */
+let resumedAt = Date.now();
+async function breathe(): Promise<void> {
+  if (Date.now() - resumedAt < 100) return;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  resumedAt = Date.now();
+}
+
 /** Hovers every printed box of every page of `code` and lists each guide box that covers a printed box not its own. */
 async function strayGuideBoxes(s: FormSession, code: string): Promise<{ drawn: number; stray: string[] }> {
   let drawn = 0;
   const stray: string[] = [];
   for (const [index, cells] of pagesOf(code).entries()) {
-    // A page at a time, so a form with many boxes (1701) never holds the runner in one long call.
-    await new Promise((resolve) => setTimeout(resolve, 0));
     const page = previewPage(cells);
-    const groupOf = new Map(page.cells.map((c) => [c, s.resolvePreviewCell(c.id, c.writerKey)?.groupId]));
+    const groupOf = new Map<SheetCell, string | undefined>();
+    for (const cell of page.cells) {
+      await breathe();
+      groupOf.set(cell, s.resolvePreviewCell(cell.id, cell.writerKey)?.groupId);
+    }
     const seen = new Set<string>();
     for (const cell of page.cells) {
+      await breathe();
       if (seen.has(groupOf.get(cell) ?? "")) continue;
       const hit = computeHit({ x: cell.x + cell.w / 2, y: cell.y + cell.h / 2 }, page, SIZE, code);
       if (!hit || seen.has(hit.groupId)) continue;
