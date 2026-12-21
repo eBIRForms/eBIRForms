@@ -289,6 +289,7 @@ function TypedBox(props: { p: FieldInput }) {
             error={p.box.message?.() || p.box.invalid()}
             placeholder={p.placeholder}
             inputRef={(ref) => giveFocus(p, ref)}
+            whole={p.field.e === "digits"}
           />
         </If>
       }
@@ -312,6 +313,7 @@ function TypedBox(props: { p: FieldInput }) {
         width={widthOf(p)}
         error={p.box.message?.() || p.box.invalid()}
         whole={!!p.field.w}
+        entry={p.field.e}
         prefix={kind() === "num" ? "" : undefined}
         negative
         unroundedOnLeave={/^frm1800v2018:txtDeductionAmount(?:28|29|30|31|32)$/.test(p.field.k)}
