@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::{
     PX_PER_PT, VALUE_INK_CLEAR_PT, ink_over_baseline, ink_under_baseline, line_over,
-    line_under_box, placed_values, row_lines, value_baseline,
+    line_under_box, placed_values, row_lines, value_baseline, value_baseline_before_rounding,
 };
 use crate::model::{FilledCell, FilledSheet, FlowPlacement, RuleData, TextData};
 
@@ -114,7 +114,8 @@ const VALUES_IN_ROWS_TOO_LOW: &str = "2550Q-122025Q1-schedules p2 p2c187: 0.24 p
 
 /// The rows raised clear of the line under them, by name: sample, page or
 /// strip, and the raise in hundredths of a point with the cells it moves. A
-/// raise is less than one pixel, and the top ink of a raised value stays in
+/// raised value stands less than one pixel above its exact place (the grid
+/// puts it up to a pixel under it), and the top ink of a raised value stays in
 /// its box and the floor under the line over it.
 #[test]
 fn the_rows_raised_clear_of_their_lines_are_these() {
@@ -139,7 +140,15 @@ fn the_rows_raised_clear_of_their_lines_are_these() {
                     let ceiling = line_over(&lines, &cell.cell).map_or(cell.cell.y, |line| {
                         (line + VALUE_INK_CLEAR_PT).max(cell.cell.y)
                     });
-                    if raise < 0.0 || raise >= 1.0 / PX_PER_PT || top_ink < ceiling - 1e-6 {
+                    let exact = value_baseline_before_rounding(
+                        &text.face,
+                        text.size,
+                        text.line_height,
+                        text.y,
+                        text.h,
+                    );
+                    let over_exact = exact - value_baseline(text);
+                    if raise < 0.0 || over_exact >= 1.0 / PX_PER_PT || top_ink < ceiling - 1e-6 {
                         out_of_bounds.push(format!(
                             "{label}: raised {raise:.2} pt, top ink {top_ink:.2}, ceiling {ceiling:.2}"
                         ));
@@ -169,40 +178,80 @@ fn the_rows_raised_clear_of_their_lines_are_these() {
     assert!(found == expected, "the raised rows:\n{}", found.join("\n"));
 }
 
-const RAISED_ROWS: &str =
-    "1801-06052025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
+const RAISED_ROWS: &str = "1801-06052025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
     1801-06052025 p2 +9: p2c182 p2c183
     1801-06052025 p2 +10: p2c189 p2c190 p2c191
     1801-06052025 p2 +16: p2c124 p2c125
     1801-06052025 p2 +17: p2c245 p2c246
     1801-06052025 p2 +35: p2c230 p2c231 p2c236 p2c237
     1801-06052025 p2 +56: p2c97 p2c98 p2c99 p2c100 p2c101 p2c102
-    1801-09152025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
-    1801-09152025 p2 +9: p2c182 p2c183
-    1801-09152025 p2 +10: p2c189 p2c190 p2c191
-    1801-09152025 p2 +13: p2c119 p2c120 p2c121 p2c122
-    1801-09152025 p2 +16: p2c124 p2c125
-    1801-09152025 p2 +17: p2c245 p2c246
-    1801-09152025 p2 +34: p2c224 p2c225 p2c226 p2c227 p2c228
-    1801-09152025 p2 +35: p2c230 p2c231 p2c236 p2c237
+    1801-09152025 p2 +0: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
+    1801-09152025 p2 +5: p2c182 p2c183
+    1801-09152025 p2 +6: p2c189 p2c190 p2c191
+    1801-09152025 p2 +9: p2c119+1-1 p2c120+1-1 p2c121+1-1 p2c122+1-1
+    1801-09152025 p2 +12: p2c124 p2c125
+    1801-09152025 p2 +36: p2c119 p2c120 p2c121 p2c122
+    1801-09152025 p2 +54: p2c192 p2c193 p2c194
     1801-09152025 p2 +56: p2c97 p2c98 p2c99 p2c100 p2c101 p2c102
-    1801-09152025 page-continuation-s0-p0 +62: page-continuation-s0-p0-total-p2c124
-    1801-09152025 page-continuation-s1-p0 +31: page-continuation-s1-p0-total-p2c196
-    1801-09162025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
-    1801-09162025 p2 +9: p2c182 p2c183
-    1801-09162025 p2 +10: p2c189 p2c190 p2c191
-    1801-09162025 p2 +13: p2c119 p2c120 p2c121 p2c122
-    1801-09162025 p2 +16: p2c124 p2c125
-    1801-09162025 p2 +17: p2c245 p2c246
-    1801-09162025 p2 +34: p2c224 p2c225 p2c226 p2c227 p2c228
-    1801-09162025 p2 +35: p2c230 p2c231 p2c236 p2c237
-    1801-09162025 p2 +40: p2c146 p2c147 p2c148 p2c149 p2c150 p2c151 p2c152 p2c153 p2c154
-    1801-09162025 p2 +56: p2c97 p2c98 p2c99 p2c100 p2c101 p2c102
+    1801-09152025 p3 +0: p2c210 p2c211
+    1801-09152025 p3 +22: p2c245 p2c246
+    1801-09152025 p3 +39: p2c224 p2c225 p2c226 p2c227 p2c228
+    1801-09152025 p3 +40: p2c230 p2c231 p2c236 p2c237
+    1801-09152025 p3 +57: p2c203 p2c204 p2c205
+    1801-09152025 p3 +66: p2c219 p2c220 p2c221 p2c222 p2c223
+    1801-09152025 p3 +78: p2c196 p2c197
+    1801-09162025 p2 +0: p2c119 p2c120 p2c121 p2c122
+    1801-09162025 p2 +3: p2c119+5-11 p2c120+5-11 p2c121+5-11 p2c122+5-11
+    1801-09162025 p2 +4: p2c103+6-17 p2c104+6-17 p2c105+6-17 p2c106+6-17 p2c107+6-17
+    1801-09162025 p2 +5: p2c103+6-4 p2c104+6-4 p2c105+6-4 p2c106+6-4 p2c107+6-4
+    1801-09162025 p2 +9: p2c119+5-8 p2c120+5-8 p2c121+5-8 p2c122+5-8
+    1801-09162025 p2 +10: p2c103+6-14 p2c104+6-14 p2c105+6-14 p2c106+6-14 p2c107+6-14
+    1801-09162025 p2 +11: p2c103+6-1 p2c104+6-1 p2c105+6-1 p2c106+6-1 p2c107+6-1
+    1801-09162025 p2 +15: p2c119+5-5 p2c120+5-5 p2c121+5-5 p2c122+5-5
+    1801-09162025 p2 +16: p2c103+6-11 p2c104+6-11 p2c105+6-11 p2c106+6-11 p2c107+6-11
+    1801-09162025 p2 +18: p2c119+5-16 p2c120+5-16 p2c121+5-16 p2c122+5-16
+    1801-09162025 p2 +21: p2c119+5-2 p2c120+5-2 p2c121+5-2 p2c122+5-2
+    1801-09162025 p2 +22: p2c103+6-8 p2c104+6-8 p2c105+6-8 p2c106+6-8 p2c107+6-8
+    1801-09162025 p2 +24: p2c119+5-13 p2c120+5-13 p2c121+5-13 p2c122+5-13
+    1801-09162025 p2 +27: p2c103+6-18 p2c104+6-18 p2c105+6-18 p2c106+6-18 p2c107+6-18
+    1801-09162025 p2 +28: p2c103+6-5 p2c104+6-5 p2c105+6-5 p2c106+6-5 p2c107+6-5
+    1801-09162025 p2 +30: p2c119+5-10 p2c120+5-10 p2c121+5-10 p2c122+5-10
+    1801-09162025 p2 +33: p2c103+6-15 p2c104+6-15 p2c105+6-15 p2c106+6-15 p2c107+6-15
+    1801-09162025 p2 +34: p2c103+6-2 p2c104+6-2 p2c105+6-2 p2c106+6-2 p2c107+6-2
+    1801-09162025 p2 +36: p2c119+5-7 p2c120+5-7 p2c121+5-7 p2c122+5-7
+    1801-09162025 p2 +39: p2c119+5-18 p2c120+5-18 p2c121+5-18 p2c122+5-18 p2c103+6-12 p2c104+6-12 p2c105+6-12 p2c106+6-12 p2c107+6-12
+    1801-09162025 p2 +42: p2c119+5-4 p2c120+5-4 p2c121+5-4 p2c122+5-4
+    1801-09162025 p2 +45: p2c119+5-15 p2c120+5-15 p2c121+5-15 p2c122+5-15 p2c103+6-9 p2c104+6-9 p2c105+6-9 p2c106+6-9 p2c107+6-9
+    1801-09162025 p2 +48: p2c119+5-1 p2c120+5-1 p2c121+5-1 p2c122+5-1
+    1801-09162025 p2 +50: p2c103+6-19 p2c104+6-19 p2c105+6-19 p2c106+6-19 p2c107+6-19
+    1801-09162025 p2 +51: p2c119+5-12 p2c120+5-12 p2c121+5-12 p2c122+5-12 p2c103+6-6 p2c104+6-6 p2c105+6-6 p2c106+6-6 p2c107+6-6
+    1801-09162025 p2 +56: p2c97 p2c98 p2c99 p2c100 p2c101 p2c102 p2c103+6-16 p2c104+6-16 p2c105+6-16 p2c106+6-16 p2c107+6-16
+    1801-09162025 p2 +57: p2c103+6-3 p2c104+6-3 p2c105+6-3 p2c106+6-3 p2c107+6-3
+    1801-09162025 p2 +62: p2c103+6-13 p2c104+6-13 p2c105+6-13 p2c106+6-13 p2c107+6-13
     1801-09162025 p2 +63: p2c103 p2c104 p2c105 p2c106 p2c107 p2c108
-    1801-09162025 page-continuation-s0-p0 +8: page-continuation-s0-p0-total-p2c124
-    1801-09162025 page-continuation-s1-p0 +9: page-continuation-s1-p0-total-p2c124
-    1801-09162025 page-continuation-s2-p0 +36: page-continuation-s2-p0-total-p2c196
-    1801-09162025 page-continuation-s3-p0 +24: page-continuation-s3-p0-total-p2c196
+    1801-09162025 p2 +68: p2c103+6-10 p2c104+6-10 p2c105+6-10 p2c106+6-10 p2c107+6-10
+    1801-09162025 p3 +10: p2c230 p2c231 p2c236 p2c237
+    1801-09162025 p3 +14: p2c182 p2c183
+    1801-09162025 p3 +15: p2c189 p2c190 p2c191
+    1801-09162025 p3 +18: p2c196 p2c197
+    1801-09162025 p3 +21: p2c219 p2c220 p2c221 p2c222 p2c223
+    1801-09162025 p3 +30: p2c146+4-5 p2c147+4-5 p2c148+4-5 p2c149+4-5 p2c151+4-5 p2c152+4-5 p2c153+4-5 p2c154+4-5
+    1801-09162025 p3 +33: p2c156 p2c157 p2c146+4-3 p2c147+4-3 p2c148+4-3 p2c149+4-3 p2c151+4-3 p2c152+4-3 p2c153+4-3 p2c154+4-3
+    1801-09162025 p3 +36: p2c167 p2c168 p2c169 p2c170 p2c171 p2c172 p2c173 p2c224+0-4 p2c225+0-4 p2c226+0-4 p2c227+0-4 p2c228+0-4 p2c146+4-1 p2c147+4-1 p2c148+4-1 p2c149+4-1 p2c151+4-1 p2c152+4-1 p2c153+4-1 p2c154+4-1
+    1801-09162025 p3 +39: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145 p2c206+1-3 p2c207+1-3 p2c208+1-3
+    1801-09162025 p3 +41: p2c261
+    1801-09162025 p3 +42: p2c224+0-1 p2c225+0-1 p2c226+0-1 p2c227+0-1 p2c228+0-1
+    1801-09162025 p3 +51: p2c124 p2c125
+    1801-09162025 p3 +60: p2c206+1-5 p2c207+1-5 p2c208+1-5
+    1801-09162025 p3 +63: p2c192 p2c193 p2c194 p2c224+0-3 p2c225+0-3 p2c226+0-3 p2c227+0-3 p2c228+0-3
+    1801-09162025 p3 +66: p2c206+1-2 p2c207+1-2 p2c208+1-2
+    1801-09162025 p3 +67: p2c245 p2c246
+    1801-09162025 p3 +69: p2c224 p2c225 p2c226 p2c227 p2c228 p2c146+4-4 p2c147+4-4 p2c148+4-4 p2c149+4-4 p2c151+4-4 p2c152+4-4 p2c153+4-4 p2c154+4-4
+    1801-09162025 p3 +72: p2c146+4-2 p2c147+4-2 p2c148+4-2 p2c149+4-2 p2c151+4-2 p2c152+4-2 p2c153+4-2 p2c154+4-2
+    1801-09162025 p3 +75: p2c146 p2c147 p2c148 p2c149 p2c150 p2c151 p2c152 p2c153 p2c154
+    1801-09162025 p3 +84: p2c224+0-5 p2c225+0-5 p2c226+0-5 p2c227+0-5 p2c228+0-5
+    1801-09162025 p3 +87: p2c206+1-4 p2c207+1-4 p2c208+1-4
+    1801-09162025 p3 +90: p2c224+0-2 p2c225+0-2 p2c226+0-2 p2c227+0-2 p2c228+0-2
     2307-column-derived:payee_signature_line p1 +15: p1c193
     2307-column-derived:payor_signature_line p1 +18: p1c127
     2550M-062022 p1 +11: p1c77

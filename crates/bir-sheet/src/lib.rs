@@ -20,6 +20,7 @@ pub mod derived;
 mod error;
 pub mod fill;
 pub mod flow;
+mod grow;
 mod json_validate;
 mod metrics;
 mod model;
@@ -31,6 +32,8 @@ pub mod raster;
 mod rule6;
 pub mod validate;
 
+#[cfg(test)]
+mod grow_tests;
 #[cfg(test)]
 mod p2b_safety_tests;
 

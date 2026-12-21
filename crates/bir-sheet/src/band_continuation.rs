@@ -1719,7 +1719,7 @@ fn ordinal_text_data(template: &TextData, row_number: usize, dy: f64) -> TextDat
     text
 }
 
-fn detect_page_header_bottom(page: &FormPageData, first_band_y: f64) -> f64 {
+pub(crate) fn detect_page_header_bottom(page: &FormPageData, first_band_y: f64) -> f64 {
     let first_section_y = page
         .captions
         .iter()
@@ -3181,7 +3181,6 @@ mod continued_heading_tests {
     fn a_continued_heading_never_runs_into_a_caption_on_its_line() {
         let mut headings = 0usize;
         let mut hits = Vec::new();
-        let mut continued_2000 = 0usize;
         for sample in bir_sheet_test_fixtures::print_map_samples() {
             let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
             let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
@@ -3192,9 +3191,6 @@ mod continued_heading_tests {
                     .filter(|caption| caption.text.contains("(continued)"))
                 {
                     headings += 1;
-                    if sample.sample == "2000-062025" {
-                        continued_2000 += 1;
-                    }
                     let (start, end) = extent(heading);
                     let hit = strip.captions.iter().find(|other| {
                         if std::ptr::eq(*other, heading)
@@ -3217,10 +3213,6 @@ mod continued_heading_tests {
             }
         }
         assert!(headings > 0, "the samples continue some headings");
-        assert!(
-            continued_2000 > 0,
-            "the 2000 sample continues its schedule headings beside their notes"
-        );
         assert!(
             hits.is_empty(),
             "{} continued headings collide:\n{}",

@@ -233,15 +233,22 @@ pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
-    let output = fill_pages(data, fields)?;
+    // Added rows print inside their own table: the sheet grows by them
+    // before it is filled.
+    let grown = crate::grow::grow_sheet(data, fields);
+    let (sheet, grown_headings) = match &grown {
+        Some(grown) => (&grown.data, &grown.headings),
+        None => (data, &BTreeSet::new()),
+    };
+    let output = fill_pages(sheet, fields)?;
     let mut filled = output.sheet;
     let mut truncated_entries = output.truncated_entries;
-    crate::rule6::apply_rule6_specify_bands(data, &mut filled, fields, &mut truncated_entries);
-    centre_x_marks(data, &mut filled);
+    crate::rule6::apply_rule6_specify_bands(sheet, &mut filled, fields, &mut truncated_entries);
+    centre_x_marks(sheet, &mut filled);
     let entries = truncated_entries.clone();
-    append_continuation_strips(data, fields, &mut filled, truncated_entries)?;
+    append_continuation_strips(data, fields, &mut filled, truncated_entries, grown_headings)?;
     filled.validate()?;
-    validate_joined_values_reached(data, fields, &filled, &entries)?;
+    validate_joined_values_reached(sheet, fields, &filled, &entries)?;
     Ok(filled)
 }
 
@@ -368,9 +375,14 @@ fn append_continuation_strips(
     fields: &BTreeMap<String, String>,
     filled: &mut FilledSheet,
     fit_entries: Vec<crate::continuation::TruncatedEntry>,
+    grown_headings: &BTreeSet<String>,
 ) -> Result<(), SheetDataError> {
-    let report =
+    let mut report =
         crate::continuation::detect_overflow(data, fields).map_err(SheetDataError::Validation)?;
+    // A schedule whose added rows print in its own table prints nowhere else.
+    report
+        .schedules
+        .retain(|schedule| !grown_headings.contains(&schedule.heading));
     let Some(first_page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
         return Ok(());
     };

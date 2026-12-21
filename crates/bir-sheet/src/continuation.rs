@@ -5361,28 +5361,9 @@ mod page_side_tests {
 
     /// The continued columns of every sample for which the form's page gives
     /// no side, named by their runtime-row schedule: rows added in a popup
-    /// whose keys the page never prints (1700, 1702-EX), and the dates of
-    /// 1707A. An amount column prints on the right, any other by what it
-    /// holds.
+    /// whose keys the page never prints (1702-EX). An amount column prints
+    /// on the right, any other by what it holds.
     const UNREAD: &[(&str, &str, &str, &str)] = &[
-        ("1700-2025-others", "Schedule 1", "Branch Code", "Left"),
-        (
-            "1700-2025-others",
-            "Schedule 1",
-            "Compensation Income (Subject to Final/Other)",
-            "Right",
-        ),
-        (
-            "1700-2025-others",
-            "Schedule 1",
-            "Gross Compensation Income (Regular)",
-            "Right",
-        ),
-        ("1700-2025-others", "Schedule 1", "Name of Employer", "Left"),
-        ("1700-2025-others", "Schedule 1", "TIN (1)", "Left"),
-        ("1700-2025-others", "Schedule 1", "TIN (2)", "Left"),
-        ("1700-2025-others", "Schedule 1", "TIN (3)", "Left"),
-        ("1700-2025-others", "Schedule 1", "Tax Withheld", "Right"),
         (
             "1702EX-122025-popups",
             "Schedule 1 Item 17",
@@ -5432,30 +5413,6 @@ mod page_side_tests {
             "1702EX-122025-popups",
             "Schedule 3 Item 8",
             "Description",
-            "Left",
-        ),
-        (
-            "1707A-12312023",
-            "Schedule 1",
-            "(A) Date of Transaction (MM/DD/YYYY)",
-            "Left",
-        ),
-        (
-            "1707A-12312023",
-            "Schedule 2",
-            "(A) Date of Transaction (MM/DD/YYYY)",
-            "Left",
-        ),
-        (
-            "1707A-12312024",
-            "Schedule 1",
-            "(A) Date of Transaction (MM/DD/YYYY)",
-            "Left",
-        ),
-        (
-            "1707A-12312024",
-            "Schedule 2",
-            "(A) Date of Transaction (MM/DD/YYYY)",
             "Left",
         ),
     ];
@@ -5641,28 +5598,14 @@ mod page_side_tests {
             "{} columns of an extra sheet stand on another side than on the form's page:\n{apart:#?}",
             apart.len()
         );
-        // The shares of 2000-OT stand on the right as on its page; the
-        // shares and the certificate numbers of 1707, written from the left
-        // on its page, on the left.
+        // The amounts of 2200M stand on the right as on its page, its
+        // descriptions on the left.
         for named in [
+            column("2200M-03132025", "Schedule 1", "(A)", "Right", "Right"),
             column(
-                "2000OT-06162025",
-                "Schedule 1.B",
-                "Number of Shares Sold (b)",
-                "Right",
-                "Right",
-            ),
-            column(
-                "1707-08292025",
-                "Schedule 2",
-                "No. of Shares",
-                "Left",
-                "Left",
-            ),
-            column(
-                "1707-08292025",
-                "Schedule 2",
-                "Stock Certificate Number",
+                "2200M-03132025",
+                "Schedule 1",
+                "Description",
                 "Left",
                 "Left",
             ),
@@ -5900,7 +5843,7 @@ mod entries_table_tests {
                 }
             }
         }
-        assert!(checked > 500, "only {checked} lines were measured");
+        assert!(checked > 400, "only {checked} lines were measured");
         assert!(
             touching.is_empty(),
             "texts within the inner pad: {touching:#?}"
