@@ -1,0 +1,168 @@
+{
+ "v": 1,
+ "name": "e2e-form-guide-places-1702q-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "guide-on"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "scroll-01",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 1150,
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "settle-01",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "scroll-01"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "press-01-sched1-item1a",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 415,
+    "y": 183
+   },
+   "needs": [
+    "settle-01"
+   ]
+  },
+  {
+   "id": "wait-01-sched1-item1a",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-01-sched1-item1a"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-01-sched1-item1a-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-01-sched1-item1a"
+   ]
+  },
+  {
+   "id": "scroll-02",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 450,
+   "needs": [
+    "shot-01-sched1-item1a-print"
+   ]
+  },
+  {
+   "id": "settle-02",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "scroll-02"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "press-02-sched4-other-a",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 299,
+    "y": 1024
+   },
+   "needs": [
+    "settle-02"
+   ]
+  },
+  {
+   "id": "wait-02-sched4-other-a",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-02-sched4-other-a"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-02-sched4-other-a-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-02-sched4-other-a"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-02-sched4-other-a-print"
+   ]
+  }
+ ]
+}

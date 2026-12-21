@@ -650,12 +650,77 @@ export function computeHit(
   if (target.mode === "multi") {
     return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
   }
-  const rects = cells.map((c) => toDisplay(c));
-  const minX = Math.min(...rects.map((r) => r.x));
-  const minY = Math.min(...rects.map((r) => r.y));
-  const maxX = Math.max(...rects.map((r) => r.x + r.w));
-  const maxY = Math.max(...rects.map((r) => r.y + r.h));
-  return { groupId: target.groupId, target, rects: [{ key: `${target.groupId}-union`, x: minX, y: minY, w: maxX - minX, h: maxY - minY }] };
+  const others = (page.cells ?? []).filter((cell) => !cells.includes(cell));
+  const rects = guidePlaces(cells, others).map((place, idx) => {
+    const box = boundsOf(place.map(toDisplay));
+    return { key: idx === 0 ? `${target.groupId}-union` : `${target.groupId}-union-${idx}`, ...box };
+  });
+  return { groupId: target.groupId, target, rects };
+}
+
+/** The smallest rectangle round `rects`. */
+function boundsOf(rects: { x: number; y: number; w: number; h: number }[]): { x: number; y: number; w: number; h: number } {
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y };
+}
+
+/** Whether two rectangles share more than a hairline (1 pt each way): boxes that only touch do not overlap. */
+export function overlaps(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 1 && h > 1;
+}
+
+/** Whether two rectangles touch or overlap, give or take 2 pt (a comb's cells, a name over its second line). */
+function touches(a: SheetCell, b: SheetCell): boolean {
+  const gap = 2;
+  return a.x <= b.x + b.w + gap && b.x <= a.x + a.w + gap && a.y <= b.y + b.h + gap && b.y <= a.y + a.h + gap;
+}
+
+/**
+ * The places one field's or one table row's printed boxes sit in on a page, each drawn as one guide box. Boxes that
+ * touch are one place; two places are one box only when the rectangle round both covers no other printed box (a peso
+ * comb and its centavos). 1700's Schedule 1 row prints its name and TIN up top and its amounts in "Continuation of
+ * Schedule 1": two places, so two boxes, never one rectangle over the rows and headings between them. A box of
+ * `others` that a place's own box already overlaps does not keep places apart.
+ */
+export function guidePlaces(cells: SheetCell[], others: SheetCell[]): SheetCell[][] {
+  const places: SheetCell[][] = [];
+  const placed = new Set<number>();
+  for (let first = 0; first < cells.length; first++) {
+    if (placed.has(first)) continue;
+    placed.add(first);
+    const place = [cells[first]];
+    for (let at = 0; at < place.length; at++) {
+      for (let next = 0; next < cells.length; next++) {
+        if (!placed.has(next) && touches(place[at], cells[next])) {
+          placed.add(next);
+          place.push(cells[next]);
+        }
+      }
+    }
+    places.push(place);
+  }
+  const coversNothingElse = (place: SheetCell[]) => {
+    const box = boundsOf(place);
+    return !others.some((other) => overlaps(box, other) && !place.some((own) => overlaps(own, other)));
+  };
+  let joinedTwo = true;
+  while (joinedTwo) {
+    joinedTwo = false;
+    for (let a = 0; a < places.length && !joinedTwo; a++) {
+      for (let b = a + 1; b < places.length && !joinedTwo; b++) {
+        const joined = [...places[a], ...places[b]];
+        if (coversNothingElse(joined)) {
+          places[a] = joined;
+          places.splice(b, 1);
+          joinedTwo = true;
+        }
+      }
+    }
+  }
+  return places;
 }
 
 /**
