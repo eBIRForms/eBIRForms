@@ -13,10 +13,21 @@ use crate::continuation::{
 };
 use crate::model::{FilledSheet, FlowStripKind, RuleData, SheetData};
 
+/// How a value prints: as written, or as its digits (an amount, a date, a
+/// TIN), which its cells may group, punctuate or split.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Kind {
+    Text,
+    Digits,
+}
+
 /// One value of an added row, where the closing test looks for it.
 #[derive(Debug)]
 struct AddedValue {
     schedule: String,
+    /// The key the value is written under.
+    key: String,
+    kind: Kind,
     /// The added row's place among its schedule's added rows.
     row: usize,
     column: usize,
@@ -28,11 +39,27 @@ struct AddedValue {
     anchor_value: Option<String>,
 }
 
-/// A text value's own cells: neither an amount nor a date, so it prints as
-/// written.
-fn is_text(heading: &str, is_amount: bool) -> bool {
+/// A column's kind: an amount or a date prints as its digits, any other
+/// value as written.
+fn kind_of(heading: &str, is_amount: bool) -> Kind {
     let heading = heading.to_ascii_lowercase();
-    !is_amount && !heading.contains("date") && !heading.contains("month")
+    if is_amount || heading.contains("date") || heading.contains("month") {
+        Kind::Digits
+    } else {
+        Kind::Text
+    }
+}
+
+/// A date unique to its schedule, row and column: "MM/DD/YYYY", or
+/// "MM/YYYY" for a month.
+fn date_value(schedule: usize, row: usize, column: usize, month_only: bool) -> String {
+    let k = row * 5 + column;
+    let (month, day, year) = (k / 28 % 12 + 1, k % 28 + 1, 2026 - schedule);
+    if month_only {
+        format!("{:02}/{year}", k % 12 + 1)
+    } else {
+        format!("{month:02}/{day:02}/{year}")
+    }
 }
 
 /// The print key of every keyed cell of a sheet, by cell id.
@@ -117,19 +144,22 @@ fn added_fields(
                 } else if column.is_amount {
                     format!("{}.00", 10_000 + index * 1000 + row * 17 + column_index)
                 } else if heading.contains("month/s") || heading.contains("mm/yyyy") {
-                    "01/2026".to_string()
+                    date_value(index, row, column_index, true)
                 } else if heading.contains("date") || heading.contains("month") {
-                    format!("01/{:02}/2026", ((row + column_index) % 28) + 1)
+                    date_value(index, row, column_index, false)
                 } else {
                     format!("S{index}R{row:02}C{column_index}")
                 };
-                fields.insert(format!("{}{raw}", column.stem), value.clone());
-                if raw > last && is_text(&column.heading, column.is_amount) {
+                let key = format!("{}{raw}", column.stem);
+                fields.insert(key.clone(), value.clone());
+                if raw > last && column.stem != crate::continuation::SPLIT_RATE_STEM {
                     let printed = (column.start_idx..=column.end_idx)
                         .map(|idx| format!("{}{idx}", column.stem))
                         .collect();
                     added.push(AddedValue {
                         schedule: spec.heading.clone(),
+                        key,
+                        kind: kind_of(&column.heading, column.is_amount),
                         row: raw - last,
                         column: column_index,
                         value,
@@ -158,16 +188,14 @@ fn added_fields(
                 let value = if column.is_amount {
                     format!("{}.00", 50_000 + index * 1000 + n * 19 + column_index)
                 } else if heading.contains("month/s") || heading.contains("mm/yyyy") {
-                    "02/2026".to_string()
+                    date_value(index + 10, n, column_index, true)
                 } else if heading.contains("date") || heading.contains("month") {
-                    format!("02/{:02}/2026", (n % 28) + 1)
+                    date_value(index + 10, n, column_index, false)
                 } else {
                     format!("P{index}R{n:02}C{column_index}")
                 };
-                fields.insert(
-                    column.key_template.replace("{n}", &n.to_string()),
-                    value.clone(),
-                );
+                let key = column.key_template.replace("{n}", &n.to_string());
+                fields.insert(key.clone(), value.clone());
                 // The anchor cell the column prints in, when the print keys
                 // it as the screen does.
                 let anchor = rows
@@ -175,9 +203,11 @@ fn added_fields(
                     .iter()
                     .find(|(_, template)| *template == column.key_template)
                     .map(|(anchor, _)| anchor.to_string());
-                if let Some(anchor) = anchor.filter(|_| is_text(column.heading, column.is_amount)) {
+                if let Some(anchor) = anchor {
                     added.push(AddedValue {
                         schedule: definition.heading.to_string(),
+                        key,
+                        kind: kind_of(column.heading, column.is_amount),
                         row: n,
                         column: column_index,
                         value,
@@ -186,12 +216,31 @@ fn added_fields(
                     });
                 }
             }
-            // Print-only keys (1700's TIN and amounts from the print map).
-            for (_, template) in rows.print_cells {
+            // Print-only keys (1700's TIN and amounts from the print map),
+            // each a number of its own.
+            for (k, (anchor, template)) in rows.print_cells.iter().enumerate() {
                 let key = crate::added_rows::added_key(template, n);
-                fields
-                    .entry(key)
-                    .or_insert_with(|| format!("{}", 1_000 + n));
+                if fields.contains_key(&key) {
+                    continue;
+                }
+                let value = if template.contains("tin") {
+                    format!("12345{:04}{:05}", n, k)
+                } else {
+                    format!("{}", 70_000 + index * 1000 + n * 23 + k)
+                };
+                fields.insert(key.clone(), value.clone());
+                if template.starts_with("derived:") {
+                    added.push(AddedValue {
+                        schedule: definition.heading.to_string(),
+                        key,
+                        kind: Kind::Digits,
+                        row: n,
+                        column: definition.columns.len() + k,
+                        value,
+                        column_cells: cells_of(data, &keys, &BTreeSet::from([anchor.to_string()])),
+                        anchor_value: None,
+                    });
+                }
             }
         }
     }
@@ -224,6 +273,102 @@ fn places(filled: &FilledSheet, value: &str) -> Vec<(usize, usize, f64, f64, f64
         }
     }
     found
+}
+
+fn digits(text: &str) -> String {
+    text.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// The cell ids of the grown sheet that print each key, in join order.
+fn key_cells(grown: &SheetData) -> BTreeMap<String, Vec<String>> {
+    let joins = &grown.writer_cells;
+    let mut cells: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut add =
+        |key: &str, ids: Vec<String>| cells.entry(key.to_owned()).or_default().extend(ids);
+    for join in &joins.joins {
+        add(&join.writer_key, join.html_ids.clone());
+    }
+    for join in &joins.peso_joins {
+        add(&join.writer_key, join.html_ids.clone());
+    }
+    for join in &joins.xbox_joins {
+        add(&join.writer_key, join.html_ids.clone());
+    }
+    for join in &joins.money_joins {
+        for money in &join.cells {
+            let mut ids = vec![money.peso_html_id.clone()];
+            ids.extend(money.cent_html_id.clone());
+            ids.extend(money.decimal_html_id.clone());
+            add(&join.writer_key, ids);
+        }
+    }
+    for join in &joins.date_joins {
+        let mut ids = vec![join.mm_html_id.clone()];
+        ids.extend(join.dd_html_id.clone());
+        ids.push(join.yyyy_html_id.clone());
+        add(&join.writer_key, ids);
+    }
+    for join in &joins.derived_joins {
+        add(&join.writer_key, vec![join.html_id.clone()]);
+    }
+    for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
+        for cell in &page.cells {
+            if !cell.writer_key.is_empty() {
+                add(&cell.writer_key, vec![cell.id.clone()]);
+            }
+        }
+    }
+    cells
+}
+
+/// Where a value written as digits prints: the place of the first of its
+/// own cells, all on one page, which together print its digits (an amount
+/// may leave its cents out).
+fn digit_place(
+    filled: &FilledSheet,
+    ids: &[String],
+    value: &str,
+) -> Result<(usize, usize, f64, f64, f64), String> {
+    let mut found = Vec::new();
+    let mut printed = String::new();
+    for id in ids {
+        for (paper_index, paper) in filled.papers.iter().enumerate() {
+            for (page_index, page) in paper.pages.iter().enumerate() {
+                for cell in page.cells.iter().filter(|cell| &cell.cell.id == id) {
+                    if found.iter().any(
+                        |(_, _, _, _, _, seen): &(usize, usize, f64, f64, f64, String)| seen == id,
+                    ) {
+                        continue;
+                    }
+                    printed.extend(cell.runs.iter().map(|run| run.text.text.as_str()));
+                    found.push((
+                        paper_index,
+                        page_index,
+                        cell.cell.y,
+                        cell.cell.x,
+                        cell.cell.w,
+                        id.clone(),
+                    ));
+                }
+            }
+        }
+    }
+    let Some(&(paper, page, y, x, w, _)) = found.first() else {
+        return Err("prints in no cell of its own on the pages".to_owned());
+    };
+    if found
+        .iter()
+        .any(|place| (place.0, place.1) != (paper, page))
+    {
+        return Err("prints across pages".to_owned());
+    }
+    let whole = value.split('.').next().unwrap_or(value);
+    let shown = digits(&printed);
+    if shown == digits(value) || shown == digits(whole) {
+        Ok((paper, page, y, x, w))
+    } else {
+        Err(format!("prints {printed:?}"))
+    }
 }
 
 fn overflow_page_label(text: &str) -> bool {
@@ -270,7 +415,9 @@ fn grow_failures(
     let added: Vec<AddedValue> = added
         .into_iter()
         .filter(|value| {
-            on_pages(&value.value) || value.anchor_value.as_deref().is_none_or(on_pages)
+            value.kind == Kind::Digits
+                || on_pages(&value.value)
+                || value.anchor_value.as_deref().is_none_or(on_pages)
         })
         .collect();
     // A value too long for its cell is listed among the shortened entries,
@@ -293,6 +440,7 @@ fn grow_failures(
                         .as_deref()
                         .is_none_or(|anchor| !listed(anchor))
                 })
+                .filter(|value| value.kind == Kind::Text)
                 .filter(|value| strip.cells.iter().any(|cell| prints(cell, &value.value)));
             let count = on_strip.count();
             if strip.kind == FlowStripKind::Band || count > 0 {
@@ -303,19 +451,31 @@ fn grow_failures(
             }
         }
     }
+    let grown =
+        crate::grow::grow_sheet(data, &fields).map_or_else(|| data.clone(), |grown| grown.data);
+    let cells_by_key = key_cells(&grown);
     let mut last: BTreeMap<(String, usize), (usize, usize, f64)> = BTreeMap::new();
     for value in &added {
-        let found = places(&filled, &value.value);
-        let [(paper, page, y, x, w)] = found[..] else {
-            failures.push(format!(
-                "{slug} +{extra}: {} row {} column {} ({}) prints {} time(s) on the pages",
-                value.schedule,
-                value.row,
-                value.column,
-                value.value,
-                found.len()
-            ));
-            continue;
+        let place = match value.kind {
+            Kind::Text => match places(&filled, &value.value)[..] {
+                [place] => Ok(place),
+                ref found => Err(format!("prints {} time(s) on the pages", found.len())),
+            },
+            Kind::Digits => digit_place(
+                &filled,
+                cells_by_key.get(&value.key).map_or(&[][..], Vec::as_slice),
+                &value.value,
+            ),
+        };
+        let (paper, page, y, x, w) = match place {
+            Ok(place) => place,
+            Err(why) => {
+                failures.push(format!(
+                    "{slug} +{extra}: {} row {} column {} ({} = {}) {why}",
+                    value.schedule, value.row, value.column, value.key, value.value
+                ));
+                continue;
+            }
         };
         let key = (value.schedule.clone(), value.column);
         if let Some(before) = last.get(&key)
@@ -367,6 +527,9 @@ fn grow_failures(
             }
         }
     }
+    let (_, lifts) =
+        crate::ops::row_line_clearance_tests::lifts(&format!("{slug} +{extra}"), &filled);
+    failures.extend(lifts);
     failures.extend(guide_failures(
         slug,
         extra,
@@ -475,6 +638,66 @@ fn every_added_row_prints_inside_its_table() {
         "added rows outside their table ({} total):\n  - {}",
         failures.len(),
         failures.join("\n  - ")
+    );
+}
+
+/// A "(specify)" field that added rows push onto a lettered page keeps its
+/// Rule 6 band there: 2000-OT's Schedule 2 Others, pushed onto Page 2-A by
+/// Schedule 1.A's rows, prints its long text whole on that page.
+#[test]
+fn a_specify_field_pushed_onto_a_lettered_page_prints_its_long_text_there() {
+    let data = crate::embedded_sheet("2000-ot-2018").expect("embedded sheet");
+    let (mut fields, _) = added_fields(&data, 40, &mut BTreeSet::new());
+    let key = "frm2000OT:Sched2:txtOthers";
+    let words: Vec<String> = (1..=24).map(|n| format!("WORD{n:02}")).collect();
+    fields.insert(key.to_owned(), words.join(" "));
+    let filled = crate::fill_sheet(&data, &fields).expect("fill");
+    let mut on_pages = String::new();
+    let mut field_pages = BTreeSet::new();
+    for (paper_index, paper) in filled.papers.iter().enumerate() {
+        for (page_index, page) in paper.pages.iter().enumerate() {
+            for cell in &page.cells {
+                if cell.cell.writer_key == key {
+                    field_pages.insert((paper_index, page_index));
+                }
+                for run in &cell.runs {
+                    on_pages.push_str(&run.text.text);
+                    on_pages.push(' ');
+                }
+            }
+            for caption in &page.captions {
+                on_pages.push_str(&caption.text);
+                on_pages.push(' ');
+            }
+        }
+    }
+    let printed = data.papers[1].pages.len();
+    assert!(
+        !field_pages.is_empty()
+            && field_pages
+                .iter()
+                .all(|&(paper, page)| paper == 1 && page >= printed),
+        "the Others field prints on {field_pages:?}, not on a lettered page"
+    );
+    let missing: Vec<&String> = words
+        .iter()
+        .filter(|word| !on_pages.contains(word.as_str()))
+        .collect();
+    assert!(missing.is_empty(), "words left off the pages: {missing:?}");
+    let on_strips = filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .any(|strip| {
+            strip
+                .cells
+                .iter()
+                .flat_map(|cell| &cell.runs)
+                .any(|run| run.text.text.contains("WORD"))
+        });
+    assert!(
+        !on_strips,
+        "the Others text is continued on an additional sheet"
     );
 }
 

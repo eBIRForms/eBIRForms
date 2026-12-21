@@ -3242,7 +3242,7 @@ mod fill_areas;
 mod continued_row_tests;
 
 #[cfg(test)]
-mod row_line_clearance_tests;
+pub(crate) mod row_line_clearance_tests;
 
 #[cfg(test)]
 mod x_mark_tests;

@@ -5843,7 +5843,7 @@ mod entries_table_tests {
                 }
             }
         }
-        assert!(checked > 400, "only {checked} lines were measured");
+        assert_eq!(checked, 428, "lines measured");
         assert!(
             touching.is_empty(),
             "texts within the inner pad: {touching:#?}"

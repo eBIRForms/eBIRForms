@@ -112,11 +112,59 @@ const VALUES_IN_ROWS_TOO_LOW: &str = "2550Q-122025Q1-schedules p2 p2c187: 0.24 p
     2550Q-122025Q1-schedules p2 p2c238: -0.09 pt
     2550Q-122025Q1-schedules p2 p2c243: 0.24 pt";
 
+/// One value a fill lifts clear of the line under it: its frame (page or
+/// strip), the lift in hundredths of a point, and its cell.
+pub(crate) type Lift = (String, i64, String);
+
+/// The values of `filled` lifted clear of the line under them, and every
+/// lift out of bounds, named after `label`. A lifted value stands less than
+/// one pixel above its exact place (the grid puts it up to a pixel under
+/// it), and its top ink stays in its box and the floor under the line over
+/// it.
+pub(crate) fn lifts(label: &str, filled: &FilledSheet) -> (Vec<Lift>, Vec<String>) {
+    let (mut lifted, mut out_of_bounds) = (Vec::new(), Vec::new());
+    for (frame, cells, rules, matrix, top) in frames(filled) {
+        let lines = row_lines(rules);
+        let values = placed_values(cells, rules, matrix, top);
+        let unraised = placed_values(cells, &[], matrix, top);
+        for ((cell, runs), before) in cells.iter().zip(&values).zip(&unraised) {
+            for (text, before) in runs.iter().zip(before) {
+                let raise = before.anchor_y - text.anchor_y;
+                if raise == 0.0 {
+                    continue;
+                }
+                let top_ink = value_baseline(text) - ink_over_baseline(text);
+                let ceiling = line_over(&lines, &cell.cell).map_or(cell.cell.y, |line| {
+                    (line + VALUE_INK_CLEAR_PT).max(cell.cell.y)
+                });
+                let exact = value_baseline_before_rounding(
+                    &text.face,
+                    text.size,
+                    text.line_height,
+                    text.y,
+                    text.h,
+                );
+                let over_exact = exact - value_baseline(text);
+                if raise < 0.0 || over_exact >= 1.0 / PX_PER_PT || top_ink < ceiling - 1e-6 {
+                    out_of_bounds.push(format!(
+                        "{label} {frame} {}: raised {raise:.2} pt, {over_exact:.2} pt over its exact place, top ink {top_ink:.2}, ceiling {ceiling:.2}",
+                        cell.cell.id
+                    ));
+                }
+                lifted.push((
+                    frame.clone(),
+                    (raise * 100.0).round() as i64,
+                    cell.cell.id.clone(),
+                ));
+            }
+        }
+    }
+    (lifted, out_of_bounds)
+}
+
 /// The rows raised clear of the line under them, by name: sample, page or
-/// strip, and the raise in hundredths of a point with the cells it moves. A
-/// raised value stands less than one pixel above its exact place (the grid
-/// puts it up to a pixel under it), and the top ink of a raised value stays in
-/// its box and the floor under the line over it.
+/// strip, and the raise in hundredths of a point with the cells it moves,
+/// every raise within the bounds of [lifts].
 #[test]
 fn the_rows_raised_clear_of_their_lines_are_these() {
     // (sample, frame, raise) -> cells
@@ -125,45 +173,14 @@ fn the_rows_raised_clear_of_their_lines_are_these() {
     for sample in bir_sheet_test_fixtures::print_map_samples() {
         let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
         let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
-        for (frame, cells, rules, matrix, top) in frames(&filled) {
-            let lines = row_lines(rules);
-            let values = placed_values(cells, rules, matrix, top);
-            let unraised = placed_values(cells, &[], matrix, top);
-            for ((cell, runs), before) in cells.iter().zip(&values).zip(&unraised) {
-                for (text, before) in runs.iter().zip(before) {
-                    let raise = before.anchor_y - text.anchor_y;
-                    if raise == 0.0 {
-                        continue;
-                    }
-                    let label = format!("{} {frame} {}", sample.sample, cell.cell.id);
-                    let top_ink = value_baseline(text) - ink_over_baseline(text);
-                    let ceiling = line_over(&lines, &cell.cell).map_or(cell.cell.y, |line| {
-                        (line + VALUE_INK_CLEAR_PT).max(cell.cell.y)
-                    });
-                    let exact = value_baseline_before_rounding(
-                        &text.face,
-                        text.size,
-                        text.line_height,
-                        text.y,
-                        text.h,
-                    );
-                    let over_exact = exact - value_baseline(text);
-                    if raise < 0.0 || over_exact >= 1.0 / PX_PER_PT || top_ink < ceiling - 1e-6 {
-                        out_of_bounds.push(format!(
-                            "{label}: raised {raise:.2} pt, top ink {top_ink:.2}, ceiling {ceiling:.2}"
-                        ));
-                    }
-                    let cells = raised
-                        .entry((
-                            sample.sample.clone(),
-                            frame.clone(),
-                            (raise * 100.0).round() as i64,
-                        ))
-                        .or_default();
-                    if !cells.contains(&cell.cell.id) {
-                        cells.push(cell.cell.id.clone());
-                    }
-                }
+        let (lifted, faults) = lifts(&sample.sample, &filled);
+        out_of_bounds.extend(faults);
+        for (frame, raise, cell) in lifted {
+            let cells = raised
+                .entry((sample.sample.clone(), frame, raise))
+                .or_default();
+            if !cells.contains(&cell) {
+                cells.push(cell);
             }
         }
     }

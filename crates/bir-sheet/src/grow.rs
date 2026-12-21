@@ -19,7 +19,8 @@ use serde_json::Value;
 
 use crate::added_rows::{added_key, added_rows_on_sheet};
 use crate::model::{
-    CellData, FormPageData, InputData, RuleData, SheetData, SheetPaperData, TextData,
+    CellData, FormPageData, InputData, Rule6FieldData, Rule6LayoutBandData, Rule6PageLayoutData,
+    RuleData, SheetData, SheetPaperData, TextData,
 };
 
 /// Whether a page the added rows push onto prints the source page's barcode
@@ -661,11 +662,18 @@ fn grow_slice(
         }
     }
     if let Some(layout) = &mut page.rule6_layout {
+        // The page's trailing space takes the added rows: its top moves
+        // down, its bottom stays.
         for band in &mut layout.bands {
+            let trailing = band.kind == TRAILING_SPACE;
             if band.y0 >= bottom - 0.5 {
                 band.y0 += grow;
-                band.y1 += grow;
-            } else if band.y1 > bottom - 0.5 {
+                band.y1 = if trailing {
+                    band.y1.max(band.y0 + 1.0)
+                } else {
+                    band.y1 + grow
+                };
+            } else if band.y1 > bottom - 0.5 && !trailing {
                 band.y1 += grow;
             }
         }
@@ -1049,7 +1057,12 @@ fn paginate(
         // Values snap to whole pixels counted from the top of the printed
         // document: the moved rows keep the pixel phase they had on their own
         // page, so every value stands in its row as it stood there.
-        let phase = ((overflow + 1) as f64 * paper_height * PX_PER_UNIT).fract();
+        // The new page starts `overflow + 1` pages of this paper below its
+        // source page, each as tall as the paper (as the print engine stacks
+        // them); the rows move by the fraction of a pixel that offset leaves,
+        // whatever the height.
+        let offset = (overflow + 1) as f64 * paper_height;
+        let phase = (offset * PX_PER_UNIT).fract();
         let dy = (((header_end + room - cut) * PX_PER_UNIT - phase).ceil() + phase) / PX_PER_UNIT;
         let top = cut + dy;
         if let Some((heading_top, heading_bottom)) = heading {
@@ -1120,22 +1133,16 @@ fn paginate(
         let (stay, go): (Vec<_>, Vec<_>) =
             page.cells.drain(..).partition(|cell| cell.y < cut - 0.3);
         page.cells = stay;
+        let moved: BTreeSet<String> = go.iter().map(|cell| cell.id.clone()).collect();
         cells.extend(go.into_iter().map(|mut cell| {
             shift_cell(&mut cell, dy);
             cell
         }));
-        if let Some(layout) = &mut page.rule6_layout {
-            layout.bands.retain(|band| band.y0 < cut - 0.3);
-            for band in &mut layout.bands {
-                band.y1 = band.y1.min(cut);
-            }
-            layout
-                .rule6_fields
-                .retain(|field| field.insert_after_y < cut - 0.3);
-            if layout.bands.is_empty() || layout.rule6_fields.is_empty() {
-                page.rule6_layout = None;
-            }
-        }
+        let new_layout = page.rule6_layout.take().and_then(|layout| {
+            let (kept, carried) = split_rule6(layout, &moved, cut, dy, top, source.height, &suffix);
+            page.rule6_layout = kept;
+            carried
+        });
         let new_page = FormPageData {
             width: source.width,
             height: source.height,
@@ -1144,7 +1151,7 @@ fn paginate(
             captions: texts,
             cells,
             bands: Vec::new(),
-            rule6_layout: None,
+            rule6_layout: new_layout,
         };
         data.papers[paper_index].pages.insert(index + 1, new_page);
         join_copies(data, &renamed);
@@ -1243,6 +1250,95 @@ fn renumber_copies(papers: &mut [SheetPaperData]) {
 }
 
 /// Renumbers every Rule 6 layout after pages were added.
+/// The Rule 6 band kind that takes what a page grows by.
+const TRAILING_SPACE: &str = "trailing_space";
+
+/// A page's Rule 6 layout cut at `cut`: the part that stays, with trailing
+/// space from the cut down, and the part that goes with the cells in
+/// `moved` onto the next page, moved by `dy` under its header (which ends at
+/// `top`), with trailing space down to `height`. A part with no field is
+/// `None`.
+fn split_rule6(
+    layout: Rule6PageLayoutData,
+    moved: &BTreeSet<String>,
+    cut: f64,
+    dy: f64,
+    top: f64,
+    height: f64,
+    suffix: &str,
+) -> (Option<Rule6PageLayoutData>, Option<Rule6PageLayoutData>) {
+    let trailing = |id: String, y0: f64| Rule6LayoutBandData {
+        id,
+        kind: TRAILING_SPACE.to_owned(),
+        y0,
+        y1: height.max(y0 + 1.0),
+        min_height_pt: None,
+    };
+    let mut kept_bands: Vec<Rule6LayoutBandData> = layout
+        .bands
+        .iter()
+        .filter(|band| band.y0 < cut - 0.3 && band.kind != TRAILING_SPACE)
+        .cloned()
+        .map(|mut band| {
+            band.y1 = band.y1.min(cut);
+            band
+        })
+        .collect();
+    kept_bands.push(trailing(format!("grow{suffix}-kept"), cut));
+    let mut carried_bands = vec![Rule6LayoutBandData {
+        id: format!("grow{suffix}-header"),
+        kind: "page_header".to_owned(),
+        y0: 0.0,
+        y1: top,
+        min_height_pt: None,
+    }];
+    carried_bands.extend(
+        layout
+            .bands
+            .iter()
+            .filter(|band| band.y1 > cut + 0.3 && band.kind != TRAILING_SPACE)
+            .map(|band| Rule6LayoutBandData {
+                id: format!("{}{suffix}", band.id),
+                y0: band.y0.max(cut) + dy,
+                y1: band.y1 + dy,
+                ..band.clone()
+            }),
+    );
+    let end = carried_bands.iter().map(|band| band.y1).fold(top, f64::max);
+    carried_bands.push(trailing(format!("grow{suffix}-trailing"), end));
+    // A field goes with its cell, and points at the band it now lies in.
+    let within = |bands: &[Rule6LayoutBandData], y: f64| {
+        bands
+            .iter()
+            .find(|band| band.y0 <= y && y < band.y1)
+            .or(bands.last())
+            .map_or_else(String::new, |band| band.id.clone())
+    };
+    let page = layout.page;
+    let (mut kept_fields, mut carried_fields) = (Vec::new(), Vec::new());
+    for mut field in layout.rule6_fields {
+        if moved.contains(&field.cell_id) {
+            field.insert_after_y += dy;
+            field.band_id = within(&carried_bands, field.insert_after_y);
+            carried_fields.push(field);
+        } else {
+            field.band_id = within(&kept_bands, field.insert_after_y);
+            kept_fields.push(field);
+        }
+    }
+    let part = |bands: Vec<Rule6LayoutBandData>, fields: Vec<Rule6FieldData>| {
+        (!fields.is_empty()).then_some(Rule6PageLayoutData {
+            page,
+            bands,
+            rule6_fields: fields,
+        })
+    };
+    (
+        part(kept_bands, kept_fields),
+        part(carried_bands, carried_fields),
+    )
+}
+
 fn renumber_rule6(papers: &mut [SheetPaperData]) {
     let mut sequence = 0u32;
     for page in papers.iter_mut().flat_map(|paper| paper.pages.iter_mut()) {
