@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use crate::continuation::{POPUP_SCHEDULES, detect_overflow, discover_schedules};
+use crate::continuation::{
+    POPUP_SCHEDULES, detect_overflow, discover_schedules, page_prints_registry_rows,
+};
 use crate::model::FlowStrip;
 
 fn assert_same_overflow_shape(
@@ -492,9 +494,16 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
             }
         }
 
+        // Where the page prints a registry entry's first rows itself (2200M,
+        // 2200P, 2200S), the overflow rows are the three past them.
         for (popup_index, definition) in popup_defs.iter().enumerate() {
             checked_schedules += 1;
-            for n in 1..=3 {
+            let first = if page_prints_registry_rows(slug) {
+                definition.printed_capacity - definition.row_num_base + 1
+            } else {
+                1
+            };
+            for n in first..first + 3 {
                 let row_num = definition.row_num_base + n;
                 for (column_index, column) in definition.columns.iter().enumerate() {
                     let key = column.key_template.replace("{n}", &n.to_string());

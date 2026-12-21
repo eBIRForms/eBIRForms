@@ -353,16 +353,28 @@ pub fn detect_overflow(
     // Also detect popup/modal overflow rows whose writer keys use a separate
     // popup naming scheme from the printed rows (1700, 1701A, 1702EX, 1702MX,
     // 1702RT, 1707, 1707A).
-    for popup_sched in detect_popup_overflow(slug, fields, &unprinted) {
+    let popups = detect_popup_overflow(slug, fields, &unprinted);
+    // 2200M's discovered schedule joins the page's two groups into one table
+    // too wide for the cells' inner pad; its registry entries print the
+    // groups apart. Once either group has extra rows, the joined table goes,
+    // so no column prints twice.
+    if slug == "2200m-2018" && !popups.is_empty() {
+        schedules.retain(|s| !s.heading.eq_ignore_ascii_case("Schedule 1"));
+    }
+    for popup_sched in popups {
         if let Some(existing) = schedules
             .iter_mut()
             .find(|s| s.heading.eq_ignore_ascii_case(&popup_sched.heading))
         {
             // 1601C writer-cell discovery misses the columns whose cells use
-            // specialized split-date joins, so its explicit runtime-row shape is
-            // fuller. Other registry entries keep their long-standing discovered
-            // shapes; replacing those changes established continuation formatting.
-            if popup_sched.columns.len() > existing.columns.len() && slug == "1601c-2018" {
+            // specialized split-date joins, and 2200P's and 2200S's Others rows
+            // are discovered from their one captioned column only, so their
+            // explicit runtime-row shapes are fuller. Other registry entries
+            // keep their long-standing discovered shapes; replacing those
+            // changes established continuation formatting.
+            let replaces = matches!(slug, "1601c-2018" | "2200p-2020" | "2200s-2018")
+                && popup_sched.columns.len() > existing.columns.len();
+            if replaces {
                 *existing = popup_sched;
             }
         } else {
@@ -396,7 +408,10 @@ pub fn collect_truncated_entries(
     overflow: &OverflowReport,
 ) -> Vec<TruncatedEntry> {
     let cell_labels = load_cell_printed_labels(slug);
-    let mut entries = Vec::new();
+    let cell_keys = load_cell_writer_keys(slug);
+    let mut entries: Vec<TruncatedEntry> = Vec::new();
+    // The writer key each entry prints, where the sheet names one.
+    let mut entry_keys: Vec<Option<String>> = Vec::new();
     let mut page_number = 0usize;
 
     for page_slice in split_page_divs(document_html) {
@@ -427,15 +442,124 @@ pub fn collect_truncated_entries(
             }
             let cell_id = warning.cell.strip_suffix("-i").unwrap_or(&warning.cell);
             let label = resolve_truncated_label(cell_id, page_slice, &cell_labels, overflow);
-            entries.push(TruncatedEntry {
+            let entry = TruncatedEntry {
                 page_number,
                 label,
                 full_text: warning.value,
+            };
+            // One shortened value is listed once: the same full text on the
+            // same page from one field, printed in its own box or in a box
+            // the form copies it into (2200M's continuation description).
+            let key = cell_keys.get(cell_id).cloned();
+            let listed = entries.iter().zip(&entry_keys).any(|(kept, kept_key)| {
+                kept.page_number == entry.page_number
+                    && kept.full_text == entry.full_text
+                    && matches!((kept_key, &key), (Some(a), Some(b)) if source_key(a) == source_key(b))
             });
+            if !listed {
+                entries.push(entry);
+                entry_keys.push(key);
+            }
         }
     }
 
+    // Where two entries would read the same, each names the row of its box.
+    let keyed: Vec<(&str, Option<&str>)> = entries
+        .iter()
+        .zip(&entry_keys)
+        .map(|(entry, key)| (entry.label.as_str(), key.as_deref()))
+        .collect();
+    let sheet_keys: BTreeSet<&str> = cell_keys.values().map(String::as_str).collect();
+    let labels = row_named_labels(&keyed, &sheet_keys);
+    for (entry, label) in entries.iter_mut().zip(labels) {
+        entry.label = label;
+    }
     entries
+}
+
+/// The row number a writer key ends in ("frm2200P:txtSched1UnitOfMeasure26"
+/// → "26"), if it ends in one.
+fn key_row(key: &str) -> Option<&str> {
+    let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    let row = &key[stem.len()..];
+    (!row.is_empty()).then_some(row)
+}
+
+/// A label that names the row of its box: "Others, Unit of Measure column"
+/// on row 26 reads "Others row 26, Unit of Measure column".
+fn row_named(label: &str, row: &str) -> String {
+    match label.split_once(", ") {
+        Some((head, tail)) => format!("{head} row {row}, {tail}"),
+        None => format!("{label}, row {row}"),
+    }
+}
+
+/// The row of the sheet a writer key prints on: the number it ends in, one
+/// more where the sheet numbers that key from 0 (prints its stem with "0").
+fn sheet_row(key: &str, sheet_keys: &BTreeSet<&str>) -> Option<usize> {
+    let digits = key_row(key)?;
+    let stem = &key[..key.len() - digits.len()];
+    let first = usize::from(sheet_keys.contains(format!("{stem}0").as_str()));
+    Some(digits.parse::<usize>().ok()? + first)
+}
+
+/// The labels of one sheet's entries, given with the writer key each prints.
+/// Where two or more share a label and their keys end in distinct row
+/// numbers, each names its row. A key's rows count from 1 when the sheet
+/// (`sheet_keys`, the writer keys it prints) numbers that key from 0.
+fn row_named_labels(entries: &[(&str, Option<&str>)], sheet_keys: &BTreeSet<&str>) -> Vec<String> {
+    let mut labels: Vec<String> = entries.iter().map(|(label, _)| label.to_string()).collect();
+    let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, (label, _)) in entries.iter().enumerate() {
+        groups.entry(label).or_default().push(index);
+    }
+    for (label, members) in groups {
+        if members.len() < 2 || label_row(label).is_some() {
+            continue;
+        }
+        let Some(rows) = members
+            .iter()
+            .map(|&index| sheet_row(entries[index].1?, sheet_keys))
+            .collect::<Option<Vec<usize>>>()
+        else {
+            continue;
+        };
+        if rows.iter().collect::<BTreeSet<_>>().len() != rows.len() {
+            continue;
+        }
+        for (&index, row) in members.iter().zip(rows) {
+            labels[index] = row_named(label, &row.to_string());
+        }
+    }
+    labels
+}
+
+/// The row an entry's label names ("Schedule 1 continuation, row 9, ..." →
+/// "9"), if it names one.
+fn label_row(label: &str) -> Option<&str> {
+    let mut words = label
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|word| !word.is_empty());
+    while let Some(word) = words.next() {
+        if word.eq_ignore_ascii_case("row") {
+            return words
+                .next()
+                .filter(|number| number.chars().all(|c| c.is_ascii_digit()));
+        }
+    }
+    None
+}
+
+/// The box whose value a form copies into `key`: 2200M prints each row's
+/// description again beside its (G) to (L) columns.
+fn copied_from(key: &str) -> Option<String> {
+    key.strip_prefix("frm2200M:txtSched1_descriptionCont")
+        .map(|row| format!("frm2200M:txtSched1_description{row}"))
+}
+
+/// The field a box prints: the one the form copies it from, if any.
+fn source_key(key: &str) -> String {
+    copied_from(key).unwrap_or_else(|| key.to_string())
 }
 
 /// Render one coherent set of plain `.page-continuation` sheets containing
@@ -822,6 +946,25 @@ fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
     widths
 }
 
+/// The floor of an amount column no row of `sched` fills: the longest word of
+/// its heading. `None` for any other column.
+fn empty_amount_floor(sched: &OverflowSchedule, index: usize) -> Option<f64> {
+    let column = &sched.columns[index];
+    let empty = sched.rows.iter().all(|row| {
+        row.values
+            .get(index)
+            .is_none_or(|value| value.trim().is_empty())
+    });
+    (column.is_amount && empty).then(|| {
+        column
+            .heading
+            .split_whitespace()
+            .map(|word| arimo_width_pt(word, WIDE_TABLE_FONT_PT))
+            .fold(0.0, f64::max)
+            + WIDE_CELL_PADDING_PT
+    })
+}
+
 /// Keep the declared widths inside the content budget: take the excess out of
 /// the widest shrinkable text column, subject to that pass's floor.
 fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
@@ -870,6 +1013,25 @@ fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f
             let excess = total - budget;
             widths[widest] = round_up_tenth((widths[widest] - excess).max(floor));
         }
+    }
+    // Last, an amount column no row fills gives up its room, down to the
+    // longest word of its heading: a table still wider than the paper takes
+    // the room from a column with nothing to print.
+    for _ in 0..1000 {
+        let total: f64 = widths.iter().sum();
+        let excess = total - budget;
+        if excess <= 1e-9 {
+            return;
+        }
+        let widest = (0..widths.len())
+            .filter_map(|index| Some((index, empty_amount_floor(sched, index)?)))
+            .filter(|(index, floor)| widths[*index] > round_up_tenth(*floor) + 0.05)
+            .max_by(|a, b| widths[a.0].total_cmp(&widths[b.0]));
+        let Some((index, floor)) = widest else {
+            return;
+        };
+        widths[index] =
+            (((widths[index] - excess) * 10.0).floor() / 10.0).max(round_up_tenth(floor));
     }
 }
 
@@ -1277,6 +1439,42 @@ fn split_page_divs(html: &str) -> Vec<&str> {
     slices
 }
 
+/// Each cell id of the sheet with the writer key it prints.
+fn load_cell_writer_keys(slug: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Some(parsed) = frozen_html::writer_cells_json(slug)
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+    else {
+        return map;
+    };
+    for section in ["joins", "money_joins", "peso_joins", "xbox_joins", "boxes"] {
+        for item in parsed
+            .get(section)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let Some(key) = item.get("writer_key").and_then(Value::as_str) else {
+                continue;
+            };
+            let ids = ["html_id", "peso_id", "cents_id"]
+                .into_iter()
+                .filter_map(|name| item.get(name).and_then(Value::as_str))
+                .chain(
+                    item.get("html_ids")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
+                );
+            for id in ids {
+                map.entry(id.to_string()).or_insert_with(|| key.to_string());
+            }
+        }
+    }
+    map
+}
+
 fn load_cell_printed_labels(slug: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     let Some(raw) = frozen_html::writer_cells_json(slug) else {
@@ -1665,7 +1863,9 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
         }
         group.entries.sort_by_key(|(r, _)| *r);
         let keys: Vec<&str> = group.entries.iter().map(|(_, k)| k.as_str()).collect();
-        let Some((stem, start_idx, end_idx)) = derive_stem_and_range(&keys) else {
+        let Some((stem, start_idx, end_idx)) =
+            group_stem_and_range(&group.group_key, &keys).or_else(|| derive_stem_and_range(&keys))
+        else {
             continue;
         };
         let is_amount = group.is_money_section || infer_is_amount(&group.col_heading, &stem);
@@ -1781,6 +1981,26 @@ fn infer_column_group_key(writer_key: &str, row_num: usize, col_heading: &str) -
     format!("col:{col_heading}")
 }
 
+/// The stem and printed index range of a column whose writer keys end in
+/// their row's own number (a `stem0:` or `stem1:` group): the stem stays the
+/// group's own where the page skips rows of that column (2200M's (A) column
+/// prints rows 1-3, 9 and 10), and the range runs from its first printed
+/// index to its last.
+fn group_stem_and_range(group_key: &str, keys: &[&str]) -> Option<(String, usize, usize)> {
+    let stem = group_key
+        .strip_prefix("stem0:")
+        .or_else(|| group_key.strip_prefix("stem1:"))?;
+    let indices = keys
+        .iter()
+        .map(|key| match_stem_index(key, stem))
+        .collect::<Option<Vec<usize>>>()?;
+    Some((
+        stem.to_string(),
+        *indices.iter().min()?,
+        *indices.iter().max()?,
+    ))
+}
+
 fn derive_stem_and_range(keys: &[&str]) -> Option<(String, usize, usize)> {
     if keys.len() < 2 {
         return None;
@@ -1893,12 +2113,29 @@ fn parse_schedule_row_and_column(printed: &str) -> Option<(String, usize, String
     // Shape 2: "Schedule <X> [continuation] row <N> <column>"
     if let Some((sched, row_num, after_row)) = extract_schedule_row_and_after(trimmed) {
         let col = after_row
-            .trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace())
-            .to_string();
-        return Some((sched, row_num, col));
+            .trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace());
+        return Some((sched, row_num, without_row_name(col).to_string()));
     }
 
     None
+}
+
+/// A column caption without the name of its row the caption may carry right
+/// after the row number: 2200M's "(XM060 other 1) (A)" heads the page's
+/// "(A)" column. Only a note holding a figure names a row; a column letter or
+/// formula ("(B) Name of Corporate Stock", "(E = C-D) Capital Gains") stays.
+fn without_row_name(column: &str) -> &str {
+    let Some(note) = column.strip_prefix('(') else {
+        return column;
+    };
+    let Some((name, rest)) = note.split_once(')') else {
+        return column;
+    };
+    let rest = rest.trim_start();
+    if name.contains('(') || !name.bytes().any(|b| b.is_ascii_digit()) || rest.is_empty() {
+        return column;
+    }
+    rest
 }
 
 fn extract_schedule_row_and_after(s: &str) -> Option<(String, usize, &str)> {
@@ -2053,6 +2290,250 @@ pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
             PopupColDef {
                 key_template: "frm2200Av2020:txtSched1_xa_others{n}_Due",
                 heading: "Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200M Schedule 1: the printed sheet has rows 1 to 10, and an added row
+    // continues the numbering from 11. Its fifteen columns do not fit one
+    // table with the cells' inner pad, so they print as the page groups them,
+    // in two tables of the same rows: Schedule 1 (the locally extracted
+    // minerals) and Schedule 1 – continuation (the imported minerals and the
+    // total tax due), each led by the row's description.
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_description{n}",
+                heading: "Description (specify)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRITaxableA{n}",
+                heading: "(A)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRIExemptB{n}",
+                heading: "(B)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateC{n}",
+                heading: "(C)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateD{n}",
+                heading: "(D)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxRateE{n}",
+                heading: "(E)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxDueF{n}",
+                heading: "(F)",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1 – continuation",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_descriptionCont{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxableG{n}",
+                heading: "(G)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedExemptH{n}",
+                heading: "(H)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxRate{n}",
+                heading: "(I)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxDue{n}",
+                heading: "(J)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TaxDueAdjustment{n}",
+                heading: "(K)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TotalTaxDue{n}",
+                heading: "(L) Total Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200P Schedule 1 Others (specify): the printed sheet has the schedule's
+    // rows 26 and 27; runtime rows continue the schedule's numbering from 28.
+    // Its fourteen columns print as the page groups them, in two tables of the
+    // same rows: the taxable removals, then the tax-paid, exempt and
+    // conditional tax-free removals with the excise tax due (headed "Exempt
+    // Removals" so the heading keeps to one line).
+    PopupScheduleDef {
+        slug: "2200p-2020",
+        heading: "Schedule 1 Others (specify)",
+        printed_capacity: 27,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ATC{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Description{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1UnitOfMeasure{n}",
+                heading: "Unit of Measure",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ApplicableRate{n}",
+                heading: "Applicable Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1LocalManuProd{n}",
+                heading: "Locally Manufactured/Produced",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Imported{n}",
+                heading: "Imported",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TotTaxRemovals{n}",
+                heading: "Total Taxable Removals",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200p-2020",
+        heading: "Schedule 1 Others (specify), Exempt Removals",
+        printed_capacity: 27,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ATC{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TaxPaidImported{n}",
+                heading: "Tax-Paid Imported Stocks",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1UnderBond{n}",
+                heading: "Under Bond",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Exports{n}",
+                heading: "Exports",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Others{n}",
+                heading: "Others (Special Law or International Agreement)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TotTaxPaid{n}",
+                heading: "Total Tax-Paid/Exempt/Conditional Tax-Free Removals",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1BasicExciseTaxDue{n}",
+                heading: "Basic Excise Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200S Schedule 1 Others: the printed sheet has rows 1 and 2 (key
+    // suffixes 0 and 1); runtime rows continue from suffix 2 (row 3).
+    PopupScheduleDef {
+        slug: "2200s-2018",
+        heading: "Schedule 1 Others",
+        printed_capacity: 2,
+        row_num_base: 1,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200S:txtsched1Atc{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1Desc{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1TaxBracket{n}",
+                heading: "Tax Bracket",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1AppTaxRate{n}",
+                heading: "Tax Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1SalesValue{n}",
+                heading: "Sales Value",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1VolumeRemovals{n}",
+                heading: "Volume of Removals",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1BasicTaxDue{n}",
+                heading: "Basic Tax Due",
                 is_amount: true,
             },
         ],
@@ -2569,6 +3050,14 @@ pub fn continuation_covers_key(slug: &str, key: &str) -> bool {
     })
 }
 
+/// Whether the form's page prints a registry entry's rows up to its printed
+/// capacity from the entry's own key templates (2200M, 2200P, 2200S). A key of
+/// such a row that the page leaves out (2200M prints A and B only on some of
+/// its first ten rows) is no extra row.
+pub(crate) fn page_prints_registry_rows(slug: &str) -> bool {
+    matches!(slug, "2200m-2018" | "2200p-2020" | "2200s-2018")
+}
+
 fn detect_popup_overflow(
     slug: &str,
     fields: &BTreeMap<String, String>,
@@ -2594,6 +3083,9 @@ fn detect_popup_overflow(
         let mut col_sums: Vec<f64> = vec![0.0; def.columns.len()];
         let mut col_has_numeric: Vec<bool> = vec![false; def.columns.len()];
         for n in indices {
+            if page_prints_registry_rows(slug) && def.row_num_base + n <= def.printed_capacity {
+                continue;
+            }
             let mut values = Vec::with_capacity(def.columns.len());
             let mut keys = Vec::with_capacity(def.columns.len());
             let mut has_meaningful = false;
@@ -4239,7 +4731,7 @@ mod tests {
 
         assert_eq!(
             plain_wide,
-            vec!["2200m-2018 / Schedule 1 (13 columns)".to_string()]
+            vec!["2200m-2018 / Schedule 1 (15 columns)".to_string()]
         );
         assert_eq!(
             band_wide,
@@ -4282,6 +4774,14 @@ mod tests {
                 continue;
             }
 
+            // The writer keys the sheet prints: a column whose page skips rows
+            // (2200M's (A) and (B) columns) has no key on the skipped rows.
+            let joined: BTreeSet<&str> = ["joins", "money_joins", "peso_joins"]
+                .iter()
+                .filter_map(|section| parsed.get(*section).and_then(Value::as_array))
+                .flatten()
+                .filter_map(|join| join.get("writer_key").and_then(Value::as_str))
+                .collect();
             let mut fields: BTreeMap<String, String> = BTreeMap::new();
             // Expected (schedule_heading, row_num, col_heading, value, is_amount)
             let mut expected: Vec<(String, usize, String, String, bool)> = Vec::new();
@@ -4307,8 +4807,11 @@ mod tests {
                         // On official rows, only fill columns that actually exist on this row
                         // (e.g. 2200M Schedule 1 has different column subsets per mineral row).
                         // On overflowing rows (raw_idx >= extra_start), fill every column.
+                        let key = format!("{}{}", col.stem, raw_idx);
                         if raw_idx < extra_start
-                            && (raw_idx < col.start_idx || raw_idx > col.end_idx)
+                            && (raw_idx < col.start_idx
+                                || raw_idx > col.end_idx
+                                || !joined.contains(key.as_str()))
                         {
                             continue;
                         }
@@ -4318,7 +4821,6 @@ mod tests {
                         if split_rate && raw_idx < extra_start {
                             continue;
                         }
-                        let key = format!("{}{}", col.stem, raw_idx);
                         let is_date = {
                             let h = col.heading.to_ascii_lowercase();
                             h.contains("date") || h.contains("month")
@@ -4355,10 +4857,17 @@ mod tests {
                 }
             }
 
-            // 2. Fill all popup schedules with 3 popup overflow rows.
+            // 2. Fill all popup schedules with 3 popup overflow rows. Where the
+            // page prints a registry entry's first rows itself (2200M, 2200P,
+            // 2200S), the overflow rows are the three past them.
             for (pi, def) in popup_defs.iter().enumerate() {
                 checked_schedules += 1;
-                for n in 1..=3 {
+                let first = if page_prints_registry_rows(slug) {
+                    def.printed_capacity - def.row_num_base + 1
+                } else {
+                    1
+                };
+                for n in first..first + 3 {
                     let row_num = def.row_num_base + n;
                     for (ci, col) in def.columns.iter().enumerate() {
                         let key = col.key_template.replace("{n}", &n.to_string());
@@ -4373,7 +4882,9 @@ mod tests {
                         } else {
                             format!("P{pi}R{row_num}C{ci}")
                         };
-                        fields.insert(key, val.clone());
+                        // A column two tables of the same rows share (2200P's
+                        // ATC) keeps the value the first table gave it.
+                        let val = fields.entry(key).or_insert(val).clone();
                         expected.push((
                             def.heading.to_string(),
                             row_num,
@@ -4662,8 +5173,146 @@ mod tests {
         assert_eq!(row_numbers, (1..=18).collect::<Vec<_>>());
     }
 
+    /// 2200M's Schedule 1 boxes `stem`{n} with `value`, as the form writes them.
+    fn report_2200m(cells: &[(&str, &str)]) -> OverflowReport {
+        let fields: BTreeMap<String, String> = cells
+            .iter()
+            .map(|(key, value)| (format!("frm2200M:txtSched1_{key}"), (*value).to_string()))
+            .collect();
+        detect_overflow("2200m-2018", &fields).expect("overflow report")
+    }
+
     #[test]
-    fn form_2200m_wide_schedule_table_stays_inside_the_paper_width() {
+    fn a_2200m_box_its_page_leaves_out_on_the_first_ten_rows_is_no_extra_row() {
+        // The page prints (A) on rows 1-3, 9 and 10 only, and (F) on all ten.
+        let report = report_2200m(&[
+            ("VOMRITaxableA4", "1000.00"),
+            ("LocallyExtractedTaxDueF4", "50.00"),
+            ("description11", "OTHER MINERAL ROW 11"),
+            ("LocallyExtractedTaxDueF11", "500.00"),
+        ]);
+        let rows: Vec<(&str, usize)> = report
+            .schedules
+            .iter()
+            .flat_map(|schedule| {
+                schedule
+                    .rows
+                    .iter()
+                    .map(move |row| (schedule.heading.as_str(), row.row_number))
+            })
+            .collect();
+        assert_eq!(rows, [("Schedule 1", 11)]);
+        let subtotal = report.schedules[0]
+            .columns
+            .iter()
+            .find(|column| column.heading == "(F)")
+            .and_then(|column| column.subtotal.as_deref());
+        assert_eq!(subtotal, Some("500.00"), "(F) adds only the extra rows");
+    }
+
+    #[test]
+    fn a_2200m_row_with_only_g_to_l_prints_once_in_the_second_table() {
+        let report = report_2200m(&[("ImportedTaxableG11", "100.00")]);
+        let headings: Vec<&str> = report
+            .schedules
+            .iter()
+            .map(|schedule| schedule.heading.as_str())
+            .collect();
+        assert_eq!(headings, ["Schedule 1 \u{2013} continuation"]);
+        let g_columns = report
+            .schedules
+            .iter()
+            .flat_map(|schedule| &schedule.columns)
+            .filter(|column| column.heading == "(G)")
+            .count();
+        assert_eq!(g_columns, 1, "(G) prints once: {report:#?}");
+    }
+
+    #[test]
+    fn a_row_named_label_counts_rows_as_the_sheet_numbers_its_keys() {
+        // 2000-DST prints its ATC boxes from drpATCCode0: rows 2 and 3 alone
+        // still read rows 2 and 3. 2200P's rows 26 and 27 have no row 0.
+        let sheet_keys: BTreeSet<&str> = [
+            "drpATCCode0",
+            "drpATCCode1",
+            "drpATCCode2",
+            "frm2200P:txtSched1UnitOfMeasure26",
+            "frm2200P:txtSched1UnitOfMeasure27",
+        ]
+        .into_iter()
+        .collect();
+        let labels = row_named_labels(
+            &[
+                ("ATC", Some("drpATCCode1")),
+                ("ATC", Some("drpATCCode2")),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure26"),
+                ),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure27"),
+                ),
+                ("Total", Some("txtTotal1")),
+            ],
+            &sheet_keys,
+        );
+        assert_eq!(
+            labels,
+            [
+                "ATC, row 2",
+                "ATC, row 3",
+                "Others row 26, Unit of Measure column",
+                "Others row 27, Unit of Measure column",
+                "Total",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shortened_2000_dst_atc_names_its_own_row() {
+        let mut fields = BTreeMap::new();
+        fields.insert("derived:tin".into(), "00012345300000".into());
+        for row in [1, 2] {
+            fields.insert(
+                format!("drpATCCode{row}"),
+                "DS106 DOCUMENTARY STAMP TAX ON ORIGINAL ISSUE OF SHARES OF STOCK".into(),
+            );
+        }
+        let doc = frozen_html::filled_document_with_report("2000-dst-2018", &fields, None).unwrap();
+        for label in ["ATC, row 2", "ATC, row 3"] {
+            assert!(doc.html.contains(label), "{label} is missing: {}", doc.html);
+        }
+        assert!(!doc.html.contains("ATC, row 1"), "no entry reads row 1");
+    }
+
+    #[test]
+    fn entries_that_would_read_the_same_name_their_rows() {
+        let mut fields = BTreeMap::new();
+        fields.insert("derived:tin".into(), "00012345300000".into());
+        for row in [26, 27] {
+            fields.insert(
+                format!("frm2200P:txtSched1UnitOfMeasure{row}"),
+                "PER LITER OF FINISHED PRODUCT".into(),
+            );
+        }
+        let doc = frozen_html::filled_document_with_report("2200p-2020", &fields, None).unwrap();
+        for row in [26, 27] {
+            let label = format!("Others row {row}, Unit of Measure column");
+            assert!(
+                doc.html.contains(&label),
+                "{label} is missing: {}",
+                doc.html
+            );
+        }
+        assert!(
+            !doc.html.contains("Others, Unit of Measure column"),
+            "no entry keeps the shared label"
+        );
+    }
+
+    #[test]
+    fn form_2200m_schedule_1_prints_in_two_tables_inside_the_paper_width() {
         let mut fields = BTreeMap::new();
         fields.insert("derived:tin".into(), "00012345300000".into());
         fields.insert(
@@ -4679,31 +5328,47 @@ mod tests {
             ("frm2200M:txtSched1_LocallyExtractedRateD11", "3.00"),
             ("frm2200M:txtSched1_LocallyExtractedTaxRateE11", "4.00"),
             ("frm2200M:txtSched1_LocallyExtractedTaxDueF11", "500.00"),
+            (
+                "frm2200M:txtSched1_descriptionCont11",
+                "OTHER MINERAL ROW 11",
+            ),
+            ("frm2200M:txtSched1_ImportedTaxableG11", "20000.00"),
+            ("frm2200M:txtSched1_ImportedExemptH11", "2000.00"),
+            ("frm2200M:txtSched1_ImportedTaxRate11", "4.00"),
+            ("frm2200M:txtSched1_ImportedTaxDue11", "800.00"),
+            ("frm2200M:txtSched1_TaxDueAdjustment11", "0.00"),
+            ("frm2200M:txtSched1_TotalTaxDue11", "1300.00"),
         ] {
             fields.insert(key.into(), value.into());
         }
 
         let report = detect_overflow("2200m-2018", &fields).unwrap();
-        assert_eq!(report.schedules.len(), 1);
-        assert!(
-            report.schedules[0].columns.len() >= 10,
-            "2200M Schedule 1 is the wide plain continuation table"
+        let headings: Vec<&str> = report
+            .schedules
+            .iter()
+            .map(|schedule| schedule.heading.as_str())
+            .collect();
+        assert_eq!(
+            headings,
+            ["Schedule 1", "Schedule 1 \u{2013} continuation"],
+            "2200M's extra rows print in the two tables the page groups them in"
         );
+        for schedule in &report.schedules {
+            assert!(
+                schedule.columns.len() < 10,
+                "{}: {} columns would need the compact wide layout",
+                schedule.heading,
+                schedule.columns.len()
+            );
+        }
         let html = continuation_pages_html("2200m-2018", &fields, &report, "612pt", "936pt");
         assert!(
-            html.contains("table-layout:fixed;font-size:7.5pt"),
-            "the wide table must use the compact fixed layout that keeps it inside the paper: {html}"
+            !html.contains("table-layout:fixed;font-size:7.5pt"),
+            "neither 2200M table uses the compact wide layout: {html}"
         );
-        assert!(html.contains("OTHER MINERAL ROW 11"));
-
-        // Thirteen columns at even spacing gave about 41 pt each and adjacent
-        // amounts printed over each other. Amount columns are now sized for
-        // "999,999,999.99" at the 7.5 pt floor and the text columns measure
-        // their widest value, all inside the 556 pt content width.
-        assert!(
-            html.contains("width:57pt"),
-            "amount columns must be wide enough for 999,999,999.99 at 7.5pt: {html}"
-        );
+        for value in ["OTHER MINERAL ROW 11", "PROVINCE 11", "500.00", "1,300.00"] {
+            assert!(html.contains(value), "{value} is missing: {html}");
+        }
         for piece in html.split("<table style=\"width:").skip(1) {
             let Some(width) = piece
                 .split("pt")

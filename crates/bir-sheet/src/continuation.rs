@@ -448,16 +448,28 @@ pub fn detect_overflow(
     // Also detect popup/modal overflow rows whose writer keys use a separate
     // popup naming scheme from the printed rows (1700, 1701A, 1702EX, 1702MX,
     // 1702RT, 1707, 1707A).
-    for popup_sched in detect_popup_overflow(slug, fields, &unprinted) {
+    let popups = detect_popup_overflow(slug, fields, &unprinted);
+    // 2200M's discovered schedule joins the page's two groups into one table
+    // too wide for the cells' inner pad; its registry entries print the
+    // groups apart. Once either group has extra rows, the joined table goes,
+    // so no column prints twice.
+    if slug == "2200m-2018" && !popups.is_empty() {
+        schedules.retain(|s| !s.heading.eq_ignore_ascii_case("Schedule 1"));
+    }
+    for popup_sched in popups {
         if let Some(existing) = schedules
             .iter_mut()
             .find(|s| s.heading.eq_ignore_ascii_case(&popup_sched.heading))
         {
             // 1601C writer-cell discovery misses the columns whose cells use
-            // specialized split-date joins, so its explicit runtime-row shape is
-            // fuller. Other registry entries keep their long-standing discovered
-            // shapes; replacing those changes established continuation formatting.
-            if popup_sched.columns.len() > existing.columns.len() && slug == "1601c-2018" {
+            // specialized split-date joins, and 2200P's and 2200S's Others rows
+            // are discovered from their one captioned column only, so their
+            // explicit runtime-row shapes are fuller. Other registry entries
+            // keep their long-standing discovered shapes; replacing those
+            // changes established continuation formatting.
+            let replaces = matches!(slug, "1601c-2018" | "2200p-2020" | "2200s-2018")
+                && popup_sched.columns.len() > existing.columns.len();
+            if replaces {
                 *existing = popup_sched;
             }
         } else {
@@ -466,6 +478,135 @@ pub fn detect_overflow(
     }
 
     Ok(OverflowReport { schedules })
+}
+
+/// The entries of one sheet, where two would read the same each naming the
+/// row of its box.
+fn with_rows_named(
+    entries: Vec<&TruncatedEntry>,
+    sheet_keys: &BTreeSet<&str>,
+) -> Vec<TruncatedEntry> {
+    let keyed: Vec<(&str, Option<&str>)> = entries
+        .iter()
+        .map(|entry| (entry.label.as_str(), Some(entry.writer_key.as_str())))
+        .collect();
+    let labels = row_named_labels(&keyed, sheet_keys);
+    entries
+        .into_iter()
+        .zip(labels)
+        .map(|(entry, label)| TruncatedEntry {
+            label,
+            ..entry.clone()
+        })
+        .collect()
+}
+/// The row number a writer key ends in ("frm2200P:txtSched1UnitOfMeasure26"
+/// → "26"), if it ends in one.
+fn key_row(key: &str) -> Option<&str> {
+    let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    let row = &key[stem.len()..];
+    (!row.is_empty()).then_some(row)
+}
+
+/// A label that names the row of its box: "Others, Unit of Measure column"
+/// on row 26 reads "Others row 26, Unit of Measure column".
+fn row_named(label: &str, row: &str) -> String {
+    match label.split_once(", ") {
+        Some((head, tail)) => format!("{head} row {row}, {tail}"),
+        None => format!("{label}, row {row}"),
+    }
+}
+
+/// The row of the sheet a writer key prints on: the number it ends in, one
+/// more where the sheet numbers that key from 0 (prints its stem with "0").
+fn sheet_row(key: &str, sheet_keys: &BTreeSet<&str>) -> Option<usize> {
+    let digits = key_row(key)?;
+    let stem = &key[..key.len() - digits.len()];
+    let first = usize::from(sheet_keys.contains(format!("{stem}0").as_str()));
+    Some(digits.parse::<usize>().ok()? + first)
+}
+
+/// The labels of one sheet's entries, given with the writer key each prints.
+/// Where two or more share a label and their keys end in distinct row
+/// numbers, each names its row. A key's rows count from 1 when the sheet
+/// (`sheet_keys`, the writer keys it prints) numbers that key from 0.
+fn row_named_labels(entries: &[(&str, Option<&str>)], sheet_keys: &BTreeSet<&str>) -> Vec<String> {
+    let mut labels: Vec<String> = entries.iter().map(|(label, _)| label.to_string()).collect();
+    let mut groups: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (index, (label, _)) in entries.iter().enumerate() {
+        groups.entry(label).or_default().push(index);
+    }
+    for (label, members) in groups {
+        if members.len() < 2 || label_row(label).is_some() {
+            continue;
+        }
+        let Some(rows) = members
+            .iter()
+            .map(|&index| sheet_row(entries[index].1?, sheet_keys))
+            .collect::<Option<Vec<usize>>>()
+        else {
+            continue;
+        };
+        if rows.iter().collect::<BTreeSet<_>>().len() != rows.len() {
+            continue;
+        }
+        for (&index, row) in members.iter().zip(rows) {
+            labels[index] = row_named(label, &row.to_string());
+        }
+    }
+    labels
+}
+
+/// The row an entry's label names ("Schedule 1 continuation, row 9, ..." →
+/// "9"), if it names one.
+fn label_row(label: &str) -> Option<&str> {
+    let mut words = label
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|word| !word.is_empty());
+    while let Some(word) = words.next() {
+        if word.eq_ignore_ascii_case("row") {
+            return words
+                .next()
+                .filter(|number| number.chars().all(|c| c.is_ascii_digit()));
+        }
+    }
+    None
+}
+
+/// The box whose value a form copies into `key`: 2200M prints each row's
+/// description again beside its (G) to (L) columns.
+fn copied_from(key: &str) -> Option<String> {
+    key.strip_prefix("frm2200M:txtSched1_descriptionCont")
+        .map(|row| format!("frm2200M:txtSched1_description{row}"))
+}
+
+/// The field a box prints: the one the form copies it from, if any.
+fn source_key(key: &str) -> String {
+    copied_from(key).unwrap_or_else(|| key.to_string())
+}
+
+/// Whether two entries name one shortened value: the same full text on the
+/// same page from one field, printed in its own box or in a box the form
+/// copies it into (2200M's continuation description).
+fn same_shortened_value(a: &TruncatedEntry, b: &TruncatedEntry) -> bool {
+    a.page_number == b.page_number
+        && a.original_text == b.original_text
+        && source_key(&a.writer_key) == source_key(&b.writer_key)
+}
+
+/// The entries an extra sheet lists: those printed whole on it, each
+/// shortened value once.
+fn listed_once(entries: &[TruncatedEntry]) -> Vec<&TruncatedEntry> {
+    let mut listed: Vec<&TruncatedEntry> = Vec::new();
+    for entry in entries
+        .iter()
+        .filter(|entry| entry.prints_on_additional_sheet())
+    {
+        if !listed.iter().any(|kept| same_shortened_value(kept, entry)) {
+            listed.push(entry);
+        }
+    }
+    listed
 }
 
 /// One planned plain continuation page in a coherent additional-sheet sequence.
@@ -738,9 +879,35 @@ impl PageColumnSides {
                 printed.insert(cell.cell.writer_key.as_str(), side);
             }
         }
-        let schedules = discover_schedules(&parsed)
+        // A runtime-row schedule reads its columns from its own key template
+        // on the rows the page prints (2200P's rows 26 and 27); it comes first,
+        // so its fuller columns stand for a schedule discovered under the
+        // same heading.
+        let popups = POPUP_SCHEDULES
+            .iter()
+            .filter(|def| def.slug == data.slug)
+            .map(|def| {
+                let columns = def
+                    .columns
+                    .iter()
+                    .map(|column| {
+                        let mut sides = (0..=def.printed_capacity).filter_map(|n| {
+                            printed
+                                .get(column.key_template.replace("{n}", &n.to_string()).as_str())
+                                .copied()
+                        });
+                        let side = sides
+                            .next()
+                            .filter(|side| sides.all(|other| other == *side));
+                        (column.heading.to_string(), side)
+                    })
+                    .collect();
+                (def.heading.to_string(), columns)
+            })
+            .collect::<Vec<_>>();
+        let schedules = popups
             .into_iter()
-            .map(|spec| {
+            .chain(discover_schedules(&parsed).into_iter().map(|spec| {
                 let columns = spec
                     .columns
                     .iter()
@@ -757,7 +924,7 @@ impl PageColumnSides {
                     })
                     .collect();
                 (spec.heading, columns)
-            })
+            }))
             .collect();
         Self { schedules }
     }
@@ -765,20 +932,28 @@ impl PageColumnSides {
     /// The side of column `index` of `sched` on the form's page: the column
     /// of the page's schedule with the same heading, at the same place or,
     /// where the extra sheet lists other columns, the only one so headed.
+    /// Where several of the page's schedules share the heading, the first
+    /// that gives the column a side does (a runtime-row schedule whose keys
+    /// the page never prints gives none).
     fn of(&self, sched: &OverflowSchedule, index: usize) -> Option<TextAlign> {
         let heading = sched.columns[index].heading.as_str();
-        let (_, columns) = self
-            .schedules
+        self.schedules
             .iter()
-            .find(|(schedule, _)| schedule.eq_ignore_ascii_case(&sched.heading))?;
-        let same = |(column, _): &&PageColumn| column.eq_ignore_ascii_case(heading);
-        if let Some(column) = columns.get(index).filter(same) {
-            return column.1;
-        }
-        let mut headed = columns.iter().filter(same);
-        let column = headed.next()?;
-        headed.next().is_none().then_some(column.1).flatten()
+            .filter(|(schedule, _)| schedule.eq_ignore_ascii_case(&sched.heading))
+            .find_map(|(_, columns)| side_in(columns, index, heading))
     }
+}
+
+/// The side of the column headed `heading` among `columns`: the one at
+/// `index` when it is so headed, else the only one so headed.
+fn side_in(columns: &[PageColumn], index: usize, heading: &str) -> Option<TextAlign> {
+    let same = |(column, _): &&PageColumn| column.eq_ignore_ascii_case(heading);
+    if let Some(column) = columns.get(index).filter(same) {
+        return column.1;
+    }
+    let mut headed = columns.iter().filter(same);
+    let column = headed.next()?;
+    headed.next().is_none().then_some(column.1).flatten()
 }
 
 /// The side of a column of an extra sheet, heading included. An amount column
@@ -889,6 +1064,25 @@ fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
     widths
 }
 
+/// The floor of an amount column no row of `sched` fills: the longest word of
+/// its heading. `None` for any other column.
+fn empty_amount_floor(sched: &OverflowSchedule, index: usize) -> Option<f64> {
+    let column = &sched.columns[index];
+    let empty = sched.rows.iter().all(|row| {
+        row.values
+            .get(index)
+            .is_none_or(|value| value.trim().is_empty())
+    });
+    (column.is_amount && empty).then(|| {
+        column
+            .heading
+            .split_whitespace()
+            .map(|word| arimo_width_pt(word, WIDE_TABLE_FONT_PT))
+            .fold(0.0, f64::max)
+            + WIDE_CELL_PADDING_PT
+    })
+}
+
 /// Trim the declared widths toward the content budget: take the excess out of
 /// the widest shrinkable text column, subject to that pass's floor.
 fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
@@ -943,6 +1137,25 @@ fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f
             let excess_units = (excess * 10.0).ceil().max(1.0) as i64;
             widths[widest] = (width_units - excess_units).max(floor_units) as f64 / 10.0;
         }
+    }
+    // Last, an amount column no row fills gives up its room, down to the
+    // longest word of its heading: a table still wider than the paper takes
+    // the room from a column with nothing to print.
+    for _ in 0..1000 {
+        let total: f64 = widths.iter().sum();
+        let excess = total - budget;
+        if excess <= 1e-9 {
+            return;
+        }
+        let widest = (0..widths.len())
+            .filter_map(|index| Some((index, empty_amount_floor(sched, index)?)))
+            .filter(|(index, floor)| widths[*index] > round_up_tenth(*floor) + 0.05)
+            .max_by(|a, b| widths[a.0].total_cmp(&widths[b.0]));
+        let Some((index, floor)) = widest else {
+            return;
+        };
+        widths[index] =
+            (((widths[index] - excess) * 10.0).floor() / 10.0).max(round_up_tenth(floor));
     }
 }
 
@@ -1755,7 +1968,9 @@ pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
         }
         group.entries.sort_by_key(|(r, _)| *r);
         let keys: Vec<&str> = group.entries.iter().map(|(_, k)| k.as_str()).collect();
-        let Some((stem, start_idx, end_idx)) = derive_stem_and_range(&keys) else {
+        let Some((stem, start_idx, end_idx)) =
+            group_stem_and_range(&group.group_key, &keys).or_else(|| derive_stem_and_range(&keys))
+        else {
             continue;
         };
         let is_amount = group.is_money_section || infer_is_amount(&group.col_heading, &stem);
@@ -1871,6 +2086,26 @@ fn infer_column_group_key(writer_key: &str, row_num: usize, col_heading: &str) -
     format!("col:{col_heading}")
 }
 
+/// The stem and printed index range of a column whose writer keys end in
+/// their row's own number (a `stem0:` or `stem1:` group): the stem stays the
+/// group's own where the page skips rows of that column (2200M's (A) column
+/// prints rows 1-3, 9 and 10), and the range runs from its first printed
+/// index to its last.
+fn group_stem_and_range(group_key: &str, keys: &[&str]) -> Option<(String, usize, usize)> {
+    let stem = group_key
+        .strip_prefix("stem0:")
+        .or_else(|| group_key.strip_prefix("stem1:"))?;
+    let indices = keys
+        .iter()
+        .map(|key| match_stem_index(key, stem))
+        .collect::<Option<Vec<usize>>>()?;
+    Some((
+        stem.to_string(),
+        *indices.iter().min()?,
+        *indices.iter().max()?,
+    ))
+}
+
 fn derive_stem_and_range(keys: &[&str]) -> Option<(String, usize, usize)> {
     if keys.len() < 2 {
         return None;
@@ -1982,12 +2217,29 @@ fn parse_schedule_row_and_column(printed: &str) -> Option<(String, usize, String
     // Shape 2: "Schedule <X> [continuation] row <N> <column>"
     if let Some((sched, row_num, after_row)) = extract_schedule_row_and_after(trimmed) {
         let col = after_row
-            .trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace())
-            .to_string();
-        return Some((sched, row_num, col));
+            .trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace());
+        return Some((sched, row_num, without_row_name(col).to_string()));
     }
 
     None
+}
+
+/// A column caption without the name of its row the caption may carry right
+/// after the row number: 2200M's "(XM060 other 1) (A)" heads the page's
+/// "(A)" column. Only a note holding a figure names a row; a column letter or
+/// formula ("(B) Name of Corporate Stock", "(E = C-D) Capital Gains") stays.
+fn without_row_name(column: &str) -> &str {
+    let Some(note) = column.strip_prefix('(') else {
+        return column;
+    };
+    let Some((name, rest)) = note.split_once(')') else {
+        return column;
+    };
+    let rest = rest.trim_start();
+    if name.contains('(') || !name.bytes().any(|b| b.is_ascii_digit()) || rest.is_empty() {
+        return column;
+    }
+    rest
 }
 
 fn extract_schedule_row_and_after(s: &str) -> Option<(String, usize, &str)> {
@@ -2142,6 +2394,250 @@ pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
             PopupColDef {
                 key_template: "frm2200Av2020:txtSched1_xa_others{n}_Due",
                 heading: "Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200M Schedule 1: the printed sheet has rows 1 to 10, and an added row
+    // continues the numbering from 11. Its fifteen columns do not fit one
+    // table with the cells' inner pad, so they print as the page groups them,
+    // in two tables of the same rows: Schedule 1 (the locally extracted
+    // minerals) and Schedule 1 – continuation (the imported minerals and the
+    // total tax due), each led by the row's description.
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_description{n}",
+                heading: "Description (specify)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRITaxableA{n}",
+                heading: "(A)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_VOMRIExemptB{n}",
+                heading: "(B)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateC{n}",
+                heading: "(C)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedRateD{n}",
+                heading: "(D)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxRateE{n}",
+                heading: "(E)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_LocallyExtractedTaxDueF{n}",
+                heading: "(F)",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200m-2018",
+        heading: "Schedule 1 – continuation",
+        printed_capacity: 10,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_descriptionCont{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxableG{n}",
+                heading: "(G)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedExemptH{n}",
+                heading: "(H)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxRate{n}",
+                heading: "(I)",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_ImportedTaxDue{n}",
+                heading: "(J)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TaxDueAdjustment{n}",
+                heading: "(K)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200M:txtSched1_TotalTaxDue{n}",
+                heading: "(L) Total Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200P Schedule 1 Others (specify): the printed sheet has the schedule's
+    // rows 26 and 27; runtime rows continue the schedule's numbering from 28.
+    // Its fourteen columns print as the page groups them, in two tables of the
+    // same rows: the taxable removals, then the tax-paid, exempt and
+    // conditional tax-free removals with the excise tax due (headed "Exempt
+    // Removals" so the heading keeps to one line).
+    PopupScheduleDef {
+        slug: "2200p-2020",
+        heading: "Schedule 1 Others (specify)",
+        printed_capacity: 27,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ATC{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Description{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1UnitOfMeasure{n}",
+                heading: "Unit of Measure",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ApplicableRate{n}",
+                heading: "Applicable Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1PlaceOfRemoval{n}",
+                heading: "Place of Removal",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1LocalManuProd{n}",
+                heading: "Locally Manufactured/Produced",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Imported{n}",
+                heading: "Imported",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TotTaxRemovals{n}",
+                heading: "Total Taxable Removals",
+                is_amount: true,
+            },
+        ],
+    },
+    PopupScheduleDef {
+        slug: "2200p-2020",
+        heading: "Schedule 1 Others (specify), Exempt Removals",
+        printed_capacity: 27,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200P:txtSched1ATC{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TaxPaidImported{n}",
+                heading: "Tax-Paid Imported Stocks",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1UnderBond{n}",
+                heading: "Under Bond",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Exports{n}",
+                heading: "Exports",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1Others{n}",
+                heading: "Others (Special Law or International Agreement)",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1TotTaxPaid{n}",
+                heading: "Total Tax-Paid/Exempt/Conditional Tax-Free Removals",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200P:txtSched1BasicExciseTaxDue{n}",
+                heading: "Basic Excise Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200S Schedule 1 Others: the printed sheet has rows 1 and 2 (key
+    // suffixes 0 and 1); runtime rows continue from suffix 2 (row 3).
+    PopupScheduleDef {
+        slug: "2200s-2018",
+        heading: "Schedule 1 Others",
+        printed_capacity: 2,
+        row_num_base: 1,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200S:txtsched1Atc{n}",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1Desc{n}",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1TaxBracket{n}",
+                heading: "Tax Bracket",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1AppTaxRate{n}",
+                heading: "Tax Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1SalesValue{n}",
+                heading: "Sales Value",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1VolumeRemovals{n}",
+                heading: "Volume of Removals",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200S:txtsched1BasicTaxDue{n}",
+                heading: "Basic Tax Due",
                 is_amount: true,
             },
         ],
@@ -3069,10 +3565,8 @@ pub(crate) fn plain_continuation_strips_beside(
     height: f64,
     page_sides: &PageColumnSides,
 ) -> Result<Vec<FlowStrip>, String> {
-    let truncated_entries = truncated_entries
-        .iter()
-        .filter(|entry| entry.prints_on_additional_sheet())
-        .collect::<Vec<_>>();
+    let named = with_rows_named(listed_once(truncated_entries), &joined_writer_keys(data));
+    let truncated_entries: Vec<&TruncatedEntry> = named.iter().collect();
     if report.is_empty() && truncated_entries.is_empty() {
         return Ok(Vec::new());
     }
@@ -3413,6 +3907,14 @@ pub fn continuation_covers_key(slug: &str, key: &str) -> bool {
     })
 }
 
+/// Whether the form's page prints a registry entry's rows up to its printed
+/// capacity from the entry's own key templates (2200M, 2200P, 2200S). A key of
+/// such a row that the page leaves out (2200M prints A and B only on some of
+/// its first ten rows) is no extra row.
+pub(crate) fn page_prints_registry_rows(slug: &str) -> bool {
+    matches!(slug, "2200m-2018" | "2200p-2020" | "2200s-2018")
+}
+
 fn detect_popup_overflow(
     slug: &str,
     fields: &BTreeMap<String, String>,
@@ -3438,6 +3940,9 @@ fn detect_popup_overflow(
         let mut col_sums: Vec<f64> = vec![0.0; def.columns.len()];
         let mut col_has_numeric: Vec<bool> = vec![false; def.columns.len()];
         for n in indices {
+            if page_prints_registry_rows(slug) && def.row_num_base + n <= def.printed_capacity {
+                continue;
+            }
             let mut values = Vec::with_capacity(def.columns.len());
             let mut keys = Vec::with_capacity(def.columns.len());
             let mut has_meaningful = false;
@@ -4099,6 +4604,103 @@ fn first_matching_field(fields: &BTreeMap<String, String>, suffixes: &[&str]) ->
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_row_named_label_counts_rows_as_the_sheet_numbers_its_keys() {
+        // 2000-DST prints its ATC boxes from drpATCCode0: rows 2 and 3 alone
+        // still read rows 2 and 3. 2200P's rows 26 and 27 have no row 0.
+        let sheet_keys: BTreeSet<&str> = [
+            "drpATCCode0",
+            "drpATCCode1",
+            "drpATCCode2",
+            "frm2200P:txtSched1UnitOfMeasure26",
+            "frm2200P:txtSched1UnitOfMeasure27",
+        ]
+        .into_iter()
+        .collect();
+        let labels = row_named_labels(
+            &[
+                ("ATC", Some("drpATCCode1")),
+                ("ATC", Some("drpATCCode2")),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure26"),
+                ),
+                (
+                    "Others, Unit of Measure column",
+                    Some("frm2200P:txtSched1UnitOfMeasure27"),
+                ),
+                ("Total", Some("txtTotal1")),
+            ],
+            &sheet_keys,
+        );
+        assert_eq!(
+            labels,
+            [
+                "ATC, row 2",
+                "ATC, row 3",
+                "Others row 26, Unit of Measure column",
+                "Others row 27, Unit of Measure column",
+                "Total",
+            ]
+        );
+    }
+
+    /// 2200M's Schedule 1 boxes `stem`{n} with `value`, as the form writes them.
+    fn report_2200m(cells: &[(&str, &str)]) -> OverflowReport {
+        let fields: BTreeMap<String, String> = cells
+            .iter()
+            .map(|(key, value)| (format!("frm2200M:txtSched1_{key}"), (*value).to_string()))
+            .collect();
+        let sheet = crate::embedded_sheet("2200m-2018").expect("embedded sheet");
+        detect_overflow(&sheet, &fields).expect("overflow report")
+    }
+
+    #[test]
+    fn a_2200m_box_its_page_leaves_out_on_the_first_ten_rows_is_no_extra_row() {
+        // The page prints (A) on rows 1-3, 9 and 10 only, and (F) on all ten.
+        let report = report_2200m(&[
+            ("VOMRITaxableA4", "1000.00"),
+            ("LocallyExtractedTaxDueF4", "50.00"),
+            ("description11", "OTHER MINERAL ROW 11"),
+            ("LocallyExtractedTaxDueF11", "500.00"),
+        ]);
+        let rows: Vec<(&str, usize)> = report
+            .schedules
+            .iter()
+            .flat_map(|schedule| {
+                schedule
+                    .rows
+                    .iter()
+                    .map(move |row| (schedule.heading.as_str(), row.row_number))
+            })
+            .collect();
+        assert_eq!(rows, [("Schedule 1", 11)]);
+        let subtotal = report.schedules[0]
+            .columns
+            .iter()
+            .find(|column| column.heading == "(F)")
+            .and_then(|column| column.subtotal.as_deref());
+        assert_eq!(subtotal, Some("500.00"), "(F) adds only the extra rows");
+    }
+
+    #[test]
+    fn a_2200m_row_with_only_g_to_l_prints_once_in_the_second_table() {
+        let report = report_2200m(&[("ImportedTaxableG11", "100.00")]);
+        let headings: Vec<&str> = report
+            .schedules
+            .iter()
+            .map(|schedule| schedule.heading.as_str())
+            .collect();
+        assert_eq!(headings, ["Schedule 1 \u{2013} continuation"]);
+        let g_columns = report
+            .schedules
+            .iter()
+            .flat_map(|schedule| &schedule.columns)
+            .filter(|column| column.heading == "(G)")
+            .count();
+        assert_eq!(g_columns, 1, "(G) prints once: {report:#?}");
+    }
+
     fn continuation_column(heading: &str, is_amount: bool) -> OverflowColumn {
         OverflowColumn {
             heading: heading.to_string(),
@@ -4747,9 +5349,10 @@ mod page_side_tests {
     use std::collections::BTreeSet;
 
     use super::{
-        POPUP_SCHEDULES, discover_schedules, match_stem_index, match_template_index, printed_side,
+        OverflowColumn, OverflowSchedule, POPUP_SCHEDULES, PageColumnSides, discover_schedules,
+        match_stem_index, match_template_index, printed_side,
     };
-    use crate::model::FilledCell;
+    use crate::model::{FilledCell, TextAlign};
 
     /// A continued column: its sample, schedule and heading, its side on the
     /// extra sheet and its side on the form's page ("-" where the page
@@ -4757,146 +5360,101 @@ mod page_side_tests {
     type Column = (String, String, String, String, String);
 
     /// The continued columns of every sample for which the form's page gives
-    /// no side, named by the headings of the extra sheet: rows added in a
-    /// popup whose schedule the page lists under other headings (1700,
-    /// 1702-EX), and the dates of 1707A. An amount column prints on the
-    /// right, any other by what it holds.
+    /// no side, named by their runtime-row schedule: rows added in a popup
+    /// whose keys the page never prints (1700, 1702-EX), and the dates of
+    /// 1707A. An amount column prints on the right, any other by what it
+    /// holds.
     const UNREAD: &[(&str, &str, &str, &str)] = &[
+        ("1700-2025-others", "Schedule 1", "Branch Code", "Left"),
         (
             "1700-2025-others",
-            "Schedule 1 (continued)",
-            "Branch Code",
-            "Left",
-        ),
-        (
-            "1700-2025-others",
-            "Schedule 1 (continued)",
+            "Schedule 1",
             "Compensation Income (Subject to Final/Other)",
             "Right",
         ),
         (
             "1700-2025-others",
-            "Schedule 1 (continued)",
+            "Schedule 1",
             "Gross Compensation Income (Regular)",
             "Right",
         ),
-        (
-            "1700-2025-others",
-            "Schedule 1 (continued)",
-            "Name of Employer",
-            "Left",
-        ),
-        (
-            "1700-2025-others",
-            "Schedule 1 (continued)",
-            "TIN (1)",
-            "Left",
-        ),
-        (
-            "1700-2025-others",
-            "Schedule 1 (continued)",
-            "TIN (2)",
-            "Left",
-        ),
-        (
-            "1700-2025-others",
-            "Schedule 1 (continued)",
-            "TIN (3)",
-            "Left",
-        ),
-        (
-            "1700-2025-others",
-            "Schedule 1 (continued)",
-            "Tax Withheld",
-            "Right",
-        ),
+        ("1700-2025-others", "Schedule 1", "Name of Employer", "Left"),
+        ("1700-2025-others", "Schedule 1", "TIN (1)", "Left"),
+        ("1700-2025-others", "Schedule 1", "TIN (2)", "Left"),
+        ("1700-2025-others", "Schedule 1", "TIN (3)", "Left"),
+        ("1700-2025-others", "Schedule 1", "Tax Withheld", "Right"),
         (
             "1702EX-122025-popups",
-            "Schedule 1 Item 17 (continued)",
+            "Schedule 1 Item 17",
             "Amount",
             "Right",
         ),
         (
             "1702EX-122025-popups",
-            "Schedule 1 Item 17 (continued)",
+            "Schedule 1 Item 17",
+            "Description",
+            "Left",
+        ),
+        ("1702EX-122025-popups", "Schedule 2", "Amount", "Right"),
+        ("1702EX-122025-popups", "Schedule 2", "Description", "Left"),
+        ("1702EX-122025-popups", "Schedule 2", "Legal Basis", "Left"),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 3",
+            "Amount",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 3",
             "Description",
             "Left",
         ),
         (
             "1702EX-122025-popups",
-            "Schedule 2 (continued)",
+            "Schedule 3 Item 6",
             "Amount",
             "Right",
         ),
         (
             "1702EX-122025-popups",
-            "Schedule 2 (continued)",
+            "Schedule 3 Item 6",
             "Description",
             "Left",
         ),
         (
             "1702EX-122025-popups",
-            "Schedule 2 (continued)",
-            "Legal Basis",
-            "Left",
-        ),
-        (
-            "1702EX-122025-popups",
-            "Schedule 3 Item 3 (continued)",
+            "Schedule 3 Item 8",
             "Amount",
             "Right",
         ),
         (
             "1702EX-122025-popups",
-            "Schedule 3 Item 3 (continued)",
-            "Description",
-            "Left",
-        ),
-        (
-            "1702EX-122025-popups",
-            "Schedule 3 Item 6 (continued)",
-            "Amount",
-            "Right",
-        ),
-        (
-            "1702EX-122025-popups",
-            "Schedule 3 Item 6 (continued)",
-            "Description",
-            "Left",
-        ),
-        (
-            "1702EX-122025-popups",
-            "Schedule 3 Item 8 (continued)",
-            "Amount",
-            "Right",
-        ),
-        (
-            "1702EX-122025-popups",
-            "Schedule 3 Item 8 (continued)",
+            "Schedule 3 Item 8",
             "Description",
             "Left",
         ),
         (
             "1707A-12312023",
-            "Schedule 1 (continued)",
+            "Schedule 1",
             "(A) Date of Transaction (MM/DD/YYYY)",
             "Left",
         ),
         (
             "1707A-12312023",
-            "Schedule 2 (continued)",
+            "Schedule 2",
             "(A) Date of Transaction (MM/DD/YYYY)",
             "Left",
         ),
         (
             "1707A-12312024",
-            "Schedule 1 (continued)",
+            "Schedule 1",
             "(A) Date of Transaction (MM/DD/YYYY)",
             "Left",
         ),
         (
             "1707A-12312024",
-            "Schedule 2 (continued)",
+            "Schedule 2",
             "(A) Date of Transaction (MM/DD/YYYY)",
             "Left",
         ),
@@ -4910,6 +5468,40 @@ mod page_side_tests {
             sheet.into(),
             page.into(),
         )
+    }
+
+    #[test]
+    fn a_column_takes_its_side_from_the_first_same_headed_page_schedule_that_gives_one() {
+        // A runtime-row schedule whose keys the page never prints gives no
+        // side; the discovered schedule of the same heading does.
+        let sides = PageColumnSides {
+            schedules: vec![
+                ("Schedule 1".into(), vec![("Name of Employer".into(), None)]),
+                (
+                    "Schedule 1".into(),
+                    vec![
+                        ("Name of Employer".into(), Some(TextAlign::Left)),
+                        ("TIN".into(), Some(TextAlign::Center)),
+                    ],
+                ),
+            ],
+        };
+        let schedule = OverflowSchedule {
+            heading: "Schedule 1".into(),
+            printed_capacity: 4,
+            columns: ["Name of Employer", "TIN"]
+                .into_iter()
+                .map(|heading| OverflowColumn {
+                    heading: heading.into(),
+                    is_amount: false,
+                    subtotal: None,
+                })
+                .collect(),
+            rows: Vec::new(),
+            has_total: false,
+        };
+        assert_eq!(sides.of(&schedule, 0), Some(TextAlign::Left));
+        assert_eq!(sides.of(&schedule, 1), Some(TextAlign::Center));
     }
 
     #[test]
@@ -4978,9 +5570,33 @@ mod page_side_tests {
                             && column.heading.eq_ignore_ascii_case(popup.heading)
                     })
                 };
-                let Some((spec, continued)) = all()
+                // A runtime-row column no discovered column stands for: its
+                // own key template on the rows the form's page prints.
+                let popup_rows = || {
+                    POPUP_SCHEDULES
+                        .iter()
+                        .filter(|def| def.slug == sample.slug)
+                        .flat_map(|def| def.columns.iter().map(move |column| (def, column)))
+                        .find(|(_, column)| {
+                            match_template_index(key, column.key_template).is_some()
+                        })
+                        .map(|(def, column)| {
+                            let keys: Vec<String> = (0..=def.printed_capacity)
+                                .map(|n| column.key_template.replace("{n}", &n.to_string()))
+                                .collect();
+                            (def.heading.to_string(), column.heading.to_string(), keys)
+                        })
+                };
+                let Some((schedule_heading, column_heading, page_keys)) = all()
                     .find(|(_, column)| match_stem_index(key, &column.stem).is_some())
                     .or_else(popup)
+                    .map(|(spec, continued)| {
+                        let keys: Vec<String> = (continued.start_idx..=continued.end_idx)
+                            .map(|row| format!("{}{row}", continued.stem))
+                            .collect();
+                        (spec.heading.clone(), continued.heading.clone(), keys)
+                    })
+                    .or_else(popup_rows)
                 else {
                     // No column of the form's page is found for it: named
                     // by the headings of the extra sheet.
@@ -4993,12 +5609,12 @@ mod page_side_tests {
                     ));
                     continue;
                 };
-                let on_page: BTreeSet<String> = (continued.start_idx..=continued.end_idx)
-                    .flat_map(|row| {
-                        let key = format!("{}{row}", continued.stem);
+                let on_page: BTreeSet<String> = page_keys
+                    .iter()
+                    .flat_map(|key| {
                         page_cells
                             .iter()
-                            .filter(move |cell| cell.cell.writer_key == key)
+                            .filter(move |cell| &cell.cell.writer_key == key)
                     })
                     .filter_map(|cell| printed_side(cell))
                     .map(|side| format!("{side:?}"))
@@ -5009,8 +5625,8 @@ mod page_side_tests {
                 };
                 columns.insert(column(
                     &sample.sample,
-                    &spec.heading,
-                    &continued.heading,
+                    &schedule_heading,
+                    &column_heading,
                     &format!("{sheet_side:?}"),
                     &page_side,
                 ));
@@ -5080,8 +5696,8 @@ mod entries_table_tests {
     //! a label or an entry stands inside its row.
     use std::collections::BTreeMap;
 
-    use crate::model::{IDENTITY_MATRIX, TextAlign, TextData};
-    use crate::pdf::{Face, Fonts, TextMeasure, layout_text_lines};
+    use crate::model::{IDENTITY_MATRIX, RectRule, RuleData, TextAlign, TextData};
+    use crate::pdf::{Face, Fonts, TextMeasure, layout_text_lines, spaced_width};
     use crate::{TextOp, TextSpacing};
 
     /// The samples whose table holds rows that a label makes taller than the
@@ -5089,14 +5705,54 @@ mod entries_table_tests {
     const TALLER: &[(&str, usize)] = &[
         ("1701MS-122025", 1),
         ("1701MS-122025-special", 2),
-        ("2200M-03132025", 2),
-        ("2200M-03142025", 2),
+        ("2200M-03132025", 1),
+        ("2200M-03142025", 1),
         ("2200P-03132025", 2),
         ("2200P-03142025", 2),
     ];
 
+    /// The heading of every table of an extra sheet keeps to one line: a
+    /// second line would run into the table below it.
+    #[test]
+    fn every_continuation_table_heading_keeps_to_one_line() {
+        let mut fonts = Fonts::default();
+        let mut wrapped = Vec::new();
+        let mut checked = 0;
+        for sample in bir_sheet_test_fixtures::continuation_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for caption in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.strips)
+                .flat_map(|strip| &strip.captions)
+                .filter(|caption| {
+                    caption.id.starts_with("continuation-")
+                        && caption.id.ends_with("-heading")
+                        && !caption.id.ends_with("-number-heading")
+                })
+            {
+                checked += 1;
+                if baselines(&mut fonts, caption).len() != 1 {
+                    wrapped.push(format!("{}: {:?}", sample.sample, caption.text));
+                }
+            }
+        }
+        assert!(checked > 20, "only {checked} headings were laid out");
+        assert!(wrapped.is_empty(), "headings over two lines: {wrapped:#?}");
+    }
+
     /// The baselines of the lines `text` is painted in.
     fn baselines(fonts: &mut Fonts, text: &TextData) -> Vec<f64> {
+        laid_out(fonts, text)
+            .into_iter()
+            .map(|(_, baseline, _)| baseline)
+            .collect()
+    }
+
+    /// The lines `text` is painted in, each with its baseline and its drawn
+    /// width.
+    fn laid_out(fonts: &mut Fonts, text: &TextData) -> Vec<(String, f64, f64)> {
         let face = Face {
             family: text.face.clone(),
             weight: text.weight,
@@ -5136,8 +5792,266 @@ mod entries_table_tests {
         };
         layout_text_lines(&op, &measure)
             .into_iter()
-            .map(|(_, baseline)| baseline)
+            .map(|(line, baseline)| {
+                let width = spaced_width(
+                    &line,
+                    &measure,
+                    text.letter_spacing as f32,
+                    text.word_spacing as f32,
+                );
+                (line, baseline, f64::from(width))
+            })
             .collect()
+    }
+
+    /// Whether a text of an extra sheet stands in one of its tables: a
+    /// schedule's headings, rows and subtotals, and the rows and headings of
+    /// "Entries continued from the form".
+    fn in_a_table(id: &str) -> bool {
+        let id = id.strip_suffix("-run").unwrap_or(id);
+        let Some(rest) = id.strip_prefix("continuation-") else {
+            return false;
+        };
+        rest.strip_prefix('s')
+            .is_some_and(|tail| tail.starts_with(|c: char| c.is_ascii_digit()))
+            || (rest.starts_with("schedule-")
+                && (rest.contains("-column-") || rest.ends_with("-number-heading")))
+            || rest.contains("-truncated-r")
+            || rest.contains("-truncated-column-")
+    }
+
+    /// Every table text of every sample's extra sheets, with the cells drawn
+    /// on its strip: (sample, cells, texts).
+    fn table_texts() -> Vec<(String, Vec<RectRule>, Vec<TextData>)> {
+        let mut out = Vec::new();
+        for sample in bir_sheet_test_fixtures::continuation_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+                let texts = strip
+                    .captions
+                    .iter()
+                    .chain(
+                        strip
+                            .cells
+                            .iter()
+                            .flat_map(|cell| cell.runs.iter().map(|run| &run.text)),
+                    )
+                    .filter(|text| in_a_table(&text.id) && !text.text.trim().is_empty())
+                    .cloned()
+                    .collect::<Vec<_>>();
+                if texts.is_empty() {
+                    continue;
+                }
+                let cells = strip
+                    .rules
+                    .iter()
+                    .filter_map(|rule| match rule {
+                        RuleData::Rect(rect) => Some(rect.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                out.push((sample.sample.to_string(), cells, texts));
+            }
+        }
+        out
+    }
+
+    /// The inner pad of a table's cell: half of its 8 pt horizontal padding.
+    const INNER_PAD_PT: f64 = 4.0;
+
+    /// Every text of an extra sheet's tables keeps the inner pad from the
+    /// left and right borders of its cell, measured from the drawn glyphs.
+    #[test]
+    fn every_table_text_keeps_the_inner_pad_from_its_borders() {
+        let mut fonts = Fonts::default();
+        let mut touching = Vec::new();
+        let mut checked = 0;
+        for (sample, cells, texts) in table_texts() {
+            for text in &texts {
+                let (cx, cy) = (text.x + text.w / 2.0, text.y + text.h.min(6.0) / 2.0);
+                let Some(cell) = cells
+                    .iter()
+                    .filter(|r| r.x <= cx && cx <= r.x + r.w && r.y <= cy && cy <= r.y + r.h)
+                    .min_by(|a, b| (a.w * a.h).total_cmp(&(b.w * b.h)))
+                else {
+                    touching.push(format!("{sample}: {:?} stands in no cell", text.text));
+                    continue;
+                };
+                for (line, _, width) in laid_out(&mut fonts, text) {
+                    checked += 1;
+                    let (left, right) = match text.align {
+                        TextAlign::Left | TextAlign::Justify => (text.x, text.x + width),
+                        TextAlign::Center => {
+                            let centre = text.x + text.w / 2.0;
+                            (centre - width / 2.0, centre + width / 2.0)
+                        }
+                        TextAlign::Right => (text.x + text.w - width, text.x + text.w),
+                    };
+                    if left < cell.x + INNER_PAD_PT - 0.05
+                        || right > cell.x + cell.w - INNER_PAD_PT + 0.05
+                    {
+                        touching.push(format!(
+                            "{sample}: {line:?} spans {left:.1}..{right:.1} in a cell {:.1}..{:.1}",
+                            cell.x,
+                            cell.x + cell.w
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked > 500, "only {checked} lines were measured");
+        assert!(
+            touching.is_empty(),
+            "texts within the inner pad: {touching:#?}"
+        );
+    }
+
+    /// No word of an extra sheet's tables is broken across two lines: a line
+    /// ends at a space, or after a hyphen or a slash.
+    #[test]
+    fn no_table_text_breaks_a_word_across_lines() {
+        let mut fonts = Fonts::default();
+        let mut broken = Vec::new();
+        let mut wrapped = 0;
+        for (sample, _, texts) in table_texts() {
+            for text in &texts {
+                let lines = laid_out(&mut fonts, text);
+                if lines.len() < 2 {
+                    continue;
+                }
+                wrapped += 1;
+                let whole = text.text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let mut rest = whole.as_str();
+                for (index, (line, _, _)) in lines.iter().enumerate() {
+                    let line = line.trim();
+                    let Some(after) = rest.strip_prefix(line) else {
+                        break;
+                    };
+                    let last = index + 1 == lines.len();
+                    if !last && !after.starts_with(' ') && !line.ends_with(['-', '/']) {
+                        broken.push(format!("{sample}: {:?} breaks after {line:?}", text.text));
+                    }
+                    rest = after.trim_start();
+                }
+            }
+        }
+        assert!(wrapped > 20, "only {wrapped} texts take more than one line");
+        assert!(broken.is_empty(), "words broken across lines: {broken:#?}");
+    }
+
+    /// Each shortened value is listed once: 2200M's copy of a row's
+    /// description in a second box of the same row is not a second entry.
+    #[test]
+    fn each_shortened_value_is_listed_once() {
+        let mut entries = 0;
+        let mut listed: BTreeMap<String, usize> = BTreeMap::new();
+        for (sample, _, texts) in table_texts() {
+            for text in &texts {
+                let id = text.id.strip_suffix("-run").unwrap_or(&text.id);
+                let Some((_, tail)) = id.split_once("-truncated-r") else {
+                    continue;
+                };
+                if tail.ends_with("-c2") {
+                    entries += 1;
+                    if sample.starts_with("2200M") && text.text == "SAND AND GRAVEL" {
+                        *listed.entry(sample.clone()).or_default() += 1;
+                    }
+                }
+            }
+        }
+        assert!(entries > 10, "only {entries} entries were listed");
+        assert!(
+            !listed.is_empty(),
+            "no 2200M sample lists its shortened description"
+        );
+        assert!(
+            listed.values().all(|count| *count == 1),
+            "SAND AND GRAVEL listed more than once: {listed:?}"
+        );
+    }
+
+    /// Two boxes of one row that hold the same text are two entries; a box
+    /// the form copies from another is not.
+    #[test]
+    fn only_a_copied_box_shares_an_entry() {
+        let entry = |key: &str, label: &str| super::TruncatedEntry {
+            writer_key: key.into(),
+            page_number: 2,
+            label: label.into(),
+            original_text: "SAND AND GRAVEL".into(),
+            rendered_text: "SAND AND...".into(),
+            kind: super::TruncationKind::Truncated,
+            font_size_pt: 8.0,
+        };
+        let entries = [
+            entry(
+                "frm2200M:txtSched1_description9",
+                "Schedule 1, row 9, Description",
+            ),
+            entry(
+                "frm2200M:txtSched1_descriptionCont9",
+                "Schedule 1 continuation, row 9, Description",
+            ),
+            entry(
+                "frm2200M:txtSched1_PlaceOfRemoval9",
+                "Schedule 1, row 9, Place of Removal",
+            ),
+        ];
+        let keys: Vec<&str> = super::listed_once(&entries)
+            .iter()
+            .map(|entry| entry.writer_key.as_str())
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "frm2200M:txtSched1_description9",
+                "frm2200M:txtSched1_PlaceOfRemoval9"
+            ]
+        );
+    }
+
+    /// No two entries of one sheet share a label: where two would read the
+    /// same, each names its row.
+    #[test]
+    fn no_two_entries_of_one_sheet_share_a_label() {
+        let mut labels: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (sample, _, texts) in table_texts() {
+            for text in &texts {
+                let id = text.id.strip_suffix("-run").unwrap_or(&text.id);
+                if id
+                    .split_once("-truncated-r")
+                    .is_some_and(|(_, tail)| tail.ends_with("-c1"))
+                {
+                    labels
+                        .entry(sample.clone())
+                        .or_default()
+                        .push(text.text.clone());
+                }
+            }
+        }
+        let mut shared = Vec::new();
+        for (sample, labels) in &labels {
+            for (index, label) in labels.iter().enumerate() {
+                if labels[..index].contains(label) {
+                    shared.push(format!("{sample}: {label:?}"));
+                }
+            }
+        }
+        assert!(
+            labels.values().map(Vec::len).sum::<usize>() > 10,
+            "too few entries: {labels:#?}"
+        );
+        assert!(
+            labels
+                .iter()
+                .any(|(sample, labels)| sample.starts_with("2200P")
+                    && labels
+                        .iter()
+                        .any(|label| label == "Others row 26, Unit of Measure column")),
+            "a 2200P sample names the row of its shortened unit of measure: {labels:#?}"
+        );
+        assert!(shared.is_empty(), "labels listed twice: {shared:#?}");
     }
 
     #[test]
