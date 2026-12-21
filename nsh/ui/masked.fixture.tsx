@@ -25,10 +25,6 @@ function App() {
   const free = signal("");
   const whole = signal("1234.5");
   const wholeFive = signal("12345");
-  const digits = signal("12345");
-  const round = signal("");
-  const cut = signal("");
-  const pct = signal("4");
   const odd = signal("1e21");
   const long = signal("1.255");
   const tin = signal("0001234530");
@@ -71,10 +67,6 @@ function App() {
         <Text variant="cap">{`Free: ${free() || "empty"}`}</Text>
         <Text variant="cap">{`Whole: ${whole() || "empty"}`}</Text>
         <Text variant="cap">{`WholeFive: ${wholeFive() || "empty"}`}</Text>
-        <Text variant="cap">{`Digits: ${digits() || "empty"}`}</Text>
-        <Text variant="cap">{`Round: ${round() || "empty"}`}</Text>
-        <Text variant="cap">{`Cut: ${cut() || "empty"}`}</Text>
-        <Text variant="cap">{`Pct: ${pct() || "empty"}`}</Text>
         <Text variant="cap">{`Odd: ${odd() || "empty"}`}</Text>
         <Text variant="cap">{`Long: ${long() || "empty"}`}</Text>
         <Text variant="cap">{`Tin: ${tin() || "empty"}`}</Text>
@@ -121,10 +113,6 @@ function App() {
       <MoneyInput width={100} label="Free" negative value={free()} onChange={(v) => free.set(v)} testID="m-free" />
       <MoneyInput width={100} label="Whole" whole value={whole()} onChange={(v) => whole.set(v)} testID="m-whole" />
       <MoneyInput width={100} label="WholeFive" whole value={wholeFive()} onChange={(v) => wholeFive.set(v)} testID="m-whole-five" />
-      <MoneyInput width={100} label="Digits" whole entry="digits" value={digits()} onChange={(v) => digits.set(v)} testID="m-digits" />
-      <MoneyInput width={100} label="Round" whole entry="round" value={round()} onChange={(v) => round.set(v)} testID="m-round" />
-      <MoneyInput width={100} label="Cut" whole entry="cut" negative value={cut()} onChange={(v) => cut.set(v)} testID="m-cut" />
-      <PercentInput width={100} label="Pct" whole value={pct()} onChange={(v) => pct.set(v)} testID="m-pct" />
       <MoneyInput width={100} label="Odd" value={odd()} onChange={(v) => odd.set(v)} testID="m-odd" />
       <MoneyInput width={100} label="Long" value={long()} onChange={(v) => long.set(v)} testID="m-long" />
       <TinInput width={100} label="TIN" value={tin()} onChange={(v) => tin.set(v)} testID="m-tin" />

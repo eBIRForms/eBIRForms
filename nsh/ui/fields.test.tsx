@@ -854,7 +854,7 @@ for (const size of SIZES) {
   });
 
   test(`${size.name}: a digits-only amount: a typed point does nothing, the digits after it go on the number, and a line says so`, async () => {
-    const app = await open("./masked.fixture.tsx", size.options);
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
     await app.type("id:m-digits", ".6");
     expect(app.value("id:m-digits")).toBe("12,3456");
     expect(app.texts()).toContain("Whole pesos only.");
@@ -868,7 +868,7 @@ for (const size of SIZES) {
   });
 
   test(`${size.name}: a digits-only amount: a point or a comma typed over the selected amount changes nothing`, async () => {
-    const app = await open("./masked.fixture.tsx", size.options);
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
     for (const key of [".", ",", "-"]) {
       await app.type("id:m-digits", "");
       await app.keyboard.press("cmd+a");
@@ -880,7 +880,7 @@ for (const size of SIZES) {
   });
 
   test(`${size.name}: a digits-only amount: a pasted amount with centavos is not taken and the box says so; one with .00 is`, async () => {
-    const app = await open("./masked.fixture.tsx", size.options);
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
     for (const text of ["1,234.50", "1234,50"]) {
       await app.clear("id:m-digits");
       await app.paste("id:m-digits", { text });
@@ -895,7 +895,7 @@ for (const size of SIZES) {
   });
 
   test(`${size.name}: a digits-only amount: a comma does nothing, and one typed before centavos is named on leaving`, async () => {
-    const app = await open("./masked.fixture.tsx", size.options);
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
     await app.clear("id:m-digits");
     for (const key of "1,234") await app.type("id:m-digits", key);
     await app.type("id:m-other", " ");
@@ -909,7 +909,7 @@ for (const size of SIZES) {
   });
 
   test(`${size.name}: a rounding amount takes the point and rounds to whole pesos when left; a cutting one drops the centavos`, async () => {
-    const app = await open("./masked.fixture.tsx", size.options);
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
     await app.type("id:m-round", "1234.50");
     expect(app.value("id:m-round")).toBe("1234.50");
     await app.type("id:m-cut", "1234.50");
@@ -929,7 +929,7 @@ for (const size of SIZES) {
   });
 
   test(`${size.name}: a digits-only percent: a typed point does nothing and says so, a pasted fraction is not taken`, async () => {
-    const app = await open("./masked.fixture.tsx", size.options);
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
     await app.type("id:m-pct", ".");
     expect(readout(app, "Pct:")).toBe("Pct: 4");
     expect(app.texts()).toContain("Whole numbers only.");
