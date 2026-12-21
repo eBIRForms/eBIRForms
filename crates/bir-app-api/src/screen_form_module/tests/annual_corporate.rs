@@ -1907,7 +1907,9 @@ fn pr8_whole_peso_amounts_and_counts() {
                 def.bindings.get(key).map(|b| &b.binding),
                 Some(Binding::Amount { .. })
             );
-            assert_eq!(whole, !amount_bound, "{code} {key}");
+            let official_whole =
+                crate::screen_form_module::official_entry::official_whole(code, key) == Some(true);
+            assert_eq!(whole, !amount_bound || official_whole, "{code} {key}");
             checked += 1;
         }
         assert!(checked >= 8, "{code}: {checked}");
