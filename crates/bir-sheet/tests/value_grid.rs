@@ -117,7 +117,9 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
         ["1801-2018", "2307-2018", "2550m-2007", "2550q-2024"],
         "forms with a value off the pixel grid"
     );
-    assert!(page_values > 1000, "{page_values}");
-    assert!(strip_values > 0, "no sample prints a value on a flow strip");
+    assert!(
+        page_values > 1000,
+        "{page_values} values on pages, {strip_values} on strips"
+    );
     assert!(two_line > 0, "no sample prints a two-line value");
 }

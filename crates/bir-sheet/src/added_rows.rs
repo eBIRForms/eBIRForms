@@ -19,13 +19,20 @@ pub struct AddedRows {
     pub slug: &'static str,
     /// The schedule, as the continuation registry heads it.
     pub heading: &'static str,
-    /// The draft's array of the schedule's rows.
+    /// The draft's array of the schedule's rows; empty when the screen
+    /// keeps them in the form's own popup (an entry for the print only).
     pub rows: &'static str,
     /// The rows the form prints; the last of them is the anchor.
     pub printed_rows: usize,
-    /// The anchor row's printed number or letter: added row `n` prints as
-    /// `{anchor}.{n}` (1700's 4.1, 1707's D.1).
+    /// The anchor row's printed number or letter.
     pub anchor: &'static str,
+    /// What added row `n` is numbered under: `{number}.{n}` (1700's 4.1,
+    /// 1707's D.1, 1702-EX line i's 17.1).
+    pub number: &'static str,
+    /// Whether the form's popup starts with the anchor's own row: one row
+    /// prints on the anchor alone, and from two on the anchor prints OTHERS
+    /// with their subtotal and every popup row prints under it.
+    pub seeded: bool,
     /// Whether the page locks the anchor row: the filer writes the fourth
     /// row on in the added rows' table, so the anchor only ever shows them.
     pub anchor_locked: bool,
@@ -38,7 +45,7 @@ pub struct AddedRows {
 impl AddedRows {
     /// The anchor row's number an added row prints: `4.1` for row 1.
     pub fn number(&self, n: usize) -> String {
-        format!("{}.{n}", self.anchor)
+        format!("{}.{n}", self.number)
     }
 }
 
@@ -208,6 +215,151 @@ const FORM_1707A_SCHEDULE_2: &[(&str, &str)] = &[
     ),
 ];
 
+/// The number 1701-A Part IV.B's added rows print under. The official popup
+/// prints `42.{n}` there too, copied from Part IV.A's; the paper numbers
+/// them under Item 51. Set to "42" to follow the official popup.
+const FORM_1701A_PART_IV_B_NUMBER: &str = "51";
+
+const FORM_1701A_PART_IV_A: &[(&str, &str)] = &[
+    ("frm1701A:txt42Desc", "frm1701A:txtmodalPartIVADesc_{n}C1"),
+    ("derived:amount_42A", "derived:amount:txtmodalPartIVA_{n}C2"),
+    ("derived:amount_42B", "derived:amount:txtmodalPartIVA_{n}C3"),
+];
+
+const FORM_1701A_PART_IV_B: &[(&str, &str)] = &[
+    ("frm1701A:txt51Desc", "frm1701A:txtmodalPartIVBDesc_{n}C1"),
+    ("derived:amount_51A", "derived:amount:txtmodalPartIVB_{n}C2"),
+    ("derived:amount_51B", "derived:amount:txtmodalPartIVB_{n}C3"),
+];
+
+/// 1702-EX prints its amounts in whole pesos from the print map's derived
+/// keys (bir-core `Form1702EXDraft::to_print_field_map`).
+const FORM_1702EX_SCHEDULE_1_ITEM_17: &[(&str, &str)] = &[
+    (
+        "frm1702EX:txtPg3Pt6I17OthersIDesc",
+        "frm1702EX:txtPg3Pt6S1I17_{n}Col1",
+    ),
+    (
+        "derived:amount:txtPg3Pt6I17OthersIAmt",
+        "derived:amount:txtPg3Pt6S1I17_{n}Col2",
+    ),
+];
+
+const FORM_1702EX_SCHEDULE_2: &[(&str, &str)] = &[
+    (
+        "frm1702EX:txtPg3Pt6S2I4Description",
+        "frm1702EX:txtPg3Pt6S2I4_{n}Col1",
+    ),
+    (
+        "frm1702EX:txtPg3Pt6S2I4LegalBasis",
+        "frm1702EX:txtPg3Pt6S2I4_{n}Col2",
+    ),
+    (
+        "derived:amount:txtPg3Pt6S2I4Amount",
+        "derived:amount:txtPg3Pt6S2I4_{n}Col3",
+    ),
+];
+
+const FORM_1702EX_SCHEDULE_3_ITEM_3: &[(&str, &str)] = &[
+    (
+        "frm1702EX:txtPg3Pt6S3I3NonDeductExpenseOtherIncomeDesc",
+        "frm1702EX:txtPg3Pt6S3I3_{n}Col1",
+    ),
+    (
+        "derived:amount:txtPg3Pt6S3I3NonDeductExpenseOtherIncomeAmt",
+        "derived:amount:txtPg3Pt6S3I3_{n}Col2",
+    ),
+];
+
+const FORM_1702EX_SCHEDULE_3_ITEM_6: &[(&str, &str)] = &[
+    (
+        "frm1702EX:txtPg3Pt6S3I6NonTaxIncomeAndIncomeSubjectToFinTaxDesc",
+        "frm1702EX:txtPg3Pt6S3I6_{n}Col1",
+    ),
+    (
+        "derived:amount:txtPg3Pt6S3I6NonTaxIncomeAndIncomeSubjectToFinTaxAmt",
+        "derived:amount:txtPg3Pt6S3I6_{n}Col2",
+    ),
+];
+
+const FORM_1702EX_SCHEDULE_3_ITEM_8: &[(&str, &str)] = &[
+    (
+        "frm1702EX:txtPg3Pt6S3I8SpecialDeductDesc",
+        "frm1702EX:txtPg3Pt6S3I8_{n}Col1",
+    ),
+    (
+        "derived:amount:txtPg3Pt6S3I8SpecialDeductAmt",
+        "derived:amount:txtPg3Pt6S3I8_{n}Col2",
+    ),
+];
+
+/// 1702-MX Schedule 6 prints the description and legal basis of its rows;
+/// the sheet keys no amount cell in rows 1 to 4.
+const FORM_1702MX_SCHEDULE_6: &[(&str, &str)] = &[
+    (
+        "frm1702MX:txtPg3Sc6I4description",
+        "frm1702MX:txtPg6Sc6_{n}Col1",
+    ),
+    ("frm1702MX:txtPg3Sc6I4legal", "frm1702MX:txtPg6Sc6_{n}Col2"),
+];
+
+const FORM_1702RT_PART_IV_ITEM_54: &[(&str, &str)] = &[
+    ("frm1702RT:txtPg2Pt4I54C1", "frm1702RT:txtPg2Pt4I54.{n}C1"),
+    ("frm1702RT:txtPg2Pt4I54C2", "frm1702RT:txtPg2Pt4I54.{n}C2"),
+];
+
+const FORM_1702RT_SCHEDULE_I_ITEM_17I: &[(&str, &str)] = &[
+    ("frm1702RT:txtPg3Sc1I17iC1", "frm1702RT:txtPg3Sc1I17i.{n}C1"),
+    ("frm1702RT:txtPg3Sc1I17iC2", "frm1702RT:txtPg3Sc1I17i.{n}C2"),
+];
+
+const FORM_1702RT_SCHEDULE_II: &[(&str, &str)] = &[
+    ("frm1702RT:txtPg3Sc2I4C1", "frm1702RT:txtPg3Sc2I4.{n}C1"),
+    ("frm1702RT:txtPg3Sc2I4C2", "frm1702RT:txtPg3Sc2I4.{n}C2"),
+    ("frm1702RT:txtPg3Sc2I4C3", "frm1702RT:txtPg3Sc2I4.{n}C3"),
+];
+
+const FORM_1702RT_SCHEDULE_V_ITEM_3: &[(&str, &str)] = &[
+    ("frm1702RT:txtPg4Sc5I3C1", "frm1702RT:txtPg4Sc5I3.{n}C1"),
+    ("frm1702RT:txtPg4Sc5I3C2", "frm1702RT:txtPg4Sc5I3.{n}C2"),
+];
+
+const FORM_1702RT_SCHEDULE_V_ITEM_6: &[(&str, &str)] = &[
+    ("frm1702RT:txtPg4Sc5I6C1", "frm1702RT:txtPg4Sc5I6.{n}C1"),
+    ("frm1702RT:txtPg4Sc5I6C2", "frm1702RT:txtPg4Sc5I6.{n}C2"),
+];
+
+const FORM_1702RT_SCHEDULE_V_ITEM_8: &[(&str, &str)] = &[
+    ("frm1702RT:txtPg4Sc5I8C1", "frm1702RT:txtPg4Sc5I8.{n}C1"),
+    ("frm1702RT:txtPg4Sc5I8C2", "frm1702RT:txtPg4Sc5I8.{n}C2"),
+];
+
+/// A form popup's table, printed only: `(form, sheet, heading, printed rows,
+/// anchor label, number, anchor cells)`.
+const fn popup(
+    form_code: &'static str,
+    slug: &'static str,
+    heading: &'static str,
+    printed_rows: usize,
+    anchor: &'static str,
+    number: &'static str,
+    print_cells: &'static [(&'static str, &'static str)],
+) -> AddedRows {
+    AddedRows {
+        form_code,
+        slug,
+        heading,
+        rows: "",
+        printed_rows,
+        anchor,
+        number,
+        seeded: true,
+        anchor_locked: false,
+        boxes: &[],
+        print_cells,
+    }
+}
+
 /// Every schedule with added rows, form by form.
 pub const ADDED_ROWS: &[AddedRows] = &[
     AddedRows {
@@ -217,6 +369,8 @@ pub const ADDED_ROWS: &[AddedRows] = &[
         rows: "employers",
         printed_rows: 4,
         anchor: "4",
+        number: "4",
+        seeded: false,
         anchor_locked: false,
         boxes: FORM_1700_SCHEDULE_1,
         print_cells: FORM_1700_SCHEDULE_1_PRINT,
@@ -228,6 +382,8 @@ pub const ADDED_ROWS: &[AddedRows] = &[
         rows: "shares",
         printed_rows: 4,
         anchor: "D",
+        number: "D",
+        seeded: false,
         anchor_locked: false,
         boxes: FORM_1707_SCHEDULE_2,
         print_cells: FORM_1707_SCHEDULE_2,
@@ -239,6 +395,8 @@ pub const ADDED_ROWS: &[AddedRows] = &[
         rows: "expenses",
         printed_rows: 4,
         anchor: "D",
+        number: "D",
+        seeded: false,
         anchor_locked: false,
         boxes: FORM_1707_SCHEDULE_3,
         print_cells: FORM_1707_SCHEDULE_3,
@@ -250,6 +408,8 @@ pub const ADDED_ROWS: &[AddedRows] = &[
         rows: "gains",
         printed_rows: 4,
         anchor: "4",
+        number: "4",
+        seeded: false,
         anchor_locked: true,
         boxes: FORM_1707A_SCHEDULE_1,
         print_cells: FORM_1707A_SCHEDULE_1,
@@ -261,10 +421,138 @@ pub const ADDED_ROWS: &[AddedRows] = &[
         rows: "losses",
         printed_rows: 4,
         anchor: "4",
+        number: "4",
+        seeded: false,
         anchor_locked: true,
         boxes: FORM_1707A_SCHEDULE_2,
         print_cells: FORM_1707A_SCHEDULE_2,
     },
+    popup(
+        "1701A",
+        "1701a-2018",
+        "Part IV-A Other Non-Operating Income",
+        2,
+        "42",
+        "42",
+        FORM_1701A_PART_IV_A,
+    ),
+    popup(
+        "1701A",
+        "1701a-2018",
+        "Part IV-B Other Non-Operating Income",
+        2,
+        "51",
+        FORM_1701A_PART_IV_B_NUMBER,
+        FORM_1701A_PART_IV_B,
+    ),
+    popup(
+        "1702EX",
+        "1702ex-2018",
+        "Schedule 1 Item 17",
+        6,
+        "i",
+        "17",
+        FORM_1702EX_SCHEDULE_1_ITEM_17,
+    ),
+    popup(
+        "1702EX",
+        "1702ex-2018",
+        "Schedule 2",
+        4,
+        "4",
+        "4",
+        FORM_1702EX_SCHEDULE_2,
+    ),
+    popup(
+        "1702EX",
+        "1702ex-2018",
+        "Schedule 3 Item 3",
+        2,
+        "3",
+        "3",
+        FORM_1702EX_SCHEDULE_3_ITEM_3,
+    ),
+    popup(
+        "1702EX",
+        "1702ex-2018",
+        "Schedule 3 Item 6",
+        2,
+        "6",
+        "6",
+        FORM_1702EX_SCHEDULE_3_ITEM_6,
+    ),
+    popup(
+        "1702EX",
+        "1702ex-2018",
+        "Schedule 3 Item 8",
+        2,
+        "8",
+        "8",
+        FORM_1702EX_SCHEDULE_3_ITEM_8,
+    ),
+    popup(
+        "1702MX",
+        "1702mx-2018c",
+        "Schedule 6",
+        4,
+        "4",
+        "4",
+        FORM_1702MX_SCHEDULE_6,
+    ),
+    popup(
+        "1702RT",
+        "1702rt-2018c",
+        "Part IV Item 54",
+        2,
+        "54",
+        "54",
+        FORM_1702RT_PART_IV_ITEM_54,
+    ),
+    popup(
+        "1702RT",
+        "1702rt-2018c",
+        "Schedule I Item 17i",
+        6,
+        "i",
+        "i",
+        FORM_1702RT_SCHEDULE_I_ITEM_17I,
+    ),
+    popup(
+        "1702RT",
+        "1702rt-2018c",
+        "Schedule II",
+        4,
+        "4",
+        "4",
+        FORM_1702RT_SCHEDULE_II,
+    ),
+    popup(
+        "1702RT",
+        "1702rt-2018c",
+        "Schedule V Item 3",
+        2,
+        "3",
+        "3",
+        FORM_1702RT_SCHEDULE_V_ITEM_3,
+    ),
+    popup(
+        "1702RT",
+        "1702rt-2018c",
+        "Schedule V Item 6",
+        2,
+        "6",
+        "6",
+        FORM_1702RT_SCHEDULE_V_ITEM_6,
+    ),
+    popup(
+        "1702RT",
+        "1702rt-2018c",
+        "Schedule V Item 8",
+        2,
+        "8",
+        "8",
+        FORM_1702RT_SCHEDULE_V_ITEM_8,
+    ),
 ];
 
 #[cfg(test)]
@@ -335,6 +623,15 @@ mod tests {
         data.papers.iter().flat_map(|paper| paper.pages.iter())
     }
 
+    /// Registry columns the sheet prints in none of the anchor row's cells:
+    /// 1702-MX Schedule 6 keys no amount cell in rows 1 to 4.
+    const UNPRINTED_COLUMNS: &[&str] = &[
+        "frm1702MX:txtPg6Sc6_{n}Col3",
+        "frm1702MX:txtPg6Sc6_{n}Col4",
+        "frm1702MX:txtPg6Sc6_{n}Col5",
+        "frm1702MX:txtPg6Sc6_{n}Col6",
+    ];
+
     /// Every column the continuation registry lists for a schedule with added
     /// rows is one of its added rows' boxes, on screen or in print.
     #[test]
@@ -349,9 +646,10 @@ mod tests {
                 "{} {}",
                 rows.slug, rows.heading
             );
-            assert_eq!(
-                entry.row_num_base + 1,
-                rows.printed_rows,
+            // A popup's rows are numbered under the item, whatever the
+            // registry counts (1702-EX's line i holds Item 17's popup).
+            assert!(
+                rows.seeded || entry.row_num_base + 1 == rows.printed_rows,
                 "{} {}: added row 1 is the anchor's row",
                 rows.slug,
                 rows.heading
@@ -362,9 +660,19 @@ mod tests {
                 .chain(rows.print_cells)
                 .map(|(_, added)| *added)
                 .collect();
+            // An amount may print through the print map's whole-peso key.
+            let printed = |template: &str| {
+                boxes.contains(template)
+                    || template.split_once(':').is_some_and(|(_, control)| {
+                        boxes.contains(format!("derived:amount:{control}").as_str())
+                    })
+            };
             for column in entry.columns {
+                if UNPRINTED_COLUMNS.contains(&column.key_template) {
+                    continue;
+                }
                 assert!(
-                    boxes.contains(column.key_template),
+                    printed(column.key_template),
                     "{} {}: {} is no added row box",
                     rows.slug,
                     rows.heading,
@@ -439,5 +747,12 @@ mod tests {
         assert_eq!(added_rows_on_sheet("1707a-2021").count(), 2);
         let shares = added_rows("1707").next().expect("1707 Schedule 2");
         assert_eq!(shares.number(1), "D.1");
+        let item_17 = added_rows("1702EX").next().expect("1702-EX Schedule 1");
+        assert_eq!(
+            (item_17.anchor, item_17.number(2)),
+            ("i", "17.2".to_owned())
+        );
+        let part_iv_b = added_rows("1701A").nth(1).expect("1701-A Part IV.B");
+        assert_eq!(part_iv_b.number(1), "51.1");
     }
 }

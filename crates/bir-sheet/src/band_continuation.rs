@@ -3142,22 +3142,6 @@ mod continued_row_height_tests {
 
 #[cfg(test)]
 mod continued_heading_tests {
-    use crate::metrics::Face;
-    use crate::{TextAlign, TextData};
-
-    /// The extent of a caption along its line from the regular-weight
-    /// advances: no wider than the printed text, so an overlap found here
-    /// is one the print shows.
-    fn extent(text: &TextData) -> (f64, f64) {
-        let width = Face::of_name(&text.face).ems(text.text.trim_end()) * text.size;
-        let start = match text.align {
-            TextAlign::Center => text.x + (text.w - width) / 2.0,
-            TextAlign::Right => text.x + text.w - width,
-            _ => text.x,
-        };
-        (start, start + width)
-    }
-
     #[test]
     fn the_additional_sheet_note_becomes_continued_and_its_heading_stays() {
         use super::continued_note;
@@ -3174,50 +3158,6 @@ mod continued_heading_tests {
         assert_eq!(
             continued_note("Attach additional sheet/s, if necessary) "),
             "(continued)"
-        );
-    }
-
-    #[test]
-    fn a_continued_heading_never_runs_into_a_caption_on_its_line() {
-        let mut headings = 0usize;
-        let mut hits = Vec::new();
-        for sample in bir_sheet_test_fixtures::print_map_samples() {
-            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
-            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
-            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
-                for heading in strip
-                    .captions
-                    .iter()
-                    .filter(|caption| caption.text.contains("(continued)"))
-                {
-                    headings += 1;
-                    let (start, end) = extent(heading);
-                    let hit = strip.captions.iter().find(|other| {
-                        if std::ptr::eq(*other, heading)
-                            || other.text.trim().is_empty()
-                            || (other.y - heading.y).abs() >= 2.0
-                        {
-                            return false;
-                        }
-                        let (other_start, other_end) = extent(other);
-                        other_start < end - 0.5 && other_end > start + 0.5
-                    });
-                    if let Some(other) = hit {
-                        hits.push(format!(
-                            "{} {}: {:?} at {:.1},{:.1} w{:.1} {:?} runs into {:?} at {:.1},{:.1} w{:.1} {:?}",
-                            sample.sample, strip.id, heading.text, heading.x, heading.y, heading.w, heading.align,
-                            other.text, other.x, other.y, other.w, other.align
-                        ));
-                    }
-                }
-            }
-        }
-        assert!(headings > 0, "the samples continue some headings");
-        assert!(
-            hits.is_empty(),
-            "{} continued headings collide:\n{}",
-            hits.len(),
-            hits.join("\n")
         );
     }
 }

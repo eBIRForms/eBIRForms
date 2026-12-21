@@ -8,9 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::added_rows::{AddedRows, added_rows_on_sheet};
-use crate::continuation::{
-    POPUP_SCHEDULES, PopupScheduleDef, discover_schedules, page_prints_registry_rows,
-};
+use crate::continuation::{POPUP_SCHEDULES, PopupScheduleDef, discover_schedules};
 use crate::model::{FilledSheet, FlowStripKind, RuleData, SheetData};
 
 /// How a value prints: as written, or as its digits (an amount, a date, a
@@ -172,17 +170,24 @@ fn added_fields(
             }
         }
     }
+    let printed = crate::grow::printed_keys(data);
     for (index, definition) in popups.iter().enumerate() {
-        let Some(rows) = mapped(slug, definition) else {
-            waiting.insert(format!("{slug} {}", definition.heading));
-            continue;
+        // A popup table's rows from 1 (one that starts with the anchor's
+        // own row prints that row under the anchor as well, once a second
+        // one is added); a table the form grows itself, past its last row.
+        let mapped = mapped(slug, definition);
+        let on_form = crate::grow::last_printed_row(definition, &printed);
+        // A table the form grows itself has its last printed row filled
+        // too, the anchor its added rows' values are excused by.
+        let (first, rows_filled) = match (mapped, on_form) {
+            (Some(rows), _) => (1, if rows.seeded { extra + 1 } else { extra }),
+            (None, Some(last)) => (last, extra + 1),
+            (None, None) => {
+                waiting.insert(format!("{slug} {}", definition.heading));
+                continue;
+            }
         };
-        let first = if page_prints_registry_rows(slug) {
-            definition.printed_capacity - definition.row_num_base + 1
-        } else {
-            1
-        };
-        for n in first..first + extra {
+        for n in first..first + rows_filled {
             for (column_index, column) in definition.columns.iter().enumerate() {
                 let heading = column.heading.to_ascii_lowercase();
                 let value = if column.is_amount {
@@ -195,14 +200,33 @@ fn added_fields(
                     format!("P{index}R{n:02}C{column_index}")
                 };
                 let key = column.key_template.replace("{n}", &n.to_string());
+                // A column two parts of one table share (2200-P's tax code)
+                // is the first part's.
+                if mapped.is_none() && fields.contains_key(&key) {
+                    continue;
+                }
                 fields.insert(key.clone(), value.clone());
+                let anchor_value = match (mapped, on_form) {
+                    (None, Some(last)) if n == last => continue,
+                    (None, Some(last)) => fields
+                        .get(&crate::added_rows::added_key(column.key_template, last))
+                        .cloned(),
+                    _ => None,
+                };
                 // The anchor cell the column prints in, when the print keys
                 // it as the screen does.
-                let anchor = rows
-                    .print_cells
-                    .iter()
-                    .find(|(_, template)| *template == column.key_template)
-                    .map(|(anchor, _)| anchor.to_string());
+                let anchor = match (mapped, on_form) {
+                    (Some(rows), _) => rows
+                        .print_cells
+                        .iter()
+                        .find(|(_, template)| *template == column.key_template)
+                        .map(|(anchor, _)| anchor.to_string()),
+                    (None, Some(last)) => {
+                        Some(crate::added_rows::added_key(column.key_template, last))
+                            .filter(|anchor| printed.contains(anchor))
+                    }
+                    (None, None) => None,
+                };
                 if let Some(anchor) = anchor {
                     added.push(AddedValue {
                         schedule: definition.heading.to_string(),
@@ -212,13 +236,14 @@ fn added_fields(
                         column: column_index,
                         value,
                         column_cells: cells_of(data, &keys, &BTreeSet::from([anchor])),
-                        anchor_value: None,
+                        anchor_value,
                     });
                 }
             }
             // Print-only keys (1700's TIN and amounts from the print map),
             // each a number of its own.
-            for (k, (anchor, template)) in rows.print_cells.iter().enumerate() {
+            let print_cells = mapped.map_or(&[][..], |rows| rows.print_cells);
+            for (k, (anchor, template)) in print_cells.iter().enumerate() {
                 let key = crate::added_rows::added_key(template, n);
                 if fields.contains_key(&key) {
                     continue;
@@ -699,6 +724,97 @@ fn a_specify_field_pushed_onto_a_lettered_page_prints_its_long_text_there() {
         !on_strips,
         "the Others text is continued on an additional sheet"
     );
+}
+
+/// A popup holding only the anchor's own row adds nothing: the anchor
+/// prints that row.
+#[test]
+fn a_popup_with_only_the_anchors_row_grows_nothing() {
+    for rows in crate::added_rows::ADDED_ROWS
+        .iter()
+        .filter(|rows| rows.seeded)
+    {
+        let data = crate::embedded_sheet(rows.slug).expect("embedded sheet");
+        let fields: BTreeMap<String, String> = rows
+            .print_cells
+            .iter()
+            .map(|(_, template)| (crate::added_rows::added_key(template, 1), "7".to_owned()))
+            .collect();
+        assert!(
+            crate::grow::grow_sheet(&data, &fields).is_none(),
+            "{} {} grows with one popup row",
+            rows.slug,
+            rows.heading
+        );
+    }
+}
+
+/// 1601-EQ's Part II totals its added rows on a line of their own under
+/// item 18, "Other Selected ATC", and numbers them on from the form's six
+/// rows: 7 and 8, then item 19.
+#[test]
+fn added_atc_rows_print_under_their_total_line() {
+    let data = crate::embedded_sheet("1601eq-2019").expect("embedded sheet");
+    let mut fields = BTreeMap::new();
+    for (n, atc, base, rate, withheld) in [
+        (6, "WI160", "12,345.68", "2", "246.91"),
+        (7, "WC010", "88,888.88", "10", "8,888.89"),
+        (8, "WC160", "75,432.10", "2", "1,508.64"),
+    ] {
+        fields.insert(format!("frm1601EQ:txtAtcCd{n}"), atc.to_owned());
+        fields.insert(format!("frm1601EQ:txtTaxBase{n}"), base.to_owned());
+        fields.insert(format!("frm1601EQ:txtTaxRate{n}"), rate.to_owned());
+        fields.insert(
+            format!("frm1601EQ:txtTaxbeWithHeld{n}"),
+            withheld.to_owned(),
+        );
+    }
+    let filled = crate::fill_sheet(&data, &fields).expect("fill");
+    let page = &filled.papers[0].pages[0];
+    let caption_y = |text: &str| {
+        page.captions
+            .iter()
+            .filter(|caption| caption.text.trim() == text)
+            .map(|caption| caption.transform[3] * caption.y + caption.transform[5])
+            .collect::<Vec<_>>()
+    };
+    let [label] = caption_y("Other Selected ATC")[..] else {
+        panic!(
+            "one Other Selected ATC line: {:?}",
+            caption_y("Other Selected ATC")
+        );
+    };
+    assert_eq!(
+        caption_y("(sum of rows 7 and 8 below, which are part of this line)").len(),
+        1
+    );
+    let [eighteen] = caption_y("18")[..] else {
+        panic!("item 18 once");
+    };
+    // Part I has its own items 7 and 8: the rows are those under item 18.
+    let under = |text: &str| -> Vec<f64> {
+        caption_y(text)
+            .into_iter()
+            .filter(|y| *y > eighteen)
+            .collect()
+    };
+    let ([seven], [eight], [nineteen]) = (&under("7")[..], &under("8")[..], &under("19")[..])
+    else {
+        panic!("rows 7 and 8 and item 19 once each under item 18");
+    };
+    assert!(
+        eighteen < label && label < *seven && seven < eight && eight < nineteen,
+        "18 at {eighteen}, the line at {label}, 7 at {seven}, 8 at {eight}, 19 at {nineteen}"
+    );
+    let total: String = page
+        .cells
+        .iter()
+        .filter(|cell| cell.cell.writer_key.starts_with("grow:subtotal:"))
+        .flat_map(|cell| &cell.runs)
+        .flat_map(|run| run.text.text.chars())
+        .filter(char::is_ascii_digit)
+        .collect();
+    assert_eq!(total, "1039753", "the line's total");
 }
 
 #[test]

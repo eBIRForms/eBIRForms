@@ -327,6 +327,6 @@ mod tests {
             ["contact number", "e-mail"],
             "the 2200T combs a sample fills"
         );
-        assert_eq!(characters, 32575, "comb characters measured");
+        assert_eq!(characters, 32815, "comb characters measured");
     }
 }

@@ -466,7 +466,9 @@ fn html_oracle_goldens_are_current() {
                 "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
                 sample.slug, sample.sample
             );
-        } else if native_pages != capture.page_count {
+        } else if native_pages != capture.page_count && !grows_rows(&filled) {
+            // A sample whose rows grow inside the form prints no extra
+            // sheet: its own pages, with the lettered pages its rows fill.
             page_count_failures.push(format!(
                 "{} {}: native {native_pages}, oracle {}",
                 sample.slug, sample.sample, capture.page_count
@@ -485,6 +487,17 @@ fn html_oracle_goldens_are_current() {
         page_count_failures.len(),
         page_count_failures.join("\n")
     );
+}
+
+/// Whether a filled sheet prints rows added inside a table of the form (their
+/// cells' ids carry the table's `+`).
+fn grows_rows(filled: &bir_sheet::FilledSheet) -> bool {
+    filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .any(|cell| cell.cell.id.contains('+'))
 }
 
 fn comparable_sheet_cell_id(id: &str) -> Option<String> {
@@ -1245,70 +1258,6 @@ const ROW_SIBLING_TEXT_CELLS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Extra-sheet cells where the oracle prints nothing and native prints the
-/// row's zero as its form page prints a zero in that column: a table that
-/// prints as text leaves only a row nobody filled in blank (`uniform_text_columns`
-/// pins it on every extra sheet). Each entry names a sample and the cells.
-const EXTRA_SHEET_ZERO_CELLS: &[(&str, &[&str])] = &[
-    (
-        "1701A-122025-joint-many",
-        &[
-            "cont_s0_p0_b0_r0_p2c32",
-            "cont_s0_p0_b0_r10_p2c32",
-            "cont_s0_p0_b0_r11_p2c32",
-            "cont_s0_p0_b0_r1_p2c32",
-            "cont_s0_p0_b0_r2_p2c32",
-            "cont_s0_p0_b0_r3_p2c32",
-            "cont_s0_p0_b0_r4_p2c32",
-            "cont_s0_p0_b0_r5_p2c32",
-            "cont_s0_p0_b0_r6_p2c32",
-            "cont_s0_p0_b0_r7_p2c32",
-            "cont_s0_p0_b0_r8_p2c32",
-            "cont_s0_p0_b0_r9_p2c32",
-        ],
-    ),
-    (
-        "1701A-122025-joint-more",
-        &[
-            "cont_s0_p0_b0_r0_p2c32",
-            "cont_s0_p0_b0_r1_p2c32",
-            "cont_s0_p0_b0_r2_p2c32",
-        ],
-    ),
-    (
-        "1701A-122025-more",
-        &["cont_s0_p0_b0_r0_p2c65", "cont_s0_p0_b0_r1_p2c65"],
-    ),
-];
-
-fn with_extra_sheet_zeros(
-    sample: &str,
-    mut expected: BTreeMap<String, GoldenCell>,
-    actual: &BTreeMap<String, GoldenCell>,
-    matched: &mut BTreeSet<(&'static str, &'static str)>,
-) -> BTreeMap<String, GoldenCell> {
-    for (name, cells) in EXTRA_SHEET_ZERO_CELLS
-        .iter()
-        .filter(|(name, _)| *name == sample)
-    {
-        for cell in *cells {
-            let Some(native) = actual.get(*cell) else {
-                continue;
-            };
-            let digits = figures(&native.text);
-            if !expected.contains_key(*cell)
-                && native.slots.is_none()
-                && digits.contains('0')
-                && digits.chars().all(|ch| matches!(ch, '0' | '.'))
-            {
-                matched.insert((*name, *cell));
-                expected.insert((*cell).to_string(), native.clone());
-            }
-        }
-    }
-    expected
-}
-
 /// The figures of an amount, whatever its spacing and grouping.
 fn figures(text: &str) -> String {
     text.chars()
@@ -1406,7 +1355,6 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_typed_amounts = BTreeSet::new();
     let mut matched_row_sizes = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
-    let mut matched_extra_zeros = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1442,8 +1390,19 @@ fn sheet_fill_matches_html_oracle_goldens() {
             "{} {}: filled_for must consume exactly the HTML fill input",
             sample.slug, sample.sample
         );
-        let actual = sheet_cells(&filled);
-        let oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
+        let mut actual = sheet_cells(&filled);
+        let mut oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
+        // Rows added to a table print inside it (the grow tests place each
+        // of their values), where the oracle continues them on an extra
+        // sheet: such a sample compares the form's own cells, leaving out
+        // the oracle's extra sheet and native's added rows and the header
+        // copies of the lettered pages they fill.
+        let grown = actual.keys().any(|id| id.contains('+'));
+        if grown {
+            oracle_cells
+                .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
+            actual.retain(|id, _| !id.contains('+') && !id.contains('@'));
+        }
         let expected_cells = with_native_departures(
             &sample.sample,
             &oracle_cells,
@@ -1468,16 +1427,19 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &actual,
             &mut matched_row_siblings,
         );
-        let expected_cells = with_extra_sheet_zeros(
-            &sample.sample,
-            expected_cells,
-            &actual,
-            &mut matched_extra_zeros,
-        );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
-        let coverage_diff = unprinted != expected.unprinted_keys;
+        // A grown sample prints its added rows' keys, which the oracle left
+        // to its extra sheet: it leaves no key unprinted that the oracle
+        // printed.
+        let coverage_diff = if grown {
+            !unprinted
+                .iter()
+                .all(|key| expected.unprinted_keys.contains(key))
+        } else {
+            unprinted != expected.unprinted_keys
+        };
         if !cell_diff.is_empty() || coverage_diff {
             failed_forms.insert(sample.slug);
             let mut detail = format!("{} {}", sample.slug, sample.sample);
@@ -1556,15 +1518,5 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_row_siblings.is_empty(),
         "stale ROW_SIBLING_TEXT_CELLS entries matched no cell: {unmatched_row_siblings:?}"
-    );
-    let unmatched_extra_zeros: Vec<_> = EXTRA_SHEET_ZERO_CELLS
-        .iter()
-        .flat_map(|(sample, cells)| cells.iter().map(move |cell| (*sample, *cell)))
-        .filter(|entry| !matched_extra_zeros.contains(entry))
-        .map(|(sample, cell)| format!("{sample} {cell}"))
-        .collect();
-    assert!(
-        unmatched_extra_zeros.is_empty(),
-        "stale EXTRA_SHEET_ZERO_CELLS entries matched no cell: {unmatched_extra_zeros:?}"
     );
 }
