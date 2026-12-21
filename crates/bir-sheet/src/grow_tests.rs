@@ -825,3 +825,187 @@ fn overflow_pages_are_lettered_after_their_source_page() {
     assert!(!overflow_page_label("Add'l Sheet"));
     assert!(overflow_page_label("BIR Form 2550M (ENCS)   Page 2-A"));
 }
+
+/// The text of every printed cell `ids` names, in page order.
+fn printed_text(filled: &FilledSheet, ids: &[String]) -> String {
+    filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .filter(|cell| ids.contains(&cell.cell.id))
+        .flat_map(|cell| cell.runs.iter().map(|run| run.text.text.as_str()))
+        .collect()
+}
+
+#[test]
+fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
+    let sample = bir_sheet_test_fixtures::print_map_samples()
+        .into_iter()
+        .find(|sample| sample.sample == "1701A-122025-joint-many")
+        .expect("the 1701-A sample with twelve item 42 rows");
+    let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+    let added = "derived:amount:txtmodalPartIVA_2C2";
+    let own = "derived:amount_41A";
+    // Whole pesos, and an amount that keeps its centavos.
+    for raw in ["     500", "2005.20"] {
+        let mut fields = sample.fields.clone();
+        fields.insert(added.to_string(), raw.to_string());
+        fields.insert(own.to_string(), raw.to_string());
+        let grown = crate::grow::grow_sheet(&sheet, &fields)
+            .expect("item 42 grows")
+            .data;
+        let cells = key_cells(&grown);
+        let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
+        let own_text = printed_text(&filled, &cells[own]);
+        assert!(!own_text.trim().is_empty(), "{own} prints {raw:?}");
+        assert_eq!(
+            printed_text(&filled, &cells[added]),
+            own_text,
+            "{raw:?} in an added row and in item 41"
+        );
+    }
+}
+
+#[test]
+fn an_added_rows_number_fits_its_column_at_one_size_per_table() {
+    let mut checked = BTreeSet::new();
+    let mut wide = Vec::new();
+    // Each table's numbers (their ids up to the row): size and condensing.
+    let mut faces: BTreeMap<String, BTreeSet<(i64, i64)>> = BTreeMap::new();
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+        let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
+            continue;
+        };
+        for page in grown.data.papers.iter().flat_map(|paper| &paper.pages) {
+            for text in page.captions.iter().filter(|text| {
+                text.id.contains('+')
+                    && text.text.contains('.')
+                    && text
+                        .text
+                        .chars()
+                        .all(|ch| ch.is_ascii_digit() || ch == '.' || ch.is_ascii_lowercase())
+            }) {
+                let [a, .., e, _] = text.transform;
+                let left = text.x + text.pivot[0] * (1.0 - a) + e;
+                let right = left
+                    + crate::continuation::arimo_width_pt_weight(
+                        &text.text,
+                        text.size,
+                        text.weight,
+                    ) * a;
+                let middle = text.transform[3] * (text.y + text.h.max(text.line_height) / 2.0)
+                    + text.transform[5];
+                let next = page
+                    .cells
+                    .iter()
+                    .filter(|cell| {
+                        cell.x > left + 1.0 && cell.y <= middle && cell.y + cell.h >= middle
+                    })
+                    .map(|cell| cell.x)
+                    .fold(f64::INFINITY, f64::min);
+                checked.insert(format!("{} {}", sample.sample, text.text));
+                let table = text
+                    .id
+                    .rsplit_once('-')
+                    .map_or(&*text.id, |(table, _)| table);
+                faces
+                    .entry(format!("{} {table}", sample.sample))
+                    .or_default()
+                    .insert((
+                        (text.size * 1000.0).round() as i64,
+                        (text.transform[0] * 1000.0).round() as i64,
+                    ));
+                if right > next - 0.5 {
+                    wide.push(format!(
+                        "{} {:?}: ends at {right:.1}, the next cell starts at {next:.1}",
+                        sample.sample, text.text
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        checked.contains("1701A-122025-joint-many 42.12"),
+        "the samples number an added row 42.12"
+    );
+    assert!(
+        wide.is_empty(),
+        "numbers wider than their column:\n{}",
+        wide.join("\n")
+    );
+    let mixed: Vec<_> = faces.iter().filter(|(_, faces)| faces.len() > 1).collect();
+    assert!(
+        mixed.is_empty(),
+        "tables numbering at more than one size: {mixed:?}"
+    );
+}
+
+#[test]
+fn an_added_row_counts_on_from_the_ordinal_its_tables_last_row_prints() {
+    let mut checked = BTreeSet::new();
+    let mut wrong = Vec::new();
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+        let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
+            continue;
+        };
+        let ordinal = |text: &str| -> Option<usize> {
+            let digits = text.trim().strip_suffix('.').unwrap_or(text.trim());
+            (digits.len() <= 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
+                .then(|| digits.parse().ok())
+                .flatten()
+        };
+        let captions: Vec<_> = grown
+            .data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.captions)
+            .collect();
+        // Each copied ordinal's prints, by the caption it copies and its row.
+        let mut tables: BTreeMap<&str, BTreeMap<usize, usize>> = BTreeMap::new();
+        for text in &captions {
+            let Some((own, added)) = text.id.split_once('+') else {
+                continue;
+            };
+            let Some(printed) = ordinal(&text.text) else {
+                continue;
+            };
+            let row: usize = added
+                .rsplit_once('-')
+                .and_then(|(_, row)| row.split('@').next()?.parse().ok())
+                .expect("an added row's id ends in its row");
+            tables.entry(own).or_default().insert(row, printed);
+        }
+        for (own, rows) in tables {
+            let anchor = captions
+                .iter()
+                .find(|text| text.id == own)
+                .and_then(|text| ordinal(&text.text));
+            let Some((_, &first)) = rows.iter().next() else {
+                continue;
+            };
+            checked.insert(sample.sample.to_string());
+            let counting = rows
+                .iter()
+                .all(|(&row, &printed)| printed + 1 == first + row);
+            if !counting || anchor == Some(first) {
+                wrong.push(format!(
+                    "{} {own}: {rows:?} after {anchor:?}",
+                    sample.sample
+                ));
+            }
+        }
+    }
+    assert!(
+        checked.contains("2200M-03132025"),
+        "the 2200-M sample adds rows under an Other Metallic Minerals row 2: {checked:?}"
+    );
+    assert!(
+        wrong.is_empty(),
+        "added rows not counting on:\n{}",
+        wrong.join("\n")
+    );
+}

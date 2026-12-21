@@ -613,62 +613,6 @@ const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[(
 
 const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
-        "1801-09162025",
-        "cont_tot_s5_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09152025",
-        "cont_tot_s0_p2c125",
-        "1,750,000.51",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09152025",
-        "cont_tot_s1_p2c197",
-        "25,000.13",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s0_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s1_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s2_p2c197",
-        "25,000.13",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s3_p2c197",
-        "25,000.13",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s4_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
         "2200M-03132025",
         "p2c197",
         "SAND AND...",

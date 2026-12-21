@@ -20,8 +20,8 @@ use serde_json::Value;
 use crate::added_rows::{added_key, added_rows_on_sheet};
 use crate::continuation::PopupScheduleDef;
 use crate::model::{
-    CellData, FormPageData, InputData, Rule6FieldData, Rule6LayoutBandData, Rule6PageLayoutData,
-    RuleData, SheetData, SheetPaperData, TextData,
+    CellData, FormPageData, InputData, RectRule, Rule6FieldData, Rule6LayoutBandData,
+    Rule6PageLayoutData, RuleData, SheetData, SheetPaperData, TextData,
 };
 
 /// Whether a page the added rows push onto prints the source page's barcode
@@ -632,6 +632,53 @@ fn shift_text(text: &mut TextData, dy: f64) {
     }
 }
 
+/// The room kept between an added row's number and the cell right of it.
+const NUMBER_PAD: f64 = 1.0;
+
+/// The narrowest an added row's number is condensed to before its size goes
+/// down.
+const NUMBER_MIN_CONDENSE: f64 = 0.7;
+
+/// How a table's added-row numbers are narrowed to fit the space their
+/// anchor's number has before the next cell: condensed first, as the form
+/// condenses its own captions, then smaller. One fit serves every number of
+/// the table, so 42.1 prints as 42.12 does.
+#[derive(Clone, Copy)]
+struct NumberFit {
+    condense: f64,
+    size: f64,
+}
+
+impl NumberFit {
+    /// The fit `widest` needs in `room` at the anchor number's face, if it is
+    /// wider than that.
+    fn of(anchor: &TextData, widest: &str, room: f64) -> Option<Self> {
+        if !room.is_finite() || room <= 0.0 || anchor.align != crate::TextAlign::Left {
+            return None;
+        }
+        let width = crate::continuation::arimo_width_pt_weight(widest, anchor.size, anchor.weight)
+            * anchor.transform[0];
+        if width <= room {
+            return None;
+        }
+        let condense = (room / width).max(NUMBER_MIN_CONDENSE);
+        let size = if width * condense > room {
+            anchor.size * room / (width * condense)
+        } else {
+            anchor.size
+        };
+        Some(Self { condense, size })
+    }
+
+    /// Narrows `number`, condensed about its left edge, which stays where
+    /// the anchor's number starts.
+    fn apply(self, number: &mut TextData) {
+        number.pivot[0] = 0.0;
+        number.transform[0] *= self.condense;
+        number.size = self.size;
+    }
+}
+
 fn shift_cell(cell: &mut CellData, dy: f64) {
     cell.y += dy;
     if let Some(hit) = &mut cell.hit_box {
@@ -1040,6 +1087,40 @@ fn grow_slice(
             renamed,
         );
     }
+    // Every added row's number takes the fit its widest number needs.
+    let number_fit = row_texts
+        .iter()
+        .find(|text| text.text.trim() == table.anchor)
+        .and_then(|anchor| {
+            let width = |number: &String| {
+                crate::continuation::arimo_width_pt_weight(number, anchor.size, anchor.weight)
+            };
+            let widest = (1..=table.rows)
+                .filter_map(|n| table.number(n))
+                .max_by(|a, b| width(a).total_cmp(&width(b)))?;
+            let left = anchor.x + anchor.transform[4];
+            let room = row_cells
+                .iter()
+                .map(|cell| cell.x)
+                .filter(|x| *x > left + 1.0)
+                .fold(f64::INFINITY, f64::min)
+                - left
+                - NUMBER_PAD;
+            NumberFit::of(anchor, &widest, room)
+        });
+    // An unnumbered table's anchor row that prints one ordinal: its added
+    // rows count on from it.
+    let counted = {
+        let mut ordinals = row_texts
+            .iter()
+            .filter(|text| counted_ordinal(&text.text, 0).is_some());
+        match (ordinals.next(), ordinals.next()) {
+            (Some(ordinal), None) if matches!(table.numbering, Numbering::Unnumbered) => {
+                Some(ordinal.id.clone())
+            }
+            _ => None,
+        }
+    };
     for n in 1..=table.rows {
         let dy = lead + pitch * n as f64;
         let suffix = format!("{prefix}{n}");
@@ -1055,6 +1136,13 @@ fn grow_slice(
                 let Some(number) = table.number(n) else {
                     continue;
                 };
+                copy.text = number;
+                if let Some(fit) = number_fit {
+                    fit.apply(&mut copy);
+                }
+            } else if counted.as_deref() == Some(text.id.as_str())
+                && let Some(number) = counted_ordinal(&text.text, n)
+            {
                 copy.text = number;
             }
             shift_text(&mut copy, dy);
@@ -1460,11 +1548,46 @@ fn paginate(
             &mut renamed,
         );
         // Below the header and every line of it (its bottom border runs a
-        // little under the header's own bottom).
-        let header_end = rules
+        // little under the header's own bottom): where the page's first frame
+        // under the header starts, when one starts right there, so the pair
+        // of lines keeps the form's own spacing.
+        let header_lines = rules
             .iter()
+            .filter(|rule| is_across(rule, source.width))
             .map(|rule| rule_extent(rule).1)
-            .fold(header_bottom + 2.0, f64::max);
+            .fold(header_bottom - HEADER_GAP, f64::max);
+        // The line the page draws right under its header (the top of the
+        // frame that follows it) is drawn on the new page as it is, and
+        // what moves starts on it.
+        let junction = first_frame_line(source, header_lines, header_bottom);
+        if let Some(line) = junction
+            && !rules.iter().any(|rule| {
+                (rule_extent(rule).0 - rule_extent(line).0).abs() < 0.05
+                    && is_across(rule, source.width)
+            })
+        {
+            rules.push(line.clone());
+        }
+        let junction_top = junction.map(|line| rule_extent(line).0);
+        // The lines the new page draws under its header: a line the move
+        // brings this near one is the same boundary, drawn once.
+        let boundaries: Vec<f64> = rules
+            .iter()
+            .filter(|rule| is_across(rule, source.width))
+            .map(|rule| rule_extent(rule).0)
+            .collect();
+        let at_boundary = |rule: &RuleData, dy: f64| {
+            is_across(rule, source.width)
+                && boundaries
+                    .iter()
+                    .any(|line| (rule_extent(rule).0 + dy - line).abs() < BOUNDARY_NEAR)
+        };
+        let header_end = junction_top.unwrap_or_else(|| {
+            rules
+                .iter()
+                .map(|rule| rule_extent(rule).1)
+                .fold(header_bottom + 2.0, f64::max)
+        });
         let heading = grown_tables
             .iter()
             .find(|table| cut > table.first_row + 0.5 && cut < table.end - 0.5)
@@ -1490,10 +1613,28 @@ fn paginate(
             for rule in &source.rules {
                 let (y0, y1) = rule_extent(rule);
                 let border = y0 >= heading_bottom - 1.5 && y1 - y0 <= LINE_MAX;
+                // The heading's top border is the line under the header.
+                if y0 <= heading_top + BOUNDARY_NEAR && at_boundary(rule, dy) {
+                    continue;
+                }
                 if y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border {
                     let mut copy = rule.clone();
                     shift_rule(&mut copy, dy);
                     rules.push(copy);
+                } else if y0 < heading_top + BOUNDARY_NEAR
+                    && y1 > heading_bottom + 0.5
+                    && let RuleData::Rect(rect) = rule
+                    && {
+                        let (x0, x1) = rect_across(rect);
+                        x1 - x0 <= LINE_MAX
+                    }
+                {
+                    // A side running down into the heading (the frame's)
+                    // goes on beside it, from the junction.
+                    let mut moved = rule.clone();
+                    shift_rule(&mut moved, dy);
+                    let from = junction_top.unwrap_or(heading_top + dy);
+                    rules.extend(rect_piece(&moved, from, heading_bottom + dy));
                 }
             }
             for text in &source.captions {
@@ -1518,22 +1659,37 @@ fn paginate(
         }
 
         let page = &mut data.papers[paper_index].pages[index];
-        let mut kept_rules = Vec::new();
+        // The frame the cut crosses closes on both pages with its own lines:
+        // its bottom line under what the page keeps, its top line where its
+        // sides go on on the new page.
+        let from = cut - (top - header_bottom);
+        let close = frame_closes(&page.rules, cut, (from, header_bottom, junction_top), dy);
+        rules.extend(close.top.into_iter().filter(|rule| !at_boundary(rule, 0.0)));
+        let mut kept_rules = close.bottom;
         for rule in page.rules.drain(..) {
             let (y0, y1) = rule_extent(&rule);
             if y0 >= cut - 0.3 {
+                if at_boundary(&rule, dy) {
+                    continue;
+                }
                 let mut moved = rule;
                 shift_rule(&mut moved, dy);
                 rules.push(moved);
-            } else if y1 > cut + 0.3 && matches!(rule, RuleData::Rect(_)) {
+            } else if y1 > cut + 0.3
+                && let RuleData::Rect(rect) = &rule
+                && {
+                    let (x0, x1) = rect_across(rect);
+                    x1 - x0 <= y1 - y0
+                }
+            {
                 // The line goes on from the header down, beside the column
                 // heading too.
-                let from = (cut - (top - header_bottom)).max(y0);
+                let from = close.from.max(y0);
                 if let Some(mut lower) = rect_piece(&rule, from, y1) {
                     shift_rule(&mut lower, dy);
                     rules.push(lower);
                 }
-                kept_rules.extend(rect_piece(&rule, y0, cut));
+                kept_rules.extend(rect_piece(&rule, y0, cut + close.weight));
             } else {
                 kept_rules.push(rule);
             }
@@ -1587,6 +1743,174 @@ fn paginate(
             shift_text(&mut text, dy);
             text
         }));
+}
+
+/// The page-space extent across of a rectangle.
+fn rect_across(rect: &RectRule) -> (f64, f64) {
+    let (a, b) = (
+        rect.matrix[0] * rect.x + rect.matrix[4],
+        rect.matrix[0] * (rect.x + rect.w) + rect.matrix[4],
+    );
+    (a.min(b), a.max(b))
+}
+
+/// Whether `rule` is a black line across most of a page `width` wide.
+fn is_across(rule: &RuleData, width: f64) -> bool {
+    let RuleData::Rect(rect) = rule else {
+        return false;
+    };
+    if !matches!(
+        rect.fill.to_ascii_lowercase().as_str(),
+        "#000000" | "#000" | "black"
+    ) {
+        return false;
+    }
+    let (y0, y1) = rule_extent(rule);
+    let (x0, x1) = rect_across(rect);
+    y1 - y0 <= LINE_MAX && x1 - x0 >= width / 2.0
+}
+
+/// The page's first line across it right under its header, below the
+/// header's own last line (`header_lines`) and within [`HEADER_GAP`] of the
+/// header's bottom: the top of the frame that follows the header.
+fn first_frame_line(
+    page: &FormPageData,
+    header_lines: f64,
+    header_bottom: f64,
+) -> Option<&RuleData> {
+    page.rules
+        .iter()
+        .filter(|rule| {
+            let y0 = rule_extent(rule).0;
+            is_across(rule, page.width)
+                && y0 > header_lines + 0.05
+                && y0 <= header_bottom.max(header_lines) + HEADER_GAP
+        })
+        .min_by(|a, b| rule_extent(a).0.total_cmp(&rule_extent(b).0))
+}
+
+/// The ordinal `text` prints (`2`, ` 2.`), counted on by `n` (`3`, ` 3.`),
+/// as the form's own rows count; `None` for any other text.
+fn counted_ordinal(text: &str, n: usize) -> Option<String> {
+    let trimmed = text.trim();
+    let digits = trimmed.strip_suffix('.').unwrap_or(trimmed);
+    let value: usize = digits.parse().ok()?;
+    (digits.len() <= 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.replacen(digits, &(value + n).to_string(), 1))
+}
+
+/// How near a line moved onto a new page may come to a line under its header
+/// and still be the same boundary.
+const BOUNDARY_NEAR: f64 = 2.5;
+
+/// How far under a page's header a frame may start and still be the
+/// header's neighbour, kept at that distance on a new page.
+const HEADER_GAP: f64 = 3.0;
+
+/// The lines closing a frame a cut crosses, for both pages of the cut.
+struct FrameClose {
+    /// The frame's bottom line, starting at the cut: the page that keeps the
+    /// rows above draws its sides down to it.
+    bottom: Vec<RuleData>,
+    /// The frame's top line where its sides start on the new page.
+    top: Vec<RuleData>,
+    /// How far the bottom line reaches under the cut.
+    weight: f64,
+    /// Where the frame's lines go on from on the new page, on the page
+    /// before it moves.
+    from: f64,
+}
+
+/// The lines closing the frame a cut at `cut` crosses (its outermost sides
+/// running across the cut): its sides go on on the new page from `from` (or
+/// from the frame's top, when that is lower), moved by `dy`. A frame whose
+/// sides run up through the page's header (above `header_bottom`) goes on
+/// from the header's copy, and needs no top line of its own.
+fn frame_closes(
+    rules: &[RuleData],
+    cut: f64,
+    (from, header_bottom, junction): (f64, f64, Option<f64>),
+    dy: f64,
+) -> FrameClose {
+    let none = FrameClose {
+        bottom: Vec::new(),
+        top: Vec::new(),
+        weight: 0.0,
+        from,
+    };
+    let sides: Vec<(f64, f64, f64, f64)> = rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let (y0, y1) = rule_extent(rule);
+            let (x0, x1) = rect_across(rect);
+            (y0 < cut - 0.3 && y1 > cut + 0.3 && x1 - x0 <= LINE_MAX).then_some((x0, x1, y0, y1))
+        })
+        .collect();
+    let (Some(left), Some(right)) = (
+        sides.iter().min_by(|a, b| a.0.total_cmp(&b.0)),
+        sides.iter().max_by(|a, b| a.1.total_cmp(&b.1)),
+    ) else {
+        return none;
+    };
+    if right.0 - left.1 < 20.0 {
+        return none;
+    }
+    // A line across the whole frame meeting its sides at `y`.
+    let across_at = |y: f64| -> Vec<RuleData> {
+        rules
+            .iter()
+            .filter(|rule| {
+                let RuleData::Rect(rect) = rule else {
+                    return false;
+                };
+                let (y0, y1) = rule_extent(rule);
+                let (x0, x1) = rect_across(rect);
+                y1 - y0 <= LINE_MAX
+                    && (y0 - 1.0..=y1 + 1.0).contains(&y)
+                    && x0 <= left.1 + 1.0
+                    && x1 >= right.0 - 1.0
+            })
+            .cloned()
+            .collect()
+    };
+    let frame_top = left.2.max(right.2);
+    let frame_bottom = left.3.min(right.3);
+    let mut weight: f64 = 0.0;
+    let bottom = across_at(frame_bottom)
+        .into_iter()
+        .map(|mut line| {
+            let (y0, y1) = rule_extent(&line);
+            weight = weight.max(y1 - y0);
+            shift_rule(&mut line, cut - y0);
+            line
+        })
+        .collect();
+    // A frame starting right under the header starts at the junction on the
+    // new page, whose line is its top; any other where its lines go on.
+    let own_top = frame_top >= header_bottom - HEADER_GAP;
+    let at_junction = own_top && frame_top <= header_bottom + HEADER_GAP;
+    let start = match junction {
+        Some(junction) if at_junction => junction,
+        _ => from.max(frame_top) + dy,
+    };
+    let top = across_at(frame_top)
+        .into_iter()
+        .filter(|_| own_top && !(at_junction && junction.is_some()))
+        .map(|mut line| {
+            let (y0, _) = rule_extent(&line);
+            shift_rule(&mut line, start - y0);
+            line
+        })
+        .collect();
+    FrameClose {
+        bottom,
+        top,
+        weight,
+        from: if own_top { start - dy } else { from },
+    }
 }
 
 /// The page's lowest full-width line, when only notes follow it.
@@ -1926,6 +2250,15 @@ mod tests {
             added_row_label("Part IV 42 Description", "42.2"),
             "Part IV 42 Description, row 42.2"
         );
+    }
+
+    #[test]
+    fn an_added_row_counts_on_from_its_anchors_ordinal() {
+        assert_eq!(counted_ordinal("2", 1).as_deref(), Some("3"));
+        assert_eq!(counted_ordinal(" 2.", 8).as_deref(), Some(" 10."));
+        assert_eq!(counted_ordinal("4%", 1), None);
+        assert_eq!(counted_ordinal("XM060", 1), None);
+        assert_eq!(counted_ordinal("2025", 1), None);
     }
 
     #[test]
