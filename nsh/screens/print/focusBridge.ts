@@ -34,6 +34,8 @@ export interface PreviewFormBridge {
   owns?(previewKey: string): boolean;
   resolveCell(cellId: string, writerKey: string): PreviewTarget | null;
   focusTarget(target: PreviewTarget): boolean;
+  /** The preview was clicked, on a box or on empty paper: it leads until the page reports a field again (guideFocus). */
+  previewClicked?(): void;
   /** The field the page last focused, for the form guide's page-to-preview outline (reactive); null before any. */
   guideFocus?(): GuideFocus | null;
   /** Whether a printed cell prints the field the page last focused (every page it prints on). */
@@ -41,7 +43,8 @@ export interface PreviewFormBridge {
 }
 
 /**
- * The page's focused field: its key, a count that moves at every focus (so the preview scrolls to it again), the row
+ * The page's focused field: its key, a count that moves at every focus, and when the filer picks the field that has the
+ * keyboard again after a click on the preview (so the preview scrolls to it and outlines it again), the row
  * it is in, and whether a preview click's reveal put it there (the field that reveal focused, and no other focus).
  */
 export interface GuideFocus {
@@ -100,6 +103,11 @@ export function registerFormBridge(bridge: PreviewFormBridge): () => void {
  *  counterpart there (or the page on top is not this preview's). */
 export function resolvePreviewCell(previewKey: string, cellId: string, writerKey: string): PreviewTarget | null {
   return pageFor(previewKey)?.resolveCell(cellId, writerKey) ?? null;
+}
+
+/** Any click on the preview of `previewKey`, on a box or on empty paper: the form page hears that the preview leads. */
+export function notePreviewClick(previewKey: string): void {
+  pageFor(previewKey)?.previewClicked?.();
 }
 
 /** A click on a mapped preview cell: the form page scrolls to, highlights and focuses the

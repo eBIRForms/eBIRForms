@@ -197,12 +197,19 @@ const GUIDE_LOCKED = new Set(["amt"]);
  * schedule row N reveals its table and puts the keyboard on Add row, no field. The specify box has a note: no field
  * shows it, and a click on it leaves the form as it is. `focusAtOnce` false: the reveal's focus comes later, when the
  * test calls focusInForm(key, true), or never (a reveal the filer stopped by scrolling). focusInForm(key) alone is the
- * filer's own focus.
+ * filer's own focus. pickAgain(key) is a press on the field that has the keyboard already: as in the app it is no new
+ * focus, and the page reports the field once more only after a click on the preview (FormSession.picked).
  */
-function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string, reveal?: boolean) => void; focus: () => GuideFocus | null } {
+function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string, reveal?: boolean) => void; pickAgain: (key: string) => void; focus: () => GuideFocus | null } {
   const focus = signal<GuideFocus | null>(null);
   let seq = 0;
   const focusInForm = (key: string, reveal = false) => focus.set({ key, seq: ++seq, row: GUIDE_ROWS[key], ...(reveal ? { reveal } : {}) });
+  let previewLeads = false;
+  const pickAgain = (key: string) => {
+    if (focus()?.key !== key) throw new Error(`${key} has no keyboard to keep: focusInForm`);
+    if (previewLeads) focusInForm(key);
+    previewLeads = false;
+  };
   const target = (writerKey: string): PreviewTarget =>
     writerKey === "specify"
       ? { groupId: "key:specify", mode: "union", rowId: "", note: "No field on the form shows this box." }
@@ -218,10 +225,13 @@ function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key
       if (focusAtOnce && !t.focusKey!.startsWith("add-row:")) focusInForm(GUIDE_LOCKED.has(t.focusKey!) ? firstOpen(t.rowId) : t.focusKey!, true);
       return true;
     },
+    previewClicked: () => {
+      previewLeads = true;
+    },
     guideFocus: () => focus(),
     guideCell: (_cellId, writerKey) => focus()?.key === writerKey,
   });
-  return { leave, focusInForm, focus: () => focus() };
+  return { leave, focusInForm, pickAgain, focus: () => focus() };
 }
 
 /** What a page of the preview outlines: the current box (by its group) and the boxes of the field the form focused. */
@@ -370,7 +380,7 @@ test("after a click on a locked box, focusing the field focused before the click
     focusInForm("tin2");
     click(page, owner, AMOUNT);
     expect(outlined(page, owner)).toEqual(["current key:amt"]);
-    // The same field again: a new focus, the filer's.
+    // The click moved the keyboard to the amount's row, so the same field again is a new focus, the filer's.
     focusInForm("tin2");
     expect(outlined(page, owner)).toEqual(["guide-p1c22"]);
     // Gone for good: a later focus in the amount's row does not bring the amount back.
@@ -417,15 +427,19 @@ test("a reveal the filer stops by scrolling focuses nothing: their own focus in 
   }
 });
 
-test("after a click on a box with a note, focusing the field focused before outlines it again", () => {
-  const { leave, focusInForm } = guideBridge();
+test("after a click on a box with a note or on empty paper, picking the field that has the keyboard outlines it again", () => {
+  const { leave, focusInForm, pickAgain } = guideBridge();
   const page = sheet();
   const owner = {};
   try {
     focusInForm("cal");
     click(page, owner, SPECIFY);
     expect(outlined(page, owner)).toEqual(["current key:specify"]);
-    focusInForm("cal");
+    pickAgain("cal");
+    expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
+    click(page, owner, PAPER);
+    expect(outlined(page, owner)).toEqual([]);
+    pickAgain("cal");
     expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
   } finally {
     releasePreviewBox(owner);

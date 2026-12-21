@@ -2,7 +2,7 @@
 // painted with a canvas instead of a web view or an HTML-derived raster.
 import { Canvas, cleanup, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
-import { focusPreviewTarget, guideFocusFor, guidesCell, resolvePreviewCell, type GuideFocus, type PreviewTarget } from "./focusBridge";
+import { focusPreviewTarget, guideFocusFor, guidesCell, notePreviewClick, resolvePreviewCell, type GuideFocus, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { Text } from "../../ui";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
@@ -792,6 +792,7 @@ export function pressPreviewBox(previewKey: string, owner: object, hit: HoveredH
   const reveals = hit !== null && hit.target.note === undefined;
   const box: CurrentBox = { owner, hit, seq: guideFocusFor(previewKey)?.seq ?? null, rowId: reveals ? hit.target.rowId : null, ownSeq: null, dropped: false };
   withBox(previewKey, box);
+  notePreviewClick(previewKey);
   if (reveals && !focusPreviewTarget(previewKey, hit.target)) box.rowId = null;
 }
 
@@ -885,9 +886,12 @@ export function SheetCanvas(props: {
   effect(() => {
     if (props.previewKey && pressedElsewhere(props.previewKey, owner)) hovered.set(null);
   });
-  // Once the form page leads, the clicked box is gone for good.
+  // Once the form page leads, the clicked box is gone for good, and so is the hover: the filer is on the form page, and
+  // the pointer may have left this page with no leave event. The next move over a box shows its fill again.
   effect(() => {
-    if (props.previewKey) settlePreviewBox(props.previewKey);
+    if (!props.previewKey) return;
+    settlePreviewBox(props.previewKey);
+    if (formGuideShown(props.previewKey)) hovered.set(null);
   });
   // The field the form page focused: its boxes on this page stay outlined while Form guide is on, until a click on the
   // preview makes another box the current one.

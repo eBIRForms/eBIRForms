@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Form guide on BIR Form 1701A: the preview has one current box across its pages. A click on item 43, then on item 45 (computed), outlines 45 alone; page 1's item 31 keeps no outline after a click on page 2; a click on empty paper outlines nothing.",
+ "description": "Form guide on BIR Form 1701A: the preview has one current box across its pages. A click on item 43, then on item 45 (computed), outlines 45 alone; item 43 pressed again on the form page, and then item 41 picked there, is outlined in its place; page 1's item 31 keeps no outline after a click on page 2; a click on empty paper outlines nothing.",
  "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
@@ -23,7 +23,10 @@
    "name": "form-guide-1701a-current-box",
    "file": "form-guide-1701a-current-box-guide.json",
    "required": true,
-   "needs_cli": "0.5.0"
+   "needs_cli": "0.5.0",
+   "may_scroll": [
+    "open-part4a"
+   ]
   }
  ]
 }

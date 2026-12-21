@@ -968,6 +968,8 @@ export class FormSession {
   private sGuideFocus = signal<{ key: string; seq: number; row?: string; reveal?: boolean } | null>(null);
   /** The field a preview click's reveal is focusing (its anchor key), until a focus arrives (focusRevealed). */
   private revealFocusKey: string | null = null;
+  /** The print preview was clicked and the filer has picked no field on the page since (picked). */
+  private previewLeads = false;
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
   /** Messages shown now, each counted once: the pill's red count, the part badges' sum and Check's toast agree on it. */
@@ -1317,6 +1319,7 @@ export class FormSession {
       owns: (previewKey) => previewKey === storedPreviewKey(this.st.draft) || this.st.printed.has(previewKey),
       resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
       focusTarget: (target) => this.focusPreviewTarget(target),
+      previewClicked: () => { this.previewLeads = true; },
       guideFocus: () => this.sGuideFocus(),
       guideCell: (cellId, writerKey) => this.guideCell(cellId, writerKey),
     });
@@ -2067,8 +2070,21 @@ export class FormSession {
     // The focus a preview click's reveal asked for is the click's own; any other focus ends that ask.
     const reveal = this.revealFocusKey !== null && this.revealFocusKey === this.anchorKey(k);
     this.revealFocusKey = null;
+    if (!reveal) this.previewLeads = false;
     this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq, ...(here ? { row: here } : {}), ...(reveal ? { reveal: true } : {}) });
     if (this.endProfileEdit([...s.editing].filter((key) => this.keyIndex.get(key) !== here))) this.publish();
+  }
+
+  /**
+   * The filer pressed a box or typed in it. A box keeps its window's keyboard while the print preview is in front, so
+   * one picked again after a click there reports no new focus: the form guide hears of it here, once per click on the
+   * preview (typing on does not bring the box into view again). A box without the keyboard reports its own focus.
+   */
+  picked(k: string) {
+    if (!this.previewLeads || this.st.focusKey !== k) return;
+    this.previewLeads = false;
+    const row = this.keyIndex.get(this.anchorKey(k));
+    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq, ...(row ? { row } : {}) });
   }
 
   /** A box lost focus: its row is touched (its message may show now), an amount or a date takes its shown form, and it flushes. */

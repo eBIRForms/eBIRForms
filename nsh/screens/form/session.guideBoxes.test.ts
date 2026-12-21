@@ -8,7 +8,7 @@ import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { FormSession } from "./session";
-import { computeHit, overlaps, type HoveredHighlight } from "../print/SheetCanvas";
+import { computeHit, currentPreviewBox, formGuideShown, overlaps, pressPreviewBox, releasePreviewBox, type HoveredHighlight } from "../print/SheetCanvas";
 import { guideFocusFor } from "../print/focusBridge";
 import type { SheetCell, SheetOpsPage } from "../print/native";
 import printBoxRects from "../../../forms/print-box-rects.json";
@@ -174,5 +174,45 @@ test("a focused box's guide focus names its row, and only the field a preview cl
     s.blur(key);
     s.focusRevealed(target.rowId, key, false);
     expect(guideFocusFor("1701A")?.reveal).toBeFalsy();
+  });
+});
+
+test("a click on locked item 45 keeps item 43's box the form's keyboard: pressing or typing in 43 again gives it the outline back, once (1701A)", async () => {
+  await withSession("1701A", (s) => {
+    const owner = {};
+    const item43 = s.resolvePreviewCell("p2c39", "derived:amount_43A")!;
+    const item45 = s.resolvePreviewCell("p2c45", "derived:amount_45A")!;
+    const key = item43.focusKey!;
+    const click = (target: typeof item43) => pressPreviewBox("1701A", owner, { groupId: target.groupId, target, rects: [], cells: [] });
+    const seq = () => guideFocusFor("1701A")!.seq;
+    try {
+      // The app's order of events: the box reports its focus once, and nothing more while the preview is in front.
+      s.focus(key);
+      expect(formGuideShown("1701A")).toBe(true);
+      const before = seq();
+      s.picked(key);
+      expect(seq()).toBe(before);
+      click(item45);
+      expect(currentPreviewBox("1701A", owner)?.groupId).toBe(item45.groupId);
+      expect(formGuideShown("1701A")).toBe(false);
+      // A box without the keyboard says nothing here: its own focus follows.
+      s.picked("frm1701A:txt41A");
+      expect(formGuideShown("1701A")).toBe(false);
+      s.picked(key);
+      expect(formGuideShown("1701A")).toBe(true);
+      expect(currentPreviewBox("1701A", owner)).toBe(null);
+      expect(guideFocusFor("1701A")?.key).toBe(key);
+      expect(guideFocusFor("1701A")?.reveal).toBeFalsy();
+      // Typing on brings nothing into view again, until the next click on the preview.
+      const after = seq();
+      s.picked(key);
+      expect(seq()).toBe(after);
+      pressPreviewBox("1701A", owner, null);
+      expect(formGuideShown("1701A")).toBe(false);
+      s.picked(key);
+      expect(formGuideShown("1701A")).toBe(true);
+    } finally {
+      releasePreviewBox(owner);
+    }
   });
 });

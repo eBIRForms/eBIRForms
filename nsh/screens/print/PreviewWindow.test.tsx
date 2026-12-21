@@ -242,3 +242,15 @@ test("desktop: a closed preview lets go of its clicked box: opened again, the fo
   await app.waitFor("id:print-guide-p1c50");
   expect(app.shows("id:print-hover-box")).toBe(false);
 });
+
+test("desktop: a field picked on the form page leaves no hover fill on the preview: its own box is outlined alone", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1");
+  await app.press("id:print-form-guide");
+  // The pointer rests on a box of the preview, which hears no leave when the filer goes on to the form window.
+  await app.hover("id:print-sheet-1");
+  await app.waitFor("id:print-hover-fill");
+  await app.press("id:pd-focus-form");
+  await app.waitFor("id:print-guide-p1c50");
+  expect(app.shows("id:print-hover-fill")).toBe(false);
+});

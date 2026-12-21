@@ -38,6 +38,7 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
     onEdit: (text) => s.edit(f.k, text),
     onEditedChange: (edited) => s.setBoxEdited(f.k, edited),
     onFocus: () => s.focus(f.k),
+    onPicked: () => s.picked(f.k),
     onBlur: () => s.blur(f.k),
     focusRef: (focus) => s.registerFocus(f.k, focus),
     blurRef: (blur) => s.registerBlur(f.k, blur),
@@ -301,6 +302,7 @@ function OneDateBox(props: { s: FormSession; date: OneDate; label: string; narro
                 onChange={(text) => s.edit(key, text)}
                 commitOnBlur
                 onFocus={() => s.focus(key)}
+                onPicked={() => s.picked(key)}
                 onBlur={() => s.blur(key)}
                 onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
                 inputRef={(ref) => s.registerFocus(key, () => ref.focus())}
