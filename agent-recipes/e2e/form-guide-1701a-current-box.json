@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 1701A: the preview has one current box across its pages. A click on item 43, then on item 45 (computed), outlines 45 alone; page 1's item 31 keeps no outline after a click on page 2; a click on empty paper outlines nothing.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 0,
+  "code": "1701A"
+ },
+ "recipes": [
+  {
+   "name": "setup-1701a",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "form-guide-1701a-current-box",
+   "file": "form-guide-1701a-current-box-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

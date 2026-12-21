@@ -786,6 +786,12 @@ export function formGuideShown(previewKey: string): boolean {
   return guideFocusFor(previewKey) !== null && formLeads(previewKey);
 }
 
+/** Whether the box clicked last is on another page than `owner`'s (or the paper there was clicked). */
+export function pressedElsewhere(owner: object): boolean {
+  const box = currentBox();
+  return box !== null && box.owner !== owner;
+}
+
 /** Lets go of the current box when it is on `owner`'s page (the page is no longer interactive). */
 export function releasePreviewBox(owner: object): void {
   if (currentBox()?.owner === owner) currentBox.set(null);
@@ -837,6 +843,11 @@ export function SheetCanvas(props: {
       if (hovered() !== null) hovered.set(null);
       releasePreviewBox(owner);
     }
+  });
+  // A press on another page ends this page's hover too: the pointer may have left it with no leave event (the form
+  // window came forward, or a touch).
+  effect(() => {
+    if (pressedElsewhere(owner)) hovered.set(null);
   });
   // The field the form page focused: its boxes on this page stay outlined while Form guide is on, until a click on the
   // preview makes another box the current one.
@@ -898,11 +909,10 @@ export function SheetCanvas(props: {
         </View>
       </If>
       <If when={current() !== null}>
-        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+        <View testID="print-hover-box" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
           <Each of={current()?.rects ?? []} key={(r) => r.key}>
             {(r) => (
               <View
-                testID="print-hover-box"
                 class="rounded-[3px] border-2 border-accent-blue bg-accent-blue/15"
                 style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
               />
@@ -911,11 +921,10 @@ export function SheetCanvas(props: {
         </View>
       </If>
       <If when={hoverFill() !== null}>
-        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+        <View testID="print-hover-fill" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
           <Each of={hoverFill()?.rects ?? []} key={(r) => r.key}>
             {(r) => (
               <View
-                testID="print-hover-fill"
                 class="rounded-[3px] bg-accent-blue/15"
                 style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
               />

@@ -5,7 +5,7 @@
 // a canvas is given for the sheet's own, per system.
 import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
-import { canvasFamily, clipCorners, computeHit, currentPreviewBox, drawPage, formGuideShown, guidedRects, isInk, layoutFieldLines, pageEdges, pressPreviewBox, releasePreviewBox, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, currentPreviewBox, drawPage, formGuideShown, guidedRects, isInk, layoutFieldLines, pageEdges, pressedElsewhere, pressPreviewBox, releasePreviewBox, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type GuideFocus, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
@@ -248,6 +248,9 @@ test("a click on page 2 leaves no outline on page 1: the preview has one current
     click(second, two, FISCAL);
     expect(outlined(first, one)).toEqual([]);
     expect(outlined(second, two)).toEqual(["current key:fisc"]);
+    // Page 1 drops its hover fill too; page 2 keeps its own.
+    expect(pressedElsewhere(one)).toBe(true);
+    expect(pressedElsewhere(two)).toBe(false);
     // A locked box on page 1 moves the current box back to page 1.
     click(first, one, AMOUNT);
     expect(outlined(first, one)).toEqual(["current key:amt"]);
