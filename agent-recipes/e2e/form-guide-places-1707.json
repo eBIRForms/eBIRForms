@@ -1,0 +1,35 @@
+{
+ "v": 1,
+ "description": "Form guide places on BIR Form 1707 Schedules 2 and 3.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1707"
+ },
+ "recipes": [
+  {
+   "name": "setup-1707",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1707",
+   "file": "canvas-1707-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true
+  },
+  {
+   "name": "guide-places-1707",
+   "file": "form-guide-places-1707-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

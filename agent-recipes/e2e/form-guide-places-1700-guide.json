@@ -1,0 +1,249 @@
+{
+ "v": 1,
+ "name": "e2e-form-guide-places-1700-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "guide-on"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "scroll-01",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 1620,
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "settle-01",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "scroll-01"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "press-01-row1",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 438,
+    "y": 672
+   },
+   "needs": [
+    "settle-01"
+   ]
+  },
+  {
+   "id": "wait-01-row1",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-01-row1"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-01-row1-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-01-row1"
+   ]
+  },
+  {
+   "id": "press-02-row2",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 438,
+    "y": 715
+   },
+   "needs": [
+    "shot-01-row1-print"
+   ]
+  },
+  {
+   "id": "wait-02-row2",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-02-row2"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-02-row2-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-02-row2"
+   ]
+  },
+  {
+   "id": "press-03-row3",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 438,
+    "y": 758
+   },
+   "needs": [
+    "shot-02-row2-print"
+   ]
+  },
+  {
+   "id": "wait-03-row3",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-03-row3"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-03-row3-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-03-row3"
+   ]
+  },
+  {
+   "id": "press-04-row4",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 438,
+    "y": 800
+   },
+   "needs": [
+    "shot-03-row3-print"
+   ]
+  },
+  {
+   "id": "wait-04-row4",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-04-row4"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-04-row4-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-04-row4"
+   ]
+  },
+  {
+   "id": "press-05-row3-amount",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 405,
+    "y": 914
+   },
+   "needs": [
+    "shot-04-row4-print"
+   ]
+  },
+  {
+   "id": "wait-05-row3-amount",
+   "op": "wait_until",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-05-row3-amount"
+   ],
+   "target": "print-sheet-loaded"
+  },
+  {
+   "id": "shot-05-row3-amount-print",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "wait-05-row3-amount"
+   ]
+  },
+  {
+   "id": "shot-05-row3-amount-page",
+   "op": "assert",
+   "target": "form-page",
+   "screenshot": true,
+   "needs": [
+    "shot-05-row3-amount-print"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-05-row3-amount-page"
+   ]
+  }
+ ]
+}
