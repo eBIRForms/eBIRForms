@@ -904,6 +904,21 @@ fn an_added_rows_number_fits_its_column_at_one_size_per_table() {
                         cell.x > left + 1.0 && cell.y <= middle && cell.y + cell.h >= middle
                     })
                     .map(|cell| cell.x)
+                    .chain(page.rules.iter().filter_map(|rule| {
+                        // A box or line drawn beside the number bounds it too.
+                        let RuleData::Rect(rect) = rule else {
+                            return None;
+                        };
+                        let y0 = rect.matrix[3] * rect.y + rect.matrix[5];
+                        let y1 = y0 + rect.matrix[3] * rect.h;
+                        let x = rect.matrix[0] * rect.x + rect.matrix[4];
+                        (crate::grow::is_dark(&rect.fill)
+                            && rect.matrix[0] * rect.w <= 2.0
+                            && x > left + 1.0
+                            && y0 < middle
+                            && y1 > middle)
+                            .then_some(x)
+                    }))
                     .fold(f64::INFINITY, f64::min);
                 checked.insert(format!("{} {}", sample.sample, text.text));
                 let table = text
@@ -1129,7 +1144,7 @@ fn lettered_pages(
                     )
                     .fold(f64::INFINITY, f64::min);
                 if start.is_finite() {
-                    each(sample.sample, limit, &paper.pages[index - 1], page, start);
+                    each(&sample.sample, limit, &paper.pages[index - 1], page, start);
                 }
             }
         }
@@ -1160,10 +1175,15 @@ fn a_page_keeps_every_block_that_fits_before_its_lettered_page() {
         let next = if opens_section {
             moved_tops(true)
         } else {
-            page.cells
-                .iter()
-                .filter(|cell| !cell.id.contains('@'))
+            // Rows of labels alone stay with the first row of fields.
+            let rows = || page.cells.iter().filter(|cell| !cell.id.contains('@'));
+            let first_field = rows()
+                .filter(|cell| cell.field_kind.is_some())
                 .map(|cell| cell.y)
+                .fold(f64::INFINITY, f64::min);
+            rows()
+                .map(|cell| cell.y)
+                .filter(|y| *y > first_field + 3.0)
                 .collect()
         }
         .into_iter()
@@ -1208,6 +1228,7 @@ fn a_lettered_page_shows_the_column_heading_of_the_table_it_continues() {
             .iter()
             .filter(|cell| {
                 !cell.id.contains('@')
+                    && cell.field_kind.is_some()
                     && cell.y < start + 60.0
                     && cell.w > 20.0
                     && cell.w < page.width * 0.4
@@ -1234,18 +1255,19 @@ fn a_lettered_page_shows_the_column_heading_of_the_table_it_continues() {
         let mut rows: BTreeMap<i64, (BTreeSet<usize>, Vec<&str>)> = BTreeMap::new();
         for text in &before.captions {
             let (y0, y1) = extent_of(text);
-            let middle = text.transform[0] * (text.x + text.w / 2.0) + text.transform[4];
+            let middle = crate::grow::caption_middle(text);
             let y = f64::midpoint(y0, y1);
-            let in_cell = before.cells.iter().any(|cell| {
-                cell.y < y && cell.y + cell.h > y && middle > cell.x && middle < cell.x + cell.w
-            });
+            let in_row = before
+                .cells
+                .iter()
+                .any(|cell| cell.field_kind.is_some() && cell.y < y && cell.y + cell.h > y);
             let Some(column) = columns
                 .iter()
                 .position(|(x0, x1)| middle > *x0 && middle < *x1)
             else {
                 continue;
             };
-            if y0 >= part - 0.5 && y1 <= kept && !in_cell && !text.text.trim().is_empty() {
+            if y0 >= part - 0.5 && y1 <= kept && !in_row && !text.text.trim().is_empty() {
                 let row = rows.entry((y0 * 2.0).round() as i64).or_default();
                 row.0.insert(column);
                 row.1.push(text.text.trim());
@@ -1278,4 +1300,138 @@ fn a_lettered_page_shows_the_column_heading_of_the_table_it_continues() {
         "column headings missing:\n{}",
         missing.join("\n")
     );
+}
+
+/// The lines between a table's added rows are the lines between its own rows:
+/// a heavier closing line stands under the last added row only.
+#[test]
+fn added_rows_are_parted_by_the_tables_own_row_lines() {
+    let mut heavy = Vec::new();
+    for (name, number, least) in [
+        ("1707A-12312023", "4.", 20),
+        ("1700-2025-others", "4.", 4),
+        ("2200M-03132025", "", 6),
+    ] {
+        let sample = bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .find(|sample| sample.sample == name)
+            .expect("a sample with added rows");
+        let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+        let grown = crate::grow::grow_sheet(&sheet, &sample.fields).expect("added rows");
+        let mut parted = 0;
+        for page in grown.data.papers.iter().flat_map(|paper| &paper.pages) {
+            let numbers = page.captions.iter().filter(|text| {
+                let digits = text.text.trim().strip_prefix(number).unwrap_or("-");
+                text.id.contains('+')
+                    && !digits.is_empty()
+                    && digits.bytes().all(|byte| byte.is_ascii_digit())
+            });
+            for text in numbers {
+                let y = extent_of(text).0;
+                // The line above an added row: the nearest one over its number.
+                let above = page
+                    .rules
+                    .iter()
+                    .filter_map(|rule| match rule {
+                        RuleData::Rect(rect)
+                            if crate::grow::is_dark(&rect.fill)
+                                && rect.h <= 2.0
+                                && rect.w > page.width / 2.0 =>
+                        {
+                            let y0 = rect.matrix[3] * rect.y + rect.matrix[5];
+                            (y0 < y && y0 > y - 25.0).then_some((y0, rect.matrix[3] * rect.h))
+                        }
+                        _ => None,
+                    })
+                    .max_by(|a, b| a.0.total_cmp(&b.0));
+                // The first row of a lettered page stands under a heading.
+                let first = page.captions.iter().any(|other| {
+                    let end = extent_of(other).1;
+                    other.id.ends_with("-heading") && end < y && y - end < 12.0
+                });
+                if let Some((_, weight)) = above
+                    && !first
+                {
+                    parted += 1;
+                    if weight > 0.6 {
+                        heavy.push(format!("{name} {} {:?}: {weight:.2}", text.id, text.text));
+                    }
+                }
+            }
+        }
+        assert!(parted >= least, "{name}: rows with a line above: {parted}");
+    }
+    assert!(
+        heavy.is_empty(),
+        "heavy lines between rows:\n{}",
+        heavy.join("\n")
+    );
+}
+
+/// The page a lettered page follows ends as the form's own pages do: its
+/// frame's sides meet a line as heavy as they are, and no heading stands at
+/// its foot without the rows it heads.
+#[test]
+fn a_page_before_its_lettered_page_closes_its_frame_under_its_last_row() {
+    let mut checked = BTreeSet::new();
+    let mut faults = Vec::new();
+    lettered_pages(|sample, _, before, page, start| {
+        checked.insert(sample.to_string());
+        let lines: Vec<(f64, f64, f64, f64)> = before
+            .rules
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(rect) if crate::grow::is_dark(&rect.fill) => {
+                    let x = rect.matrix[0] * rect.x + rect.matrix[4];
+                    let y = rect.matrix[3] * rect.y + rect.matrix[5];
+                    Some((x, y, rect.matrix[0] * rect.w, rect.matrix[3] * rect.h))
+                }
+                _ => None,
+            })
+            .collect();
+        let foot = lines
+            .iter()
+            .filter(|(_, _, w, h)| *w <= 2.0 && *h > 10.0)
+            .map(|(_, y, _, h)| y + h)
+            .fold(0.0, f64::max);
+        for (x, y, w, h) in &lines {
+            let side = *w >= 0.9 && *w <= 2.0 && *h > 10.0 && y + h > foot - 2.0;
+            let closed = lines.iter().any(|(x0, y0, w0, h0)| {
+                *w0 > 200.0
+                    && *h0 <= 2.0
+                    && *h0 >= w - 0.01
+                    && *x0 <= x + w + 0.05
+                    && x0 + w0 >= x - 0.05
+                    && *y0 <= y + h + 0.5
+                    && y0 + h0 >= y + h - 0.5
+            });
+            if side && !closed {
+                faults.push(format!("{sample}: side x {x:.2} open at y {:.2}", y + h));
+            }
+        }
+        let last_field = before
+            .cells
+            .iter()
+            .filter(|cell| cell.field_kind.is_some())
+            .map(|cell| cell.y + cell.h)
+            .fold(0.0, f64::max);
+        let opens_section = page.captions.iter().any(|text| {
+            !text.id.contains('@')
+                && (extent_of(text).0 - start).abs() < 3.0
+                && crate::grow::section_start(&text.text)
+        });
+        for text in &before.captions {
+            let (y0, y1) = extent_of(text);
+            // The page's notes stand under its last line.
+            if y0 >= last_field - 0.5
+                && y1 <= foot + 0.5
+                && !text.text.trim().is_empty()
+                && (!opens_section || crate::grow::section_start(&text.text))
+            {
+                faults.push(format!("{sample}: {:?} without its rows", text.text));
+            }
+        }
+    });
+    assert!(checked.len() >= 14, "samples checked: {checked:?}");
+    assert!(faults.is_empty(), "page feet:\n{}", faults.join("\n"));
 }
