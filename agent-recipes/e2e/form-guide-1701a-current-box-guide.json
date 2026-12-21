@@ -51,9 +51,9 @@
    ]
   },
   {
-   "id": "item43-editable",
+   "id": "amounts-editable",
    "op": "wait_until",
-   "target": "fp-frm1701A:txt43A",
+   "target": "fp-frm1701A:txt36A",
    "role": "textbox",
    "timeout_ms": 6000,
    "needs": [
@@ -65,7 +65,7 @@
    "op": "click",
    "target": "fp-print",
    "needs": [
-    "item43-editable"
+    "amounts-editable"
    ]
   },
   {
