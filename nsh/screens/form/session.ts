@@ -1232,7 +1232,7 @@ export class FormSession {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
     // What was typed, in its money form, as "you typed ...; the return holds ..." names it.
-    const whole = this.kindOf.get(k) === "money" && this.wholeKeys.has(k);
+    const whole = (this.kindOf.get(k) === "money" || this.kindOf.get(k) === "num") && this.wholeKeys.has(k);
     s.amountNotes[k] = `amount outside|${shown}|${exactMoney(typed.trim(), whole)}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
@@ -2082,7 +2082,7 @@ export class FormSession {
     const kind = one || period ? "date" : this.kindOf.get(k);
     const v = this.sValue.get(k);
     const raw = untracked(() => v());
-    if ((kind === "money" || kind === "num") && !this.isShut(k)) v.set(formatMoney(raw, kind === "money" && this.wholeKeys.has(k)));
+    if ((kind === "money" || kind === "num") && !this.isShut(k)) v.set(formatMoney(raw, this.wholeKeys.has(k)));
     else if (kind === "date" && !this.isShut(k)) {
       const date = parseTypedDate(raw);
       if (date && !(baseKey in s.rejected)) {
@@ -2373,7 +2373,7 @@ export class FormSession {
       // A gate that zeroes the amount in the same batch is an outside change of identity, not a mistyped save.
       if (this.isShut(k)) continue;
       if (sameNumber(typed, stored)) continue;
-      const whole = kind === "money" && this.wholeKeys.has(k);
+      const whole = (kind === "money" || kind === "num") && this.wholeKeys.has(k);
       // An amount is named in its money form; a percent or a count as it is typed and as the return holds it.
       const amount = kind === "money" || kind === "num";
       const shownAmount = amount ? exactMoney(typed, whole) : typed.trim();
@@ -2476,7 +2476,7 @@ export class FormSession {
     if (!/amount|peso|centavo|digit/i.test(reason)) return;
     const kind = this.kindOf.get(k);
     const amount = kind === "money" || kind === "num";
-    const whole = kind === "money" && this.wholeKeys.has(k);
+    const whole = (kind === "money" || kind === "num") && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
     const shownStored = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
     const shownTyped = amount ? exactMoney(typed, whole) : typed.trim();

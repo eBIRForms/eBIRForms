@@ -284,6 +284,7 @@ function TypedBox(props: { p: FieldInput }) {
             error={p.box.message?.() || p.box.invalid()}
             placeholder={p.placeholder}
             inputRef={(ref) => giveFocus(p, ref)}
+            whole={!!p.field.w}
           />
         </If>
       }

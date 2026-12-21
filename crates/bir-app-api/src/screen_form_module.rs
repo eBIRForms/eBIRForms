@@ -49,6 +49,7 @@ mod catalogs;
 mod combs;
 mod conditions;
 pub(crate) mod fact_asks;
+mod official_entry;
 mod penalties;
 mod print_keys;
 mod printed_rows;
@@ -580,6 +581,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     }
     hide_repeated_occurrences(form);
     retype_by_binding(form, code);
+    official_entry::mark_whole_entries(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
     }
@@ -20506,11 +20508,85 @@ mod tests {
         out
     }
 
+    /// Every amount or whole-number box of every form is the kind the official
+    /// page gives it (forms/official-entry-kinds.json): where its keys take digits
+    /// only, ours does too (`w`, or a digits-only `int` box); where they take
+    /// a decimal point, ours takes centavos. The exceptions are named.
+    #[test]
+    fn every_number_box_takes_what_the_official_page_takes() {
+        // Ours whole where the official box takes a decimal point, each for
+        // its reason: 1702RT's model is whole pesos (`WholePeso`) and its
+        // sheet says "DO NOT enter Centavos"; the others are counts or a year.
+        const WHOLE_ANYWAY: [(&str, &str); 9] = [
+            ("0605", "frm0605:txtNumOfInstallment"),
+            ("1702RT", "frm1702RT:txtPg1I2Year"),
+            ("1702RT", "frm1702RT:txtPg2Pt4I27Sales"),
+            ("1702RT", "frm1702RT:txtPg2Pt4I28LessSales"),
+            ("1702RT", "frm1702RT:txtPg2Pt4I30LessCost"),
+            ("1702RT", "frm1702RT:txtPg2Pt4I32AddOtherTaxable"),
+            ("1702RT", "frm1702RT:txtPg2Pt4I42MinimumCorporate"),
+            ("1702RT", "frm1702RT:txtPg2Pt5I57SpecialAllowable"),
+            ("1702RT", "frm1702RT:txtPg2Pt5I58AddSpecialTax"),
+        ];
+        let (mut whole_boxes, mut centavo_boxes) = (0, 0);
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            if code == "2307" {
+                // No official page: its boxes keep their bindings' kinds.
+                continue;
+            }
+            let def = kind.definition();
+            for (key, t, whole) in bound_page_types(code) {
+                let number = matches!(
+                    def.bindings.get(&key).map(|b| &b.binding),
+                    Some(Binding::Amount { .. } | Binding::Whole { .. })
+                );
+                if !number || !matches!(t.as_str(), "money" | "num" | "pct" | "int") {
+                    continue;
+                }
+                let ours = whole || t == "int";
+                match official_entry::official_whole(code, &key) {
+                    Some(true) => {
+                        whole_boxes += 1;
+                        if !ours {
+                            wrong.push(format!(
+                                "{code}: {key} ({t}) takes whole numbers on the official page"
+                            ));
+                        }
+                    }
+                    Some(false) => {
+                        centavo_boxes += 1;
+                        let named = WHOLE_ANYWAY.contains(&(code, key.as_str()));
+                        // A month-count display the official page fills from its
+                        // schedule pop-up (2550Q's life in months) is disabled there.
+                        let display = code == "2550Q" && key.contains("Life");
+                        if ours && !named && !display {
+                            wrong.push(format!(
+                                "{code}: {key} ({t}) takes centavos on the official page"
+                            ));
+                        }
+                    }
+                    None => wrong.push(format!("{code}: {key} ({t}) has no official entry kind")),
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} boxes:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
+        assert!(whole_boxes > 900, "{whole_boxes} whole boxes");
+        assert!(centavo_boxes > 1500, "{centavo_boxes} centavo boxes");
+    }
+
     /// Rule 7: only an amount looks like money. Every form: a text binding is
     /// never money, an amount binding is a peso box unless it holds a count
     /// (a decimal number box: the digits-only `int` mask would drop a typed
     /// decimal point and store a hundred times what was typed) or a tax rate
-    /// (a percent box), and a peso box over a whole-number binding shows no
+    /// (a percent box), and a box over a whole-number binding, or one the
+    /// official page takes whole numbers in ([`official_entry`]), shows no
     /// centavos. The counts, rates and amounts the review named are checked
     /// against a hand list, not the rule.
     #[test]
@@ -20527,7 +20603,12 @@ mod tests {
                             matches!(t.as_str(), "money" | "pct" | "num"),
                             "{code}: {key} is an amount drawn as {t}"
                         );
-                        assert!(!whole, "{code}: {key} takes centavos");
+                        // Whole only where the official page takes digits only.
+                        assert_eq!(
+                            whole,
+                            official_entry::official_whole(code, &key) == Some(true),
+                            "{code}: {key}"
+                        );
                     }
                     Binding::Text { .. } => assert_ne!(t, "money", "{code}: {key} is text"),
                     Binding::Whole { .. } => {

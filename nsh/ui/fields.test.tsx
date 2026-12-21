@@ -853,6 +853,15 @@ for (const size of SIZES) {
     expect(readout(app, "WholeFive:")).toBe("WholeFive: 1234");
   });
 
+  test(`${size.name}: a whole-peso amount: a typed point does nothing, the digits after it go on the number`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.type("id:m-whole-five", ".6");
+    expect(app.value("id:m-whole-five")).toBe("12,3456");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-whole-five")).toBe("123,456");
+    expect(readout(app, "WholeFive:")).toBe("WholeFive: 123456");
+  });
+
   test(`${size.name}: group 5 commas: typing a comma into our grouping is unsure and strict`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.type("id:m-grouped", "");

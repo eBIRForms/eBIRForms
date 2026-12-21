@@ -230,6 +230,20 @@ export function reconcile(
   return { text: out.text, caret: caretAfter(out.text, kept, mask), ...(overLimit ? { overLimit: true } : {}) };
 }
 
+/**
+ * The edit from `prev` to `next` with only its inserted text put through `mask.insert` (a typed key or a paste), nothing
+ * reformatted: for a box whose focused text stays as typed. A refused insertion leaves `prev` (`rejected`).
+ */
+export function insertOnly(prev: string, next: string, mask: Mask, typed: boolean, before?: TextSelection): Masked {
+  prev = String(prev ?? "");
+  next = String(next ?? "");
+  const e = findEdit(prev, next, undefined, before);
+  if (e.ins === "" || !mask.insert) return { text: next, caret: e.at + e.ins.length };
+  const taken = mask.insert(e.ins, typed);
+  if (taken === null) return { text: prev, caret: e.at, rejected: true };
+  return { text: next.slice(0, e.at) + taken + next.slice(e.at + e.ins.length), caret: e.at + taken.length };
+}
+
 /** A whole text through a mask, as a paste into an empty field: the caret at the end. Never refused (see Mask.insert). */
 export function applyMask(text: string, mask: Mask): string {
   return mask.format(sigOf(String(text ?? ""), mask)).text;
@@ -571,6 +585,33 @@ export function moneyEntryMask(o?: MoneyMaskOptions): Mask {
   };
 }
 
+/**
+ * The entry mask of a box the official page takes whole numbers in (its `wholenumber` key filter): digits, and a leading
+ * minus where the box takes negatives. A typed decimal point does nothing, as on the official page. A pasted amount with
+ * centavos is refused and its ".00" is dropped. A point already in the box (a value saved with centavos) stays, so editing
+ * never changes the saved centavos behind the filer's back.
+ */
+export function wholeEntryMask(o?: MoneyMaskOptions): Mask {
+  const base = moneyEntryMask(o);
+  const paste = amountInsert(!!o?.negative);
+  return {
+    significant: base.significant,
+    format: base.format,
+    insert(inserted, typed) {
+      if (typed) return paste(inserted.replace(/\./g, ""), true);
+      return wholeOnly(paste(inserted, false));
+    },
+  };
+}
+
+/** A pasted number with its ".00" dropped; null when it has centavos (or was refused already). */
+function wholeOnly(t: string | null): string | null {
+  if (t === null) return null;
+  const point = t.lastIndexOf(".");
+  if (point < 0) return t;
+  return /[1-9]/.test(t.slice(point + 1)) ? null : t.slice(0, point);
+}
+
 /** The digits of `int`.`frac` rounded to `places` decimals, half up, on the digits themselves. */
 function roundDecimals(int: string, frac: string, places: number): [string, string] {
   if (frac.length <= places) return [int, frac.padEnd(places, "0")];
@@ -656,6 +697,14 @@ export function intMask(max?: number): Mask {
     },
   };
 }
+
+/** A whole percent (the official page's `wholenumber` filter on a rate box): a typed point does nothing; a pasted rate with a
+ *  fraction is refused, and its ".00" is dropped. */
+export const WHOLE_PERCENT_MASK: Mask = {
+  significant: PERCENT_MASK.significant,
+  format: PERCENT_MASK.format,
+  insert: (inserted, typed) => (typed ? noMinus(inserted.replace(/\./g, ""), true) : wholeOnly(PERCENT_MASK.insert!(inserted, false))),
+};
 
 // ---------------------------------------------------------------- dates
 

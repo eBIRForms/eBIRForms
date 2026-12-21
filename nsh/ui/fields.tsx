@@ -10,8 +10,8 @@ import { AppButton } from "./buttons";
 import type { IconName } from "./icons";
 import { cx, T_H, T_MIN_H, T_MIN_W, T_PX, T_SIZE, TOUCH } from "./look";
 import {
-  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, intMask, isZeroAmount, type Mask, moneyEntryMask,
-  parseTypedDate, PERCENT_MASK, readAmount, readAmountWithCommas, reconcile, sameAmount, shownMoney, TIN_LENGTH, TIN_MASK, type CommaState, initialCommaState, nextCommaState, validAmountWithCommas, type TextSelection, validAmountText,
+  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, insertOnly, intMask, isZeroAmount, type Mask, moneyEntryMask,
+  parseTypedDate, PERCENT_MASK, WHOLE_PERCENT_MASK, wholeEntryMask, readAmount, readAmountWithCommas, reconcile, sameAmount, shownMoney, TIN_LENGTH, TIN_MASK, type CommaState, initialCommaState, nextCommaState, validAmountWithCommas, type TextSelection, validAmountText,
 } from "./mask";
 import { Chip } from "./status";
 import { Icon, Text } from "./text";
@@ -213,6 +213,8 @@ interface MaskedProps {
   keyboardType: KeyboardType;
   /** No live formatting: focused text is left exactly as the box holds it. */
   noLiveFormat?: boolean;
+  /** With noLiveFormat: what is typed or pasted still goes through the mask's insert rule (a whole box drops a typed point). */
+  focusedInsert?: boolean;
   /** Whether focused text reads as a value; when false nothing is reported and the error state shows. */
   valid?: (text: string) => boolean;
   /** Money comma attribution is tracked for this box. */
@@ -400,12 +402,24 @@ function MaskedField(props: MaskedProps) {
     editTyped = false;
     if (props.noLiveFormat) {
       // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
-      // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
-      text.set(raw);
-      if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
+      // box holds and reports once. No mask rewrite is computed for focused text; a focusedInsert box only refuses
+      // what its mask's insert rule refuses (a whole box: a typed point does nothing, a pasted fraction is refused).
+      let held = raw;
+      if (props.focusedInsert) {
+        const taken = insertOnly(prev, raw, props.mask, typed, from);
+        if (taken.text !== raw) {
+          if (taken.text === prev) writeText(raw);
+          writeText(taken.text);
+          writeCaret(taken.caret);
+          if (taken.text === prev) return;
+          held = taken.text;
+        }
+      }
+      text.set(held);
+      if (props.commaStates) commaState = nextCommaState(commaState, prev, held);
       // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
       // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
-      setEdited(!same(commaValueOf(raw, true), focusValue));
+      setEdited(!same(commaValueOf(held, true), focusValue));
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -688,15 +702,16 @@ export function MoneyInput(props: MoneyInputProps) {
       onChange={props.onChange}
       prefix={props.prefix ?? "₱"}
       align="right"
-      mask={moneyEntryMask({ negative: props.negative })}
+      mask={props.whole ? wholeEntryMask({ negative: props.negative }) : moneyEntryMask({ negative: props.negative })}
       shown={(v) => shownMoney(v, props.whole)}
       zeroPlaceholder={props.whole ? "0" : "0.00"}
       settle={(t) => formatMoney(t, props.whole)}
       valueOf={(t) => readAmount(t, props.negative) ?? ""}
       valid={(t) => validAmountText(t, props.negative)}
       same={sameAmount}
-      keyboardType="decimal-pad"
+      keyboardType={props.whole ? "number-pad" : "decimal-pad"}
       noLiveFormat
+      focusedInsert={props.whole}
       commaStates
       commaNegative={props.negative}
       reportUnrounded={props.unroundedOnLeave}
@@ -711,7 +726,7 @@ export interface NumberTextProps extends MaskedFieldProps {
 }
 
 /** A percent: digits and one decimal point, right-aligned in tabular figures, a % after it. Reports the text as typed ("12.5"). */
-export function PercentInput(props: NumberTextProps) {
+export function PercentInput(props: NumberTextProps & { whole?: boolean }) {
   return (
     <MaskedField
       field={props}
@@ -719,11 +734,11 @@ export function PercentInput(props: NumberTextProps) {
       onChange={props.onChange}
       suffix="%"
       align="right"
-      mask={PERCENT_MASK}
+      mask={props.whole ? WHOLE_PERCENT_MASK : PERCENT_MASK}
       shown={(v) => v}
       zeroPlaceholder="0"
       valueOf={(t) => t}
-      keyboardType="decimal-pad"
+      keyboardType={props.whole ? "number-pad" : "decimal-pad"}
     />
   );
 }
