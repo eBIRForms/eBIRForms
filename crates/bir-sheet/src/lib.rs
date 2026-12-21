@@ -10,6 +10,7 @@
 //! it consumes `PageOps`; canvas-like targets normally use the contract's
 //! coordinates unchanged.
 
+pub mod added_rows;
 pub mod band_continuation;
 pub mod bands;
 #[cfg(any(feature = "convert", test))]
