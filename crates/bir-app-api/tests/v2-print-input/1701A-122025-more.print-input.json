@@ -6,6 +6,8 @@
   "print_map_fields": {
     "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
     "derived:address_line2": "QUEZON CITY",
+    "derived:amount:txtmodalPartIVB_1C2": "     500",
+    "derived:amount:txtmodalPartIVB_2C2": "1500.25",
     "derived:amount_20A": "   98525",
     "derived:amount_21A": "   38600",
     "derived:amount_22A": "   59925",

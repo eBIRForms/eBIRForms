@@ -1328,6 +1328,23 @@ impl Form1701ADraft {
         if let Some(printed) = fields.get("frm1701A:txt30").and_then(|text| whole(text)) {
             derived.insert("amount_30".to_string(), printed);
         }
+        // Each "(add more...)" row's amounts, printed under Item 42 or 51
+        // as those items print theirs (`txtmodalPartIV<A|B>_<n>C2`/`C3`).
+        for (key, value) in &fields {
+            let Some(control) = key.strip_prefix("frm1701A:") else {
+                continue;
+            };
+            let row = control
+                .strip_prefix("txtmodalPartIVA_")
+                .or_else(|| control.strip_prefix("txtmodalPartIVB_"));
+            let is_row_amount = row.is_some_and(|row| {
+                let number = row.strip_suffix("C2").or_else(|| row.strip_suffix("C3"));
+                number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            });
+            if let Some(printed) = whole(value).filter(|_| is_row_amount) {
+                derived.insert(format!("amount:{control}"), printed);
+            }
+        }
 
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = split_print_line(&address, 40);
@@ -1929,6 +1946,32 @@ mod tests {
             .into_iter()
             .map(|(_, message)| message)
             .collect()
+    }
+
+    /// Each saved "(add more...)" row prints its own amounts under Item 42,
+    /// in the item's comb; a zero amount stays blank.
+    #[test]
+    fn popup_rows_print_their_amounts_under_their_item() {
+        let mut d = sample();
+        d.other_income_more = vec![
+            Form1701AMoreRow {
+                description: "Royalty".to_string(),
+                taxpayer: 12_000.0,
+                spouse: 0.0,
+            },
+            Form1701AMoreRow {
+                description: "Rent".to_string(),
+                taxpayer: 3_500.0,
+                spouse: 0.0,
+            },
+        ];
+        d.recompute();
+        let print = d.to_print_field_map();
+        assert_eq!(print["frm1701A:txtmodalPartIVADesc_2C1"], "RENT");
+        let rent = &print["derived:amount:txtmodalPartIVA_2C2"];
+        assert_eq!((rent.len(), rent.trim()), (8, "3500"));
+        assert!(!print.contains_key("derived:amount:txtmodalPartIVA_2C3"));
+        assert!(!print.contains_key("derived:amount:txtmodalPartIVA_C2"));
     }
 
     #[test]

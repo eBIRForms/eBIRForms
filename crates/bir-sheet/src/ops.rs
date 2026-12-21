@@ -745,7 +745,9 @@ const ROW_HEIGHT_REACH_PT: f64 = 1.0;
 ///
 /// Last, a row whose ink would come nearer than `VALUE_INK_CLEAR_PT` to the
 /// line drawn under its boxes (among `rules`) rises by what it lacks
-/// (`raise_rows_clear_of_their_lines`): less than one pixel, off the grid.
+/// (`raise_rows_clear_of_their_lines`), off the grid: it ends less than one
+/// pixel above its exact place, which the grid may have put it up to a pixel
+/// under.
 fn placed_values(
     cells: &[crate::model::FilledCell],
     rules: &[RuleData],
@@ -3240,7 +3242,7 @@ mod fill_areas;
 mod continued_row_tests;
 
 #[cfg(test)]
-mod row_line_clearance_tests;
+pub(crate) mod row_line_clearance_tests;
 
 #[cfg(test)]
 mod x_mark_tests;

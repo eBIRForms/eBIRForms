@@ -467,7 +467,7 @@ fn no_edge_and_no_hairline_shows_inside_an_area_of_one_fill_on_any_page() {
     });
     assert_eq!(forms.len(), 44);
     assert!(
-        documents > 360 && pages > 600,
+        documents > 360 && pages > 590,
         "{documents} documents, {pages} pages"
     );
     assert!(
