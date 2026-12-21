@@ -471,7 +471,7 @@
 | 2 | p3c103..p3c107 | Schedule 3 – Reconciliation of Net Income per Books Against Taxable Income | frm1702EX:txtPg3Pt6S3I2NonDeductExpenseOtherIncomeDesc |
 | 4 | p3c114..p3c127 | Schedule 3 – Reconciliation of Net Income per Books Against Taxable Income | frm1702EX:txtPg3Pt6S3I5NonTaxIncomeAndIncomeSubjectToFinTaxDesc |
 
-## 1702mx-2018c: 28 groups, 24 with amount joins
+## 1702mx-2018c: 28 groups, 27 with amount joins
 
 | rows | cells | section | amount writer keys |
 |---|---|---|---|
@@ -499,10 +499,10 @@
 | 3 | p4c101..p4c111 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CA |
 | 3 | p4c102..p4c112 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CB |
 | 3 | p4c103..p4c113 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CC |
-| 3 | p4c120..p4c130 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) |  |
-| 3 | p4c121..p4c131 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) |  |
-| 4 | p4c122..p4c135 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I4 |
-| 3 | p4c123..p4c133 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) |  |
+| 3 | p4c120..p4c130 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CD |
+| 3 | p4c121..p4c131 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CE |
+| 4 | p4c122..p4c135 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CF |
+| 3 | p4c123..p4c133 | Schedule 9 – Computation of Minimum Corporate Income Tax (MCIT) | frm1702MX:txtPg7Sc9I1CG |
 
 ## 1702q-2018: 19 groups, 14 with amount joins
 

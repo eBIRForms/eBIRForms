@@ -905,6 +905,14 @@ fn rewritten_fields(
                 continue;
             }
             DerivedJoinOp::Line { source } => get(source).to_string(),
+            // The leading space right-aligns a one-digit whole part in its
+            // 2-slot comb, as for any padded amount.
+            DerivedJoinOp::Whole { source } => crate::derived::rate_parts(get(source))
+                .map(|(whole, _)| format!(" {whole}"))
+                .unwrap_or_default(),
+            DerivedJoinOp::Tenths { source } => crate::derived::rate_parts(get(source))
+                .map(|(_, tenths)| tenths)
+                .unwrap_or_default(),
             // The writer concatenates these parts byte-for-byte with an empty
             // separator (the executor TIN parts must not gain spaces). Values
             // needing separation, such as fixed-width address/ZIP derivations,
@@ -1602,6 +1610,45 @@ impl<'a> FillPass<'a> {
         });
     }
 
+    /// A rate whose boxes hold one decimal but whose value has a digit other
+    /// than 0 past the tenths (`12.55`) leaves its boxes blank
+    /// ([`crate::derived::rate_parts`]) and is listed in full on the extra
+    /// sheet, like any other value that does not fit its box.
+    fn list_rates_beyond_tenths(&mut self) {
+        let rates: Vec<_> = self
+            .data
+            .writer_cells
+            .derived_joins
+            .iter()
+            .filter_map(|join| match &join.op {
+                DerivedJoinOp::Whole { source } => {
+                    let value = self.fields.get(source)?.trim().to_string();
+                    crate::derived::rate_beyond_tenths(&value).then(|| {
+                        let caption = join.printed.as_deref().map(|printed| {
+                            printed
+                                .strip_suffix(" (whole)")
+                                .unwrap_or(printed)
+                                .to_string()
+                        });
+                        (source.clone(), join.html_id.clone(), value, caption)
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        for (source, cell_id, value, caption) in rates {
+            self.record_fit(
+                &source,
+                &cell_id,
+                &value,
+                "",
+                crate::continuation::TruncationKind::Truncated,
+                PLAIN_MAX_PT,
+                caption.as_deref(),
+            );
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn record_overflow_text(
         &mut self,
@@ -2206,6 +2253,7 @@ impl<'a> FillPass<'a> {
                 override_fill.as_ref(),
             );
         }
+        self.list_rates_beyond_tenths();
         for (cell_id, fill) in plan.clone() {
             self.clear_cell_runs(&cell_id);
             match fill {
@@ -2995,7 +3043,11 @@ impl<'a> FillPass<'a> {
         } else {
             raw_size
         };
-        let align = if ((is_rate || center_short_code) && !display.is_empty())
+        // A box that takes one character (the tenths digit after a rate's
+        // printed point) holds it in its middle, as a comb slot does.
+        let one_character_box =
+            cell.comb_slots.is_empty() && cell.inputs.len() == 1 && input.max_length == Some(1);
+        let align = if ((is_rate || center_short_code || one_character_box) && !display.is_empty())
             || column_side == Some(TextAlign::Center)
         {
             TextAlign::Center
@@ -3019,6 +3071,23 @@ impl<'a> FillPass<'a> {
                 .expect("right-aligned draw input")
         } else {
             &unpadded_input
+        };
+        // A one-character box centres its character on the box itself, not
+        // on a text area inset unevenly from its sides; a writing line set
+        // well inside the box keeps its own text area.
+        const ONE_CHARACTER_INSET_PT: f64 = 3.0;
+        let even_input;
+        let draw_input = if one_character_box
+            && draw_input.inset[1] < ONE_CHARACTER_INSET_PT
+            && draw_input.inset[3] < ONE_CHARACTER_INSET_PT
+        {
+            let mut even = draw_input.clone();
+            even.inset[1] = 0.0;
+            even.inset[3] = 0.0;
+            even_input = even;
+            &even_input
+        } else {
+            draw_input
         };
         self.add_input_run_aligned(
             cell_id,

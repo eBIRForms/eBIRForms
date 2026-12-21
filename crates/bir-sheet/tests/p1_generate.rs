@@ -496,7 +496,7 @@ fn every_join_target_is_keyed_or_routes_by_html_input_id() {
             }
         }
     }
-    assert_eq!(keyed, 6977, "join target cells keyed on their hit boxes");
+    assert_eq!(keyed, 7023, "join target cells keyed on their hit boxes");
     assert_eq!(promoted, 2, "1600WP promoted html_id-input targets");
     assert_eq!(
         input_targets, 22,
@@ -938,7 +938,10 @@ fn band_and_derived_inventory_is_committed() {
     assert_eq!(forms_with_bands, 28, "forms carrying band data");
     assert_eq!(bands, 76, "committed repeating-row bands");
     assert_eq!(templates, 61, "committed row templates");
-    assert_eq!(derived_joins, 13, "committed donor/estate derived joins");
+    assert_eq!(
+        derived_joins, 19,
+        "committed derived joins (donor/estate, rate parts)"
+    );
     assert_eq!(rewrites, 7, "committed print rewrites");
 }
 

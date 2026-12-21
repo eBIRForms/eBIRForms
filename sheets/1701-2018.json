@@ -224680,6 +224680,18 @@
           "frm1701:txtMaxPage"
         ],
         "reason": "page counter of the eBIRForms page, not a box on the paper form"
+      },
+      {
+        "writer_keys": [
+          "frm1701:txtLineBus"
+        ],
+        "reason": "not on the paper form: the 1701 sheet has no line-of-business box"
+      },
+      {
+        "writer_keys": [
+          "frm1701:txtPg2I1BranchCode"
+        ],
+        "reason": "branch code: the sheet preprints 0 0 0 0 0 beside the page 2 TIN comb"
       }
     ],
     "not_joined_cells": [

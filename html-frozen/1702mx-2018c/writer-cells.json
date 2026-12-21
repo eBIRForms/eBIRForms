@@ -2424,6 +2424,102 @@
    "html_id": "p4c89",
    "printed": "Schedule 8.1 item 7, E",
    "reason": "the cell under the Schedule 8.1 E column header on the item 7 row (the table rows 4-7 carry no printed number; row 7 is the 4th printed row, as the layout numbers them)"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I1CA",
+   "html_id": "p3c189",
+   "printed": "Schedule 6 row 1, A. Total Exempt",
+   "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg3Sc6I1CB",
+   "html_id": "p3c190",
+   "printed": "Schedule 6 row 1, B. Total Special",
+   "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I1CC",
+   "html_id": "p3c191",
+   "printed": "Schedule 6 row 1, C. Total Regular",
+   "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I1CD",
+   "html_id": "p3c192",
+   "printed": "Schedule 6 row 1, D. Total All Columns",
+   "reason": "row 1 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I2CA",
+   "html_id": "p3c195",
+   "printed": "Schedule 6 row 2, A. Total Exempt",
+   "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg3Sc6I2CB",
+   "html_id": "p3c196",
+   "printed": "Schedule 6 row 2, B. Total Special",
+   "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I2CC",
+   "html_id": "p3c197",
+   "printed": "Schedule 6 row 2, C. Total Regular",
+   "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I2CD",
+   "html_id": "p3c198",
+   "printed": "Schedule 6 row 2, D. Total All Columns",
+   "reason": "row 2 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I3CA",
+   "html_id": "p3c201",
+   "printed": "Schedule 6 row 3, A. Total Exempt",
+   "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg4Sc6I3CB",
+   "html_id": "p3c202",
+   "printed": "Schedule 6 row 3, B. Total Special",
+   "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I3CC",
+   "html_id": "p3c203",
+   "printed": "Schedule 6 row 3, C. Total Regular",
+   "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg6Sc6I3CD",
+   "html_id": "p3c204",
+   "printed": "Schedule 6 row 3, D. Total All Columns",
+   "reason": "row 3 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg3Sc6I4CA",
+   "html_id": "p3c207",
+   "printed": "Schedule 6 row 4, A. Total Exempt",
+   "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column A"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg3Sc6I4CB",
+   "html_id": "p3c208",
+   "printed": "Schedule 6 row 4, B. Total Special",
+   "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column B"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg3Sc6I4CC",
+   "html_id": "p3c209",
+   "printed": "Schedule 6 row 4, C. Total Regular",
+   "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column C"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg3Sc6I4CD",
+   "html_id": "p3c210",
+   "printed": "Schedule 6 row 4, D. Total All Columns",
+   "reason": "row 4 of Schedule 6 (its Description and Legal Basis cells are on the same line); column D"
   }
  ],
  "money_joins": [],
@@ -2681,6 +2777,78 @@
    "html_id": "p4c135",
    "printed": "Sch 9 item 4 Total Excess MCIT Applied",
    "reason": "whole-peso comb with no centavo comb; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I1CD",
+   "html_id": "p4c120",
+   "printed": "Sch 9 item 1 D) Excess MCIT Applied/Used in Previous Years",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I1CE",
+   "html_id": "p4c121",
+   "printed": "Sch 9 item 1 E) Expired Portion of Excess MCIT",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I1CF",
+   "html_id": "p4c122",
+   "printed": "Sch 9 item 1 F) Excess MCIT Applied this Current Taxable Year",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I1CG",
+   "html_id": "p4c123",
+   "printed": "Sch 9 item 1 G) Balance of Excess MCIT Allowable as Tax Credit for Succeeding Year/s",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I2CD",
+   "html_id": "p4c125",
+   "printed": "Sch 9 item 2 D) Excess MCIT Applied/Used in Previous Years",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I2CE",
+   "html_id": "p4c126",
+   "printed": "Sch 9 item 2 E) Expired Portion of Excess MCIT",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I2CF",
+   "html_id": "p4c127",
+   "printed": "Sch 9 item 2 F) Excess MCIT Applied this Current Taxable Year",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I2CG",
+   "html_id": "p4c128",
+   "printed": "Sch 9 item 2 G) Balance of Excess MCIT Allowable as Tax Credit for Succeeding Year/s",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I3CD",
+   "html_id": "p4c130",
+   "printed": "Sch 9 item 3 D) Excess MCIT Applied/Used in Previous Years",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I3CE",
+   "html_id": "p4c131",
+   "printed": "Sch 9 item 3 E) Expired Portion of Excess MCIT",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I3CF",
+   "html_id": "p4c132",
+   "printed": "Sch 9 item 3 F) Excess MCIT Applied this Current Taxable Year",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg7Sc9I3CG",
+   "html_id": "p4c133",
+   "printed": "Sch 9 item 3 G) Balance of Excess MCIT Allowable as Tax Credit for Succeeding Year/s",
+   "reason": "whole-peso comb with no centavo comb on the continuation row of the same item number; the print says do not enter centavos"
   }
  ],
  "date_joins": [
@@ -2723,6 +2891,54 @@
    "yyyy_html_id": "p1c127",
    "printed": "Part III item I2, Date (MM/DD/YYYY)",
    "reason": "MM, DD and YYYY combs under the Part III Date column on that payment row (column C3 between Number C2 and Amount C4); one writer date split across the three"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg2Pt4I35CA",
+   "mm_html_id": "p2c36",
+   "dd_html_id": "p2c37",
+   "yyyy_html_id": "p2c38",
+   "printed": "Schedule 1 item 5 Effectivity Date of Tax Relief/Exemption FROM (MM/DD/YYYY), column A. Total Exempt",
+   "reason": "MM, DD and YYYY combs on the Schedule 1 item 5 row under the column A header; one writer date split across the three"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg2Pt4I35CB",
+   "mm_html_id": "p2c41",
+   "dd_html_id": "p2c42",
+   "yyyy_html_id": "p2c43",
+   "printed": "Schedule 1 item 5 Effectivity Date of Tax Relief/Exemption FROM (MM/DD/YYYY), column B. Special",
+   "reason": "MM, DD and YYYY combs on the Schedule 1 item 5 row under the column B header; one writer date split across the three"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg2Pt4I35CC",
+   "mm_html_id": "p2c46",
+   "dd_html_id": "p2c47",
+   "yyyy_html_id": "p2c48",
+   "printed": "Schedule 1 item 5 Effectivity Date of Tax Relief/Exemption FROM (MM/DD/YYYY), column C. Special Tax Relief (Under Regular/Normal Rate)",
+   "reason": "MM, DD and YYYY combs on the Schedule 1 item 5 row under the column C header; one writer date split across the three"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg2Pt4I36CA",
+   "mm_html_id": "p2c50",
+   "dd_html_id": "p2c51",
+   "yyyy_html_id": "p2c52",
+   "printed": "Schedule 1 item 6 Expiration Date of Tax Relief/Exemption TO (MM/DD/YYYY), column A. Total Exempt",
+   "reason": "MM, DD and YYYY combs on the Schedule 1 item 6 row under the column A header; one writer date split across the three"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg2Pt4I36CB",
+   "mm_html_id": "p2c55",
+   "dd_html_id": "p2c56",
+   "yyyy_html_id": "p2c57",
+   "printed": "Schedule 1 item 6 Expiration Date of Tax Relief/Exemption TO (MM/DD/YYYY), column B. Special",
+   "reason": "MM, DD and YYYY combs on the Schedule 1 item 6 row under the column B header; one writer date split across the three"
+  },
+  {
+   "writer_key": "frm1702MX:txtPg2Pt4I36CC",
+   "mm_html_id": "p2c60",
+   "dd_html_id": "p2c61",
+   "yyyy_html_id": "p2c62",
+   "printed": "Schedule 1 item 6 Expiration Date of Tax Relief/Exemption TO (MM/DD/YYYY), column C. Special Tax Relief (Under Regular/Normal Rate)",
+   "reason": "MM, DD and YYYY combs on the Schedule 1 item 6 row under the column C header; one writer date split across the three"
   }
  ],
  "not_joined": [
@@ -2847,78 +3063,6 @@
    "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
   },
   {
-   "html_id": "p2c36",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c37",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c38",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c41",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c42",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c43",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c46",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c47",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c48",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c50",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c51",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c52",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c55",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c56",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c57",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c60",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c61",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
-   "html_id": "p2c62",
-   "reason": "Schedule 1 item 5/6 effectivity date (MM/DD/YYYY): three combs per activity under one layout key; left blank"
-  },
-  {
    "html_id": "p2c126",
    "reason": "Schedule 2 \"OR\" line under item 11 (Sec 27(A) and 28(A)(1) alternative): no layout key for this line; left blank"
   },
@@ -2949,118 +3093,6 @@
   {
    "html_id": "p2c153",
    "reason": "Applicable rate row (Schedule 1 item 4 and Schedule 2 item 14): a 2-slot and a 15-wide box per column with no single rate key; left blank"
-  },
-  {
-   "html_id": "p3c189",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c190",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c191",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c192",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c195",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c196",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c197",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c198",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c201",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c202",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c203",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c204",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c207",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c208",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c209",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p3c210",
-   "reason": "Schedule 6 rows 1-4: rows print no item number and the Description/Legal Basis headers sit above row 1 only; row identity is positional, so left blank"
-  },
-  {
-   "html_id": "p4c120",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c121",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c122",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c123",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c125",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c126",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c127",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c128",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c130",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c131",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c132",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
-  },
-  {
-   "html_id": "p4c133",
-   "reason": "money comb with no 2-slot centavo comb beside it (the form says do not enter centavos); left blank"
   }
  ]
 }

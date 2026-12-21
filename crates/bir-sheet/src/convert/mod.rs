@@ -1968,11 +1968,22 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
                 writer_keys: string_list(row, "writer_key", "writer_keys"),
                 reason: text(row, "reason").unwrap_or_default(),
             })
+            .chain(native_not_joined(slug))
             .collect(),
         not_joined_cells,
     };
     remove_donor_estate_exclusions(&mut data);
     Ok(data)
+}
+
+fn native_not_joined(slug: &str) -> impl Iterator<Item = NotJoined> + '_ {
+    crate::derived::NATIVE_NOT_JOINED
+        .iter()
+        .filter(move |(sheet, _, _)| *sheet == slug)
+        .map(|(_, key, reason)| NotJoined {
+            writer_keys: vec![(*key).to_string()],
+            reason: (*reason).to_string(),
+        })
 }
 
 // ------------------------------------------------------------------------------------------------ band templates
@@ -2474,6 +2485,66 @@ fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {
                 source: "frm1800v2018:TaxTreaty".to_string(),
             },
         ));
+    }
+    out.extend(rate_joins(slug));
+    out
+}
+
+/// Rates the sheet prints as a 2-slot whole-number comb, a printed point, one
+/// tenths box and a printed "%": the whole part and the tenths digit of one
+/// editor rate, each in its own cell.
+fn rate_joins(slug: &str) -> Vec<DerivedJoinData> {
+    let rows: &[(&str, &str, &str, &str, &str)] = &[
+        (
+            "1702mx-2018c",
+            "frm1702MX:txtPg2Pt4I34SpecialTaxRate",
+            "p2c30",
+            "p2c32",
+            "Schedule 1 item 4 Special Tax Rate, column B",
+        ),
+        (
+            "1702mx-2018c",
+            "frm1702MX:txtPg2Sc2It14B",
+            "p2c146",
+            "p2c148",
+            "Schedule 2 item 14 Applicable Income Tax Rate, column B",
+        ),
+        (
+            "1702mx-2018c",
+            "frm1702MX:txtPg2Sc2It14C",
+            "p2c151",
+            "p2c153",
+            "Schedule 2 item 14 Applicable Income Tax Rate, column C",
+        ),
+    ];
+    let mut out = Vec::new();
+    for (sheet, source, whole, tenths, printed) in rows {
+        if *sheet != slug {
+            continue;
+        }
+        for (cell, part, op) in [
+            (
+                whole,
+                "whole",
+                DerivedJoinOp::Whole {
+                    source: (*source).to_string(),
+                },
+            ),
+            (
+                tenths,
+                "tenths",
+                DerivedJoinOp::Tenths {
+                    source: (*source).to_string(),
+                },
+            ),
+        ] {
+            let mut join = derived_join(cell, format!("derived:rate_{part}:{cell}"), op);
+            join.printed = Some(format!("{printed} ({part})"));
+            join.reason = Some(format!(
+                "the {part} box of the rate: a 2-slot comb, the printed point, one box, \"%\""
+            ));
+            out.push(join);
+        }
     }
     out
 }

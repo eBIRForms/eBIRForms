@@ -82,7 +82,7 @@ fn no_continued_value_comes_nearer_than_the_floor_to_the_line_under_its_row() {
 
 /// The 1801 continuation tables: every continued row is ruled off with the
 /// line the form draws between its own rows, not with the heavier line under
-/// the table's heading.
+/// the table's heading; the bottom row closes on the table's frame line.
 #[test]
 fn the_1801_continued_rows_are_ruled_with_the_forms_own_row_line() {
     let mut rows_checked = 0_usize;
@@ -93,6 +93,21 @@ fn the_1801_continued_rows_are_ruled_with_the_forms_own_row_line() {
         }
         for strip in &strips {
             let lines = row_lines(&strip.rules);
+            // The band a continued cell belongs to: its id up to the row
+            // (`cont_s0_p0_b0` of `cont_s0_p0_b0_r3_p2c97`).
+            let band_of = |id: &str| id.split("_r").next().unwrap_or(id).to_string();
+            let mut bottom_rows: std::collections::BTreeMap<String, f64> =
+                std::collections::BTreeMap::new();
+            for cell in strip
+                .cells
+                .iter()
+                .filter(|cell| cell.cell.id.starts_with("cont_"))
+            {
+                let bottom = bottom_rows
+                    .entry(band_of(&cell.cell.id))
+                    .or_insert(f64::NEG_INFINITY);
+                *bottom = bottom.max(cell.cell.y + cell.cell.h);
+            }
             for cell in strip
                 .cells
                 .iter()
@@ -102,7 +117,10 @@ fn the_1801_continued_rows_are_ruled_with_the_forms_own_row_line() {
                     continue;
                 };
                 rows_checked += 1;
-                if (thickness - 0.48).abs() > 0.005 {
+                let bottom_row = bottom_rows[&band_of(&cell.cell.id)];
+                let closes_table = cell.cell.y + cell.cell.h > bottom_row - 1.0
+                    && (thickness - 1.44).abs() < 0.005;
+                if (thickness - 0.48).abs() > 0.005 && !closes_table {
                     heavy.push(format!(
                         "{sample} {} {}: {thickness}",
                         strip.id, cell.cell.id

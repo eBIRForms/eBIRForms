@@ -244,6 +244,16 @@
       "frm1606:rdTreaty:_2"
      ]
     }
+   },
+   {
+    "why": "Seller TIN: its three parts print together in the one TIN comb",
+    "keys": {
+     "derived:seller_tin": [
+      "frm1606:txtTINS1",
+      "frm1606:txtTINS2",
+      "frm1606:txtTINS3"
+     ]
+    }
    }
   ],
   "1706": [
