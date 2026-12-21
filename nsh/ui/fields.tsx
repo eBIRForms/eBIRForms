@@ -74,7 +74,7 @@ export interface TextFieldProps {
   returnKeyType?: "default" | "done" | "go" | "next" | "search" | "send";
   onFocus?: () => void;
   onBlur?: () => void;
-  /** The box was pressed or typed in, whether or not it had the keyboard already (it reports no new focus then). */
+  /** The box was pressed or its text edited (a paste too), whether or not it had the keyboard already (it reports no new focus then). */
   onPicked?: () => void;
   onSubmit?: () => void;
   /** The caret or selection moved (UTF-16 units). */
@@ -126,7 +126,11 @@ export function TextField(props: TextFieldProps) {
           ref={(r: InputRef) => props.inputRef?.(r)}
           testID={props.testID}
           value={props.value}
-          onChange={(e) => props.onChange(e.value)}
+          onChange={(e) => {
+            // A paste, a cut or an undo from the menu presses no key: the edit itself is the pick.
+            props.onPicked?.();
+            props.onChange(e.value);
+          }}
           placeholder={props.placeholder}
           readonly={props.locked}
           disabled={props.disabled}

@@ -4,11 +4,12 @@
 // inside its own line, with its own boxes on both sides at the same height (1700's "b. Employer's TIN", between a row's
 // second name line and its TIN). Every cell's place is read from forms/print-box-rects.json, kept equal to the sheets by
 // print_box_rects_match_the_sheets.
+import { untracked } from "nsh";
 import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { FormSession } from "./session";
-import { computeHit, currentPreviewBox, formGuideShown, overlaps, pressPreviewBox, releasePreviewBox, type HoveredHighlight } from "../print/SheetCanvas";
+import { computeHit, currentPreviewBox, focusFromPress, formGuideShown, guidedRects, overlaps, pressPreviewBox, releasePreviewBox, type HoveredHighlight } from "../print/SheetCanvas";
 import { guideFocusFor } from "../print/focusBridge";
 import type { SheetCell, SheetOpsPage } from "../print/native";
 import printBoxRects from "../../../forms/print-box-rects.json";
@@ -211,6 +212,107 @@ test("a click on locked item 45 keeps item 43's box the form's keyboard: pressin
       expect(formGuideShown("1701A")).toBe(false);
       s.picked(key);
       expect(formGuideShown("1701A")).toBe(true);
+    } finally {
+      releasePreviewBox(owner);
+    }
+  });
+});
+
+/** A click on the printed box `cellId` of page `page` of `code`'s preview, as SheetCanvas makes it; answers the box. */
+function clickCell(code: string, owner: object, page: number, cellId: string): HoveredHighlight {
+  const cells = pagesOf(code)[page - 1];
+  const cell = cells.find((c) => c.id === cellId)!;
+  const hit = computeHit({ x: cell.x + cell.w / 2, y: cell.y + cell.h / 2 }, previewPage(cells), SIZE, code)!;
+  expect(hit).toBeTruthy();
+  pressPreviewBox(code, owner, hit);
+  return hit;
+}
+
+// A field printed on both pages, clicked on page 2: work in the field the click opened leaves page 2's box the current
+// one, and the preview where it is (it scrolls only to a guide focus with a new seq that no click caused).
+test("1706 item 7A prints on two pages: typing in the field a click on page 2 opened keeps page 2's box and the view", async () => {
+  const key = "frm1706:txtBuyerName";
+  await withSession("1706", (s) => {
+    const [one, two] = [{}, {}];
+    try {
+      const own = clickCell("1706", two, 2, "p2c6");
+      expect(own.target.focusKey).toBe(key);
+      // As in the app, the box reports a focus only when it takes the keyboard.
+      let hasKeyboard = false;
+      s.registerFocus(key, () => {
+        if (!hasKeyboard) s.focus(key);
+        hasKeyboard = true;
+      });
+      s.focusRevealed(own.target.rowId, key, true);
+      const revealed = guideFocusFor("1706")!;
+      expect(revealed.reveal).toBe(true);
+      expect(focusFromPress("1706", revealed)).toBe(true);
+      const stays = () => {
+        expect(guideFocusFor("1706")!.seq).toBe(revealed.seq);
+        expect(currentPreviewBox("1706", two)?.groupId).toBe(own.groupId);
+        expect(currentPreviewBox("1706", one)).toBe(null);
+        expect(formGuideShown("1706")).toBe(false);
+      };
+      s.picked(key);
+      stays();
+      // The same box clicked again: the field has the keyboard already, so the reveal brings no new focus.
+      clickCell("1706", two, 2, "p2c6");
+      s.focusRevealed(own.target.rowId, key, true);
+      s.picked(key);
+      stays();
+    } finally {
+      releasePreviewBox(two);
+    }
+  });
+});
+
+for (const { name, cell, key } of [
+  { name: "15B", cell: "p2c71", key: "frm2000:txtTax15B" },
+  { name: "15C", cell: "p2c106", key: "frm2000:txtTax15C" },
+]) {
+  test(`2000 item ${name} prints on two pages and is computed: a click on page 2 takes no keyboard and keeps page 2's box, until the filer picks a field`, async () => {
+    await withSession("2000", (s) => {
+      const two = {};
+      const typed = "frm2000:txtZipCode";
+      try {
+        expect(untracked(() => s.box(key).locked())).toBe(true);
+        s.focus(typed);
+        const before = guideFocusFor("2000")!.seq;
+        const own = clickCell("2000", two, 2, cell);
+        s.focusRevealed(own.target.rowId, own.target.focusKey, true);
+        expect(guideFocusFor("2000")!.seq).toBe(before);
+        expect(currentPreviewBox("2000", two)?.groupId).toBe(own.groupId);
+        s.picked(typed);
+        expect(currentPreviewBox("2000", two)).toBe(null);
+        expect(guideFocusFor("2000")?.key).toBe(typed);
+        expect(formGuideShown("2000")).toBe(true);
+      } finally {
+        releasePreviewBox(two);
+      }
+    });
+  });
+}
+
+test("a choice picked in a radio group takes the outline from the box clicked on the preview, and typing takes it back (1701A item 6)", async () => {
+  await withSession("1701A", (s) => {
+    const owner = {};
+    const [graduated, eight] = ["frm1701A:optTaxType_1", "frm1701A:optTaxType_2"];
+    const typed = s.resolvePreviewCell("p2c39", "derived:amount_43A")!.focusKey!;
+    const outlinedOn = (page: number) => (formGuideShown("1701A") ? guidedRects(previewPage(pagesOf("1701A")[page - 1]), SIZE, "1701A").map((r) => r.key) : []);
+    try {
+      s.focus(typed);
+      clickCell("1701A", owner, 2, "p2c45");
+      expect(formGuideShown("1701A")).toBe(false);
+      s.pickRadio(graduated);
+      expect(currentPreviewBox("1701A", owner)).toBe(null);
+      expect(outlinedOn(1)).toEqual(["guide-p1c24"]);
+      expect(outlinedOn(2)).toEqual([]);
+      s.pickRadio(eight);
+      expect(outlinedOn(1)).toEqual(["guide-p1c25"]);
+      // The box typed in before still has the keyboard: an edit there is a pick again.
+      s.picked(typed);
+      expect(outlinedOn(1)).toEqual([]);
+      expect(outlinedOn(2)).toEqual(["guide-p2c39"]);
     } finally {
       releasePreviewBox(owner);
     }

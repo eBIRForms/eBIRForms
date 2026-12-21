@@ -968,8 +968,10 @@ export class FormSession {
   private sGuideFocus = signal<{ key: string; seq: number; row?: string; reveal?: boolean } | null>(null);
   /** The field a preview click's reveal is focusing (its anchor key), until a focus arrives (focusRevealed). */
   private revealFocusKey: string | null = null;
-  /** The print preview was clicked and the filer has picked no field on the page since (picked). */
+  /** The print preview was clicked and the filer has picked no field on the page since (reportPick). */
   private previewLeads = false;
+  /** What that click led to on the page; null for empty paper or a box with a note. */
+  private clickedTarget: PreviewTarget | null = null;
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
   /** Messages shown now, each counted once: the pill's red count, the part badges' sum and Check's toast agree on it. */
@@ -1319,7 +1321,10 @@ export class FormSession {
       owns: (previewKey) => previewKey === storedPreviewKey(this.st.draft) || this.st.printed.has(previewKey),
       resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
       focusTarget: (target) => this.focusPreviewTarget(target),
-      previewClicked: () => { this.previewLeads = true; },
+      previewClicked: () => {
+        this.previewLeads = true;
+        this.clickedTarget = null;
+      },
       guideFocus: () => this.sGuideFocus(),
       guideCell: (cellId, writerKey) => this.guideCell(cellId, writerKey),
     });
@@ -2036,6 +2041,8 @@ export class FormSession {
     const it = id ? this.items.get(id) : null;
     const f = this.fieldOf.get(k);
     if (!it || !f || this.isShut(k)) return;
+    // A choice takes no keyboard, so it reports no focus: the form guide hears of the choice picked here.
+    this.reportPick(k);
     // A pick leaves the row as a blur does: its message may show now.
     s.touched.add(id!);
     const on = s.values[k] === "true";
@@ -2076,15 +2083,29 @@ export class FormSession {
   }
 
   /**
-   * The filer pressed a box or typed in it. A box keeps its window's keyboard while the print preview is in front, so
-   * one picked again after a click there reports no new focus: the form guide hears of it here, once per click on the
-   * preview (typing on does not bring the box into view again). A box without the keyboard reports its own focus.
+   * The filer pressed a box or edited it. A box keeps its window's keyboard while the print preview is in front, so one
+   * picked again after a click there reports no new focus: the form guide hears of it here. A box without the keyboard
+   * reports its own focus.
    */
   picked(k: string) {
-    if (!this.previewLeads || this.st.focusKey !== k) return;
+    if (this.st.focusKey === k) this.reportPick(k);
+  }
+
+  /**
+   * The form guide moves to the field the filer picked, when the preview does not show it already: a click on the
+   * preview leads and its box is another field's, or the guide is on another field (a choice picked since). Typing on
+   * reports nothing more, and neither does work in the field a preview click opened: the clicked box stays the current
+   * one, on the page it was clicked on.
+   */
+  private reportPick(k: string) {
+    const key = this.anchorKey(k);
+    const shown = this.previewLeads
+      ? this.clickedTarget !== null && this.targetShows(this.clickedTarget, key)
+      : untracked(() => this.sGuideFocus())?.key === key;
+    if (shown) return;
     this.previewLeads = false;
-    const row = this.keyIndex.get(this.anchorKey(k));
-    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq, ...(row ? { row } : {}) });
+    const row = this.keyIndex.get(key);
+    this.sGuideFocus.set({ key, seq: ++this.revealSeq, ...(row ? { row } : {}) });
   }
 
   /** A box lost focus: its row is touched (its message may show now), an amount or a date takes its shown form, and it flushes. */
@@ -4132,14 +4153,18 @@ export class FormSession {
     const target = this.resolvePreviewCell(cellId, writerKey);
     if (!target) return false;
     // A box that prints several fields lights for each of them, whichever row each sits on.
-    if (this.editorKeysOf(writerKey).includes(focused)) return true;
-    const rowId = this.keyIndex.get(focused) ?? this.keyIndex.get(`${focused}#occurrence-1`);
+    return this.editorKeysOf(writerKey).includes(focused) || this.targetShows(target, focused);
+  }
+
+  /** Whether the boxes that light with `target` show the field `key`: its own box, or its TIN, date or schedule row. */
+  private targetShows(target: PreviewTarget, key: string): boolean {
+    const rowId = this.keyIndex.get(key) ?? this.keyIndex.get(`${key}#occurrence-1`);
     if (!rowId || target.rowId !== rowId) return false;
     const item = this.items.get(rowId);
     if (!item) return false;
-    if (target.scheduleRow !== undefined) return (item.keys?.[target.scheduleRow] ?? []).includes(focused);
+    if (target.scheduleRow !== undefined) return (item.keys?.[target.scheduleRow] ?? []).includes(key);
     if (isTinItem(item) || target.groupId.startsWith("period:")) return true;
-    return target.focusKey === focused || this.editorKeysOf(writerKey).includes(focused);
+    return target.focusKey === key;
   }
 
   /** The preview-click highlight pulse: 5 seconds of fading border on the row, or on the one
@@ -4175,6 +4200,7 @@ export class FormSession {
     if (target.note !== undefined) return false;
     const pi = Number(target.rowId.split(":")[0]);
     if (!this.schema?.parts[pi]) return false;
+    this.clickedTarget = target;
     const it = this.items.get(target.rowId);
     if (it?.l === "Additional details" && !this.st.moreOpen.has(target.rowId)) {
       this.st.moreOpen.add(target.rowId);

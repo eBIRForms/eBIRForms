@@ -198,17 +198,21 @@ const GUIDE_LOCKED = new Set(["amt"]);
  * shows it, and a click on it leaves the form as it is. `focusAtOnce` false: the reveal's focus comes later, when the
  * test calls focusInForm(key, true), or never (a reveal the filer stopped by scrolling). focusInForm(key) alone is the
  * filer's own focus. pickAgain(key) is a press on the field that has the keyboard already: as in the app it is no new
- * focus, and the page reports the field once more only after a click on the preview (FormSession.picked).
+ * focus, and the page reports the field once more only after a click on the preview that led to another field, or to
+ * none (FormSession.picked).
  */
 function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string, reveal?: boolean) => void; pickAgain: (key: string) => void; focus: () => GuideFocus | null } {
   const focus = signal<GuideFocus | null>(null);
   let seq = 0;
-  const focusInForm = (key: string, reveal = false) => focus.set({ key, seq: ++seq, row: GUIDE_ROWS[key], ...(reveal ? { reveal } : {}) });
   let previewLeads = false;
+  let clicked: string | null = null;
+  const focusInForm = (key: string, reveal = false) => {
+    if (!reveal) previewLeads = false;
+    focus.set({ key, seq: ++seq, row: GUIDE_ROWS[key], ...(reveal ? { reveal } : {}) });
+  };
   const pickAgain = (key: string) => {
     if (focus()?.key !== key) throw new Error(`${key} has no keyboard to keep: focusInForm`);
-    if (previewLeads) focusInForm(key);
-    previewLeads = false;
+    if (previewLeads && clicked !== key) focusInForm(key);
   };
   const target = (writerKey: string): PreviewTarget =>
     writerKey === "specify"
@@ -222,11 +226,13 @@ function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key
     resolveCell: (_cellId, writerKey) => target(writerKey),
     focusTarget: (t) => {
       if (t.note !== undefined) return false;
+      clicked = t.focusKey!;
       if (focusAtOnce && !t.focusKey!.startsWith("add-row:")) focusInForm(GUIDE_LOCKED.has(t.focusKey!) ? firstOpen(t.rowId) : t.focusKey!, true);
       return true;
     },
     previewClicked: () => {
       previewLeads = true;
+      clicked = null;
     },
     guideFocus: () => focus(),
     guideCell: (_cellId, writerKey) => focus()?.key === writerKey,

@@ -18,7 +18,7 @@
    ]
   },
   {
-   "id": "tax-rate-ready",
+   "id": "taxpayer-type-ready",
    "op": "wait_until",
    "target": "fp-frm1701A:optTaxType_1",
    "timeout_ms": 6000,
@@ -27,11 +27,11 @@
    ]
   },
   {
-   "id": "tax-rate-graduated",
+   "id": "taxpayer-type-single",
    "op": "click",
    "target": "fp-frm1701A:optTaxType_1",
    "needs": [
-    "tax-rate-ready"
+    "taxpayer-type-ready"
    ]
   },
   {
@@ -39,7 +39,7 @@
    "op": "click",
    "target": "fp-frm1701A:optATC_1",
    "needs": [
-    "tax-rate-graduated"
+    "taxpayer-type-single"
    ]
   },
   {
@@ -580,11 +580,103 @@
    ]
   },
   {
+   "id": "scroll-p1-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -3000,
+   "needs": [
+    "shot-05-paper"
+   ]
+  },
+  {
+   "id": "press-06-p1-item6",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 506,
+    "y": 202
+   },
+   "needs": [
+    "scroll-p1-top"
+   ]
+  },
+  {
+   "id": "box-06-p1-item6",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-06-p1-item6"
+   ]
+  },
+  {
+   "id": "item6-on-form",
+   "op": "wait_until",
+   "target": "fp-frm1701A:optTaxType_2",
+   "timeout_ms": 6000,
+   "needs": [
+    "box-06-p1-item6"
+   ]
+  },
+  {
+   "id": "form-pick-taxpayer-type",
+   "op": "click",
+   "target": "fp-frm1701A:optTaxType_2",
+   "needs": [
+    "item6-on-form"
+   ]
+  },
+  {
+   "id": "front-08",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "form-pick-taxpayer-type"
+   ]
+  },
+  {
+   "id": "front-08-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-08"
+   ]
+  },
+  {
+   "id": "form-outline-taxpayer-type",
+   "op": "wait_until",
+   "target": "print-guide-p1c25",
+   "timeout_ms": 5000,
+   "needs": [
+    "front-08-loaded"
+   ]
+  },
+  {
+   "id": "no-box-after-taxpayer-type",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "form-outline-taxpayer-type"
+   ]
+  },
+  {
+   "id": "shot-06-p1-form-picks-taxpayer-type",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-box-after-taxpayer-type"
+   ]
+  },
+  {
    "id": "guide-off",
    "op": "click",
    "target": "print-form-guide",
    "needs": [
-    "shot-05-paper"
+    "shot-06-p1-form-picks-taxpayer-type"
    ]
   },
   {

@@ -197,7 +197,7 @@ export interface FieldControlProps {
   onEdit(text: string): void;
   /** The box gained focus (the session tracks the focused box for the profile Edit look). */
   onFocus(): void;
-  /** The filer pressed the box or typed in it, whether or not it had the keyboard already (it reports no new focus then). */
+  /** The filer pressed the box or edited its text, whether or not it had the keyboard already (it reports no new focus then). */
   onPicked?(): void;
   /** The box lost focus: the session marks it touched (its error may show now) and flushes. */
   onBlur(): void;

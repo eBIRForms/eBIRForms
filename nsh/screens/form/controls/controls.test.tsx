@@ -74,7 +74,7 @@ for (const size of SIZES) {
     expect(edit(app, "email")).toBe("juana@example.test" + "x");
   });
 
-  test(`${size.name}: a box that has the keyboard already reports a press and a typed key as a pick, and no new focus`, async () => {
+  test(`${size.name}: a box that has the keyboard already reports a press, a typed key and a paste as a pick, and no new focus`, async () => {
     const app = await gallery(size.options);
     for (const key of ["money", "name"]) {
       const picked = () => readoutOf(app, key)!.picked;
@@ -86,6 +86,10 @@ for (const size of SIZES) {
       const pressed = picked();
       await app.keyboard.press("1");
       await app.waitUntil(() => picked() > pressed);
+      // A paste presses no key here: the edit it makes is the pick.
+      const keyed = picked();
+      await app.paste(`id:fp-${key}`, { text: "25" });
+      await app.waitUntil(() => picked() > keyed);
       expect(focuses(app, key)).toBe(1);
       expect(blurs(app, key)).toBe(0);
     }
