@@ -1,12 +1,13 @@
 // computeHit's grouping: what the hover overlay draws for a mapped cell (union, multi, single),
 // and nothing for a cell with no counterpart on the form page. A fake bridge stands in for the
-// form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
+// form page; the sheet is two form pages' worth of cells on one sheet. A click makes a box the preview's one current
+// box, across pages, in place of the form's own outline until the form focuses another field. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
-import { canvasFamily, clipCorners, computeHit, drawPage, isInk, layoutFieldLines, pageEdges, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, currentPreviewBox, drawPage, formGuideShown, guidedRects, isInk, layoutFieldLines, pageEdges, pressPreviewBox, releasePreviewBox, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
-import { registerFormBridge, type PreviewTarget } from "./focusBridge";
+import { registerFormBridge, type GuideFocus, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
 // The cells' form-page positions (the page's affine is identity, the sheet is its own size).
@@ -178,6 +179,139 @@ test("a Rule 6 cell and its continuation band share the cell id: the boxes' keys
     expect(new Set(keys).size).toBe(2);
     expect(keys).toEqual(["p1c187-0", "p1c187-1"]);
   } finally {
+    leave();
+  }
+});
+
+/**
+ * A form page for the click tests: a box it can focus takes the page's focus, and Form guide follows the focus. The
+ * amount ("amt", computed) is locked: a click on it leads to its row, but nothing can focus it.
+ */
+function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string) => void } {
+  const focus = signal<GuideFocus | null>(null);
+  let seq = 0;
+  const focusInForm = (key: string) => focus.set({ key, seq: ++seq });
+  const target = (writerKey: string): PreviewTarget => ({ groupId: `key:${writerKey}`, mode: "union", rowId: "0:1", focusKey: writerKey });
+  const leave = registerFormBridge({
+    formCode: "GUIDE",
+    resolveCell: (_cellId, writerKey) => target(writerKey),
+    focusTarget: (t) => {
+      if (focusAtOnce && t.focusKey !== "amt") focusInForm(t.focusKey!);
+      return true;
+    },
+    guideFocus: () => focus(),
+    guideCell: (_cellId, writerKey) => focus()?.key === writerKey,
+  });
+  return { leave, focusInForm };
+}
+
+/** What a page of the preview outlines: the current box (by its group) and the boxes of the field the form focused. */
+function outlined(page: SheetOpsPage, owner: object): string[] {
+  const current = currentPreviewBox("GUIDE", owner);
+  const guided = formGuideShown("GUIDE") ? guidedRects(page, SCALE_SIZE, "GUIDE").map((r) => r.key) : [];
+  return [...(current ? [`current ${current.groupId}`] : []), ...guided];
+}
+
+/** A click on a page at `pos`, as SheetCanvas makes it. */
+function click(page: SheetOpsPage, owner: object, pos: { x: number; y: number }) {
+  pressPreviewBox("GUIDE", owner, computeHit(pos, page, SCALE_SIZE, "GUIDE"));
+}
+
+const TIN1 = { x: 110, y: 105 };
+const AMOUNT = { x: 310, y: 205 };
+const FISCAL = { x: 165, y: 145 };
+const PAPER = { x: 500, y: 700 };
+
+test("a click on a locked box after another box outlines the locked box alone", () => {
+  const { leave } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    click(page, owner, TIN1);
+    expect(outlined(page, owner)).toEqual(["current key:tin1"]);
+    // The amount can't take the form's focus, which stays on the TIN: the TIN's outline still goes.
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a click on page 2 leaves no outline on page 1: the preview has one current box", () => {
+  const { leave } = guideBridge();
+  const [first, second] = [sheet(), sheet()];
+  const [one, two] = [{}, {}];
+  try {
+    click(first, one, TIN1);
+    expect(outlined(first, one)).toEqual(["current key:tin1"]);
+    click(second, two, FISCAL);
+    expect(outlined(first, one)).toEqual([]);
+    expect(outlined(second, two)).toEqual(["current key:fisc"]);
+    // A locked box on page 1 moves the current box back to page 1.
+    click(first, one, AMOUNT);
+    expect(outlined(first, one)).toEqual(["current key:amt"]);
+    expect(outlined(second, two)).toEqual([]);
+  } finally {
+    releasePreviewBox(one);
+    releasePreviewBox(two);
+    leave();
+  }
+});
+
+test("a click on empty paper outlines nothing on any page", () => {
+  const { leave } = guideBridge();
+  const [first, second] = [sheet(), sheet()];
+  const [one, two] = [{}, {}];
+  try {
+    click(first, one, TIN1);
+    click(second, two, PAPER);
+    expect(outlined(first, one)).toEqual([]);
+    expect(outlined(second, two)).toEqual([]);
+  } finally {
+    releasePreviewBox(one);
+    releasePreviewBox(two);
+    leave();
+  }
+});
+
+test("a clicked box keeps its outline when the field it leads to takes the form's focus a moment later", () => {
+  const { leave, focusInForm } = guideBridge(false);
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("cal");
+    click(page, owner, TIN1);
+    expect(outlined(page, owner)).toEqual(["current key:tin1"]);
+    // The form page focuses the TIN once its window is in front: still the clicked box alone.
+    focusInForm("tin1");
+    expect(outlined(page, owner)).toEqual(["current key:tin1"]);
+    // Then the filer focuses another field on the form page.
+    focusInForm("fisc");
+    expect(outlined(page, owner)).toEqual(["guide-p1c8"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a field the filer focuses on the form page is outlined again, in place of the box clicked on the preview", () => {
+  const { leave, focusInForm } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    expect(outlined(page, owner)).toEqual(["guide-p1c22"]);
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    focusInForm("cal");
+    expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
+    // Letting go of the page (Form guide off) leaves the form's own outline.
+    click(page, owner, AMOUNT);
+    releasePreviewBox(owner);
+    expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
+  } finally {
+    releasePreviewBox(owner);
     leave();
   }
 });
