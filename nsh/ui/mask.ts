@@ -650,13 +650,15 @@ export function wholeEntryMask(o?: MoneyMaskOptions): Mask {
 
 /**
  * The line under a digits-only box for what an edit put in (insertedText): a point was typed (it did nothing, and the digits
- * after it go on the number), or a paste was refused. Null when there is nothing to say.
+ * after it go on the number), or a paste was refused (its first 30 characters are named). Null when there is nothing to say.
  */
 export function wholeEntryNote(inserted: string, mask: Mask, typed: boolean, unit: "pesos" | "numbers"): string | null {
   if (inserted.trim() === "") return null;
   if (typed) return plainWidth(inserted).includes(".") ? `Whole ${unit} only.` : null;
   if (!mask.insert || mask.insert(inserted, false) !== null) return null;
-  return `This box takes whole ${unit}. ${inserted.trim()} was not pasted.`;
+  const said = [...inserted.trim().replace(/\s+/g, " ")];
+  const shown = said.length > 30 ? `${said.slice(0, 30).join("")}…` : said.join("");
+  return `This box takes whole ${unit}. ${shown} was not pasted.`;
 }
 
 /** The digits of `int`.`frac` rounded to `places` decimals, half up, on the digits themselves. */

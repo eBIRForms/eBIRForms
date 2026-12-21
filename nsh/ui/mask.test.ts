@@ -620,6 +620,11 @@ test("whole entry note: a typed point and a refused paste are said, nothing else
   expect(wholeEntryNote(".", m, true, "pesos")).toBe("Whole pesos only.");
   expect(wholeEntryNote(".", WHOLE_PERCENT_MASK, true, "numbers")).toBe("Whole numbers only.");
   expect(wholeEntryNote("1,234.50", m, false, "pesos")).toBe("This box takes whole pesos. 1,234.50 was not pasted.");
+  // A long paste is named by its first 30 characters, on one line.
+  const thirty = "1234567890123456789012345678.5";
+  expect(wholeEntryNote(thirty, m, false, "pesos")).toBe(`This box takes whole pesos. ${thirty} was not pasted.`);
+  expect(wholeEntryNote(`${thirty}0`, m, false, "pesos")).toBe(`This box takes whole pesos. ${thirty}… was not pasted.`);
+  expect(wholeEntryNote("1.50\n2.50", m, false, "pesos")).toBe("This box takes whole pesos. 1.50 2.50 was not pasted.");
   for (const [text, typed] of [["5", true], [",", true], ["", false], ["1,234.00", false], ["5000", false]] as const) {
     expect(wholeEntryNote(text, m, typed, "pesos")).toBeNull();
   }
