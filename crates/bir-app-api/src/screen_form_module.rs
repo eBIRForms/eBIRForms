@@ -20652,7 +20652,7 @@ mod tests {
             // No filter; roundSharesNum keeps three decimals of a share.
             ("1707", "frm1707:txtPg2P4Sch2NoOfShares2", None, false), // 1627
             ("1707", "frm1707:txtPg2Pt4S2_1Col2", None, false),       // 2974
-            ("1707", "frm1707:txtPg2Pt4S2_21Col2", None, false),      // 2974
+            ("1707", "frm1707:txtPg2Pt4S2_12Col2", None, false),      // 2974, the last row drawn
         ] {
             let (_, t, w, e) = bound_page_boxes(code)
                 .into_iter()
