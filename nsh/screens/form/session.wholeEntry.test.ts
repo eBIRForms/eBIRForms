@@ -1,9 +1,9 @@
 // Whole-number entry: where the official page's key filter takes digits only (wholenumber), the box is drawn whole: it
 // shows no centavos, and a value saved with centavos loads and stays as it was saved. Where the official filter takes a
-// decimal point, the box keeps taking centavos.
+// decimal point, the box takes one: it keeps the centavos, or makes whole pesos when left where the official box does.
 import { expect, test } from "nsh/test";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
-import type { FormSchema } from "./contract";
+import type { FormSchema, SchemaField } from "./contract";
 import { FormSession, type FormTarget } from "./session";
 
 warmForms();
@@ -18,15 +18,15 @@ async function opened(target: FormTarget): Promise<FormSession> {
   return s;
 }
 
-/** The box's whole flag, a field's or its schedule column's. */
-function wholeOf(schema: FormSchema | null | undefined, key: string): boolean | undefined {
+/** The box's whole flag and how it takes a point, a field's or its schedule column's. */
+function entryOf(schema: FormSchema | null | undefined, key: string): { whole: boolean; entry?: SchemaField["e"] } | undefined {
   for (const part of schema?.parts ?? []) {
     for (const item of part.items) {
       const field = (item.f ?? []).find((f) => f.k === key);
-      if (field) return !!field.w;
+      if (field) return { whole: !!field.w, entry: field.e };
       for (const row of item.keys ?? []) {
         const c = row.indexOf(key);
-        if (c >= 0) return !!item.cols?.[c]?.w;
+        if (c >= 0) return { whole: !!item.cols?.[c]?.w, entry: item.cols?.[c]?.e };
       }
     }
   }
@@ -36,7 +36,7 @@ function wholeOf(schema: FormSchema | null | undefined, key: string): boolean | 
 test("1701A item 36: a whole-peso box; centavos saved in it load and stay as saved", async () => {
   const s = await opened(at("1701A", 2024, 1));
   const k = "frm1701A:txt36A";
-  expect(wholeOf(s.schema, k)).toBe(true);
+  expect(entryOf(s.schema, k)).toEqual({ whole: true, entry: "digits" });
   // Part IV.A opens once the graduated rates and an ATC are picked.
   s.choose({ "frm1701A:optTaxType_1": "true" });
   s.choose({ "frm1701A:optATC_1": "true" });
@@ -60,6 +60,21 @@ test("1701A item 36: a whole-peso box; centavos saved in it load and stay as sav
 
 test("a box the official page takes centavos in keeps taking them (2551Q item 15)", async () => {
   const s = await opened(at("2551Q", 2024, 1));
-  expect(wholeOf(s.schema, "frm2551Qv2018:txt15")).toBe(false);
+  expect(entryOf(s.schema, "frm2551Qv2018:txt15")).toEqual({ whole: false, entry: undefined });
   s.dispose();
 }, 120_000);
+
+test("a box the official page rounds when left takes the point, on the forms that have one", async () => {
+  for (const [target, key, entry] of [
+    [at("1702Q", 2024, 1), "frm1702q:Sched1:txtTax1A", "round"],
+    [at("1701MS", 2024, 1), "frm1701MS:txtGrossa", "round"],
+    [at("1702MX", 2024, 1), "frm1702MX:txtPg2Sc2Itm1A", "round"],
+    [at("1702MX", 2024, 1), "frm1702MX:txtPg4Sc10Itm1A", "cut"],
+    // Its official box has no filter and no rounding, and the return holds whole pesos: the host refuses a fraction.
+    [at("1702RT", 2024, 1), "frm1702RT:txtPg2Pt4I27Sales", undefined],
+  ] as const) {
+    const s = await opened(target);
+    expect(entryOf(s.schema, key)).toEqual({ whole: true, entry });
+    s.dispose();
+  }
+}, 240_000);

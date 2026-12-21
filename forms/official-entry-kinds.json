@@ -1,13 +1,15 @@
 {
- "_comment": "What each bound number box of the official eBIRForms 7.9.6 page lets a filer type. whole: the box's keypress filter takes digits only (wholenumber, wholenumberNeg, negativeNumbers in js/string-util.js and the form's HTA) or its leave handler rounds to whole pesos (removeDecimal, setToZeroIfEmpty, blockletterWithout2Decimal, roundupdown); centavos: its filter lets a decimal point through (numbersonly, number, numbersWithNegative) or it has none and round(this,2) keeps two decimals. Read from BIR-Form*.hta per form (the version each form's agent definition maps); rows the page adds by script, and the pop-up rows it copies them into, take the class of their template row.",
+ "_comment": "What each bound number box of the official eBIRForms 7.9.6 page does with what a filer types. digits: its keypress filter takes digits only (wholenumber, wholenumberNeg, negativeNumbers), so a decimal point never gets in. rounds: a decimal point gets in and the box rounds to whole pesos, half up, when it is left (roundupdown, removeDecimal, setToZeroIfEmpty, blockletterWithout2Decimal). cuts: a decimal point gets in and leaving the box drops the centavos (setToZeroIfEmpty on a data-type=negative box, through formatCurrencyWOC). centavos: a decimal point gets in and stays. Read from BIR-Form*.hta per form (the version each form's agent definition maps); rows the page adds by script, and the pop-up rows it copies them into, take the class of their template row.",
  "forms": {
   "1606": {
-   "whole": [
+   "digits": [
     "frm1606:txtDateDay",
     "frm1606:txtDateMonth",
     "frm1606:txtDateYear",
     "frm1606:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1606:txtAmount",
     "frm1606:txtBid",
@@ -30,7 +32,7 @@
    ]
   },
   "1700": {
-   "whole": [
+   "digits": [
     "frm1700:txtPg1I1Year",
     "frm1700:txtPg1I29A",
     "frm1700:txtPg1I29B",
@@ -66,12 +68,14 @@
     "frm1700:txtPg2ISched1e_1TW",
     "frm1700:txtPg2ISched1e_2TW"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1700:txtPg1I34B"
    ]
   },
   "1701": {
-   "whole": [
+   "digits": [
     "frm1701:txtPg1I1Year",
     "frm1701:txtPg1I25A",
     "frm1701:txtPg1I25B",
@@ -227,15 +231,19 @@
     "frm1701:txtPg4IShed6_9C",
     "frm1701:txtPg4IShed6_9D"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": []
   },
   "1706": {
-   "whole": [
+   "digits": [
     "frm1706:txtDateDay",
     "frm1706:txtDateMonth",
     "frm1706:txtDateYear",
     "frm1706:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1706:txtAmount",
     "frm1706:txtBid",
@@ -259,32 +267,13 @@
    ]
   },
   "1707": {
-   "whole": [
+   "digits": [
     "frm1707:txtPg1I1Day",
     "frm1707:txtPg1I1Year",
-    "frm1707:txtPg1I4NoOfSheets",
-    "frm1707:txtPg2Pt4S2_10Col2",
-    "frm1707:txtPg2Pt4S2_11Col2",
-    "frm1707:txtPg2Pt4S2_12Col2",
-    "frm1707:txtPg2Pt4S2_13Col2",
-    "frm1707:txtPg2Pt4S2_14Col2",
-    "frm1707:txtPg2Pt4S2_15Col2",
-    "frm1707:txtPg2Pt4S2_16Col2",
-    "frm1707:txtPg2Pt4S2_17Col2",
-    "frm1707:txtPg2Pt4S2_18Col2",
-    "frm1707:txtPg2Pt4S2_19Col2",
-    "frm1707:txtPg2Pt4S2_1Col2",
-    "frm1707:txtPg2Pt4S2_20Col2",
-    "frm1707:txtPg2Pt4S2_21Col2",
-    "frm1707:txtPg2Pt4S2_2Col2",
-    "frm1707:txtPg2Pt4S2_3Col2",
-    "frm1707:txtPg2Pt4S2_4Col2",
-    "frm1707:txtPg2Pt4S2_5Col2",
-    "frm1707:txtPg2Pt4S2_6Col2",
-    "frm1707:txtPg2Pt4S2_7Col2",
-    "frm1707:txtPg2Pt4S2_8Col2",
-    "frm1707:txtPg2Pt4S2_9Col2"
+    "frm1707:txtPg1I4NoOfSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1707:txtPg1P2I17Compromise",
     "frm1707:txtPg1P2I17Interest",
@@ -302,26 +291,47 @@
     "frm1707:txtPg2P4Sch3Amount1",
     "frm1707:txtPg2P4Sch3Amount2",
     "frm1707:txtPg2P4Sch3Amount3",
+    "frm1707:txtPg2Pt4S2_10Col2",
     "frm1707:txtPg2Pt4S2_10Col4",
+    "frm1707:txtPg2Pt4S2_11Col2",
     "frm1707:txtPg2Pt4S2_11Col4",
+    "frm1707:txtPg2Pt4S2_12Col2",
     "frm1707:txtPg2Pt4S2_12Col4",
+    "frm1707:txtPg2Pt4S2_13Col2",
     "frm1707:txtPg2Pt4S2_13Col4",
+    "frm1707:txtPg2Pt4S2_14Col2",
     "frm1707:txtPg2Pt4S2_14Col4",
+    "frm1707:txtPg2Pt4S2_15Col2",
     "frm1707:txtPg2Pt4S2_15Col4",
+    "frm1707:txtPg2Pt4S2_16Col2",
     "frm1707:txtPg2Pt4S2_16Col4",
+    "frm1707:txtPg2Pt4S2_17Col2",
     "frm1707:txtPg2Pt4S2_17Col4",
+    "frm1707:txtPg2Pt4S2_18Col2",
     "frm1707:txtPg2Pt4S2_18Col4",
+    "frm1707:txtPg2Pt4S2_19Col2",
     "frm1707:txtPg2Pt4S2_19Col4",
+    "frm1707:txtPg2Pt4S2_1Col2",
     "frm1707:txtPg2Pt4S2_1Col4",
+    "frm1707:txtPg2Pt4S2_20Col2",
     "frm1707:txtPg2Pt4S2_20Col4",
+    "frm1707:txtPg2Pt4S2_21Col2",
     "frm1707:txtPg2Pt4S2_21Col4",
+    "frm1707:txtPg2Pt4S2_2Col2",
     "frm1707:txtPg2Pt4S2_2Col4",
+    "frm1707:txtPg2Pt4S2_3Col2",
     "frm1707:txtPg2Pt4S2_3Col4",
+    "frm1707:txtPg2Pt4S2_4Col2",
     "frm1707:txtPg2Pt4S2_4Col4",
+    "frm1707:txtPg2Pt4S2_5Col2",
     "frm1707:txtPg2Pt4S2_5Col4",
+    "frm1707:txtPg2Pt4S2_6Col2",
     "frm1707:txtPg2Pt4S2_6Col4",
+    "frm1707:txtPg2Pt4S2_7Col2",
     "frm1707:txtPg2Pt4S2_7Col4",
+    "frm1707:txtPg2Pt4S2_8Col2",
     "frm1707:txtPg2Pt4S2_8Col4",
+    "frm1707:txtPg2Pt4S2_9Col2",
     "frm1707:txtPg2Pt4S2_9Col4",
     "frm1707:txtPg2Pt4S3_10Col2",
     "frm1707:txtPg2Pt4S3_11Col2",
@@ -345,10 +355,13 @@
    ]
   },
   "1800": {
-   "whole": [
-    "frm1800v2018:txtSheets",
+   "digits": [
+    "frm1800v2018:txtSheets"
+   ],
+   "rounds": [
     "frm1800v2018:txtYear"
    ],
+   "cuts": [],
    "centavos": [
     "frm1800v2018:Compromise",
     "frm1800v2018:Interest",
@@ -395,12 +408,14 @@
    ]
   },
   "1801": {
-   "whole": [
+   "digits": [
     "frm1801v2018:txtDateDay",
     "frm1801v2018:txtDateMonth",
     "frm1801v2018:txtDateYear",
     "frm1801v2018:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1801v2018:sched1AConj_1",
     "frm1801v2018:sched1AConj_10",
@@ -660,10 +675,12 @@
    ]
   },
   "2000": {
-   "whole": [
+   "digits": [
     "frm2000:txtSheets",
     "frm2000:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2000:sched1:txtTaxBase0",
     "frm2000:sched1:txtTaxBase1",
@@ -724,7 +741,7 @@
    ]
   },
   "2552": {
-   "whole": [
+   "digits": [
     "frm2552:txtPg1I1Day",
     "frm2552:txtPg1I1Year",
     "frm2552:txtPg1I3NoOfSheets",
@@ -771,6 +788,18 @@
     "frm2552:txtPg2Pt5Sch2TaxRate2",
     "frm2552:txtPg2Pt5Sch2TaxRate3",
     "frm2552:txtPg2Pt5Sch2TaxRate4",
+    "frm2552:txtPg2Pt5Sch2_10Col5",
+    "frm2552:txtPg2Pt5Sch2_10Col6",
+    "frm2552:txtPg2Pt5Sch2_10Col7",
+    "frm2552:txtPg2Pt5Sch2_11Col5",
+    "frm2552:txtPg2Pt5Sch2_11Col6",
+    "frm2552:txtPg2Pt5Sch2_11Col7",
+    "frm2552:txtPg2Pt5Sch2_12Col5",
+    "frm2552:txtPg2Pt5Sch2_12Col6",
+    "frm2552:txtPg2Pt5Sch2_12Col7",
+    "frm2552:txtPg2Pt5Sch2_13Col5",
+    "frm2552:txtPg2Pt5Sch2_13Col6",
+    "frm2552:txtPg2Pt5Sch2_13Col7",
     "frm2552:txtPg2Pt5Sch2_1Col5",
     "frm2552:txtPg2Pt5Sch2_1Col6",
     "frm2552:txtPg2Pt5Sch2_1Col7",
@@ -810,6 +839,18 @@
     "frm2552:txtPg2Pt5Sch3TaxRate2",
     "frm2552:txtPg2Pt5Sch3TaxRate3",
     "frm2552:txtPg2Pt5Sch3TaxRate4",
+    "frm2552:txtPg2Pt5Sch3_10Col5",
+    "frm2552:txtPg2Pt5Sch3_10Col6",
+    "frm2552:txtPg2Pt5Sch3_10Col7",
+    "frm2552:txtPg2Pt5Sch3_11Col5",
+    "frm2552:txtPg2Pt5Sch3_11Col6",
+    "frm2552:txtPg2Pt5Sch3_11Col7",
+    "frm2552:txtPg2Pt5Sch3_12Col5",
+    "frm2552:txtPg2Pt5Sch3_12Col6",
+    "frm2552:txtPg2Pt5Sch3_12Col7",
+    "frm2552:txtPg2Pt5Sch3_13Col5",
+    "frm2552:txtPg2Pt5Sch3_13Col6",
+    "frm2552:txtPg2Pt5Sch3_13Col7",
     "frm2552:txtPg2Pt5Sch3_1Col5",
     "frm2552:txtPg2Pt5Sch3_1Col6",
     "frm2552:txtPg2Pt5Sch3_1Col7",
@@ -843,6 +884,8 @@
     "frm2552:txtPg2Pt6NumShares4",
     "frm2552:txtPg2Pt6NumShares5"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2552:txtPg1P2I17TaxPaidInPrevRtrn",
     "frm2552:txtPg1P2I18CredTaxWthhld",
@@ -852,10 +895,12 @@
    ]
   },
   "2553": {
-   "whole": [
+   "digits": [
     "frm2553:txtSheets",
     "frm2553:txtYearEnded"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2553:txt14C",
     "frm2553:txt15C",
@@ -871,7 +916,7 @@
    ]
   },
   "0605": {
-   "whole": [
+   "digits": [
     "frm0605:txtDueDateDay",
     "frm0605:txtDueDateMonth",
     "frm0605:txtDueDateYear",
@@ -881,6 +926,8 @@
     "frm0605:txtReturnPeriodYear",
     "frm0605:txtYearEnded"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm0605:txtNumOfInstallment",
     "frm0605:txtTax19",
@@ -890,10 +937,12 @@
    ]
   },
   "0619E": {
-   "whole": [
+   "digits": [
     "frm0619E:txtDueDay",
     "frm0619E:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm0619E:txtTax14",
     "frm0619E:txtTax15",
@@ -903,10 +952,12 @@
    ]
   },
   "0619F": {
-   "whole": [
+   "digits": [
     "frm0619F:txtDueDay",
     "frm0619F:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm0619F:txtTax13",
     "frm0619F:txtTax14",
@@ -917,10 +968,12 @@
    ]
   },
   "1600PT": {
-   "whole": [
+   "digits": [
     "frm1600PT:txtPg1I1Year",
     "frm1600PT:txtPg1I4NoOfSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1600PT:Pg2Sc1AmtOfIncPmt1",
     "frm1600PT:Pg2Sc1AmtOfIncPmt2",
@@ -971,10 +1024,12 @@
    ]
   },
   "1600VT": {
-   "whole": [
+   "digits": [
     "frm1600VT:txtPg1I1Year",
     "frm1600VT:txtPg1I4NoOfSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1600VT:Pg2Sc1AmtOfIncPmt1",
     "frm1600VT:Pg2Sc1AmtOfIncPmt2",
@@ -1007,12 +1062,14 @@
    ]
   },
   "1600WP": {
-   "whole": [
+   "digits": [
     "frm1600WP:DateWithholdingDay",
     "frm1600WP:DateWithholdingMonth",
     "frm1600WP:DateWithholdingYear",
     "frm1600WP:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1600WP:dtSched:amount1",
     "frm1600WP:dtSched:amount10",
@@ -1043,10 +1100,12 @@
    ]
   },
   "1601C": {
-   "whole": [
+   "digits": [
     "frm1601c:txtSheets",
     "frm1601c:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1601c:sched1:txtShouldTaxDue0",
     "frm1601c:sched1:txtShouldTaxDue1",
@@ -1089,10 +1148,12 @@
    ]
   },
   "1601EQ": {
-   "whole": [
+   "digits": [
     "frm1601EQ:txtNoSheets",
     "frm1601EQ:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1601EQ:txtTax20",
     "frm1601EQ:txtTax21",
@@ -1206,10 +1267,12 @@
    ]
   },
   "1601FQ": {
-   "whole": [
+   "digits": [
     "frm1601FQ:txtSheets",
     "frm1601FQ:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1601FQ:txtTax23",
     "frm1601FQ:txtTax24",
@@ -1265,10 +1328,12 @@
    ]
   },
   "1602Q": {
-   "whole": [
+   "digits": [
     "frm1602Q:txtSheets",
     "frm1602Q:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1602Q:txt18",
     "frm1602Q:txt19",
@@ -1305,10 +1370,12 @@
    ]
   },
   "1603Q": {
-   "whole": [
+   "digits": [
     "frm1603Q:txtSheets",
     "frm1603Q:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1603Q:Sched1:txtValue1",
     "frm1603Q:Sched1:txtValue2",
@@ -1320,10 +1387,12 @@
    ]
   },
   "1604C": {
-   "whole": [
+   "digits": [
     "frm1604c:txtSheets",
     "frm1604c:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1604c:txt12",
     "frm1604c:txtSched1Adj1",
@@ -1365,10 +1434,12 @@
    ]
   },
   "1604E": {
-   "whole": [
+   "digits": [
     "frm1604e:txtSheets",
     "frm1604e:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1604e:txtSched1Penalties1",
     "frm1604e:txtSched1Penalties2",
@@ -1405,10 +1476,12 @@
    ]
   },
   "1604F": {
-   "whole": [
+   "digits": [
     "frm1604f:txtSheets",
     "frm1604f:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1604f:txtSched1Pen1",
     "frm1604f:txtSched1Pen2",
@@ -1437,7 +1510,7 @@
    ]
   },
   "1701A": {
-   "whole": [
+   "digits": [
     "frm1701A:txt23A",
     "frm1701A:txt23B",
     "frm1701A:txt25A",
@@ -1509,14 +1582,14 @@
     "frm1701A:txtmodalPartIVB_8C2",
     "frm1701A:txtmodalPartIVB_9C2"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1701A:txtmodalPartIVA_C2"
    ]
   },
   "1701MS": {
-   "whole": [
-    "frm1701MS:txtAllowableItemizedDeductionsNo10a",
-    "frm1701MS:txtAllowableItemizedDeductionsNo10aSpouse",
+   "digits": [
     "frm1701MS:txtCompromise28a",
     "frm1701MS:txtCompromise28b",
     "frm1701MS:txtCostofSalesNo8a",
@@ -1529,12 +1602,8 @@
     "frm1701MS:txtCreditableTaxNo3b",
     "frm1701MS:txtForeignTaxCreditsNo7a",
     "frm1701MS:txtForeignTaxCreditsNo7b",
-    "frm1701MS:txtGrossa",
-    "frm1701MS:txtGrossb",
     "frm1701MS:txtInterestNo28a",
     "frm1701MS:txtInterestNo28b",
-    "frm1701MS:txtLessNonTaxablea",
-    "frm1701MS:txtLessNonTaxableb",
     "frm1701MS:txtNetOperatingLossNo10a",
     "frm1701MS:txtNetOperatingLossNo10b",
     "frm1701MS:txtOtherCreditsPaymentsNo9a",
@@ -1551,8 +1620,6 @@
     "frm1701MS:txtSalesRevenuesFeesANo19b",
     "frm1701MS:txtShareOfOtherNo20a",
     "frm1701MS:txtShareOfOtherNo20b",
-    "frm1701MS:txtSpecialAllowableNo10a",
-    "frm1701MS:txtSpecialAllowableNo10b",
     "frm1701MS:txtSpecialTaxCreditsNo8a",
     "frm1701MS:txtSpecialTaxCreditsNo8b",
     "frm1701MS:txtSurchangeNo28a",
@@ -1568,13 +1635,24 @@
     "frm1701MS:txtToBeRefunded1",
     "frm1701MS:txtYearNo1"
    ],
+   "rounds": [
+    "frm1701MS:txtAllowableItemizedDeductionsNo10a",
+    "frm1701MS:txtAllowableItemizedDeductionsNo10aSpouse",
+    "frm1701MS:txtGrossa",
+    "frm1701MS:txtGrossb",
+    "frm1701MS:txtLessNonTaxablea",
+    "frm1701MS:txtLessNonTaxableb",
+    "frm1701MS:txtSpecialAllowableNo10a",
+    "frm1701MS:txtSpecialAllowableNo10b"
+   ],
+   "cuts": [],
    "centavos": [
     "frm1701MS:txtNonOperatingIncomeNo13a",
     "frm1701MS:txtNonOperatingIncomeNo13b"
    ]
   },
   "1701Q": {
-   "whole": [
+   "digits": [
     "frm1701q:txt36A",
     "frm1701q:txt36B",
     "frm1701q:txt37A",
@@ -1614,6 +1692,8 @@
     "frm1701q:txtSheets",
     "frm1701q:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1701q:txt42A",
     "frm1701q:txt42B",
@@ -1622,7 +1702,7 @@
    ]
   },
   "1702EX": {
-   "whole": [
+   "digits": [
     "frm1702EX:txtPg1I2YearEnd",
     "frm1702EX:txtPg1P2I23NumOfAttachments",
     "frm1702EX:txtPg1Pt2I21PenaltyCompromise",
@@ -1727,27 +1807,16 @@
     "frm1702EX:txtPg3Pt6S3I8_8Col2",
     "frm1702EX:txtPg3Pt6S3I8_9Col2"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": []
   },
   "1702MX": {
-   "whole": [
+   "digits": [
     "frm1702MX:txtPg1I2YearEnd",
     "frm1702MX:txtPg1Pt2I17",
     "frm1702MX:txtPg1Pt2I18",
     "frm1702MX:txtPg1Pt2I19",
-    "frm1702MX:txtPg2Sc2It16B",
-    "frm1702MX:txtPg2Sc2Itm1A",
-    "frm1702MX:txtPg2Sc2Itm1B",
-    "frm1702MX:txtPg2Sc2Itm1C",
-    "frm1702MX:txtPg2Sc2Itm2A",
-    "frm1702MX:txtPg2Sc2Itm2B",
-    "frm1702MX:txtPg2Sc2Itm2C",
-    "frm1702MX:txtPg2Sc2Itm4A",
-    "frm1702MX:txtPg2Sc2Itm4B",
-    "frm1702MX:txtPg2Sc2Itm4C",
-    "frm1702MX:txtPg2Sc2Itm6A",
-    "frm1702MX:txtPg2Sc2Itm6B",
-    "frm1702MX:txtPg2Sc2Itm6C",
     "frm1702MX:txtPg2Sc3It20A",
     "frm1702MX:txtPg2Sc3It20B",
     "frm1702MX:txtPg2Sc3It20C",
@@ -1860,9 +1929,6 @@
     "frm1702MX:txtPg4IShed8_6A",
     "frm1702MX:txtPg4IShed8_6B",
     "frm1702MX:txtPg4IShed8_6D",
-    "frm1702MX:txtPg4Sc10Itm1A",
-    "frm1702MX:txtPg4Sc10Itm1B",
-    "frm1702MX:txtPg4Sc10Itm1C",
     "frm1702MX:txtPg6Sc6I1CA",
     "frm1702MX:txtPg6Sc6I1CC",
     "frm1702MX:txtPg6Sc6_10Col3",
@@ -1932,10 +1998,38 @@
     "frm1702MX:txtPg7Sc9I3CE",
     "frm1702MX:txtPg7Sc9I3CF"
    ],
+   "rounds": [
+    "frm1702MX:txtPg2Sc2It16B",
+    "frm1702MX:txtPg2Sc2Itm1A",
+    "frm1702MX:txtPg2Sc2Itm1B",
+    "frm1702MX:txtPg2Sc2Itm1C",
+    "frm1702MX:txtPg2Sc2Itm2A",
+    "frm1702MX:txtPg2Sc2Itm2B",
+    "frm1702MX:txtPg2Sc2Itm2C",
+    "frm1702MX:txtPg2Sc2Itm4A",
+    "frm1702MX:txtPg2Sc2Itm4B",
+    "frm1702MX:txtPg2Sc2Itm4C",
+    "frm1702MX:txtPg2Sc2Itm6A",
+    "frm1702MX:txtPg2Sc2Itm6B",
+    "frm1702MX:txtPg2Sc2Itm6C"
+   ],
+   "cuts": [
+    "frm1702MX:txtPg4Sc10Itm1A",
+    "frm1702MX:txtPg4Sc10Itm1B",
+    "frm1702MX:txtPg4Sc10Itm1C"
+   ],
    "centavos": []
   },
   "1702Q": {
-   "whole": [
+   "digits": [
+    "frm1702q:txtSheets",
+    "frm1702q:txtTax15",
+    "frm1702q:txtTax21",
+    "frm1702q:txtTax22",
+    "frm1702q:txtTax23",
+    "frm1702q:txtYrEndYear"
+   ],
+   "rounds": [
     "frm1702q:Sched1:txtTax12B",
     "frm1702q:Sched1:txtTax1A",
     "frm1702q:Sched1:txtTax1B",
@@ -1962,20 +2056,15 @@
     "frm1702q:Sched4:txtTax3",
     "frm1702q:Sched4:txtTax4",
     "frm1702q:Sched4:txtTax5",
-    "frm1702q:Sched4:txtTax6",
-    "frm1702q:txtSheets",
-    "frm1702q:txtTax15",
-    "frm1702q:txtTax21",
-    "frm1702q:txtTax22",
-    "frm1702q:txtTax23",
-    "frm1702q:txtYrEndYear"
+    "frm1702q:Sched4:txtTax6"
    ],
+   "cuts": [],
    "centavos": [
     "frm1702q:Sched1:txtTax10B"
    ]
   },
   "1702RT": {
-   "whole": [
+   "digits": [
     "frm1702RT:txtPg1Pt2I17Surcharge",
     "frm1702RT:txtPg1Pt2I18Interest",
     "frm1702RT:txtPg1Pt2I19Compromise",
@@ -2090,7 +2179,6 @@
     "frm1702RT:txtPg4Sc4I3C5",
     "frm1702RT:txtPg4Sc4I3C6",
     "frm1702RT:txtPg4Sc4I3C7",
-    "frm1702RT:txtPg4Sc5I1NetIncome",
     "frm1702RT:txtPg4Sc5I2C2",
     "frm1702RT:txtPg4Sc5I3.10C2",
     "frm1702RT:txtPg4Sc5I3.11C2",
@@ -2138,6 +2226,10 @@
     "frm1702RT:txtPg4Sc5I8.9C2",
     "frm1702RT:txtPg4Sc5I8C2"
    ],
+   "rounds": [],
+   "cuts": [
+    "frm1702RT:txtPg4Sc5I1NetIncome"
+   ],
    "centavos": [
     "frm1702RT:Pg2Pt4I40IncomeTaxRate",
     "frm1702RT:txtPg1I2Year",
@@ -2151,11 +2243,13 @@
    ]
   },
   "1707A": {
-   "whole": [
+   "digits": [
     "frm1707Av2021:txtI1YearEndDay",
     "frm1707Av2021:txtI1YearEndYear",
     "frm1707Av2021:txtI3Sheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm1707Av2021:txtI18ASurcharge",
     "frm1707Av2021:txtI18BInterest",
@@ -2279,9 +2373,11 @@
    ]
   },
   "2000OT": {
-   "whole": [
+   "digits": [
     "frm2000OT:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2000OT:Sched2:txtGrossSellingPrice",
     "frm2000OT:Sched2:txtOthersAmount",
@@ -2352,12 +2448,14 @@
    ]
   },
   "2200A": {
-   "whole": [
+   "digits": [
     "frm2200Av2020:txtDateDay",
     "frm2200Av2020:txtDateMonth",
     "frm2200Av2020:txtDateYear",
     "frm2200Av2020:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2200Av2020:txtLess_Balance",
     "frm2200Av2020:txtLess_Excise",
@@ -2525,11 +2623,13 @@
    ]
   },
   "2200AN": {
-   "whole": [
+   "digits": [
     "frm2200ANv2018:txtDate",
     "frm2200ANv2018:txtSheets",
     "frm2200ANv2018:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2200ANv2018:txt17A",
     "frm2200ANv2018:txt17B",
@@ -2622,7 +2722,7 @@
    ]
   },
   "2200C": {
-   "whole": [
+   "digits": [
     "frm2200C:CPPexcise1",
     "frm2200C:CPPexcise10",
     "frm2200C:CPPexcise2",
@@ -2704,14 +2804,18 @@
     "frm2200C:txtPg1P3I21CCompromise",
     "frm2200C:txtPg1P3I23ATaxPmntDposit"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": []
   },
   "2200M": {
-   "whole": [
+   "digits": [
     "frm2200M:txtPg1I1Day",
     "frm2200M:txtPg1I1Year",
     "frm2200M:txtPg1I3NoSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2200M:LocallyExtractedRate1",
     "frm2200M:txtPg1P3I17ABalCarriedOver",
@@ -3035,11 +3139,13 @@
    ]
   },
   "2200P": {
-   "whole": [
+   "digits": [
     "frm2200P:txtPg1I1Day",
     "frm2200P:txtPg1I1Year",
     "frm2200P:txtPg1I3NoSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2200P:txtPg1P3I17ABalCarriedOver",
     "frm2200P:txtPg1P3I17BCredExciseTax",
@@ -3461,11 +3567,13 @@
    ]
   },
   "2200S": {
-   "whole": [
+   "digits": [
     "frm2200S:txtDate",
     "frm2200S:txtForYr",
     "frm2200S:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2200S:txtSalesValue0",
     "frm2200S:txtSalesValue1",
@@ -3527,12 +3635,14 @@
    ]
   },
   "2200T": {
-   "whole": [
+   "digits": [
     "frm2200Tv2020:txtDateDay",
     "frm2200Tv2020:txtDateMonth",
     "frm2200Tv2020:txtDateYear",
     "frm2200Tv2020:txtSheets"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2200Tv2020:txtLess_Balance",
     "frm2200Tv2020:txtLess_Excise",
@@ -3730,9 +3840,11 @@
    ]
   },
   "2550M": {
-   "whole": [
+   "digits": [
     "frm2550m:txtSheets",
-    "frm2550m:txtYear",
+    "frm2550m:txtYear"
+   ],
+   "rounds": [
     "txtEstLife3A0",
     "txtEstLife3A1",
     "txtEstLife3A10",
@@ -3782,6 +3894,7 @@
     "txtRecogLife3B8",
     "txtRecogLife3B9"
    ],
+   "cuts": [],
    "centavos": [
     "frm2550m:txtAmountSales10",
     "frm2550m:txtAmountSales11",
@@ -3958,9 +4071,11 @@
    ]
   },
   "2550Q": {
-   "whole": [
+   "digits": [
     "frm2550qv2024:txtYearNo2"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2550qv2024:addInputVat",
     "frm2550qv2024:compromise",
@@ -4122,10 +4237,12 @@
    ]
   },
   "2551Q": {
-   "whole": [
+   "digits": [
     "frm2551Qv2018:txtSheets",
     "frm2551Qv2018:txtYear"
    ],
+   "rounds": [],
+   "cuts": [],
    "centavos": [
     "frm2551Qv2018:txt15",
     "frm2551Qv2018:txt16",

@@ -2,7 +2,7 @@
 import { expect, test } from "nsh/test";
 import {
   applyMask, DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTin, formatTinDigits, intMask,
-  insertOnly, isPlainAmount, isZeroAmount, MONEY_MASK, moneyEntryMask, moneyMask, moneyPlain, parseTypedDate, PERCENT_MASK, WHOLE_PERCENT_MASK, wholeEntryMask, readAmount, readAmountWithCommas, reconcile, sameAmount, shownDate, shownMoney, validAmountText,
+  insertOnly, isPlainAmount, isZeroAmount, MONEY_MASK, moneyEntryMask, moneyMask, moneyPlain, parseTypedDate, PERCENT_MASK, settleWhole, WHOLE_PERCENT_MASK, wholeEntryMask, wholeEntryNote, readAmount, readAmountWithCommas, reconcile, sameAmount, shownDate, shownMoney, validAmountText,
   TIN_MASK, initialCommaState, nextCommaState,
 } from "./mask";
 
@@ -580,6 +580,67 @@ test("whole entry while focused (insertOnly): only the insertion is judged, the 
 test("whole entry: a value saved with centavos keeps them while a digit is typed beside it", () => {
   const m = wholeEntryMask();
   expect(reconcile("1234.56", "12349.56", m, 5, undefined, true).text).toBe("12349.56");
+});
+
+test("whole entry: a point, a comma or a minus that may not be typed leaves the selected amount it was typed over, still selected", () => {
+  const m = wholeEntryMask();
+  for (const key of [".", ",", "-"]) {
+    const kept = { text: "1,234", caret: 0, end: 5, rejected: true };
+    expect(insertOnly("1,234", key, m, true, { start: 0, end: 5 })).toEqual(kept);
+    expect(reconcile("1,234", key, m, 1, { start: 0, end: 5 }, true)).toEqual(kept);
+  }
+  // A digit replaces the selection, and a minus does where negatives are allowed.
+  expect(insertOnly("1,234", "7", m, true, { start: 0, end: 5 }).text).toBe("7");
+  expect(insertOnly("1,234", "-", wholeEntryMask({ negative: true }), true, { start: 0, end: 5 }).text).toBe("-");
+});
+
+test("whole entry: a typed comma does nothing; a pasted decimal comma is refused, a thousands comma is not", () => {
+  const m = wholeEntryMask();
+  let t = "";
+  for (const ch of "1234,50") t = insertOnly(t, t + ch, m, true).text;
+  expect(t).toBe("123450");
+  for (const paste of ["1234,50", "1234,5", "0,05", "₱ 1234,50"]) expect(insertOnly("", paste, m, false).rejected).toBe(true);
+  expect(insertOnly("", "1234,00", m, false).text).toBe("1234");
+  expect(insertOnly("", "1,234", m, false).text).toBe("1,234");
+  expect(insertOnly("", "1.234,00", m, false).text).toBe("1234");
+  expect(insertOnly("1234", "1234.", m, false).text).toBe("1234");
+});
+
+test("whole entry: full-width digits read like plain ones, on both sides of the point", () => {
+  const m = wholeEntryMask();
+  expect(insertOnly("", "1234.５０", m, false).rejected).toBe(true);
+  expect(insertOnly("", "１２３４．５", m, false).rejected).toBe(true);
+  expect(insertOnly("", "1234.００", m, false).text).toBe("1234");
+  expect(insertOnly("", "１２３４", m, false).text).toBe("1234");
+  expect(insertOnly("12", "12．", m, true).text).toBe("12");
+});
+
+test("whole entry note: a typed point and a refused paste are said, nothing else is", () => {
+  const m = wholeEntryMask();
+  expect(wholeEntryNote(".", m, true, "pesos")).toBe("Whole pesos only.");
+  expect(wholeEntryNote(".", WHOLE_PERCENT_MASK, true, "numbers")).toBe("Whole numbers only.");
+  expect(wholeEntryNote("1,234.50", m, false, "pesos")).toBe("This box takes whole pesos. 1,234.50 was not pasted.");
+  for (const [text, typed] of [["5", true], [",", true], ["", false], ["1,234.00", false], ["5000", false]] as const) {
+    expect(wholeEntryNote(text, m, typed, "pesos")).toBeNull();
+  }
+});
+
+test("settleWhole: each kind of whole box makes whole pesos as its official box does", () => {
+  // Math.round (roundupdown, removeDecimal, setToZeroIfEmpty): half up toward the larger number.
+  for (const [typed, left] of [["1234.50", "1,235"], ["1234.49", "1,234"], ["999.5", "1,000"], ["0.5", "1"], [".4", "0"], ["-1234.50", "-1,234"], ["-1234.51", "-1,235"], ["-0.5", "0"], ["1,234.5", "1,235"], ["12345678901234567.5", "12,345,678,901,234,568"], ["", ""], ["abc", "abc"]]) {
+    expect(settleWhole(typed, "round")).toBe(left);
+  }
+  // formatCurrencyWOC: rounded to centavos, then without them.
+  for (const [typed, left] of [["1234.50", "1,234"], ["1234.99", "1,234"], ["1234.999", "1,235"], ["-1234.50", "-1,234"], ["-0.50", "0"]]) {
+    expect(settleWhole(typed, "cut")).toBe(left);
+  }
+  // A digits-only box: centavos saved before stay, at two decimals.
+  expect(settleWhole("1234567.895", "digits")).toBe("1234567.90");
+  expect(settleWhole("-1234567.895", "digits")).toBe("-1234567.90");
+  expect(settleWhole("1234567.89", "digits")).toBe("1234567.89");
+  expect(settleWhole("12345", "digits")).toBe("12,345");
+  // No kind: the fraction stays for the box's own message.
+  expect(settleWhole("1234.567")).toBe("1234.567");
 });
 
 test("whole percent: a typed point does nothing, a pasted fraction is refused, 4.00 is 4", () => {

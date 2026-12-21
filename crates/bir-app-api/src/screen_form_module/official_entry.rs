@@ -1,14 +1,15 @@
-//! What the official page lets a filer type in each bound number box:
-//! whole numbers only, or centavos too (`forms/official-entry-kinds.json`).
+//! What the official page does with what a filer types in each bound number
+//! box (`forms/official-entry-kinds.json`).
 //!
 //! The official 7.9.6 page filters each box's keys: `wholenumber` (and
 //! `wholenumberNeg`, `negativeNumbers`) take digits only, so a filer
 //! cannot type a decimal point there; `numbersonly`, `number` and
-//! `numbersWithNegative` let one through. A few boxes have no filter and
-//! round to whole pesos when left. The page draws the same kinds: a whole box
-//! takes digits only and shows no centavos (`w`), whatever its binding keeps.
-//! A value saved with centavos still loads and shows as it is: the binding,
-//! not the box, decides what the draft holds.
+//! `numbersWithNegative` let one through, and some boxes have no filter. Of
+//! the boxes that let a point in, some make whole pesos of the amount when
+//! they are left, and the rest keep the centavos. The page draws the same
+//! kinds: a whole box shows no centavos (`w`), and `e` says how it takes a
+//! point ([`OfficialEntry::flag`]). A value saved with centavos still loads and
+//! shows as it is: the binding, not the box, decides what the draft holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -16,11 +17,38 @@ use std::sync::OnceLock;
 use serde::Deserialize;
 use serde_json::Value;
 
-/// One form's boxes by what the official page lets a filer type.
+/// What an official box does with a decimal point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OfficialEntry {
+    /// Its key filter takes digits only.
+    Digits,
+    /// It takes a point and rounds to whole pesos, half up, when left.
+    Rounds,
+    /// It takes a point and drops the centavos when left.
+    Cuts,
+    /// It takes a point and keeps the centavos.
+    Centavos,
+}
+
+impl OfficialEntry {
+    /// The screen schema's `e` for a whole box; `None` for one with centavos.
+    pub(super) fn flag(self) -> Option<&'static str> {
+        match self {
+            Self::Digits => Some("digits"),
+            Self::Rounds => Some("round"),
+            Self::Cuts => Some("cut"),
+            Self::Centavos => None,
+        }
+    }
+}
+
+/// One form's boxes by what the official page does with a decimal point.
 #[derive(Deserialize)]
-pub(super) struct EntryKinds {
-    pub(super) whole: BTreeSet<String>,
-    pub(super) centavos: BTreeSet<String>,
+struct EntryKinds {
+    digits: BTreeSet<String>,
+    rounds: BTreeSet<String>,
+    cuts: BTreeSet<String>,
+    centavos: BTreeSet<String>,
 }
 
 #[derive(Deserialize)]
@@ -29,7 +57,7 @@ struct EntryKindsFile {
 }
 
 /// Every form's entry kinds, by form code.
-pub(super) fn entry_kinds() -> &'static BTreeMap<String, EntryKinds> {
+fn entry_kinds() -> &'static BTreeMap<String, EntryKinds> {
     static KINDS: OnceLock<BTreeMap<String, EntryKinds>> = OnceLock::new();
     KINDS.get_or_init(|| {
         serde_json::from_str::<EntryKindsFile>(include_str!(
@@ -40,17 +68,25 @@ pub(super) fn entry_kinds() -> &'static BTreeMap<String, EntryKinds> {
     })
 }
 
-/// Whether the official page takes whole numbers only in `key` of form
-/// `code`; `None` for a box it does not type (a select, a form with no page).
-pub(super) fn official_whole(code: &str, key: &str) -> Option<bool> {
+/// What the official page does with a point typed in `key` of form `code`;
+/// `None` for a box it does not type (a select, a form with no page).
+pub(super) fn official_entry(code: &str, key: &str) -> Option<OfficialEntry> {
     let kinds = entry_kinds().get(code)?;
-    if kinds.whole.contains(key) {
-        Some(true)
-    } else if kinds.centavos.contains(key) {
-        Some(false)
-    } else {
-        None
-    }
+    [
+        (&kinds.digits, OfficialEntry::Digits),
+        (&kinds.rounds, OfficialEntry::Rounds),
+        (&kinds.cuts, OfficialEntry::Cuts),
+        (&kinds.centavos, OfficialEntry::Centavos),
+    ]
+    .into_iter()
+    .find_map(|(keys, entry)| keys.contains(key).then_some(entry))
+}
+
+/// Whether `key` of form `code` holds whole numbers once the official page is
+/// done with it; `None` as in [`official_entry`].
+#[cfg(test)]
+pub(super) fn official_whole(code: &str, key: &str) -> Option<bool> {
+    official_entry(code, key).map(|entry| entry != OfficialEntry::Centavos)
 }
 
 /// The number kinds a whole box can be: pesos, a count, a rate.
@@ -58,9 +94,17 @@ fn number_kind(t: &Value) -> bool {
     matches!(t.as_str(), Some("money" | "num" | "pct"))
 }
 
-/// Mark `w` on every number box, field or schedule column, the official page
-/// takes whole numbers in. A column is whole when every row key the official
-/// page types in it is.
+/// Draw a field or a column as the whole box of `entry`.
+fn mark(drawn: &mut Value, entry: OfficialEntry) {
+    if let Some(flag) = entry.flag() {
+        drawn["w"] = Value::Bool(true);
+        drawn["e"] = Value::from(flag);
+    }
+}
+
+/// Mark `w` and `e` on every number box, field or schedule column, the official
+/// page makes whole numbers of. A column has one kind when every row key the
+/// official page types in it has that kind.
 pub(super) fn mark_whole_entries(form: &mut Value, code: &str) {
     if !entry_kinds().contains_key(code) {
         return;
@@ -72,11 +116,13 @@ pub(super) fn mark_whole_entries(form: &mut Value, code: &str) {
         .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
     for item in items {
         for field in item["f"].as_array_mut().into_iter().flatten() {
-            let whole = field["k"]
+            let entry = field["k"]
                 .as_str()
-                .is_some_and(|key| official_whole(code, key) == Some(true));
-            if whole && number_kind(&field["t"]) {
-                field["w"] = Value::Bool(true);
+                .and_then(|key| official_entry(code, key));
+            if let Some(entry) = entry
+                && number_kind(&field["t"])
+            {
+                mark(field, entry);
             }
         }
         let keys = item["keys"].clone();
@@ -89,15 +135,16 @@ pub(super) fn mark_whole_entries(form: &mut Value, code: &str) {
             if !number_kind(&col["t"]) {
                 continue;
             }
-            let typed: Vec<bool> = keys
+            let mut typed = keys
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|row| row.get(c)?.as_str())
-                .filter_map(|key| official_whole(code, key))
-                .collect();
-            if !typed.is_empty() && typed.iter().all(|whole| *whole) {
-                col["w"] = Value::Bool(true);
+                .filter_map(|key| official_entry(code, key));
+            if let Some(entry) = typed.next()
+                && typed.all(|other| other == entry)
+            {
+                mark(col, entry);
             }
         }
     }

@@ -20474,6 +20474,14 @@ mod tests {
     /// Every visible box with a binding, with its page type and whole flag
     /// (fields and schedule cells).
     fn bound_page_types(code: &str) -> Vec<(String, String, bool)> {
+        bound_page_boxes(code)
+            .into_iter()
+            .map(|(key, t, whole, _)| (key, t, whole))
+            .collect()
+    }
+
+    /// [`bound_page_types`] with how each box takes a decimal point (`e`).
+    fn bound_page_boxes(code: &str) -> Vec<(String, String, bool, Option<String>)> {
         let def = AgentFormKind::from_code(code).unwrap().definition();
         let form = schema_entry(code).unwrap();
         let mut out = Vec::new();
@@ -20488,6 +20496,7 @@ mod tests {
                     field["k"].as_str().unwrap_or("").to_string(),
                     field["t"].as_str().unwrap_or("").to_string(),
                     field["w"].as_bool().unwrap_or(false),
+                    field["e"].as_str().map(str::to_string),
                 ));
             }
             let cols = item["cols"].as_array();
@@ -20500,18 +20509,22 @@ mod tests {
                             .unwrap_or("")
                             .to_string(),
                         col.and_then(|col| col["w"].as_bool()).unwrap_or(false),
+                        col.and_then(|col| col["e"].as_str()).map(str::to_string),
                     ));
                 }
             }
         }
-        out.retain(|(key, t, _)| t != "hidden" && def.bindings.contains_key(key));
+        out.retain(|(key, t, _, _)| t != "hidden" && def.bindings.contains_key(key));
         out
     }
 
     /// Every amount or whole-number box of every form is the kind the official
-    /// page gives it (forms/official-entry-kinds.json): where its keys take digits
-    /// only, ours does too (`w`, or a digits-only `int` box); where they take
-    /// a decimal point, ours takes centavos. The exceptions are named.
+    /// page gives it (forms/official-entry-kinds.json): whole where the official
+    /// one ends whole (`w`, or an `int` box, whose count or year the host
+    /// refuses a fraction in), taking a point as the official one does (`e`);
+    /// centavos where the official one keeps them. The exceptions are named.
+    /// [`the_hand_read_boxes_take_a_point_as_their_official_box_does`]
+    /// checks that file itself.
     #[test]
     fn every_number_box_takes_what_the_official_page_takes() {
         // Ours whole where the official box takes a decimal point, each for
@@ -20537,7 +20550,7 @@ mod tests {
                 continue;
             }
             let def = kind.definition();
-            for (key, t, whole) in bound_page_types(code) {
+            for (key, t, whole, entry) in bound_page_boxes(code) {
                 let number = matches!(
                     def.bindings.get(&key).map(|b| &b.binding),
                     Some(Binding::Amount { .. } | Binding::Whole { .. })
@@ -20546,6 +20559,12 @@ mod tests {
                     continue;
                 }
                 let ours = whole || t == "int";
+                let flag = official_entry::official_entry(code, &key).and_then(|e| e.flag());
+                if t != "int" && entry.as_deref() != flag {
+                    wrong.push(format!(
+                        "{code}: {key} ({t}) takes a point as {entry:?}, the official box as {flag:?}"
+                    ));
+                }
                 match official_entry::official_whole(code, &key) {
                     Some(true) => {
                         whole_boxes += 1;
@@ -20581,6 +20600,72 @@ mod tests {
         assert!(centavo_boxes > 1500, "{centavo_boxes} centavo boxes");
     }
 
+    /// How a box takes a typed point, on a list read by hand from the official
+    /// pages' own `<input>` tags (BIR-Form*.hta, the line beside each) and
+    /// not from forms/official-entry-kinds.json, so a wrong entry there fails:
+    /// "digits" for a `wholenumber` or `negativeNumbers` key filter, "round"
+    /// for a leave handler that rounds, "cut" for one that drops centavos,
+    /// `None` where the centavos stay or, on 1702RT, the host refuses them.
+    #[test]
+    fn the_hand_read_boxes_take_a_point_as_their_official_box_does() {
+        const DIGITS: Option<&str> = Some("digits");
+        const ROUND: Option<&str> = Some("round");
+        const CUT: Option<&str> = Some("cut");
+        for (code, key, entry, whole) in [
+            // onkeypress wholenumber or negativeNumbers.
+            ("1700", "frm1700:txtPg1I29A", DIGITS, true), // 767
+            ("1701", "frm1701:txtPg1I25A", DIGITS, true), // 773
+            ("1701", "frm1701:txtPg3IShed6_1A", DIGITS, true), // 2558
+            ("1701A", "frm1701A:txt36A", DIGITS, true),   // 1045
+            ("1702EX", "frm1702EX:txtPg2Pt4I40TaxRate", DIGITS, true), // 1449
+            ("1702Q", "frm1702q:txtTax15", DIGITS, true), // 1248
+            ("1702RT", "frm1702RT:txtPg2Pt4I54C2", DIGITS, true), // 1668
+            ("1702RT", "frm1702RT:txtPg2Pt4I54.1C2", DIGITS, true), // 4903, the pop-up's
+            ("2552", "frm2552:txtPg2Pt5Sch1NumShares1", DIGITS, true), // 1520
+            ("2552", "frm2552:txtPg2Pt5Sch2TaxRate1", DIGITS, true), // 1824
+            // No digits-only filter; removeDecimal on leaving.
+            ("1701MS", "frm1701MS:txtGrossa", ROUND, true), // 2389
+            ("1701MS", "frm1701MS:txtLessNonTaxableb", ROUND, true), // 2433
+            ("1701MS", "frm1701MS:txtSpecialAllowableNo10a", ROUND, true), // 2792
+            // numbersonly, numbersWithNegative or no filter; roundupdown.
+            ("1702Q", "frm1702q:Sched1:txtTax1A", ROUND, true), // 1878
+            ("1702Q", "frm1702q:Sched1:txtTax8A", ROUND, true), // 2139
+            ("1702Q", "frm1702q:Sched2:txtTax8", ROUND, true),  // 2580
+            ("1702Q", "frm1702q:Sched3:txtTax1", ROUND, true),  // 2779
+            ("1702Q", "frm1702q:Sched4:txtTax1", ROUND, true),  // 2974
+            // No filter; setToZeroIfEmpty rounds.
+            ("1702MX", "frm1702MX:txtPg2Sc2Itm1A", ROUND, true), // 1445
+            ("1702MX", "frm1702MX:txtPg2Sc2It16B", ROUND, true), // 1951
+            // number; setToZeroIfEmpty on data-type="negative" cuts.
+            ("1702MX", "frm1702MX:txtPg4Sc10Itm1A", CUT, true), // 4564
+            ("1702RT", "frm1702RT:txtPg4Sc5I1NetIncome", CUT, true), // 3406
+            // No filter, no rounding; the return's own field is whole pesos.
+            ("1702RT", "frm1702RT:txtPg2Pt4I27Sales", None, true), // 1214
+            // numbersonly or no filter; round(this,2) keeps centavos.
+            ("0605", "frm0605:txtTax19", None, false), // 865
+            ("1600PT", "frm1600PT:txtPg1P2I23Surcharge", None, false), // 824
+            ("1601EQ", "frm1601EQ:txtTax20", None, false), // 638
+            ("1606", "frm1606:txtSurcharge", None, false), // 1356
+            ("1702Q", "frm1702q:Sched1:txtTax10B", None, false), // 2228
+            ("2550Q", "frm2550qv2024:zeroRatedSales", None, false), // 1816
+            ("2551Q", "frm2551Qv2018:txt15", None, false), // 1084
+            // No filter; roundSharesNum keeps three decimals of a share.
+            ("1707", "frm1707:txtPg2P4Sch2NoOfShares2", None, false), // 1627
+            ("1707", "frm1707:txtPg2Pt4S2_1Col2", None, false),       // 2974
+            ("1707", "frm1707:txtPg2Pt4S2_21Col2", None, false),      // 2974
+        ] {
+            let (_, t, w, e) = bound_page_boxes(code)
+                .into_iter()
+                .find(|(k, ..)| k == key)
+                .unwrap_or_else(|| panic!("{code}: {key} on screen"));
+            assert!(
+                matches!(t.as_str(), "money" | "num" | "pct"),
+                "{code}: {key} ({t})"
+            );
+            assert_eq!((w, e.as_deref()), (whole, entry), "{code}: {key}");
+        }
+    }
+
     /// Rule 7: only an amount looks like money. Every form: a text binding is
     /// never money, an amount binding is a peso box unless it holds a count
     /// (a decimal number box: the digits-only `int` mask would drop a typed
@@ -20603,7 +20688,7 @@ mod tests {
                             matches!(t.as_str(), "money" | "pct" | "num"),
                             "{code}: {key} is an amount drawn as {t}"
                         );
-                        // Whole only where the official page takes digits only.
+                        // Whole only where the official box ends whole.
                         assert_eq!(
                             whole,
                             official_entry::official_whole(code, &key) == Some(true),
