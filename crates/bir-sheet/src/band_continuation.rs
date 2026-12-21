@@ -722,6 +722,152 @@ fn cell_join_writer_key(kind: &CellJoinKind) -> &str {
     }
 }
 
+/// Whether a join is a schedule's total: its key and its printed caption say
+/// total, and neither is a sub-total.
+fn is_total_join(writer_key: &str, printed: &str) -> bool {
+    let key_lower = writer_key.to_ascii_lowercase();
+    let printed_lower = printed.to_ascii_lowercase();
+    (key_lower.contains("total") || key_lower.contains("tot"))
+        && !key_lower.contains("subtot")
+        && printed_lower.contains("total")
+        && !printed_lower.contains("sub-total")
+}
+
+/// A writer key's namespace: everything up to and including its last colon
+/// (`frm1801v2018:`), as [`find_schedule_total_join`] derives it.
+fn writer_namespace(writer_key: &str) -> Option<&str> {
+    writer_key.rfind(':').map(|colon| &writer_key[..=colon])
+}
+
+/// The schedule a printed caption names (`"schedule 1"` from "TOTAL
+/// (Schedule 1)"), lower-cased, if it names one.
+fn named_schedule(printed: &str) -> Option<String> {
+    let lower = printed.to_ascii_lowercase();
+    let at = lower.find("schedule")?;
+    let name: String = lower[at + "schedule".len()..]
+        .trim_start()
+        .chars()
+        .take_while(|ch| ch.is_ascii_alphanumeric())
+        .collect();
+    (!name.is_empty()).then(|| format!("schedule {name}"))
+}
+
+/// The printed caption of the join that writes `writer_key`, if any.
+fn join_printed<'a>(data: &'a SheetData, writer_key: &str) -> Option<&'a str> {
+    let cells = &data.writer_cells;
+    cells
+        .joins
+        .iter()
+        .filter(|join| join.writer_key == writer_key)
+        .find_map(|join| join.printed.as_deref())
+        .or_else(|| {
+            cells
+                .money_joins
+                .iter()
+                .filter(|join| join.writer_key == writer_key)
+                .find_map(|join| join.printed.as_deref())
+        })
+        .or_else(|| {
+            cells
+                .peso_joins
+                .iter()
+                .filter(|join| join.writer_key == writer_key)
+                .find_map(|join| join.printed.as_deref())
+        })
+}
+
+/// The other totals printed on the row of `total` (1801 Schedule 1's
+/// Conjugal/Communal total beside its Exclusive one), left to right. A
+/// sibling shares the total's writer-key namespace, and when both captions
+/// name a schedule it is the same one, as [`find_schedule_total_join`] asks
+/// of the total itself.
+fn row_sibling_totals(
+    data: &SheetData,
+    page: &FormPageData,
+    total: &TotalJoinInfo,
+) -> Vec<TotalJoinInfo> {
+    let Some(total_cell) = page.cells.iter().find(|cell| cell.id == total.html_id) else {
+        return Vec::new();
+    };
+    let total_namespace = writer_namespace(&total.writer_key);
+    let total_schedule = join_printed(data, &total.writer_key).and_then(named_schedule);
+    let on_row = |html_id: &str| {
+        page.cells.iter().find(|cell| {
+            cell.id == html_id && cell.id != total.html_id && (cell.y - total_cell.y).abs() < 1.0
+        })
+    };
+    let mut out: Vec<(f64, TotalJoinInfo)> = Vec::new();
+    let mut add = |writer_key: &str,
+                   printed: Option<&str>,
+                   html_id: Option<&str>,
+                   cents_html_id: Option<&str>,
+                   is_money: bool,
+                   is_peso: bool| {
+        if writer_key == total.writer_key || !is_total_join(writer_key, printed.unwrap_or("")) {
+            return;
+        }
+        if writer_namespace(writer_key) != total_namespace {
+            return;
+        }
+        if let (Some(theirs), Some(ours)) =
+            (printed.and_then(named_schedule), total_schedule.as_ref())
+            && theirs != *ours
+        {
+            return;
+        }
+        let Some(cell) = html_id.and_then(on_row) else {
+            return;
+        };
+        if out.iter().any(|(_, info)| info.html_id == cell.id) {
+            return;
+        }
+        out.push((
+            cell.x,
+            TotalJoinInfo {
+                writer_key: writer_key.to_string(),
+                html_id: cell.id.clone(),
+                cents_html_id: cents_html_id.map(str::to_string),
+                is_money,
+                is_peso,
+            },
+        ));
+    };
+    for join in &data.writer_cells.joins {
+        add(
+            &join.writer_key,
+            join.printed.as_deref(),
+            join.html_ids.first().map(String::as_str),
+            None,
+            false,
+            false,
+        );
+    }
+    for join in &data.writer_cells.money_joins {
+        if let Some(cells) = join.cells.first() {
+            add(
+                &join.writer_key,
+                join.printed.as_deref(),
+                Some(cells.peso_html_id.as_str()),
+                cells.cent_html_id.as_deref(),
+                true,
+                false,
+            );
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        add(
+            &join.writer_key,
+            join.printed.as_deref(),
+            join.html_ids.first().map(String::as_str),
+            None,
+            false,
+            true,
+        );
+    }
+    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    out.into_iter().map(|(_, info)| info).collect()
+}
+
 fn find_schedule_total_join(
     data: &SheetData,
     sched: &OverflowSchedule,
@@ -734,7 +880,7 @@ fn find_schedule_total_join(
     let namespaces: BTreeSet<String> = matched_bands
         .iter()
         .flat_map(|band| band.cell_map.values().map(cell_join_writer_key))
-        .filter_map(|key| key.rfind(':').map(|colon| key[..=colon].to_string()))
+        .filter_map(|key| writer_namespace(key).map(str::to_string))
         .collect();
     let sched_lower = sched.heading.to_ascii_lowercase();
     let mut best_exact = None;
@@ -748,13 +894,8 @@ fn find_schedule_total_join(
                         is_money: bool,
                         is_peso: bool| {
         let printed = printed.unwrap_or("");
-        let key_lower = writer_key.to_ascii_lowercase();
         let printed_lower = printed.to_ascii_lowercase();
-        let is_total = (key_lower.contains("total") || key_lower.contains("tot"))
-            && !key_lower.contains("subtot")
-            && printed_lower.contains("total")
-            && !printed_lower.contains("sub-total");
-        if !is_total {
+        if !is_total_join(writer_key, printed) {
             return;
         }
         let same_ns = namespaces
@@ -828,6 +969,7 @@ fn copy_total_strip(
     fields: &BTreeMap<String, String>,
     total: &TotalJoinInfo,
     cursor_y: f64,
+    shared_boundary: Option<f64>,
     official_page_number: usize,
     events: &mut Vec<BandFitEvent>,
 ) {
@@ -837,9 +979,19 @@ fn copy_total_strip(
     let top = total_cell.y - 1.0;
     let bottom = total_cell.y + total_cell.h + 1.0;
     let total_y = cursor_y - SECTION_GAP_PT;
-    let dy = total_y - top;
+    let top_line_middle = total_top_line(page, total);
+    // It lies on the line under the last continued row, where that line was
+    // left for it, so the boundary is one line.
+    let dy = match (shared_boundary, top_line_middle) {
+        (Some(boundary), Some(middle)) => boundary - middle,
+        _ => total_y - top,
+    };
+    let cell_bottom = total_cell.y + total_cell.h;
     for rule in &page.rules {
         match rule {
+            // A line starting below the TOTAL cell is the top edge of what
+            // follows it on the form (1801's next schedule), not this row's.
+            RuleData::Rect(rect) if rect.y > cell_bottom + 0.3 => {}
             RuleData::Rect(rect) => {
                 if let Some(clipped) = clip_rect(rect, top, bottom, dy) {
                     strip.rules.push(clipped);
@@ -868,6 +1020,25 @@ fn copy_total_strip(
         strip.captions.push(copied);
     }
 
+    fill_total_cell(strip, data, page, fields, total, dy, events);
+    for sibling in row_sibling_totals(data, page, total) {
+        fill_total_cell(strip, data, page, fields, &sibling, dy, events);
+    }
+}
+
+/// One total of the continued TOTAL row, `dy` below its place on the form.
+fn fill_total_cell(
+    strip: &mut FlowStrip,
+    data: &SheetData,
+    page: &FormPageData,
+    fields: &BTreeMap<String, String>,
+    total: &TotalJoinInfo,
+    dy: f64,
+    events: &mut Vec<BandFitEvent>,
+) {
+    let Some(total_cell) = page.cells.iter().find(|cell| cell.id == total.html_id) else {
+        return;
+    };
     let value = fields.get(&total.writer_key).cloned().unwrap_or_default();
     let cloned_total = clone_cell(
         total_cell,
@@ -955,17 +1126,30 @@ fn shift_rule(rule: &RuleData, dy: f64) -> RuleData {
     shifted
 }
 
+/// `rect` as far as it lies in the band `top..bottom`, moved down by `dy`. A
+/// line is never cut through its thickness: a horizontal line is taken whole
+/// when its middle lies in the band, else not at all, and an upright line is
+/// cut along its length only. A fill is cut to the band.
 fn clip_rect(rect: &RectRule, top: f64, bottom: f64, dy: f64) -> Option<RuleData> {
+    const LINE_PT: f64 = 3.0;
     let rect_bottom = rect.y + rect.h;
     if rect_bottom <= top + 0.2 || rect.y >= bottom - 0.2 {
         return None;
+    }
+    let mut clipped = rect.clone();
+    if rect.h <= LINE_PT && rect.w >= rect.h {
+        let middle = rect.y + rect.h / 2.0;
+        if middle < top || middle >= bottom {
+            return None;
+        }
+        clipped.y = rect.y + dy;
+        return Some(RuleData::Rect(clipped));
     }
     let y0 = rect.y.max(top);
     let y1 = rect_bottom.min(bottom);
     if y1 - y0 <= 0.05 {
         return None;
     }
-    let mut clipped = rect.clone();
     clipped.y = y0 + dy;
     clipped.h = y1 - y0;
     Some(RuleData::Rect(clipped))
@@ -1950,6 +2134,14 @@ fn copy_header(
         let (_, y, _, h) = rule_bounds(rule);
         if y < header_bottom_y && y + h <= header_bottom_y + 2.0 {
             strip.rules.push(rule.clone());
+        } else if let RuleData::Rect(rect) = rule
+            && y < header_bottom_y
+            && let Some(clipped) = clip_rect(rect, y, header_bottom_y, 0.0)
+        {
+            // A line running on past the header (the page frame's left and
+            // right edges) is drawn down to the header's bottom, so the
+            // copied header and TIN band stay closed at both sides.
+            strip.rules.push(clipped);
         }
     }
     for text in &page.captions {
@@ -2002,6 +2194,60 @@ fn copy_header(
 /// else the line under the row continued rows are cloned from. A band's first
 /// line can be the heavier line under its heading, its last the table's
 /// bottom edge.
+/// The frame a band's rows stand in: its two outermost uprights, when both
+/// are at least `FRAME_WEIGHT_MIN_PT` wide.
+#[derive(Clone)]
+struct BandFrame {
+    left: f64,
+    right: f64,
+    weight: f64,
+    fill: String,
+}
+
+const FRAME_WEIGHT_MIN_PT: f64 = 1.0;
+
+fn band_frame(band: &BandTemplateData) -> Option<BandFrame> {
+    let uprights: Vec<_> = band
+        .spanning
+        .iter()
+        .map(|spanning| &spanning.rect)
+        .filter(|rect| rect.w < rect.h.max(3.0))
+        .collect();
+    let left = uprights
+        .iter()
+        .min_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal))?;
+    let right = uprights.iter().max_by(|a, b| {
+        (a.x + a.w)
+            .partial_cmp(&(b.x + b.w))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })?;
+    (left.w >= FRAME_WEIGHT_MIN_PT && right.w >= FRAME_WEIGHT_MIN_PT && right.x > left.x).then(
+        || BandFrame {
+            left: left.x,
+            right: right.x + right.w,
+            weight: left.w.min(right.w),
+            fill: left.fill.clone(),
+        },
+    )
+}
+
+/// The middle of the TOTAL row's top line, the highest line across the row
+/// at its top; `None` when the page has no TOTAL cell or the row no such line.
+fn total_top_line(page: &FormPageData, total: &TotalJoinInfo) -> Option<f64> {
+    let total_cell = page.cells.iter().find(|cell| cell.id == total.html_id)?;
+    let top = total_cell.y - 1.0;
+    page.rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) if rect.h <= 3.0 && rect.w > 50.0 && rect.w >= rect.h => {
+                let middle = rect.y + rect.h / 2.0;
+                (middle >= top && middle <= total_cell.y + 0.5).then_some(middle)
+            }
+            _ => None,
+        })
+        .min_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+}
+
 fn row_line(band: &BandTemplateData) -> (&[BandRectData], f64) {
     let at = |index: usize| {
         let rects = band.boundaries.get(index)?;
@@ -2077,8 +2323,10 @@ fn emit_band_rows(
     band_index: usize,
     schedule_index: usize,
     continuation_page_index: usize,
+    total_follows: bool,
+    header_above: bool,
     events: &mut Vec<BandFitEvent>,
-) -> Result<(), String> {
+) -> Result<Option<f64>, String> {
     let band = matched.band;
     let Some(template_row) = band.rows.get(band.template_row as usize) else {
         return Err(format!(
@@ -2112,6 +2360,16 @@ fn emit_band_rows(
     // The table's top line is the band's template line; every row is ruled
     // off with the line the form draws under its own rows.
     let (row_rule, row_rule_base_y) = row_line(band);
+    // Where the TOTAL row follows, the line under the last row is the TOTAL
+    // row's own top line: it is not drawn here, and its middle is returned
+    // for the TOTAL row to put its top line on.
+    let mut shared_boundary = None;
+    // A table whose sides are frame lines is closed at their weight: its top
+    // line and the line under its last row run from side to side at the
+    // sides' weight, not as row rules.
+    let frame = band_frame(band);
+    let row_rule_weight = row_rule.iter().map(|rect| rect.h).fold(0.0, f64::max);
+    let frame = frame.filter(|frame| frame.weight > row_rule_weight + 0.01);
     for index in 0..=row_count {
         let (rects, base_y) = if index == 0 {
             (template_boundary.as_slice(), boundary_base_y)
@@ -2119,16 +2377,44 @@ fn emit_band_rows(
             (row_rule, row_rule_base_y)
         };
         let dy = (band_top_y + index as f64 * pitch) - base_y;
+        if total_follows && index == row_count && index > 0 {
+            shared_boundary = rects.first().map(|rect| rect.y + dy + rect.h / 2.0);
+            if shared_boundary.is_some() {
+                continue;
+            }
+        }
+        // Under a copied header strip the top line is the form's own.
+        let closes = (index == 0 && !header_above) || index == row_count;
+        if let (Some(frame), true) = (frame.as_ref(), closes) {
+            let middle = rects
+                .first()
+                .map_or(band_top_y + index as f64 * pitch, |first| {
+                    first.y + dy + first.h / 2.0
+                });
+            strip.rules.push(RuleData::Rect(RectRule {
+                x: frame.left,
+                y: middle - frame.weight / 2.0,
+                w: frame.right - frame.left,
+                h: frame.weight,
+                fill: frame.fill.clone(),
+                stroke: String::new(),
+                stroke_width: 0.0,
+                matrix: IDENTITY_MATRIX,
+            }));
+            continue;
+        }
         for rect in rects {
             strip.rules.push(band_rect_rule(rect, dy));
         }
     }
+    let reach_down = frame.as_ref().map_or(0.24, |frame| frame.weight / 2.0);
+    let reach_up = if header_above { 0.24 } else { reach_down };
     for spanning in &band.spanning {
         strip.rules.push(RuleData::Rect(RectRule {
             x: spanning.rect.x,
-            y: band_top_y - 0.24,
+            y: band_top_y - reach_up,
             w: spanning.rect.w,
-            h: (band_bottom_y - band_top_y) + 0.48,
+            h: (band_bottom_y - band_top_y) + reach_up + reach_down,
             fill: spanning.rect.fill.clone(),
             stroke: String::new(),
             stroke_width: 0.0,
@@ -2430,7 +2716,7 @@ fn emit_band_rows(
                 .unwrap_or(usize::MAX)
         });
     }
-    Ok(())
+    Ok(shared_boundary)
 }
 
 /// Cell edges that meet do so within the width of the rule between them
@@ -2775,11 +3061,13 @@ fn render_band_schedule_strips(
         if !header_has_identity {
             cursor_y = emit_identity_strip(&mut strip, data, fields, cursor_y);
         }
+        let mut shared_boundary = None;
         for (band_index, ((matched, (header_top, header_bottom)), pitch)) in
             plan.bands.iter().zip(&ranges).zip(&pitches).enumerate()
         {
             let header_height = (header_bottom - header_top).max(0.0);
             let dy_header = cursor_y - header_top;
+            let header_rules_from = strip.rules.len();
             for rule in &page.rules {
                 match rule {
                     RuleData::Rect(rect) => {
@@ -2797,6 +3085,51 @@ fn render_band_schedule_strips(
                     }
                 }
             }
+            // A header whose sides start at its top edge takes the line the
+            // form draws along that edge, which belongs to the row above it
+            // on the form's own page, so the copy does not stand open.
+            let header_top_y = cursor_y;
+            let copied = &strip.rules[header_rules_from..];
+            let side_weight = copied
+                .iter()
+                .filter_map(|rule| {
+                    let (_, y, w, h) = rule_bounds(rule);
+                    (h > 3.0 && w <= 3.0 && (y - header_top_y).abs() <= 0.5).then_some(w)
+                })
+                .fold(None, |most: Option<f64>, w| {
+                    Some(most.map_or(w, |m| m.max(w)))
+                });
+            let sides_start_at_top = side_weight.is_some();
+            let top_drawn = copied.iter().any(|rule| {
+                let (_, y, w, h) = rule_bounds(rule);
+                h <= 3.0 && w > 50.0 && (y - header_top_y).abs() <= 1.0
+            });
+            if header_height > 0.5 && sides_start_at_top && !top_drawn {
+                let edge_line = page
+                    .rules
+                    .iter()
+                    .filter(|rule| {
+                        let (_, y, w, h) = rule_bounds(rule);
+                        h <= 3.0
+                            && w > 50.0
+                            && y + h >= *header_top - 1.5
+                            && y + h <= *header_top + 0.5
+                    })
+                    .max_by(|a, b| rule_bounds(a).2.total_cmp(&rule_bounds(b).2));
+                if let Some(line) = edge_line {
+                    let (_, y, _, h) = rule_bounds(line);
+                    // Its lower edge meets the header's top, as on the form,
+                    // and it is as heavy as the sides it closes.
+                    let mut closed = shift_rule(line, dy_header - (y + h - *header_top));
+                    if let (RuleData::Rect(rect), Some(weight)) = (&mut closed, side_weight)
+                        && rect.h < weight
+                    {
+                        rect.y -= weight - rect.h;
+                        rect.h = weight;
+                    }
+                    strip.rules.push(closed);
+                }
+            }
             let header_texts: Vec<&TextData> = page
                 .captions
                 .iter()
@@ -2809,6 +3142,15 @@ fn render_band_schedule_strips(
             let has_attach_note = header_texts
                 .iter()
                 .any(|text| is_additional_sheet_note(&text.text));
+            // The rows sit under a drawn header only where the header's
+            // rules reach down to them; a header standing clear above an
+            // empty slice leaves the rows' top line to close the table.
+            const HEADER_MEETS_ROWS_PT: f64 = 1.0;
+            let header_above = header_height > 0.5
+                && strip.rules[header_rules_from..].iter().any(|rule| {
+                    let (_, y, _, h) = rule_bounds(rule);
+                    y + h >= cursor_y + header_height - HEADER_MEETS_ROWS_PT
+                });
             let sched_lower = sched.heading.to_ascii_lowercase();
             let mut marked_continued = already_continued;
             for text in header_texts {
@@ -2830,7 +3172,14 @@ fn render_band_schedule_strips(
             }
 
             let band_top_y = cursor_y + header_height;
-            emit_band_rows(
+            // The line under the last row is left for the TOTAL row only
+            // where that row is drawn with a top line of its own.
+            let total_follows = is_last_page
+                && band_index + 1 == plan.bands.len()
+                && total_join
+                    .as_ref()
+                    .is_some_and(|total| total_top_line(page, total).is_some());
+            shared_boundary = emit_band_rows(
                 &mut strip,
                 data,
                 &tables.page,
@@ -2841,6 +3190,8 @@ fn render_band_schedule_strips(
                 band_index,
                 schedule_index,
                 continuation_page_index,
+                total_follows,
+                header_above,
                 events,
             )?;
             cursor_y = band_top_y + rows.len() as f64 * pitch + SECTION_GAP_PT;
@@ -2853,6 +3204,7 @@ fn render_band_schedule_strips(
                 fields,
                 total,
                 cursor_y,
+                shared_boundary,
                 plan.page_index + 1,
                 events,
             );

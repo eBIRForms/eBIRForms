@@ -30,13 +30,16 @@ pub fn printed_writer_keys_for(data: &SheetData) -> BTreeMap<String, bool> {
         keys.insert(join.writer_key.clone(), is_text_only_caption(&caption));
     }
     for join in &data.writer_cells.derived_joins {
-        // key/line/concat entries correspond to joins in the HTML writer;
-        // short-date/tick operations were xbox or special fills there, not text joins.
+        // key/line/concat entries and a rate's whole and tenths parts
+        // correspond to joins in the HTML writer; short-date/tick operations
+        // were xbox or special fills there, not text joins.
         if !matches!(
             join.op,
             crate::derived::DerivedJoinOp::Line { .. }
                 | crate::derived::DerivedJoinOp::Concat { .. }
                 | crate::derived::DerivedJoinOp::Key { .. }
+                | crate::derived::DerivedJoinOp::Whole { .. }
+                | crate::derived::DerivedJoinOp::Tenths { .. }
         ) {
             continue;
         }

@@ -170,7 +170,8 @@ fn the_rows_raised_clear_of_their_lines_are_these() {
 }
 
 const RAISED_ROWS: &str =
-    "1801-06052025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
+    "1800-03112025 page-continuation-s0-p0 +14: page-continuation-s0-p0-total-p2c105
+    1801-06052025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
     1801-06052025 p2 +9: p2c182 p2c183
     1801-06052025 p2 +10: p2c189 p2c190 p2c191
     1801-06052025 p2 +16: p2c124 p2c125
@@ -186,8 +187,7 @@ const RAISED_ROWS: &str =
     1801-09152025 p2 +34: p2c224 p2c225 p2c226 p2c227 p2c228
     1801-09152025 p2 +35: p2c230 p2c231 p2c236 p2c237
     1801-09152025 p2 +56: p2c97 p2c98 p2c99 p2c100 p2c101 p2c102
-    1801-09152025 page-continuation-s0-p0 +62: page-continuation-s0-p0-total-p2c124
-    1801-09152025 page-continuation-s1-p0 +31: page-continuation-s1-p0-total-p2c196
+    1801-09152025 page-continuation-s0-p0 +12: page-continuation-s0-p0-total-p2c124 page-continuation-s0-p0-total-p2c125
     1801-09162025 p2 +4: p2c137 p2c138 p2c139 p2c140 p2c141 p2c142 p2c143 p2c144 p2c145
     1801-09162025 p2 +9: p2c182 p2c183
     1801-09162025 p2 +10: p2c189 p2c190 p2c191
@@ -199,10 +199,11 @@ const RAISED_ROWS: &str =
     1801-09162025 p2 +40: p2c146 p2c147 p2c148 p2c149 p2c150 p2c151 p2c152 p2c153 p2c154
     1801-09162025 p2 +56: p2c97 p2c98 p2c99 p2c100 p2c101 p2c102
     1801-09162025 p2 +63: p2c103 p2c104 p2c105 p2c106 p2c107 p2c108
-    1801-09162025 page-continuation-s0-p0 +8: page-continuation-s0-p0-total-p2c124
-    1801-09162025 page-continuation-s1-p0 +9: page-continuation-s1-p0-total-p2c124
-    1801-09162025 page-continuation-s2-p0 +36: page-continuation-s2-p0-total-p2c196
-    1801-09162025 page-continuation-s3-p0 +24: page-continuation-s3-p0-total-p2c196
+    1801-09162025 page-continuation-s0-p0 +33: page-continuation-s0-p0-total-p2c124 page-continuation-s0-p0-total-p2c125
+    1801-09162025 page-continuation-s1-p0 +34: page-continuation-s1-p0-total-p2c124 page-continuation-s1-p0-total-p2c125
+    1801-09162025 page-continuation-s2-p0 +61: page-continuation-s2-p0-total-p2c196 page-continuation-s2-p0-total-p2c197
+    1801-09162025 page-continuation-s4-p0 +19: page-continuation-s4-p0-total-p2c124 page-continuation-s4-p0-total-p2c125
+    1801-09162025 page-continuation-s5-p0 +13: page-continuation-s5-p0-total-p2c124 page-continuation-s5-p0-total-p2c125
     2307-column-derived:payee_signature_line p1 +15: p1c193
     2307-column-derived:payor_signature_line p1 +18: p1c127
     2550M-062022 p1 +11: p1c77
