@@ -148,9 +148,9 @@ received.
 
 **Print preview.** Print preview fills the frozen printed sheet of the
 exact BIR revision with your data. It never changes the return's
-status. It opens in its own window — a web view on macOS, sheet images
-drawn in-app by Blitz and `vello_cpu` on Windows and Linux
-(`nsh/src/print.rs`). Export what you want to keep.
+status. On macOS, Windows and Linux it opens in its own window and draws
+the sheet natively from the committed sheet data in `sheets/`
+(`nsh/screens/print/SheetCanvas.tsx`). Export what you want to keep.
 
 **Notifications drawer.** The bell in the top bar opens a drawer with alerts
 and receipts. It closes when you change page.

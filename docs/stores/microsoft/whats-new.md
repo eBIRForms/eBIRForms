@@ -6,4 +6,6 @@ Paste-ready `What's new in this version` text, within the Microsoft Store's 1,50
 Printing, print preview, and Save as PDF are now produced natively on Windows with no embedded web view.
 
 Print preview follows your edits live with a form guide and toolbar for all 44 BIR forms, including BIR Form 2307. Print opens the native Windows print dialog directly, and Save as PDF writes the native PDF directly.
+
+Rows you add to a table print inside that table. Whole-peso boxes take whole pesos, as on the official form.
 ```

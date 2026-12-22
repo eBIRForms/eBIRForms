@@ -24,7 +24,7 @@ Receipt tracking is optional. If you turn it on, eBIRForms reads the mailbox you
 
 A device PIN protects the app when it is locked.
 
-eBIRForms covers the 43 forms of the official eBIRForms package, with validation, print sheets, draft amendments, filing status, and a calendar of deadlines.
+eBIRForms covers 44 BIR forms: BIR Form 2307 and the 43 forms of the official eBIRForms package, with validation, print sheets, draft amendments, filing status, and a calendar of deadlines.
 
 Source of government information
 The forms, rules and deadlines in this app come from the Bureau of Internal Revenue's official website:
