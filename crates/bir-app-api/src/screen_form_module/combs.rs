@@ -18,16 +18,14 @@
 //!   lines are hidden: they are part of the pool. The host reads and writes
 //!   the pool from the draft (`pool_texts`, `write_pool`), never from the
 //!   field map, whose lines are cut at a fixed width:
-//!   - `write` is the first line alone where only it has a draft field: the
-//!     whole text goes there; where the draft keeps a second line the form
-//!     joins to it (0619E and 0619F's `registered_address_2`), the text is
-//!     split at the first line's boxes so both lines fill.
-//!   - `write` is every line where each has its own entry of one draft list
-//!     (1702RT's `registered_address_lines`), or where two lines are two
-//!     fields of their own (1601C's `registered_address` and
-//!     `registered_address_2`, which its print fills through `derived:`
-//!     keys): the text is split over them (provisional: rules page question
-//!     5).
+//!   - `write` is the first line alone: the whole text goes there, and a
+//!     later line with a draft field of its own (1702RT's and 1702MX's lists,
+//!     1601C's `registered_address_2`) stays blank: bir-core's
+//!     `profile_lines` cuts the text for the file, and the print breaks it at
+//!     its own lines. Where the draft keeps a second line the form joins to
+//!     the first and the page has no key for (0619E and 0619F's
+//!     `registered_address_2`), the text is split at the first line's boxes
+//!     so both lines fill.
 //!   - A split ([`split_lines`]) ends a line at the last space run that
 //!     starts within its boxes, the run kept at its end, or cuts a word
 //!     longer than the line at its last box; the lines put end to end are
@@ -35,10 +33,6 @@
 //!     2026-10-17, in bir-print's fill): within the boxes the lines fill
 //!     them; past them the whole text prints as plain type across the
 //!     lines, shrunk until it fits. The print maps are not changed.
-//!   - `write` is the first line where it is the whole address and the later
-//!     lines are entries of a list (1702MX), and for every registered name
-//!     (1702RT, 1702MX): bir-core's `profile_lines` keeps the later lines
-//!     blank and cuts the text for the file.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -166,8 +160,8 @@ fn list_entry(path: &str) -> Option<(&str, usize)> {
     Some((list, index.parse().ok()?))
 }
 
-/// Which lines of a run the page writes, or `None` when the run cannot be
-/// one pool (see the module docs).
+/// Which line of a run the page writes, its first, or `None` when the run
+/// cannot be one pool (see the module docs).
 fn pool_write(def: &AgentFormDef, stem: &str, lines: &[String]) -> Option<Vec<String>> {
     let paths: Vec<Option<&str>> = lines.iter().map(|key| text_path(def, key)).collect();
     let first = paths[0]?;
@@ -177,11 +171,11 @@ fn pool_write(def: &AgentFormDef, stem: &str, lines: &[String]) -> Option<Vec<St
     }
     // Two lines the draft keeps as two fields of their own (1601C's
     // `registered_address` and `registered_address_2`, each its own
-    // official control): the text is split over both.
+    // official control).
     if let [_, Some(second)] = paths.as_slice()
         && *second == format!("{first}_2")
     {
-        return Some(lines.to_vec());
+        return Some(vec![lines[0].clone()]);
     }
     let entries: Option<Vec<(&str, usize)>> =
         paths.iter().map(|path| path.and_then(list_entry)).collect();
@@ -194,7 +188,7 @@ fn pool_write(def: &AgentFormDef, stem: &str, lines: &[String]) -> Option<Vec<St
         .iter()
         .enumerate()
         .all(|(i, (l, index))| *l == list && *index == i)
-        .then(|| lines.to_vec())
+        .then(|| vec![lines[0].clone()])
 }
 
 /// Give each box its printed slots and gather each stacked address into one
@@ -325,10 +319,18 @@ pub(super) fn pools(code: &str) -> BTreeMap<String, Pool> {
         .unwrap_or_default()
 }
 
-/// A second draft line the form joins to the first (`<path>_2`: 0619E and
-/// 0619F's `registered_address_2`), when the draft has one.
-fn second_line(draft: &Value, path: &str) -> Option<String> {
+/// A second draft line the form joins to the first and the page has no key
+/// for (`<path>_2`: 0619E and 0619F's `registered_address_2`), when the draft
+/// has one.
+fn second_line(def: &AgentFormDef, pool: &Pool, draft: &Value, path: &str) -> Option<String> {
     let path = format!("{path}_2");
+    if pool
+        .keys
+        .iter()
+        .any(|key| text_path(def, key) == Some(path.as_str()))
+    {
+        return None;
+    }
     draft.pointer(&path).filter(|v| v.is_string()).map(|_| path)
 }
 
@@ -340,69 +342,75 @@ fn read(draft: &Value, path: &str) -> String {
         .to_string()
 }
 
-/// The slots of the lines a pool writes, in order.
-fn write_slots(pool: &Pool) -> Vec<usize> {
-    pool.write
-        .iter()
-        .map(|key| {
-            pool.keys
-                .iter()
-                .position(|k| k == key)
-                .and_then(|i| pool.slots.get(i).copied())
-                .unwrap_or(0)
-        })
-        .collect()
-}
-
 /// The pool's address as the draft holds it: the first line and its second
-/// draft line joined as the form joins them (0619E's `full_address`), or
-/// the list's lines joined by [`join_lines`].
+/// draft line joined as the form joins them (0619E's `full_address`), or the
+/// lines a filed return keeps in fields of their own put together.
 pub(super) fn pool_text(kind: AgentFormKind, pool: &Pool, draft: &Value) -> String {
     let def = kind.definition();
-    let paths: Vec<&str> = pool
-        .write
-        .iter()
-        .filter_map(|k| text_path(def, k))
-        .collect();
-    if let [path] = paths.as_slice() {
-        let second = second_line(draft, path)
-            .map(|p| read(draft, &p))
-            .unwrap_or_default();
-        let mut text = format!("{}{second}", read(draft, path)).trim().to_string();
-        // A filed return keeps what its later lines were filed with.
-        for key in pool.keys.iter().filter(|key| !pool.write.contains(key)) {
-            let line = text_path(def, key).map(|path| read(draft, path));
-            if let Some(line) = line.as_deref().map(str::trim)
-                && !line.is_empty()
-                && !text.contains(line)
-            {
-                text = format!("{text} {line}").trim().to_string();
-            }
-        }
-        return text;
-    }
-    let lines: Vec<String> = paths.iter().map(|p| read(draft, p)).collect();
-    if two_fields(def, pool).is_some() {
+    if two_fields(def, pool) {
         // Two lines of their own, joined as the print joins them.
-        return lines
+        return pool
+            .keys
             .iter()
-            .map(|line| line.trim())
+            .filter_map(|key| text_path(def, key))
+            .map(|path| read(draft, path).trim().to_string())
             .filter(|line| !line.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
     }
-    join_lines(&lines, &write_slots(pool)).trim().to_string()
+    if one_list(def, pool) {
+        let lines: Vec<String> = pool
+            .keys
+            .iter()
+            .filter_map(|key| text_path(def, key))
+            .map(|path| read(draft, path))
+            .collect();
+        return join_lines(&lines, &pool.slots).trim().to_string();
+    }
+    let Some(path) = pool.write.first().and_then(|key| text_path(def, key)) else {
+        return String::new();
+    };
+    let second = second_line(def, pool, draft, path)
+        .map(|path| read(draft, &path))
+        .unwrap_or_default();
+    let mut text = format!("{}{second}", read(draft, path)).trim().to_string();
+    // A filed return keeps what its later lines were filed with.
+    for key in pool.keys.iter().filter(|key| !pool.write.contains(key)) {
+        let line = text_path(def, key).map(|path| read(draft, path));
+        if let Some(line) = line.as_deref().map(str::trim)
+            && !line.is_empty()
+            && !text.contains(line)
+        {
+            text = format!("{text} {line}").trim().to_string();
+        }
+    }
+    text
 }
 
-/// 1601C's address: two lines that are two fields of their own
-/// (`<path>` and `<path>_2`, each an official control), not one text the
-/// form cuts. `None` for every other pool.
-fn two_fields<'a>(def: &'a AgentFormDef, pool: &Pool) -> Option<(&'a str, &'a str)> {
-    let [first, second] = pool.write.as_slice() else {
-        return None;
+/// 1601C's address: two lines that are two fields of their own (`<path>` and
+/// `<path>_2`, each an official control), not one text the form cuts.
+fn two_fields(def: &AgentFormDef, pool: &Pool) -> bool {
+    let [first, second] = pool.keys.as_slice() else {
+        return false;
     };
-    let (first, second) = (text_path(def, first)?, text_path(def, second)?);
-    (second == format!("{first}_2")).then_some((first, second))
+    let (Some(first), Some(second)) = (text_path(def, first), text_path(def, second)) else {
+        return false;
+    };
+    second == format!("{first}_2")
+}
+
+/// Whether every line of the pool is an entry of one draft list (1702RT).
+fn one_list(def: &AgentFormDef, pool: &Pool) -> bool {
+    let lists: Option<Vec<&str>> = pool
+        .keys
+        .iter()
+        .map(|key| {
+            text_path(def, key)
+                .and_then(list_entry)
+                .map(|(list, _)| list)
+        })
+        .collect();
+    lists.is_some_and(|lists| lists.windows(2).all(|pair| pair[0] == pair[1]))
 }
 
 /// The official lengths of 1601C's two address fields (form_1601c.rs
@@ -412,43 +420,6 @@ pub(super) const TWO_FIELD_MAX: [usize; 2] = [100, 50];
 
 /// What the page refuses past what the two fields can file.
 pub(super) const TWO_FIELD_TOO_LONG: &str = "This address is longer than the two official address fields take (100 characters on line 1, 50 on line 2); shorten it.";
-
-/// Split an address typed in one box over two fields of their own. At the
-/// last space before the first line's `first`th letter (rules page question
-/// 5) when both parts fit the boxes' line and the second field's official
-/// length; otherwise the whole text stays in the first field, as a filer
-/// typing it there could; past that field's official length, at its last
-/// space with the rest in the second field. Both lines are stored trimmed.
-/// An error past what the two fields can file.
-pub(super) fn split_two_fields(text: &str, first: usize) -> Result<(String, String), String> {
-    let chars: Vec<char> = text.trim().chars().collect();
-    let [max1, max2] = TWO_FIELD_MAX;
-    let at_space = |limit: usize| -> Option<(String, String)> {
-        (1..limit.min(chars.len()))
-            .rev()
-            .find(|&p| chars[p].is_whitespace() && !chars[p - 1].is_whitespace())
-            .map(|p| {
-                let one: String = chars[..p].iter().collect();
-                let two: String = chars[p..].iter().collect();
-                (one.trim().to_string(), two.trim().to_string())
-            })
-    };
-    let fits = |(one, two): &(String, String), limit: usize| {
-        one.chars().count() <= limit && two.chars().count() <= max2
-    };
-    if chars.len() <= first {
-        return Ok((chars.iter().collect(), String::new()));
-    }
-    if let Some(lines) = at_space(first).filter(|lines| fits(lines, first)) {
-        return Ok(lines);
-    }
-    if chars.len() <= max1 {
-        return Ok((chars.iter().collect(), String::new()));
-    }
-    at_space(max1 + 1)
-        .filter(|lines| fits(lines, max1))
-        .ok_or_else(|| TWO_FIELD_TOO_LONG.to_string())
-}
 
 /// Each pool's address, by its first line (what the page shows).
 pub(super) fn pool_texts(kind: AgentFormKind, draft: &Value) -> Value {
@@ -517,9 +488,9 @@ pub(super) fn join_lines(lines: &[String], slots: &[usize]) -> String {
 }
 
 /// Write the pool's address from the page into the draft (see the module
-/// docs). `lift`: which lock the page has opened for a line. Each line goes
-/// through the form's own fill first (its checks), then keeps its exact
-/// text, so the lines put end to end are what was typed.
+/// docs). `lift`: which lock the page has opened for a line. The text goes
+/// through the form's own fill first (its checks), then is kept exactly as
+/// typed.
 pub(super) fn write_pool(
     kind: AgentFormKind,
     pool: &Pool,
@@ -540,33 +511,27 @@ pub(super) fn write_pool(
         }
         Ok(())
     };
-    if let [head] = pool.write.as_slice() {
-        let path = text_path(def, head).unwrap_or_default();
-        return match second_line(draft, path) {
-            // The form keeps two lines: split at the first line's boxes.
-            Some(second) => {
-                let first = pool.slots.first().copied().unwrap_or(0);
-                let lines = split_lines(&text, &[first, 0]);
-                write(draft, head, &lines[0])?;
-                super::set_draft_path(draft, &second, json!(lines[1]));
-                Ok(())
-            }
-            None => write(draft, head, &text),
-        };
+    if two_fields(def, pool) && text.chars().count() > TWO_FIELD_MAX.iter().sum() {
+        return Err(TWO_FIELD_TOO_LONG.to_string());
     }
-    if two_fields(def, pool).is_some() {
+    let Some(head) = pool.write.first() else {
+        return Ok(());
+    };
+    let path = text_path(def, head).unwrap_or_default();
+    // The form keeps two lines: split at the first line's boxes.
+    if let Some(second) = second_line(def, pool, draft, path) {
         let first = pool.slots.first().copied().unwrap_or(0);
-        let (one, two) = split_two_fields(&text, first)?;
-        write(draft, &pool.write[0], &one)?;
-        write(draft, &pool.write[1], &two)?;
+        let lines = split_lines(&text, &[first, 0]);
+        write(draft, head, &lines[0])?;
+        super::set_draft_path(draft, &second, json!(lines[1]));
         return Ok(());
     }
-    for (key, line) in pool
-        .write
-        .iter()
-        .zip(split_lines(&text, &write_slots(pool)))
-    {
-        write(draft, key, &line)?;
+    write(draft, head, &text)?;
+    // The box held the later lines too: what was typed takes their place.
+    for path in pool.keys.iter().filter_map(|key| text_path(def, key)) {
+        if path != text_path(def, head).unwrap_or_default() && !read(draft, path).is_empty() {
+            super::set_draft_path(draft, path, json!(""));
+        }
     }
     Ok(())
 }

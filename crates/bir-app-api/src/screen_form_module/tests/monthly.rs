@@ -1601,8 +1601,17 @@ fn form_1601c_address_lines_are_one_pool() {
     assert_eq!(filled["pools"][head], over.as_str());
     // Past what the two fields file: refused on the address box.
     for text in [
-        "X".repeat(101),
-        format!("{} {}", "A".repeat(60), "B".repeat(60)),
+        "X".repeat(150),
+        format!("{} {}", "A".repeat(90), "B".repeat(59)),
+    ] {
+        let filled = typed_in(&opened["draft"], &text);
+        assert_eq!(filled["rejected"], json!({}));
+        assert_eq!(lines(&filled), (text.clone(), String::new()));
+        assert!(address_errors(&filled["draft"]).is_empty());
+    }
+    for text in [
+        "X".repeat(151),
+        format!("{} {}", "A".repeat(90), "B".repeat(60)),
     ] {
         let refused = typed_in(&opened["draft"], &text);
         assert_eq!(

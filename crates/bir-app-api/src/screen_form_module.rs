@@ -21314,7 +21314,7 @@ mod tests {
                     assert_eq!(line["t"], "hidden", "{code}: {key}");
                     assert_eq!(line["pooled"], head.as_str(), "{code}: {key}");
                 }
-                // It writes the first line alone, or every line of one list.
+                // It writes the first line alone.
                 let bound: Vec<String> = keys
                     .iter()
                     .filter(|k| {
@@ -21325,11 +21325,7 @@ mod tests {
                     })
                     .cloned()
                     .collect();
-                assert!(
-                    pool.write == [head.clone()] || pool.write == keys,
-                    "{code}: {:?}",
-                    pool.write
-                );
+                assert_eq!(pool.write, [head.clone()], "{code}");
                 assert!(pool.write.iter().all(|k| bound.contains(k)), "{code}");
                 let opened = open(code, page_period_of(code));
                 let unlocked = [head.as_str()];
