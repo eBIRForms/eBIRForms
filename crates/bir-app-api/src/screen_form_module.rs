@@ -22382,7 +22382,9 @@ mod tests {
         // (1702EX shut rows locked like 1702MX)).
         // Less 1 for 1702RT txtPg1Pt3I26Others (#851): unfillable, the
         // official markup disables it.
-        assert_eq!(whole, 158, "boxes typed long and printed whole");
+        // Less 8 for the later lines of 1702RT's and 1702MX's name and
+        // address: one box each, typed in its first line.
+        assert_eq!(whole, 150, "boxes typed long and printed whole");
     }
 
     /// Rules page question 4, decided 2026-10-17, end to end on every pooled

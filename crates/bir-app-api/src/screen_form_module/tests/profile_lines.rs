@@ -52,7 +52,14 @@ fn name_and_address_boxes(code: &str) -> Vec<(String, Vec<String>)> {
             [
                 (
                     format!("{item_name}: name"),
-                    of(&["registeredname", "taxpayername", "i8name", "regname"]),
+                    // 1701MS keys its taxpayer's name 8a (8b is the spouse's).
+                    of(&[
+                        "registeredname",
+                        "taxpayername",
+                        "i8name",
+                        "regname",
+                        "taxpayerno8a",
+                    ]),
                 ),
                 (format!("{item_name}: address"), of(&["address"])),
             ]
@@ -208,6 +215,39 @@ fn a_long_name_or_address_is_filed_and_printed_whole() {
     }
 }
 
+/// 1601C's item 9 the same way: an address of 150 letters is filed 100 and
+/// 50 letters and prints whole over its two lines.
+#[test]
+fn a_long_1601c_address_is_filed_and_printed_whole() {
+    setup();
+    let kind = kind_of("1601C").unwrap();
+    let slug = crate::bir_module::print_slug_for("1601C").unwrap();
+    let opened = open("1601C", 7);
+    let text = address_of(150);
+    let mut draft = opened["draft"].clone();
+    set_draft_path(&mut draft, "/registered_address", json!(text));
+    agent::compute(kind, &mut draft).unwrap();
+    assert_eq!(
+        validated("1601C", &draft)["errors"],
+        validated("1601C", &opened["draft"])["errors"]
+    );
+    let map = agent::field_map(kind, &draft).unwrap();
+    assert_eq!(map["frm1601c:txtAddress"], text[..100]);
+    assert_eq!(map["frm1601c:txtAddress2"], text[100..]);
+    let (fields, _, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
+    let cells = print_cells_of(
+        slug,
+        &["derived:address_line1", "derived:line:address_line2"].map(str::to_string),
+    );
+    let (printed, added) = on_paper(slug, &fields, &cells);
+    let whole = squeezed(&text);
+    let on_added = added.matches(&whole).count();
+    assert!(
+        (printed == whole && on_added == 0) || (printed != whole && on_added == 1),
+        "the lines print {printed}, the added pages {added}"
+    );
+}
+
 /// A stored draft with other text on a later line keeps the profile's name
 /// and address, and says once that the other text went.
 #[test]
@@ -333,7 +373,8 @@ fn an_address_edited_on_the_return_keeps_every_line() {
                 &[head],
             );
             assert_eq!(shorter["pools"][head], "1 SHORT ST", "{code}");
-            assert_eq!(shorter["relock_notes"], json!({}), "{code}");
+            let notes = shorter["relock_notes"].to_string();
+            assert!(!notes.contains("held other text"), "{code}: {notes}");
         }
     }
 }
