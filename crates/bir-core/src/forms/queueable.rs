@@ -558,7 +558,7 @@ pub fn queue_failure_message(form_label: &str, error: &str) -> String {
 
 /// One sale, as [`QueueableForm::sale`] reads it off a return: each box as
 /// typed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Sale {
     /// Month, day and year.
     pub date: (u8, u8, u16),

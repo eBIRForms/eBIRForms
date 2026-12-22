@@ -20,7 +20,7 @@ use crate::forms::dry_run::is_dry_run;
 use crate::forms::queueable::{QueueableForm, Sale};
 
 /// Another stored return of the taxpayer has this sale's day and title number.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct SameSale {
     /// The draft's title number.
     pub field: &'static str,
@@ -33,7 +33,7 @@ pub struct SameSale {
 }
 
 /// A BIR mail that fits several Submitted returns of one file name.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ReceiptQuestion {
     pub receipt_id: i64,
     /// When BIR received the file, as its mail says.
@@ -42,7 +42,7 @@ pub struct ReceiptQuestion {
 }
 
 /// One of the returns, by what tells it from the others.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ReceiptQuestionReturn {
     pub draft_id: i64,
     /// The sale's other side ("buyer" or "seller") and its name.
@@ -2550,7 +2550,11 @@ mod tests {
         }
         let told = db.same_sale(&second).unwrap().unwrap();
         assert_eq!(told.field, "tct_number");
-        assert!(told.message.contains("title number t 123 45"), "{told:?}");
+        assert!(
+            told.message.contains("title number t 123 45"),
+            "{}",
+            told.message
+        );
 
         // Another sale: its own day or title number.
         let mut other = second.clone();
@@ -2576,7 +2580,8 @@ mod tests {
             let shown = if name.is_empty() { "blank" } else { name };
             assert!(
                 asked.message.contains(&format!(": {shown} here, ")),
-                "{asked:?}"
+                "{}",
+                asked.message
             );
         }
 
@@ -2605,7 +2610,8 @@ mod tests {
                 assert!(!asked.certain, "{none} {number:?}");
                 assert!(
                     asked.message.contains("no title number either"),
-                    "{asked:?}"
+                    "{}",
+                    asked.message
                 );
             }
         }
@@ -2621,7 +2627,7 @@ mod tests {
             let told = db.same_sale(&next_year).unwrap().expect("another year");
             assert!(told.certain, "entry {entry}");
             let year = format!("in the returns of {}", first.taxable_year());
-            assert!(told.message.contains(&year), "{told:?}");
+            assert!(told.message.contains(&year), "{}", told.message);
         }
 
         // An amended return has the original's day and title number.
@@ -2859,7 +2865,7 @@ mod tests {
         assert_eq!(statuses(&db), ["Submitted", "Confirmed"]);
         assert_eq!(name(&first), Ignored, "spent");
         assert_eq!(offer(&answer), Ignored, "spent");
-        assert_eq!(db.receipt_questions(&first).unwrap(), []);
+        assert!(db.receipt_questions(&first).unwrap().is_empty());
         assert_eq!(asked(&db), 0);
 
         // An amended return leaves its row; its history keeps the mail spent.
@@ -2978,6 +2984,6 @@ mod tests {
     fn other_forms_have_no_same_sale() {
         let db = Database::open_in_memory_for_tests().unwrap();
         db.save_queueable_draft(&TestForm::new(6, 1.0)).unwrap();
-        assert_eq!(db.same_sale(&TestForm::new(7, 1.0)).unwrap(), None);
+        assert!(db.same_sale(&TestForm::new(7, 1.0)).unwrap().is_none());
     }
 }
