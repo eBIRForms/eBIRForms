@@ -3883,3 +3883,47 @@ fn agent_fill_1702mx_writes_nolco_schedules_7_and_8() {
     assert_eq!(map["frm1702MX:txtPg3IShed88D"], "15,000");
     assert_eq!(map["frm1702MX:txtPg2Sc2It10B"], "15000");
 }
+
+/// A message about a 1702RT (Add more...) row sits on that row, in its own
+/// schedule: page 4 prints an item 8 in Schedule IIIA and in Schedule V, and
+/// page 1 one too.
+#[test]
+fn a_1702rt_added_row_message_sits_on_its_row() {
+    setup();
+    let opened = open("1702RT", 0);
+    for (row_name, page, item) in [
+        ("txtPg2Pt4I54", 2, "54"),
+        ("txtPg3Sc1I17i", 3, "i"),
+        ("txtPg3Sc2I4", 3, "4"),
+        ("txtPg4Sc5I3", 4, "3"),
+        ("txtPg4Sc5I6", 4, "6"),
+        ("txtPg4Sc5I8", 4, "8"),
+    ] {
+        let mut edits = Map::new();
+        for n in 1..=2 {
+            edits.insert(
+                format!("frm1702RT:{row_name}.{n}C1"),
+                json!(format!("Added {n}")),
+            );
+        }
+        let filled = fill("1702RT", &opened["draft"], Value::Object(edits));
+        assert_eq!(filled["rejected"], json!({}), "{row_name}");
+        let start = format!("Page {page} Item {item}.1 ");
+        let checked = validate("1702RT", &filled["draft"]);
+        let error = checked["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|error| error["message"].as_str().unwrap().starts_with(&start))
+            .unwrap_or_else(|| panic!("{row_name}: {:?}", checked["errors"]));
+        let keys = error["keys"].as_array().unwrap();
+        assert_eq!(keys.len(), 1, "{row_name}: {error}");
+        assert!(
+            keys[0]
+                .as_str()
+                .unwrap()
+                .starts_with(&format!("frm1702RT:{row_name}.1C")),
+            "{row_name}: {error}"
+        );
+    }
+}

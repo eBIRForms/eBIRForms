@@ -1,9 +1,11 @@
 // The start-a-return dialog (the "+" and Cmd/Ctrl+N): the forms the branch files this year, a period, whether a template
-// exists, and the facts the form reads that are not set (named, never blocking). Opens the form page.
+// exists, and the facts the form reads that are not set (named, never blocking). Opens the form page. A form with one return per
+// date (2552) asks for that date instead of a period; one that names its own month or quarter offers those (the index's `asks`).
 import { View, Scroll } from "nsh";
 import { frequencyOf, periodOptions, type Frequency } from "../lib/periods";
 import { notSetForForm, notSetSentence } from "../lib/facts";
-import { AppButton, Chip, Code, Dialog, Dropdown, Icon, NavRow, Text } from "../ui";
+import { parseTypedDate } from "../lib/dates";
+import { AppButton, Chip, Code, DateField, Dialog, Dropdown, Icon, NavRow, Text } from "../ui";
 import { app } from "./app";
 import { store } from "./store";
 
@@ -17,7 +19,15 @@ export function NewReturn() {
     const picked = app.newReturn().code;
     return picked && forms().includes(picked) ? picked : (forms()[0] ?? "");
   };
-  const options = () => periodOptions(code(), (entry(code())?.freq ?? frequencyOf(store.screenIndex() as { c: string; freq: Frequency }[], code())) as Frequency, app.year() ?? new Date().getFullYear());
+  const asks = () => entry(code())?.asks ?? null;
+  const freq = (): Frequency => {
+    const what = asks()?.what;
+    if (what === "month") return "Monthly";
+    if (what === "quarter") return "Quarterly";
+    return (entry(code())?.freq ?? frequencyOf(store.screenIndex() as { c: string; freq: Frequency }[], code())) as Frequency;
+  };
+  const options = () => periodOptions(code(), freq(), app.year() ?? new Date().getFullYear());
+  const dateReady = () => asks()?.what !== "date" || Boolean(parseTypedDate(app.newReturn().date));
   /** The picked period, kept among the options. */
   const period = () => {
     const picked = app.newReturn().period;
@@ -34,7 +44,16 @@ export function NewReturn() {
   const open = () => {
     const b = br();
     const y = app.year();
-    if (b && y && code()) app.openReturn({ tin: b.tin, code: code(), year: y, period: period() });
+    if (!b || !y || !code() || !dateReady()) return;
+    const to = { tin: b.tin, code: code() };
+    switch (asks()?.what) {
+      case "date": return void app.startReturn(to.tin, to.code, { date: app.newReturn().date });
+      case "month": return void app.startReturn(to.tin, to.code, { year: y, month: period() });
+      case "quarter": return void app.startReturn(to.tin, to.code, { year: y, quarter: period() });
+      // Many of these share a period: each opens as a new form, which asks for its own.
+      case "form": return app.openReturn({ ...to, year: y, period: 0, mode: "sample", start: {} });
+      default: return app.openReturn({ ...to, year: y, period: period() });
+    }
   };
   return (
     <Dialog testID="new-return" open={true} onOpenChange={(o) => !o && app.closeOverlay()} width={560}>
@@ -85,24 +104,49 @@ export function NewReturn() {
           </View>
         </View>
       </If>
-      <View class="flex-row flex-wrap items-center justify-between gap-2 border-t border-border px-5 pt-3 pb-4">
-        <View class="flex-row items-center gap-2">
-          <Dropdown
-            testID="new-return-period"
-            label="Period"
-            width={160}
-            options={options().map((o) => ({ value: String(o.value), label: o.label }))}
-            value={String(period())}
-            onChange={(v) => app.pickNewReturnPeriod(Number(v))}
-          />
-          <If when={hasTemplate()} else={<Chip testID="new-return-no-template" label="No template" />}>
-            <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />
-          </If>
+      <View class="gap-2 border-t border-border px-5 pt-3 pb-4">
+        <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row items-center gap-2">
+            <If when={asks()?.what === "date"}>
+              <Text variant="meta" tone="fg2">{asks()?.label ?? ""}</Text>
+              <Each of={[code()]} key={(c) => c}>
+                {() => (
+                  <DateField
+                    testID="new-return-date"
+                    accessibilityLabel={asks()?.label ?? "Date"}
+                    width={160}
+                    value={app.newReturn().date}
+                    onChange={app.pickNewReturnDate}
+                    onSubmit={open}
+                  />
+                )}
+              </Each>
+            </If>
+            <If when={asks()?.what === "form"}>
+              <Text testID="new-return-asks-later" variant="meta" tone="fg2">The form asks for its period.</Text>
+            </If>
+            <If when={asks()?.what !== "date" && asks()?.what !== "form"}>
+              <Dropdown
+                testID="new-return-period"
+                label="Period"
+                width={160}
+                options={options().map((o) => ({ value: String(o.value), label: o.label }))}
+                value={String(period())}
+                onChange={(v) => app.pickNewReturnPeriod(Number(v))}
+              />
+            </If>
+            <If when={hasTemplate()} else={<Chip testID="new-return-no-template" label="No template" />}>
+              <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />
+            </If>
+          </View>
+          <View class="flex-row gap-2">
+            <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
+            <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
+          </View>
         </View>
-        <View class="flex-row gap-2">
-          <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
-          <AppButton testID="new-return-open" label="Open form" variant="primary" onPress={open} />
-        </View>
+        <If when={app.newReturn().refused}>
+          <Text testID="new-return-refused" variant="meta" tone="danger">{app.newReturn().refused}</Text>
+        </If>
       </View>
     </Dialog>
   );
