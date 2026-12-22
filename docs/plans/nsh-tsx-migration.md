@@ -257,10 +257,10 @@ the injected app-private data directory's `tmp`), removed on drop, including wri
 JNI and copy failures and dropped futures. A running blocking copy owns the stage
 until it completes even if its caller goes away. Process abort/kill can leave a
 private stage; this is not a public Downloads copy. Publication uses MediaStore
-Downloads on API 29+: `relative_path=Download/eBIRForms`, `is_pending=1`, close the
+Downloads on API 29+: `relative_path=Download/Buwiz Forms`, `is_pending=1`, close the
 output stream, then `is_pending=0`. Errors delete the pending row; cleanup failures
 are logged. The provider chooses collision suffixes; its queried `_display_name`
-is returned as `Downloads/eBIRForms/<name>` and shown in the success toast.
+is returned as `Downloads/Buwiz Forms/<name>` and shown in the success toast.
 
 iOS has no save panel either: `nsh/src/export_ios.rs` stages the same private archive, copies it
 to `<tmp>/profile-exports/<name>` and presents `UIDocumentPickerViewController` in export mode
