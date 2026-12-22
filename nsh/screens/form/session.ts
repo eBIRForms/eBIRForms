@@ -33,6 +33,7 @@ import {
   type ScreenFormPeriodPart,
   type ScreenFormProfilePrerequisite,
   type ScreenFormSamplePeriod,
+  type ScreenFormSaved,
   type ScreenFormStatus,
   type SendState,
   type TinStatusRow,
@@ -104,6 +105,8 @@ export interface FormTarget {
   /** A new return started under this key (the typed date), offered for the sample newKeyFrom. */
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** sample from New return: its answer, the period the form opens with (`screen_form_sample_period`'s parts); empty when the form asks for it. */
+  start?: Record<string, string | number>;
   /** Parts open when the page first mounts (default only the first); the shell start/test fixtures use this to open a deep box. */
   openParts?: number[];
 }
@@ -133,8 +136,8 @@ export interface SessionHooks {
   afterWrite?(name: string): void;
   /** A changed return was saved, or one was stored for the first time (an amendment saved with nothing typed): the frame bumps it in Recent and settles the history. */
   onSaved?(target: FormTarget): void;
-  /** The session now shows another return (a sample became its return, an offer loaded one, Undo came back). */
-  onRetarget?(target: FormTarget): void;
+  /** The session now shows another return (a sample became its return, an offer loaded one, Undo came back). moved: the same return's old target, when a date typed in item 1 moved it. */
+  onRetarget?(target: FormTarget, moved?: FormTarget): void;
   /** The return was queued or taken out of the queue. */
   onQueueChanged?(target: FormTarget): void;
   onOpenProfile?(section: string, year: number): void;
@@ -1290,9 +1293,15 @@ export class FormSession {
       this.publish();
     }
     let r: ScreenFormOpened;
+    let opens: St["opens"] = null;
     try {
       const key = target.key ?? null;
-      if (target.mode === "sample") r = await bir.screen_form_sample(target.tin, target.formCode);
+      if (target.mode === "sample" && Object.keys(target.start ?? {}).length) {
+        const started = await bir.screen_form_sample_period(target.tin, target.formCode, target.start!, true);
+        if (!started.sample) throw new Error(started.existing ? `Your ${started.existing.label} return is already saved.` : (started.refused ?? "Type the whole date first."));
+        r = started.sample;
+        opens = started.opens || null;
+      } else if (target.mode === "sample") r = await bir.screen_form_sample(target.tin, target.formCode, target.start !== undefined);
       else if (target.mode === "filed_original") r = await bir.screen_form_filed_original(target.formCode, target.snapshotId ?? 0);
       else if (target.mode === "amend") r = await bir.screen_form_amend(target.tin, target.formCode, target.year, target.period, key);
       else if (target.newKeyFrom != null) r = await bir.screen_form_open(target.tin, target.formCode, target.year, target.period, key, target.newKey ?? null, target.newKeyFrom);
@@ -1312,6 +1321,7 @@ export class FormSession {
     this.reopening = false;
     this.st.loading = false;
     this.takeOpened(r);
+    this.st.opens = opens;
     // The page answers the print preview from its first return on: one bridge, whatever return it shows later.
     this.leaveBridge ??= registerFormBridge({
       formCode: this.st.target.formCode,
@@ -2948,6 +2958,11 @@ export class FormSession {
     return hostSentence(this.refusalCtx(k ?? "", raw), field);
   }
 
+  /** Every item with its part's name, for bindError. */
+  private messageItems(): { id: string; it: SchemaItem; part: string }[] {
+    return this.rowIds.map((id) => ({ id, it: this.items.get(id)!, part: this.schema!.parts[Number(id.split(":")[0])].n }));
+  }
+
   /** Bind each validation message to an item (bindError). */
   private setErrors(errors: ScreenFormError[] | undefined) {
     const s = this.st;
@@ -2959,7 +2974,7 @@ export class FormSession {
     s.boxNotes = {};
     s.checkable = {};
     s.electionAt = null;
-    const items = this.rowIds.map((id) => ({ id, it: this.items.get(id)! }));
+    const items = this.messageItems();
     // A refused edit's sentence sits on its box; it counts toward the row it belongs to.
     for (const [k, msg] of [...Object.entries(s.rejected), ...Object.entries(s.amountNotes)]) {
       const sentence = this.refusalText(k, msg);
@@ -4523,6 +4538,8 @@ export class FormSession {
       // Only a refusal whose typed text still stands keeps the save line honest.
       if (Object.keys(s.rejected).some((k) => !s.unfixable.has(k))) s.dirty = true;
       s.saveState = s.dirty ? this.restingSaveState() : { state: "saved" };
+      s.storedPeriod = r.stored_period ?? s.storedPeriod;
+      this.followDate(r.opens);
       if (changed) this.hooks.onSaved?.(s.target);
       if (announce) this.toast("Draft saved.", "save");
       this.validate();
@@ -4535,6 +4552,18 @@ export class FormSession {
       this.publish();
       return false;
     }
+  }
+
+  /** The date in item 1 names the return: saved under another day, the page, Recent and Back open it there from now on. */
+  private followDate(opens: ScreenFormSaved["opens"]) {
+    const from = this.st.target;
+    if (!opens || from.mode === "filed_original") return;
+    const key = opens.key ?? null;
+    if (from.year === opens.year && from.period === opens.period && (from.key ?? null) === key) return;
+    // The key a new return started under is used up once it is stored.
+    const { newKey: _started, newKeyFrom: _sampleCreatedAt, ...rest } = from;
+    this.st.target = { ...rest, year: opens.year, period: opens.period, key };
+    this.hooks.onRetarget?.(this.st.target, from);
   }
 
   /**
@@ -4896,7 +4925,7 @@ export class FormSession {
   }
 
   private refusalRow(error: ScreenFormError): string | null {
-    return bindError(error, this.rowIds.map((id) => ({ id, it: this.items.get(id)! })), (key) => this.keyIndex.get(key), false);
+    return bindError(error, this.messageItems(), (key) => this.keyIndex.get(key), false);
   }
 
   private refusalAction(errors: ScreenFormError[]): ToastAction | undefined {
@@ -5114,7 +5143,7 @@ export class FormSession {
     const token = this.token;
     s.periodInFlight = asked;
     this.periodWaiting = false;
-    bir.screen_form_sample_period(s.target.tin, s.target.formCode, JSON.parse(asked)).then(
+    bir.screen_form_sample_period(s.target.tin, s.target.formCode, JSON.parse(asked), s.target.start !== undefined).then(
       (r) => {
         if (s.periodInFlight === asked) s.periodInFlight = null;
         if (token !== this.token || this.disposed || asked !== this.st.periodAsked) return;
@@ -5161,7 +5190,7 @@ export class FormSession {
   private toPlaceholder(period: number, then: (() => void) | null) {
     const s = this.st;
     const token = this.token;
-    bir.screen_form_sample(s.target.tin, s.target.formCode).then(
+    bir.screen_form_sample(s.target.tin, s.target.formCode, s.target.start !== undefined).then(
       (r) => {
         if (token !== this.token || this.disposed || period !== this.st.periodToken) return;
         this.rebuild(r);
@@ -5759,16 +5788,50 @@ printFlush.run = () => {
   for (const session of live) session.syncForPrint();
 };
 
-/** Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item. */
-export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+/** "Schedule V" and "Schedule 5" are one section, as are "Schedule IIIA" and "Schedule 3.A". */
+function sectionName(kind: string, no: string): string {
+  const [, numeral, letter = ""] = /^([IVX]+|\d+)\.?([A-H]?)$/i.exec(no) || [null, no];
+  const n = ROMAN.indexOf(numeral.toUpperCase());
+  return `${kind} ${n > 0 ? n : numeral}${letter}`.toLowerCase();
+}
+
+/** The items a message that cites a page is about ("Page 4 Schedule V Item 10"): that section's on the page, else the page's; null when it cites none the form has. */
+function citedItems<T extends { it: SchemaItem; part?: string }>(message: string, items: T[]): T[] | null {
+  // 1702MX's attachments count their own pages: "Exempt Attachment Page 1".
+  const m = /(?<!Attachment )\bPage (\d+)\b,?((?:\s+(?:Part|Schedule) [\w.]+)*)/i.exec(message);
+  if (!m) return null;
+  const page = items.filter((x) => x.it.p === Number(m[1]));
+  const named = [...m[2].matchAll(/(Part|Schedule) (\w+(?:\.[A-Z])?)/gi)].pop();
+  const section = named && sectionName(named[1], named[2]);
+  // A page's part may carry both names: "Part V · Schedule 5 – Tax Credits". What follows the dash is its title.
+  const inSection = section ? page.filter((x) => {
+    const heading = (x.part || "").split(/\s[–—-]\s|\(/)[0];
+    return [...heading.matchAll(/(Part|Schedule) (\w+(?:\.[A-Z])?)/gi)].some((own) => sectionName(own[1], own[2]) === section);
+  }) : [];
+  return inSection.length ? inSection : page.length ? page : null;
+}
+
+/**
+ * Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item; a message that
+ * cites a page ("Page 4 Item 8") is looked for among that page's items only, as pages number their items anew. `part` is the item's
+ * part name.
+ */
+export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem; part?: string }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {
   const words = (t: string) => String(t).toLowerCase().match(/[a-z]{4,}/g) || [];
   let id: string | null | undefined = null;
   for (const k of e.keys || []) {
     id = idForKey(k);
     if (id) break;
   }
+  const cited = id ? null : citedItems(e.message, items);
+  if (cited) items = cited;
   if (!id) {
-    const m = /\bItem\s+0*(\d+[A-Z]?)\b/i.exec(e.message);
+    // The number that follows the page, not one a sentence starts with ("Item 39 must equal Page 4 Item 10" has two); the one
+    // before it when the page comes last ("Item #1 in Page 2 Part VI").
+    const number = /\bItem\s+#?0*(\d+[A-Z]?)\b/i;
+    const m = (cited ? number.exec(e.message.slice(e.message.search(/\bPage \d/i))) : null) ?? number.exec(e.message);
     if (m) {
       const hit = items.find((x) => String(x.it.no || "").replace(/^0+/, "").toUpperCase() === m[1].toUpperCase());
       if (hit) id = hit.id;

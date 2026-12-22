@@ -109,7 +109,8 @@ enum DateWriter {
     Nullable,
     /// The estate date's own writer handles blank parts.
     Estate,
-    /// The date identifies the return and cannot be edited.
+    /// The date identifies the return: a return without one takes it once
+    /// (`start_date`), then it cannot be edited.
     Identity,
 }
 
@@ -2035,9 +2036,6 @@ pub(super) fn waits(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
         .iter()
         .filter(|date| date.form == kind.form_code() && date.writer == DateWriter::Identity)
     {
-        for key in date.keys {
-            out.insert(key.to_string(), Value::from(DATE_FROM_NEW_RETURN));
-        }
         if let Some(why) = bir_core::forms::agent::field_map(kind, draft)
             .ok()
             .and_then(|map| partial_date(date.keys, &map))
@@ -2062,14 +2060,6 @@ pub(super) fn waits(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
         })
     };
     match kind.form_code() {
-        "2000OT" => {
-            // Item 1 is the return's identity (decision 10: matched by its
-            // exact date); a return opened without one says what sets it.
-            out.insert(
-                "frm2000OT:txtTransactionDate".into(),
-                Value::from(DATE_FROM_NEW_RETURN),
-            );
-        }
         // The older layout's FMV-basis boxes follow Schedule 1's amounts
         // (form_1606.rs / form_1706.rs `to_bir_field_map`).
         "1606" => {
@@ -2094,10 +2084,6 @@ pub(super) fn waits(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     }
     out
 }
-
-/// What a blank identity date waits for.
-pub(super) const DATE_FROM_NEW_RETURN: &str =
-    "Set by the date of transaction you start this return with (New return).";
 
 /// Validation messages that name the official program's item numbers,
 /// rewritten to the 2018 sheet's printed ones (maintainer decision D6,

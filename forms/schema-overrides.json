@@ -2406,7 +2406,7 @@
           ]
         },
         {
-          "n": "Other Selected ATC rows (attachment; the sheet prints five)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "no": "",
@@ -3753,7 +3753,7 @@
           ]
         },
         {
-          "n": "Other Selected ATC rows (attachment; the sheet prints five)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "no": "",
@@ -4443,7 +4443,7 @@
           "items": [
             {
               "no": "",
-              "l": "Seq. No. 1 to 10 (the attachment prints six rows; attach another sheet for rows 7 to 10)",
+              "l": "Seq. No. 1 to 10 (rows 7 to 10 print in the schedule's own table and continue on an extra page)",
               "grid": {
                 "cols": [
                   "TIN (Including Branch Code)",
@@ -5219,7 +5219,7 @@
           ]
         },
         {
-          "n": "Additional ATC rows (attachment; the sheet prints six)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "table": "frm1601EQ:txtAtcCd7"
@@ -5327,7 +5327,7 @@
     },
     "table:3:atcmore": {
       "no": "",
-      "label": "Other Selected ATCs – rows 7 to 30 (attachment; the sheet prints six)",
+      "label": "Added ATCs – rows 7 to 30 (they print in the form's own table and continue on an extra page)",
       "templates": [
         "frm1601EQ:txtAtcCd7",
         "frm1601EQ:txtTaxBase7",
@@ -8403,11 +8403,11 @@
           ]
         },
         {
-          "n": "Additional ATC rows (attachment; the sheet prints six)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "no": "",
-              "l": "Other Selected ATCs – rows 7 to 41 (attachment; the sheet prints six)",
+              "l": "Added ATCs – rows 7 to 41 (they print in the form's own table and continue on an extra page)",
               "grid": {
                 "cols": [
                   "ATC",

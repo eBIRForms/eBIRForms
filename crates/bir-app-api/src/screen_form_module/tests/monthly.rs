@@ -825,7 +825,7 @@ fn form_1600pt_and_1600vt_part_ii_rows_are_chosen_on_the_page() {
         let sixth = drawn_key(code, &atc(6)).unwrap();
         assert_eq!(
             sixth.part,
-            "Other Selected ATC rows (attachment; the sheet prints five)"
+            "Added ATC rows (they print in the form's own table and continue on an extra page)"
         );
         assert_eq!(sixth.no, "6");
         assert!(drawn_key(code, &atc(rows)).is_some());
