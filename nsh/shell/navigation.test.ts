@@ -118,6 +118,24 @@ test("a page that reports it shows the saved return (retarget) settles the amend
   expect(target().mode).toBe("amend");
 });
 
+test("a return its new date moved opens there from Back, Forward and Recent", () => {
+  const juana = twoTaxpayers();
+  const tin = juana.branches[0].tin;
+  app.go("home");
+  app.openReturn({ tin, code: "2552", year: 2026, period: 3, returnKey: 315 });
+  app.go("calendar");
+  app.openReturn({ tin, code: "2552", year: 2026, period: 3, returnKey: 315 });
+  const old = target();
+  const moved = { tin, formCode: "2552", year: 2026, period: 5, key: 502, mode: "return" as const };
+  app.retarget(moved, old);
+  expect(target().key).toBe(502);
+  expect(app.recent().filter((r) => r.code === "2552").map((r) => [r.period, r.returnKey])).toEqual([[5, 502]]);
+  app.back();
+  app.back();
+  expect(app.view()).toBe("form");
+  expect(target()).toMatchObject({ year: 2026, period: 5, key: 502, mode: "return" });
+});
+
 test("a move waits for the screens' beforeLeave hooks, in order, and a screen that goes takes its hook away", async () => {
   twoTaxpayers();
   app.go("home");
