@@ -39,7 +39,7 @@ function FormView(props: { target: FormTarget }) {
       start={props.target.start}
       openParts={props.target.openParts}
       onClose={() => app.back()}
-      onOpenReturn={(t) => app.retarget(t)}
+      onOpenReturn={(t, moved) => app.retarget(t, moved)}
       onOpenProfile={(section, year) => app.go("profile", { edit: section, year, fromForm: true })}
       onSaved={(t) => app.bumpRecent({ tin: t.tin, code: t.formCode, year: t.year, period: t.period, returnKey: t.key })}
       toast={(message, o) => app.toast(message, o?.icon, o?.action)}

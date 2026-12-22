@@ -226,6 +226,8 @@ export interface ScreenFormExisting {
 }
 export interface ScreenFormSamplePeriod {
     complete: boolean;
+    /** New return's date is one the form's own item 1 check refuses: its message. */
+    refused?: string;
     /** A stored return of the form already has this period. */
     existing?: ScreenFormExisting;
     /** No stored return: a fresh sample built for exactly this period. */
@@ -292,8 +294,8 @@ export interface ScreenFormSaved {
     /** A Form library sample: false when its period already has a stored return (nothing saved; `existing` and `opens` are the offer). */
     saved?: boolean;
     existing?: ScreenFormExisting;
-    /** A saved sample: open the return it became with these (`screen_form_open`'s year, period and key). */
-    opens?: { year: number; period: number; key: number | null };
+    /** What opens the saved return now (`screen_form_open`'s year, period and key): the return a sample became, or a Draft its item 1 date names, which moves with that date; null for every other return. */
+    opens?: { year: number; period: number; key: number | null } | null;
     id?: number;
     status?: ScreenFormStatus;
     stored_period?: number | null;
@@ -303,14 +305,14 @@ export function screen_form_schema(form_code: string): object;
 export function screen_forms_index(): ScreenFormIndexEntry[];
 /** `key`: the exact stored return (a transaction's MMDD, 2553's quarter; gone, the open fails), else the latest of the period. `new_key`: no stored return, a new one started under that key (the typed date); `new_key_from`: the sample the host offered `new_key` for (its `created_at`). */
 export function screen_form_open(tin: string, form_code: string, year: number, period: number, key?: number | null, new_key?: number | null, new_key_from?: string | null): Promise<ScreenFormOpened>;
-/** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. */
-export function screen_form_sample(tin: string, form_code: string): Promise<ScreenFormOpened>;
-/** A sample's typed period parts (key -> value), or New return's answer (`{date: "MM/DD/YYYY"}`, `{year, month}` or `{year, quarter}`): incomplete, an existing stored return, or a fresh sample for that period. */
+/** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. `started`: New return starts it, with the template's or the last return's answers. */
+export function screen_form_sample(tin: string, form_code: string, started?: boolean): Promise<ScreenFormOpened>;
+/** A sample's typed period parts (key -> value), or New return's answer (`{date: "MM/DD/YYYY"}`, `{year, month}` or `{year, quarter}`): incomplete, refused, an existing stored return, or a fresh sample for that period. `started`: New return starts it, with the template's or the last return's answers. */
 /** A NEW amended return copied from a stored one that reached BIR; nothing is stored until it is saved. The filed version is kept in this return's history. */
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>): Promise<ScreenFormSamplePeriod>;
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */
@@ -3718,6 +3720,7 @@ fn open_screen_form(
         .collect();
     let kind = kind_of(arguments.string(1)?)?;
     let code = kind.form_code();
+    let started = sample && started_argument(arguments, 2);
     let (year, period) = if sample {
         // A placeholder period: the sample is rebuilt for the one its filer
         // completes, and holds every period-derived box until then.
@@ -3879,6 +3882,9 @@ fn open_screen_form(
             if !sample && draft["id"].is_null() {
                 carry_forward::carry_into(db, kind, &tin, year, period, &mut draft);
             }
+            if started {
+                carry_into_started(db, kind, &tin, year, period, &mut draft);
+            }
             // A stored Draft follows the tax profile in every box the filer did
             // not edit on it, saved quietly; the page says what changed.
             // Never in the way of opening it: a follow or save that fails leaves
@@ -3913,13 +3919,14 @@ fn open_screen_form(
             }
             let followed = followed.unwrap_or_default();
             let build = if sample {
-                let period = page_period(code, 2).map_err(host_error)?;
-                Some(SampleBuild {
-                    other: Some(
-                        load_draft(db, kind, &profile, year + 1, period, true, None)
-                            .map_err(host_error)?,
-                    ),
-                })
+                let other_period = page_period(code, 2).map_err(host_error)?;
+                let mut other = load_draft(db, kind, &profile, year + 1, other_period, true, None)
+                    .map_err(host_error)?;
+                // The same answers in both: only what follows the period differs.
+                if started {
+                    carry_into_started(db, kind, &tin, year, period, &mut other);
+                }
+                Some(SampleBuild { other: Some(other) })
             } else {
                 None
             };
@@ -3950,6 +3957,14 @@ fn open_screen_form(
                 consumed,
             ))
         })?;
+    let known = Known {
+        checked,
+        open_item_1: if sample {
+            Vec::new()
+        } else {
+            with_database(|db| Ok(start_date::open_item_1(db, kind, &draft)))?
+        },
+    };
     // The tax facts this return reads that are not set (decision 3), and
     // the "Save to profile?" answers already remembered for its taxpayer
     // and year (Q1·a): read apart from the open above, and never in the
@@ -4007,7 +4022,7 @@ fn open_screen_form(
     };
     Ok(async move {
         let mut opened = on_large_stack(move || {
-            opened_json(kind, year, period, draft, from_profile, build, checked)
+            opened_json(kind, year, period, draft, from_profile, build, known)
         })
         .and_then(|result| result)
         .map_err(host_error)?;
@@ -4261,6 +4276,15 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     keys
 }
 
+/// What the database says about a return before its page is built.
+#[derive(Default)]
+struct Known {
+    /// The 1604E rows the filer marked checked (D5).
+    checked: BTreeSet<String>,
+    /// Item 1's boxes, where its date is typed ([`start_date::open_item_1`]).
+    open_item_1: Vec<String>,
+}
+
 /// What `screen_form_open`, `screen_form_sample` and a rebuilt sample answer.
 fn opened_json(
     kind: AgentFormKind,
@@ -4269,9 +4293,13 @@ fn opened_json(
     mut draft: Value,
     from_profile: Value,
     sample: Option<SampleBuild>,
-    checked: BTreeSet<String>,
+    known: Known,
 ) -> Result<Value, String> {
     let code = kind.form_code();
+    let Known {
+        checked,
+        open_item_1,
+    } = known;
     // What a stored 1702RT draft held in items 40, 41, 42 and 57 before
     // opening recomputed them (maintainer decisions (pre-2020 MCIT is 2% of
     // gross; pre-2020 1702RT computed like BIR); `finish` marks
@@ -4313,11 +4341,9 @@ fn opened_json(
         }
     }
     agent::draft_locks(kind, &draft, &mut locks);
-    // A Draft without its own date takes it in item 1.
-    if sample.is_none() {
-        for key in start_date::open_item_1(kind, &draft) {
-            locks.remove(&key);
-        }
+    // The date that names a Draft is typed in its item 1 (start_date.rs).
+    for key in open_item_1 {
+        locks.remove(&key);
     }
     let profile = agent::profile_keys(kind, &from_profile);
     let profile_edit = agent::profile_edit_keys(kind, &from_profile);
@@ -4495,6 +4521,32 @@ fn opened_json(
     }))
 }
 
+/// Whether a sample is a return New return starts, not a Form library's blank
+/// one: it begins with the template's or the last return's answers.
+fn started_argument(arguments: &HostArguments, at: usize) -> bool {
+    arguments
+        .get(at)
+        .is_some_and(|started| to_json(started) == Value::Bool(true))
+}
+
+/// [`carry_forward::carry_into`] for a return New return starts. An
+/// entry-numbered form's last return is the latest entry of the year.
+fn carry_into_started(
+    db: &Database,
+    kind: AgentFormKind,
+    tin: &str,
+    year: u16,
+    period: u8,
+    draft: &mut Value,
+) {
+    let period = if NUMBERED_FORMS.contains(&kind.form_code()) {
+        u8::MAX
+    } else {
+        period
+    };
+    carry_forward::carry_into(db, kind, tin, year, period, draft);
+}
+
 /// A sample's filer typed period parts (key -> value). While the period is
 /// incomplete the answer is `{complete: false}`. Complete, it is either
 /// `existing` (this taxpayer already has a stored return of the form for
@@ -4517,13 +4569,16 @@ fn screen_form_sample_period(
         _ => return Err(host_error("parts must be an object of key -> value")),
     };
     let parts = sample_period_parts(kind);
+    let started = started_argument(arguments, 3);
+    let asked_a_date = typed.contains_key("date");
     let typed = start_date::period_parts(code, &parts, &typed).unwrap_or(typed);
     let raw_parts = typed.clone();
     let typed = read_typed_period(code, &parts, &typed);
     enum Answer {
         Incomplete,
         Existing(Value, Value),
-        Fresh(Value, u16, u8, Value),
+        Refused(String),
+        Fresh(Value, u16, u8, Value, Vec<(&'static str, Value)>),
     }
     let answer = match complete_period(kind, &parts, &typed) {
         None => Answer::Incomplete,
@@ -4545,6 +4600,9 @@ fn screen_form_sample_period(
                     mark_trigger_date(kind, &mut draft, key);
                 }
             }
+            if started {
+                carry_into_started(db, kind, &tin, year, period, &mut draft);
+            }
             agent::compute(kind, &mut draft).map_err(host_error)?;
             // A per-transaction form numbered by entry, not by date, cannot
             // match a typed date to a stored return.
@@ -4561,6 +4619,15 @@ fn screen_form_sample_period(
             } else {
                 stored_for_period(db, kind, &draft).map_err(host_error)?
             };
+            // New return starts no return on a date its form refuses.
+            let refused = if asked_a_date && stored.is_none() {
+                start_date::date_refusal(kind, &parts, &draft).map_err(host_error)?
+            } else {
+                None
+            };
+            if let Some(why) = refused {
+                return Ok(Answer::Refused(why));
+            }
             Ok(match stored {
                 // Opened by its own stored key: exactly the return matched.
                 Some(stored) => Answer::Existing(
@@ -4604,7 +4671,12 @@ fn screen_form_sample_period(
                             "new_key_from": issued_from,
                         })
                     };
-                    Answer::Fresh(draft, year, period, opens)
+                    let carried = if started {
+                        carry_forward::open_fields(db, kind, &tin, &draft).to_vec()
+                    } else {
+                        Vec::new()
+                    };
+                    Answer::Fresh(draft, year, period, opens, carried)
                 }
             })
         })?,
@@ -4612,12 +4684,13 @@ fn screen_form_sample_period(
     Ok(async move {
         let answer = match answer {
             Answer::Incomplete => json!({ "complete": false }),
+            Answer::Refused(why) => json!({ "complete": false, "refused": why }),
             Answer::Existing(existing, opens) => json!({
                 "complete": true,
                 "existing": existing,
                 "opens": opens,
             }),
-            Answer::Fresh(draft, year, period, opens) => {
+            Answer::Fresh(draft, year, period, opens, carried) => {
                 let build = SampleBuild { other: None };
                 let from_profile = draft.clone();
                 let mut sample = on_large_stack(move || {
@@ -4628,7 +4701,7 @@ fn screen_form_sample_period(
                         draft,
                         from_profile,
                         Some(build),
-                        BTreeSet::new(),
+                        Known::default(),
                     )
                 })
                 .and_then(|result| result)
@@ -4642,6 +4715,9 @@ fn screen_form_sample_period(
                     if let (true, Some(value)) = (empty || unbound, raw_parts.get(&key)) {
                         sample["values"][&key] = value.clone();
                     }
+                }
+                for (field, value) in carried {
+                    sample[field] = value;
                 }
                 json!({
                     "complete": true,
@@ -5747,7 +5823,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // written without it (added_rows.rs).
     let mut edits = edits;
     let opened_item_1 = if editable && sample.is_none() && amendment.is_none() {
-        start_date::open_item_1(kind, &draft)
+        with_database(|db| Ok(start_date::open_item_1(db, kind, &draft)))?
     } else {
         Vec::new()
     };
@@ -5840,14 +5916,8 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // PR 11: an excise return's penalties kept as entered, then computed),
     // each with its note; `null` opens the box. bir-core's, as the open's.
     let mut relocks = agent::live_locks(kind, &draft);
-    let still_open = start_date::open_item_1(kind, &draft);
     for key in opened_item_1 {
-        let lock = if still_open.contains(&key) {
-            Value::Null
-        } else {
-            json!(agent::Lock::Identity.reason())
-        };
-        relocks.insert(key, lock);
+        relocks.insert(key, Value::Null);
     }
     let mut relock_notes: Map<String, Value> = relocks
         .iter()
@@ -7505,10 +7575,16 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
         }
     })?;
     let status = agent::identity(kind, &draft).map_err(host_error)?.status;
+    let moves = with_database(|db| Ok(!start_date::open_item_1(db, kind, &draft).is_empty()))?;
     Ok(json(json!({
         "id": id,
         "status": status_name(&status),
         "stored_period": stored_period(kind, &draft),
+        "opens": if moves {
+            opens_for(kind, &draft).map_err(host_error)?
+        } else {
+            Value::Null
+        },
         "draft": draft,
     })))
 }
@@ -7989,7 +8065,7 @@ fn screen_form_amend(
                 amended,
                 from_profile,
                 None,
-                BTreeSet::new(),
+                Known::default(),
             )
         })
         .and_then(|result| result)
@@ -8064,7 +8140,7 @@ fn screen_form_filed_original(
                 draft,
                 from_profile,
                 None,
-                BTreeSet::new(),
+                Known::default(),
             )
         })
         .and_then(|result| result)
@@ -20988,7 +21064,7 @@ mod tests {
                     continue;
                 }
                 // The return's own date is of its own year (tests/start_date.rs).
-                if super::start_date::open_item_1(kind, &opened["draft"])
+                if start_date::start_date_opens(kind, &opened["draft"])
                     .iter()
                     .any(|key| key == month)
                 {

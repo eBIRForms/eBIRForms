@@ -167,6 +167,22 @@ test("a message that cites a page binds on that page, in the part or schedule it
   expect(i1701("Page 4 Part IX Item 11 must be equal to Item 23 on Page 2 Part V Schedule 3.A")).toEqual(["Part IX", "11", 4]);
 });
 
+test("a message that names a schedule lands in it, on a part that carries both names and on an item written with #", async () => {
+  const schema = (await bir.screen_form_schema("1701")) as FormSchema;
+  const items = schema.parts.flatMap((p, pi) => p.items.map((it, ii) => ({ id: `${pi}:${ii}`, it, part: p.n })));
+  const on = (message: string) => items.find((x) => x.id === bindError({ field: "x", message, keys: [] }, items, () => undefined))!;
+  for (const [message, schedule, no] of [
+    ["Please complete details in Page 3 Schedule 5 Item #1.", "Schedule 5", "1"],
+    ["Please complete details in Page 3 Schedule 5 Item #2.", "Schedule 5", "2"],
+    ["Page 3 Part V Schedule 6 Item 3", "Schedule 6", "3"],
+  ]) {
+    const hit = on(message);
+    expect(hit.part).toContain(`· ${schedule} `);
+    expect(hit.it.no).toBe(no);
+    expect(hit.it.p).toBe(3);
+  }
+});
+
 test("touched-only errors: a message shows after its row was left, all of them after Check", async () => {
   // A return never saved (Q1 is saved by the tests above, and a stored return's opening messages show at once: F9-1).
   const s = await opened({ ...Q1, period: 4 });

@@ -1,7 +1,7 @@
 //! How New return starts a return whose period is not the year's month or
 //! quarter list: what it asks ([`ask`]), what the answer writes
-//! ([`period_parts`]), and the date a return saved without one still takes
-//! in its item 1 ([`write_item_1`]).
+//! ([`period_parts`]), and the date that names a Draft, typed in its item
+//! 1 ([`write_item_1`]).
 
 use bir_core::db::Database;
 use bir_core::forms::FilingStatus;
@@ -9,9 +9,9 @@ use bir_core::forms::agent::{self, AgentFormKind};
 use serde_json::{Map, Value, json};
 
 use super::{
-    PeriodPart, TypedPeriod, created_at, field_length, mark_trigger_date, read_typed_period,
-    rows_as_needed::DATE_ERROR, sample_period_parts, stored_for_period, values_json,
-    write_typed_period,
+    PeriodPart, TypedPeriod, created_at, field_length, filed_original, mark_trigger_date,
+    read_typed_period, rows_as_needed::DATE_ERROR, sample_period_parts, stored_for_period,
+    values_json, write_typed_period,
 };
 
 /// What New return asks before it opens each form that is not one return a
@@ -21,18 +21,18 @@ use super::{
 /// opens and asks for its own.
 const ASKS: [(&str, &str, &str); 14] = [
     ("0605", "form", ""),
-    ("1606", "date", "Date of transaction"),
-    ("1706", "date", "Date of transaction"),
-    ("1707", "date", "Date of transaction"),
-    ("1800", "date", "Date of donation"),
-    ("1801", "date", "Date of death"),
+    ("1606", "date", "Date of Transaction"),
+    ("1706", "date", "Date of Transaction"),
+    ("1707", "date", "Date of Transaction"),
+    ("1800", "date", "Date of Donation"),
+    ("1801", "date", "Date of Death"),
     ("2000", "month", "Month"),
-    ("2000OT", "date", "Date of transaction"),
-    ("2200AN", "date", "Date of removal"),
-    ("2200C", "date", "Date of removal"),
-    ("2200S", "date", "Date of removal"),
+    ("2000OT", "date", "Date of Transaction"),
+    ("2200AN", "date", "Date of Removal"),
+    ("2200C", "date", "Date of Removal"),
+    ("2200S", "date", "Date of Removal"),
     ("2307", "form", ""),
-    ("2552", "date", "Date of transaction"),
+    ("2552", "date", "Date of Transaction or Date of Listing"),
     ("2553", "quarter", "Quarter"),
 ];
 
@@ -56,7 +56,11 @@ pub(super) fn period_parts(
     let answer = if let Some(date) = typed.get("date") {
         let whole = [("date".to_string(), PeriodPart::Date)];
         let date = Map::from_iter([("date".to_string(), date.clone())]);
-        read_typed_period(code, &whole, &date)
+        let day = read_typed_period(code, &whole, &date);
+        if real_day(&day).is_none() {
+            return Some(Map::new());
+        }
+        day
     } else {
         TypedPeriod {
             year: Some(u16::try_from(number("year")?).ok()?),
@@ -68,7 +72,7 @@ pub(super) fn period_parts(
     Some(boxes_of(code, parts, &answer))
 }
 
-fn boxes_of(
+pub(super) fn boxes_of(
     code: &str,
     parts: &[(String, PeriodPart)],
     period: &TypedPeriod,
@@ -94,31 +98,60 @@ fn boxes_of(
         .collect()
 }
 
-/// The forms whose item 1 date names the return and is locked once it holds
-/// one the filer gave.
-const DATED_BY_ITEM_1: [&str; 4] = ["2000OT", "2200AN", "2200S", "2552"];
+/// The forms whose item 1 date names the return: typing another one moves
+/// the return to that day.
+const DATED_BY_ITEM_1: [&str; 5] = ["2000OT", "2200AN", "2200C", "2200S", "2552"];
 
-/// Item 1's boxes while the filer has given this Draft no date: open, so the
-/// date can be typed there. Empty for every other return.
-pub(super) fn open_item_1(kind: AgentFormKind, draft: &Value) -> Vec<String> {
-    let code = kind.form_code();
-    if !DATED_BY_ITEM_1.contains(&code)
+/// Item 1's boxes while the return is a Draft: open, so its date can be
+/// typed or put right there. Empty for every other return, and for an
+/// amended one, which keeps the date its filed version has.
+pub(super) fn open_item_1(db: &Database, kind: AgentFormKind, draft: &Value) -> Vec<String> {
+    let amended = || match filed_original(db, kind, draft) {
+        Ok(original) => !original.is_null(),
+        Err(error) => {
+            tracing::warn!("reading the return's filed version failed: {error}");
+            true
+        }
+    };
+    if !DATED_BY_ITEM_1.contains(&kind.form_code())
         || !agent::identity(kind, draft).is_ok_and(|id| id.status == FilingStatus::Draft)
+        || amended()
     {
         return Vec::new();
     }
-    let parts = sample_period_parts(kind);
-    let undated = if code.starts_with("2200") {
+    sample_period_parts(kind)
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect()
+}
+
+/// Whether the filer has given `draft` no date yet.
+fn undated(kind: AgentFormKind, parts: &[(String, PeriodPart)], draft: &Value) -> bool {
+    if kind.form_code().starts_with("2200") {
         // Its day is filled in by the app until the filer types one.
         draft["trigger_date_model"] == true && draft["trigger_date_entered"] != true
     } else {
-        day_of(kind, &parts, draft).is_none()
-    };
-    if undated {
-        parts.into_iter().map(|(key, _)| key).collect()
-    } else {
-        Vec::new()
+        day_of(kind, parts, draft).is_none()
     }
+}
+
+/// What the form's own check says about the date in item 1 of `draft` (a day
+/// after today, a year the form is not for); `None` when it takes the date.
+pub(super) fn date_refusal(
+    kind: AgentFormKind,
+    parts: &[(String, PeriodPart)],
+    draft: &Value,
+) -> Result<Option<String>, String> {
+    let mut checked = draft.clone();
+    let errors = agent::validate(kind, &mut checked)?;
+    Ok(errors
+        .into_iter()
+        .find(|(field, _)| {
+            agent::error_keys(kind, field)
+                .iter()
+                .any(|key| parts.iter().any(|(part, _)| part == key))
+        })
+        .map(|(_, message)| message.trim().to_string()))
 }
 
 /// The calendar day the return's own period boxes hold.
@@ -144,9 +177,10 @@ fn real_day(period: &TypedPeriod) -> Option<chrono::NaiveDate> {
 }
 
 /// Take the date typed in an open item 1 ([`open_item_1`]) out of `edits` and
-/// into `draft`, which becomes that day's return. Answers the boxes it
-/// refuses, each with the reason: no real day, another year (its facts are
-/// that year's), or a day whose return is already saved.
+/// into `draft`, which becomes that day's return with every other answer it
+/// has. Answers the boxes it refuses, each with the reason: no real day,
+/// another year (its facts are that year's), a day whose return is already
+/// saved, or a date the form's own check refuses ([`date_refusal`]).
 pub(super) fn write_item_1(
     db: &Database,
     kind: AgentFormKind,
@@ -154,7 +188,7 @@ pub(super) fn write_item_1(
     edits: &mut Map<String, Value>,
 ) -> Result<Map<String, Value>, String> {
     let code = kind.form_code();
-    let open = open_item_1(kind, draft);
+    let open = open_item_1(db, kind, draft);
     let typed: Map<String, Value> = edits
         .iter()
         .filter(|(key, _)| open.contains(key))
@@ -164,20 +198,23 @@ pub(super) fn write_item_1(
         return Ok(Map::new());
     }
     edits.retain(|key, _| !typed.contains_key(key));
-    if typed
+    let parts = sample_period_parts(kind);
+    let no_date_yet = undated(kind, &parts, draft);
+    let blank = typed
         .values()
-        .all(|value| value.as_str().is_some_and(|text| text.trim().is_empty()))
-    {
+        .all(|value| value.as_str().is_some_and(|text| text.trim().is_empty()));
+    if blank && no_date_yet {
         return Ok(Map::new());
     }
-    let parts = sample_period_parts(kind);
     let mut shown = values_json(kind, draft)?;
     let boxes = shown.as_object_mut().ok_or("the return shows no boxes")?;
     boxes.extend(typed.clone());
     let period = read_typed_period(code, &parts, boxes);
     // One date: beside parts the app filled in, only all of it typed counts.
-    let whole = parts.iter().all(|(key, _)| typed.contains_key(key))
-        || day_of(kind, &parts, draft).is_none();
+    let whole = !blank
+        && (!no_date_yet
+            || parts.iter().all(|(key, _)| typed.contains_key(key))
+            || day_of(kind, &parts, draft).is_none());
     let year = agent::identity(kind, draft)?.taxable_year;
     let refuse = |why: String| {
         // One date, one message: on its first box, as every split date's.
@@ -202,10 +239,15 @@ pub(super) fn write_item_1(
     if let Some(stored) = stored_for_period(db, kind, &dated)?
         && (stored["id"].is_null() || stored["id"] != draft["id"])
     {
+        // A month's return is in the way of every day of it: its own day is named.
+        let day = day_of(kind, &parts, &stored).unwrap_or(day);
         return refuse(format!(
             "A {code} return for {} is already saved. Open that one, or type another date.",
             day.format("%m/%d/%Y")
         ));
+    }
+    if let Some(why) = date_refusal(kind, &parts, &dated)? {
+        return refuse(why);
     }
     for (key, _) in &parts {
         mark_trigger_date(kind, &mut dated, key);
@@ -214,8 +256,8 @@ pub(super) fn write_item_1(
     Ok(Map::new())
 }
 
-/// Whether `draft`, dated now, is the stored Draft `id` that had no date: a
-/// save moves that row to its day.
+/// Whether `draft` is the stored Draft `id` whose item 1 date names it: a save
+/// moves that row to the day it holds now.
 pub(super) fn dates_the_stored_draft(
     db: &Database,
     kind: AgentFormKind,
@@ -232,5 +274,5 @@ pub(super) fn dates_the_stored_draft(
     Ok(created_at(&stored).is_some()
         && created_at(&stored) == created_at(draft)
         && stored["tin"] == draft["tin"]
-        && !open_item_1(kind, &stored).is_empty())
+        && !open_item_1(db, kind, &stored).is_empty())
 }

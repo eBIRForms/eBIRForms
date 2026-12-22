@@ -1008,6 +1008,8 @@ export interface ScreenFormExisting {
 }
 export interface ScreenFormSamplePeriod {
     complete: boolean;
+    /** New return's date is one the form's own item 1 check refuses: its message. */
+    refused?: string;
     /** A stored return of the form already has this period. */
     existing?: ScreenFormExisting;
     /** No stored return: a fresh sample built for exactly this period. */
@@ -1074,8 +1076,8 @@ export interface ScreenFormSaved {
     /** A Form library sample: false when its period already has a stored return (nothing saved; `existing` and `opens` are the offer). */
     saved?: boolean;
     existing?: ScreenFormExisting;
-    /** A saved sample: open the return it became with these (`screen_form_open`'s year, period and key). */
-    opens?: { year: number; period: number; key: number | null };
+    /** What opens the saved return now (`screen_form_open`'s year, period and key): the return a sample became, or a Draft its item 1 date names, which moves with that date; null for every other return. */
+    opens?: { year: number; period: number; key: number | null } | null;
     id?: number;
     status?: ScreenFormStatus;
     stored_period?: number | null;
@@ -1085,14 +1087,14 @@ export function screen_form_schema(form_code: string): object;
 export function screen_forms_index(): ScreenFormIndexEntry[];
 /** `key`: the exact stored return (a transaction's MMDD, 2553's quarter; gone, the open fails), else the latest of the period. `new_key`: no stored return, a new one started under that key (the typed date); `new_key_from`: the sample the host offered `new_key` for (its `created_at`). */
 export function screen_form_open(tin: string, form_code: string, year: number, period: number, key?: number | null, new_key?: number | null, new_key_from?: string | null): Promise<ScreenFormOpened>;
-/** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. */
-export function screen_form_sample(tin: string, form_code: string): Promise<ScreenFormOpened>;
-/** A sample's typed period parts (key -> value), or New return's answer (`{date: "MM/DD/YYYY"}`, `{year, month}` or `{year, quarter}`): incomplete, an existing stored return, or a fresh sample for that period. */
+/** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. `started`: New return starts it, with the template's or the last return's answers. */
+export function screen_form_sample(tin: string, form_code: string, started?: boolean): Promise<ScreenFormOpened>;
+/** A sample's typed period parts (key -> value), or New return's answer (`{date: "MM/DD/YYYY"}`, `{year, month}` or `{year, quarter}`): incomplete, refused, an existing stored return, or a fresh sample for that period. `started`: New return starts it, with the template's or the last return's answers. */
 /** A NEW amended return copied from a stored one that reached BIR; nothing is stored until it is saved. The filed version is kept in this return's history. */
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>): Promise<ScreenFormSamplePeriod>;
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */

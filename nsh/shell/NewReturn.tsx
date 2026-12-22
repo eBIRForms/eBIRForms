@@ -104,44 +104,49 @@ export function NewReturn() {
           </View>
         </View>
       </If>
-      <View class="flex-row flex-wrap items-center justify-between gap-2 border-t border-border px-5 pt-3 pb-4">
-        <View class="flex-row items-center gap-2">
-          <If when={asks()?.what === "date"}>
-            <Text variant="meta" tone="fg2">{asks()?.label ?? ""}</Text>
-            <Each of={[code()]} key={(c) => c}>
-              {() => (
-                <DateField
-                  testID="new-return-date"
-                  accessibilityLabel={asks()?.label ?? "Date"}
-                  width={160}
-                  value={app.newReturn().date}
-                  onChange={app.pickNewReturnDate}
-                  onSubmit={open}
-                />
-              )}
-            </Each>
-          </If>
-          <If when={asks()?.what === "form"}>
-            <Text testID="new-return-asks-later" variant="meta" tone="fg2">The form asks for its period.</Text>
-          </If>
-          <If when={asks()?.what !== "date" && asks()?.what !== "form"}>
-            <Dropdown
-              testID="new-return-period"
-              label="Period"
-              width={160}
-              options={options().map((o) => ({ value: String(o.value), label: o.label }))}
-              value={String(period())}
-              onChange={(v) => app.pickNewReturnPeriod(Number(v))}
-            />
-          </If>
-          <If when={hasTemplate()} else={<Chip testID="new-return-no-template" label="No template" />}>
-            <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />
-          </If>
+      <View class="gap-2 border-t border-border px-5 pt-3 pb-4">
+        <View class="flex-row flex-wrap items-center justify-between gap-2">
+          <View class="flex-row items-center gap-2">
+            <If when={asks()?.what === "date"}>
+              <Text variant="meta" tone="fg2">{asks()?.label ?? ""}</Text>
+              <Each of={[code()]} key={(c) => c}>
+                {() => (
+                  <DateField
+                    testID="new-return-date"
+                    accessibilityLabel={asks()?.label ?? "Date"}
+                    width={160}
+                    value={app.newReturn().date}
+                    onChange={app.pickNewReturnDate}
+                    onSubmit={open}
+                  />
+                )}
+              </Each>
+            </If>
+            <If when={asks()?.what === "form"}>
+              <Text testID="new-return-asks-later" variant="meta" tone="fg2">The form asks for its period.</Text>
+            </If>
+            <If when={asks()?.what !== "date" && asks()?.what !== "form"}>
+              <Dropdown
+                testID="new-return-period"
+                label="Period"
+                width={160}
+                options={options().map((o) => ({ value: String(o.value), label: o.label }))}
+                value={String(period())}
+                onChange={(v) => app.pickNewReturnPeriod(Number(v))}
+              />
+            </If>
+            <If when={hasTemplate()} else={<Chip testID="new-return-no-template" label="No template" />}>
+              <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />
+            </If>
+          </View>
+          <View class="flex-row gap-2">
+            <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
+            <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
+          </View>
         </View>
-        <View class="flex-row gap-2">
-          <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
-          <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
-        </View>
+        <If when={app.newReturn().refused}>
+          <Text testID="new-return-refused" variant="meta" tone="danger">{app.newReturn().refused}</Text>
+        </If>
       </View>
     </Dialog>
   );

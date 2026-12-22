@@ -548,9 +548,9 @@ fn pr9_2000ot_item_16_shows_the_atcs_rate() {
 
 /// 2000OT's item 1 is the return's identity, bound to /transaction_date
 /// (decision 10): a return opened without a date takes it in the box, and
-/// one started for a date shows it, locked.
+/// one started for a date shows it there, open while it is a Draft.
 #[test]
-fn pr9_2000ot_item_1_date_is_typed_once() {
+fn pr9_2000ot_item_1_shows_the_date_the_return_started_for() {
     setup();
     let key = "frm2000OT:txtTransactionDate";
     let blank = open("2000OT", 1);
@@ -574,7 +574,7 @@ fn pr9_2000ot_item_1_date_is_typed_once() {
     let started = open_from("2000OT", &opens);
     assert_eq!(started["values"][key], "10/15/2026");
     assert_eq!(started["draft"]["transaction_date"], "10/15/2026");
-    assert!(started["locks"][key].is_string());
+    assert_eq!(started["locks"][key], Value::Null, "put right in the box");
 }
 
 // ------------------------------------------------------------ 1606, 1706
@@ -2998,12 +2998,11 @@ fn pr3_1600wp_from_day_can_advance_when_to_is_derived() {
     assert_eq!(advanced["values"][to_day], "15");
 }
 
-/// Decision 6 (2552): once given, its item 1 date is the return's identity —
-/// every write is refused by the identity lock, so refuse_dates skips it: an
-/// impossible date gets the lock's reason, never a date sentence that would
-/// pre-empt it.
+/// 2552's item 1 date is the return's identity, open while it is a Draft: an
+/// impossible date is refused once, on its first box, and the return keeps
+/// the day it has; another day moves it.
 #[test]
-fn pr9_2552_item_1_date_is_the_identity_lock_not_a_date_check() {
+fn pr9_2552_item_1_refuses_an_impossible_date_once() {
     setup();
     let started = sample_period(TIN, "2552", json!({"date": "05/02/2026"}));
     save("2552", &started["sample"]["draft"]);
@@ -3014,20 +3013,25 @@ fn pr9_2552_item_1_date_is_the_identity_lock_not_a_date_check() {
         .find(|(code, _, _)| *code == "2552")
         .unwrap()
         .2;
-    for bad in [
+    let refused = fill(
+        "2552",
+        &opened["draft"],
         json!({ keys[0]: "02", keys[1]: "30", keys[2]: "2026" }),
-        json!({ keys[0]: "03", keys[1]: "15", keys[2]: "2026" }),
-    ] {
-        let refused = fill("2552", &opened["draft"], bad);
-        for key in keys {
-            let reason = refused["rejected"][key].as_str().unwrap_or("");
-            assert!(
-                reason.contains("picks which return this is"),
-                "2552 {key}: {reason}"
-            );
-            assert_ne!(reason, rows_as_needed::DATE_ERROR);
-        }
+    );
+    assert_eq!(
+        refused["rejected"],
+        json!({ keys[0]: rows_as_needed::DATE_ERROR })
+    );
+    for key in keys {
+        assert_eq!(refused["values"][key], opened["values"][key], "{key}");
     }
+    let moved = fill(
+        "2552",
+        &opened["draft"],
+        json!({ keys[0]: "03", keys[1]: "15", keys[2]: "2026" }),
+    );
+    assert_eq!(moved["rejected"], json!({}));
+    assert_eq!(moved["values"][keys[1]], "15");
 }
 
 /// Lesson 13 and 6 on the one-date boxes: a stored draft from pr0b-push

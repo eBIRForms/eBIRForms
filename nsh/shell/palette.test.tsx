@@ -132,7 +132,8 @@ test("desktop: the start-a-return dialog lists the year's forms, period, templat
 }, 60_000);
 
 test("desktop: a form with one return per date asks the dialog for it, and the same date opens the saved return", async () => {
-  const DAY = `03/15/${new Date().getFullYear()}`;
+  // A day that has come, whatever the day of the year.
+  const DAY = `01/01/${new Date().getFullYear()}`;
   const app = await open(ENTRY, { ...WIDE, ...asking({ forms: ["0605", "2552", "2553"] }) });
   await app.waitFor("id:sidebar");
   const ask = async (code: string) => {
@@ -144,10 +145,19 @@ test("desktop: a form with one return per date asks the dialog for it, and the s
     await app.waitFor("id:new-return");
   };
   await ask("2552");
-  expect(app.texts()).toContain("Date of transaction");
+  expect(app.texts()).toContain("Date of Transaction or Date of Listing");
   expect(app.shows("id:new-return-period")).toBe(false);
   expect(app.enabled("id:new-return-open")).toBe(false);
+  // A date the form's own item 1 refuses starts nothing; another one takes the message away.
+  await app.type("id:new-return-date", `12/31/${new Date().getFullYear() + 1}`);
+  await app.waitUntil(() => app.enabled("id:new-return-open"));
+  await app.press("id:new-return-open");
+  await app.waitFor("id:new-return-refused");
+  expect(app.shows("id:new-return")).toBe(true);
+  expect(app.shows("id:form-page")).toBe(false);
+  await app.clear("id:new-return-date");
   await app.type("id:new-return-date", DAY);
+  await app.waitFor("id:new-return-refused", { state: "gone" });
   await app.waitUntil(() => app.enabled("id:new-return-open"));
   await app.press("id:new-return-open");
   await app.waitFor("id:form-page", { timeout: 20000 });

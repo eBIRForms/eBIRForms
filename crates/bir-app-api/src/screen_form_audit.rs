@@ -2772,7 +2772,10 @@ fn every_listed_dropdown_choice_is_accepted_by_the_host() {
                                 // first (positions month, day, year as
                                 // `one_dates` lists them), of 2023 or, for
                                 // the return's own date, of its year.
-                                let own = super::start_date::open_item_1(kind, &opened["draft"]);
+                                let own = with_database(|db| {
+                                    Ok(super::start_date::open_item_1(db, kind, &opened["draft"]))
+                                })
+                                .unwrap();
                                 let year = if own.iter().any(|own| own == key) {
                                     own_year
                                 } else {

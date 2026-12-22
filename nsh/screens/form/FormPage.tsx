@@ -95,8 +95,8 @@ export interface FormPageProps {
   openParts?: number[];
   /** The page wants to go (nothing calls it yet: the frame's own back does). */
   onClose?: () => void;
-  /** The page now shows another return (a sample became its return, an offer loaded one): the frame follows it. */
-  onOpenReturn?: (target: FormTarget) => void;
+  /** The page now shows another return (a sample became its return, an offer loaded one): the frame follows it. moved: the same return's old target, when its new date moved it. */
+  onOpenReturn?: (target: FormTarget, moved?: FormTarget) => void;
   /** Open the taxpayer's profile (the frame's panel). */
   onOpenProfile?: (section?: string, year?: number) => void;
   /** A toast; the kit's toast (needs a Toaster mounted) when not given. */
@@ -201,7 +201,7 @@ export function FormPage(props: FormPageProps) {
     // A write through the door: every cached read of the frame (Filings, Home, the profile) reads again.
     afterWrite: (name) => store.bump(name),
     onSaved: (t) => props.onSaved?.(t),
-    onRetarget: (t) => props.onOpenReturn?.(t),
+    onRetarget: (t, moved) => props.onOpenReturn?.(t, moved),
     onOpenProfile: (section, year) => props.onOpenProfile ? props.onOpenProfile(section, year) : app.go("profile", { edit: section, year, fromForm: true }),
     // A queue or a cancel-queue needs no hook of its own: the session tells afterWrite its host function's name and store.bump(name) starts the
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
