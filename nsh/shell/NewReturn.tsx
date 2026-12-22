@@ -112,7 +112,7 @@ export function NewReturn() {
       </If>
       <View class="gap-2 border-t border-border px-5 pt-3 pb-4">
         <View class="flex-row flex-wrap items-center justify-between gap-2">
-          <View class="flex-row items-center gap-2">
+          <View class="max-w-full flex-row flex-wrap items-center gap-2">
             <If when={asks()?.what === "date"}>
               <Text variant="meta" tone="fg2">{asks()?.label ?? ""}</Text>
               <Each of={[code()]} key={(c) => c}>
@@ -120,7 +120,7 @@ export function NewReturn() {
                   <DateField
                     testID="new-return-date"
                     accessibilityLabel={asks()?.label ?? "Date"}
-                    width={160}
+                    width={200}
                     value={app.newReturn().date}
                     onChange={app.pickNewReturnDate}
                     onSubmit={open}

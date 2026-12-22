@@ -197,6 +197,8 @@ for (const wide of [true, false]) {
     const atTheRight = (button: string) => {
       const [last, list] = [app.layout(button)!, app.layout("id:new-return-list")!];
       expect(Math.abs(list.x + list.width - 20 - (last.x + last.width))).toBeLessThan(2);
+      const chip = app.layout("id:new-return-no-template")!;
+      expect(chip.x + chip.width).toBeLessThanOrEqual(list.x + list.width - 19);
     };
     const ask = async (code: string) => {
       const opener = wide ? "id:sidebar" : "id:nb-new";
@@ -210,6 +212,8 @@ for (const wide of [true, false]) {
       await ask("1706");
       await app.waitFor("id:new-return-date");
       atTheRight("id:new-return-open");
+      // Wide enough for "September 30, 2026", as the form's own date box.
+      expect(app.layout("id:new-return-date")!.width).toBeGreaterThanOrEqual(200);
       await app.type("id:new-return-date", DAY);
       await app.waitUntil(() => app.enabled("id:new-return-open"));
       await app.press("id:new-return-open");
