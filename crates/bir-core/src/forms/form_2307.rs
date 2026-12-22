@@ -439,15 +439,33 @@ impl TypedBirForm for Form2307Draft {
     }
 
     fn to_bir_field_map(&self) -> BTreeMap<String, String> {
-        self.to_print_field_map()
+        self.stored_field_map()
     }
 }
 
 impl Form2307Draft {
-    /// The writer-keyed map the frozen sheet fills in step 2. Every key the
-    /// page writes is here under the same name, so the page and the sheet
-    /// can never drift apart.
+    /// The writer-keyed map the sheet fills: the stored values, with item 1's
+    /// months and days in two digits, one for each of the MM and DD boxes.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
+        let mut fields = self.stored_field_map();
+        for key in [
+            "frm2307:txtPeriodFromMonth",
+            "frm2307:txtPeriodFromDay",
+            "frm2307:txtPeriodToMonth",
+            "frm2307:txtPeriodToDay",
+        ] {
+            if let Some(part) = fields.get_mut(key) {
+                *part = format!("{part:0>2}");
+            }
+        }
+        fields
+    }
+
+    /// The draft's values under the sheet's keys, as the page and the
+    /// assistant read them: item 1's months and days are plain numbers. Every
+    /// key the page writes is here under the same name, so the page and the
+    /// sheet can never drift apart.
+    fn stored_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = BTreeMap::new();
         macro_rules! put {
             ($key:expr, $value:expr) => {
@@ -742,11 +760,11 @@ impl super::queueable::QueueableForm for Form2307Draft {
     fn validate(&self) -> Vec<(String, String)> {
         <Self as FormValidator>::validate(self)
     }
-    /// No official XML control ids exist. The writer-keyed print map is the
-    /// only keyed map the certificate has; nothing filing-side may consume
-    /// it, because every filing entry point refuses the form first.
+    /// No official XML control ids exist. The writer-keyed map is the only
+    /// keyed map the certificate has; nothing filing-side may consume it,
+    /// because every filing entry point refuses the form first.
     fn field_map(&self) -> BTreeMap<String, String> {
-        self.to_print_field_map()
+        self.stored_field_map()
     }
     fn print_field_map(&self) -> BTreeMap<String, String> {
         self.to_print_field_map()
@@ -923,7 +941,7 @@ mod tests {
         let map = draft.to_print_field_map();
         assert_eq!(
             map.get("frm2307:txtPeriodFromMonth").map(String::as_str),
-            Some("1")
+            Some("01")
         );
         assert_eq!(
             map.get("frm2307:txtPayeeTIN1").map(String::as_str),
@@ -952,6 +970,34 @@ mod tests {
         assert_eq!(
             map.get("frm2307:txtExpTotalTax").map(String::as_str),
             Some("1.00")
+        );
+    }
+
+    /// 01/01/2026 to 03/31/2026 fills every MM and DD box of the paper; the
+    /// page and the assistant read the numbers the draft stores.
+    #[test]
+    fn the_period_prints_two_digits_a_month_and_a_day() {
+        let mut draft = Form2307Draft::new_blank();
+        let period = |map: &BTreeMap<String, String>| {
+            [
+                "FromMonth",
+                "FromDay",
+                "FromYear",
+                "ToMonth",
+                "ToDay",
+                "ToYear",
+            ]
+            .map(|part| map.get(&format!("frm2307:txtPeriod{part}")).cloned())
+        };
+        assert_eq!(period(&draft.to_print_field_map()), [const { None }; 6]);
+        draft.set_period_to_quarter_of(chrono::NaiveDate::from_ymd_opt(2026, 2, 10).unwrap());
+        assert_eq!(
+            period(&draft.to_print_field_map()),
+            ["01", "01", "2026", "03", "31", "2026"].map(|part| Some(part.to_string()))
+        );
+        assert_eq!(
+            period(&QueueableForm::field_map(&draft)),
+            ["1", "1", "2026", "3", "31", "2026"].map(|part| Some(part.to_string()))
         );
     }
 

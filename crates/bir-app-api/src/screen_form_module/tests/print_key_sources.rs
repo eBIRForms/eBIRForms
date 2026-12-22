@@ -88,7 +88,7 @@ fn drawn(shown: &BTreeMap<String, Value>, key: &str) -> bool {
     shown.contains_key(key) || shown.contains_key(&format!("{key}#occurrence-1"))
 }
 
-fn sample_drafts(code: &str) -> Vec<Value> {
+pub(super) fn sample_drafts(code: &str) -> Vec<Value> {
     let mut drafts = Vec::new();
     // By file name, so every system reads the samples in one order.
     let mut paths: Vec<_> = std::fs::read_dir(SAMPLES)

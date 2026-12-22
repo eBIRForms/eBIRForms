@@ -1,0 +1,157 @@
+//! Every date prints whole: a one-digit month or day fills both of its boxes
+//! on all 44 forms.
+//!
+//! Each form is filled twice, dated 5 March and dated 25 December, from its
+//! committed sample returns and from a new return typed on the page. A box
+//! that shows the date prints as many characters both times.
+
+use super::*;
+use bir_core::forms::agent::DatePart;
+
+const EARLY: [&str; 3] = ["3", "5", "2025"];
+const LATE: [&str; 3] = ["12", "25", "2025"];
+
+/// Move every date a stored draft holds to `date`, each kept in its own shape:
+/// a whole date's text, or a month and a day kept as numbers.
+fn redate(value: &mut Value, name: &str, date: [&str; 3]) {
+    let [month, day, year] = date;
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                redate(value, name, date);
+            }
+        }
+        Value::Array(list) => {
+            for value in list {
+                redate(value, name, date);
+            }
+        }
+        Value::String(text) => {
+            if chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok() {
+                *text = format!("{year}-{month:0>2}-{day:0>2}");
+            } else if chrono::NaiveDate::parse_from_str(text, "%m/%d/%Y").is_ok() {
+                *text = format!("{month:0>2}/{day:0>2}/{year}");
+            }
+        }
+        Value::Number(number) if number.is_u64() => {
+            if name == "month" || name.ends_with("_month") {
+                *value = json!(month.parse::<u64>().unwrap());
+            } else if name == "day" || name.ends_with("_day") {
+                *value = json!(day.parse::<u64>().unwrap());
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The edits that type `date` into every date box of the page: a whole date
+/// as the page sends it, a month or a day box as the filer may type it.
+fn typed_dates(kind: AgentFormKind, date: [&str; 3]) -> Map<String, Value> {
+    let [month, day, year] = date;
+    let mut edits = Map::new();
+    for (key, t) in screen_types(kind.form_code()) {
+        if t == "date" {
+            edits.insert(key, json!(format!("{month:0>2}/{day:0>2}/{year}")));
+        }
+    }
+    for (key, bound) in &kind.definition().bindings {
+        let part = match &bound.binding {
+            Binding::Text {
+                part: Some(part), ..
+            } => match part {
+                DatePart::Month => month,
+                DatePart::Day => day,
+                DatePart::Year => year,
+            },
+            Binding::Whole { path, .. } | Binding::Text { path, .. } => {
+                match path.rsplit(['/', '_']).next() {
+                    Some("month") => month,
+                    Some("day") => day,
+                    _ => continue,
+                }
+            }
+            _ => continue,
+        };
+        edits.insert(key.clone(), json!(part));
+    }
+    edits
+}
+
+/// What every box of the form's sheet prints for a draft, by the box's id.
+fn printed(kind: AgentFormKind, slug: &str, draft: &Value) -> BTreeMap<String, String> {
+    let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).expect("a print map");
+    let filled = bir_print::frozen_html::filled_document(slug, &fields).expect("prints");
+    let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+    sheet
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| {
+            let text = bir_print::frozen_html::printed_text(&filled, &cell.id);
+            (cell.id.clone(), text)
+        })
+        .collect()
+}
+
+#[test]
+fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
+    setup();
+    let is_date = |text: &str| {
+        !text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_digit() || "/- ".contains(c))
+    };
+    let mut short = Vec::new();
+    let mut undated = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
+        let mut pairs: Vec<[Value; 2]> = super::print_key_sources::sample_drafts(code)
+            .into_iter()
+            .map(|draft| {
+                [EARLY, LATE].map(|date| {
+                    let mut draft = draft.clone();
+                    redate(&mut draft, "", date);
+                    draft
+                })
+            })
+            .collect();
+        let opened = open(code, page_period_of(code));
+        pairs.push([EARLY, LATE].map(|date| {
+            let edits = Value::Object(typed_dates(kind, date));
+            fill(code, &opened["draft"], edits)["draft"].clone()
+        }));
+        let mut dated = BTreeSet::new();
+        for [early, late] in &pairs {
+            let early = printed(kind, slug, early);
+            for (id, late) in printed(kind, slug, late) {
+                let early = &early[&id];
+                if *early == late || !is_date(early) || !is_date(&late) {
+                    continue;
+                }
+                dated.insert(id.clone());
+                if early.chars().count() != late.chars().count() {
+                    short.push(format!("{code} {id}: {early:?} beside {late:?}"));
+                }
+            }
+        }
+        println!("{code}: {} boxes follow the date: {dated:?}", dated.len());
+        if dated.is_empty() {
+            undated.push(code);
+        }
+    }
+    short.sort();
+    short.dedup();
+    assert!(
+        short.is_empty(),
+        "dates printed short:\n{}",
+        short.join("\n")
+    );
+    assert_eq!(
+        undated,
+        Vec::<&str>::new(),
+        "forms with no date box printed"
+    );
+}

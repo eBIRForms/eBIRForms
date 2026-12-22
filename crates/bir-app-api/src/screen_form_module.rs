@@ -9248,6 +9248,8 @@ mod tests {
     mod printed_rows;
     // Which editor field each printed box shows (the form guide's map).
     mod print_key_sources;
+    // A one-digit month or day prints in two digits, on every form.
+    mod printed_dates;
     // Inline clearings shown by a fill are acknowledged by its save.
     mod inline_clearances;
     // A table's Add row only ever adds a row: every earlier row keeps
