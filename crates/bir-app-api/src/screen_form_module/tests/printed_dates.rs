@@ -11,6 +11,10 @@ use bir_core::forms::agent::DatePart;
 const EARLY: [&str; 3] = ["3", "5", "2025"];
 const LATE: [&str; 3] = ["12", "25", "2025"];
 
+/// The date boxes no return below moves: the page keeps them closed or fills
+/// them itself.
+const NOT_REACHED: &[&str] = &[];
+
 /// Move every date a stored draft holds to `date`, each kept in its own shape:
 /// a whole date's text, or a month and a day kept as numbers.
 fn redate(value: &mut Value, name: &str, date: [&str; 3]) {
@@ -104,6 +108,7 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
     };
     let mut short = Vec::new();
     let mut undated = Vec::new();
+    let mut unreached = Vec::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
@@ -171,10 +176,28 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
             }
         }
         println!("{code}: {} boxes follow the date: {dated:?}", dated.len());
+        // Every date box of the page whose value no return above moved.
+        for key in typed_dates(kind, EARLY).keys() {
+            let printed_key = key.split('#').next().unwrap_or(key);
+            if !moved.contains(printed_key) {
+                unreached.push(format!("{code} {key}"));
+            }
+        }
+        if code == "1706" {
+            let boxes = print_cells_of(
+                slug,
+                &["frm1706:txtDateMonthI", "frm1706:txtDateDayI"].map(str::to_string),
+            );
+            for id in boxes {
+                assert!(dated.contains(&id), "1706 item 28's {id} is not reached");
+            }
+        }
         if dated.is_empty() {
             undated.push(code);
         }
     }
+    println!("not reached: {unreached:#?}");
+    assert_eq!(unreached, NOT_REACHED, "date boxes no return here moves");
     short.sort();
     short.dedup();
     assert!(

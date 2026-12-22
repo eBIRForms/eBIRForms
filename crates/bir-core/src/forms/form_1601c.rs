@@ -1028,15 +1028,12 @@ impl Form1601CDraft {
             && super::profile_lines::is_the_profiles(
                 &self.profile_baseline,
                 &self.profile_edits,
-                "frm1601c:txtAddress",
+                super::profile_lines::ADDRESS_1601C,
                 "/registered_address",
                 &self.registered_address,
             )
         {
-            super::profile_lines::keep_one(
-                &mut self.registered_address,
-                [&mut self.registered_address_2],
-            );
+            super::profile_lines::clear([&mut self.registered_address_2]);
         }
         // Official Schedule I Item 7 = Item 6 less Item 5. The Schedule I
         // total feeds Part II Item 26.

@@ -556,14 +556,35 @@ impl Form1702MXDraft {
     }
 
     /// The official compute chain (see `form_1702mx_official`). Items 8 and 9
-    /// are one name and one address from the tax profile: a Draft keeps
-    /// nothing else on their second and third lines.
+    /// are one name and one address, whole on their first line: a Draft keeps
+    /// nothing else under the tax profile's, and a text typed over the lines
+    /// on this return is one on the first.
     pub fn recompute(&mut self) {
         if self.is_editable() {
             let [_, later @ ..] = &mut self.registered_name_lines;
-            super::profile_lines::keep_one(&mut self.taxpayer_name, later);
+            if super::profile_lines::is_the_profiles(
+                &self.lifecycle.profile_baseline,
+                &self.lifecycle.profile_edits,
+                super::profile_lines::NAME_1702MX,
+                "/taxpayer_name",
+                &self.taxpayer_name,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::join(&mut self.taxpayer_name, later);
+            }
             let [_, later @ ..] = &mut self.registered_address_lines;
-            super::profile_lines::keep_one(&mut self.registered_address, later);
+            if super::profile_lines::is_the_profiles(
+                &self.lifecycle.profile_baseline,
+                &self.lifecycle.profile_edits,
+                super::profile_lines::ADDRESS_1702MX,
+                "/registered_address",
+                &self.registered_address,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::join(&mut self.registered_address, later);
+            }
         }
         self.official_recompute();
     }

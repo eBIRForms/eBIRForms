@@ -368,6 +368,7 @@ fn an_address_edited_on_the_return_keeps_every_line() {
     setup();
     for (code, period, head) in [
         ("1702RT", 0, RT_ADDRESS[0]),
+        ("1702MX", 0, MX_ADDRESS[0]),
         ("1601C", 6, "frm1601c:txtAddress"),
     ] {
         let opened = open(code, period);
@@ -389,4 +390,258 @@ fn an_address_edited_on_the_return_keeps_every_line() {
             assert!(!notes.contains("held other text"), "{code}: {notes}");
         }
     }
+}
+
+/// Give the tax profile a registered name and address.
+fn set_profile_lines(name: &str, address: &str) {
+    with_database(|db| {
+        let mut profile = db
+            .get_profile_by_tin(TIN)
+            .map_err(|error| HostError::new(error.to_string()))?
+            .expect("profile");
+        profile.full_name = name.into();
+        profile.registered_address = address.into();
+        db.save_profile(profile)
+            .map(|_| ())
+            .map_err(|error| HostError::new(error.to_string()))
+    })
+    .unwrap();
+}
+
+/// Rewrite the stored return `id`.
+fn rewrite(id: i64, change: impl FnOnce(&mut Value)) {
+    let mut stored: Value = serde_json::from_str(&raw_row(id).1).unwrap();
+    change(&mut stored);
+    raw_exec(
+        "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+        &[&serde_json::to_string(&stored).unwrap(), &id.to_string()],
+    );
+}
+
+/// What opening a return says about text under a name or address.
+fn said(opened: &Value) -> Vec<String> {
+    opened["notes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|note| note["text"].as_str())
+        .filter(|text| text.contains("held other text"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// A stored draft whose name or address the filer typed on into the later
+/// lines opens with one text holding all of it, says nothing was removed, and
+/// keeps it when the profile changes later.
+#[test]
+fn a_stored_text_typed_over_its_lines_opens_as_one() {
+    for (code, keys, first, lines) in [
+        (
+            "1702MX",
+            MX_ADDRESS,
+            "/registered_address",
+            "/registered_address_lines",
+        ),
+        (
+            "1702MX",
+            MX_NAME,
+            "/taxpayer_name",
+            "/registered_name_lines",
+        ),
+        (
+            "1702RT",
+            RT_NAME,
+            "/registered_name_lines/0",
+            "/registered_name_lines",
+        ),
+    ] {
+        for edited in [keys[0], keys[1]] {
+            setup();
+            let id = save(code, &open(code, 0)["draft"])["id"].as_i64().unwrap();
+            rewrite(id, |stored| {
+                stored["profile_edits"] = json!([edited]);
+                set_draft_path(stored, first, json!("12 MABINI ST"));
+                set_draft_path(stored, &format!("{lines}/1"), json!("BARANGAY UNO"));
+                set_draft_path(stored, &format!("{lines}/2"), json!("MAKATI CITY"));
+            });
+            let whole = "12 MABINI ST BARANGAY UNO MAKATI CITY";
+            let opened = open(code, 0);
+            assert_eq!(
+                opened["draft"].pointer(first),
+                Some(&json!(whole)),
+                "{edited}"
+            );
+            assert_eq!(said(&opened), Vec::<String>::new(), "{edited}");
+            let saved = save(code, &opened["draft"]);
+            let map = agent::field_map(kind_of(code).unwrap(), &saved["draft"]).unwrap();
+            assert_eq!(
+                keys.map(|key| map[key].as_str()),
+                [whole, "", ""],
+                "{edited}"
+            );
+            set_profile_lines("ACME, INC.", "1 NEW ROAD, PASIG CITY");
+            let later = open(code, 0);
+            assert_eq!(
+                later["draft"].pointer(first),
+                Some(&json!(whole)),
+                "{edited}: kept"
+            );
+            assert_eq!(said(&later), Vec::<String>::new(), "{edited}");
+        }
+    }
+}
+
+/// A profile's name or address of exactly 100 letters is whole on line 1:
+/// other text under it is not taken for the rest of a cut line, and the
+/// page says that it went.
+#[test]
+fn a_name_or_address_of_exactly_a_hundred_letters_takes_no_later_line() {
+    let text = address_of(100);
+    assert_eq!(text.chars().count(), 100);
+    for (code, period, path, head) in [
+        ("1702RT", 0, "/registered_name_lines/1", RT_NAME[0]),
+        ("1702RT", 0, "/registered_address_lines/1", RT_ADDRESS[0]),
+        ("1702MX", 0, "/registered_name_lines/1", MX_NAME[0]),
+        ("1702MX", 0, "/registered_address_lines/1", MX_ADDRESS[0]),
+        ("1601C", 4, "/registered_address_2", "frm1601c:txtAddress"),
+    ] {
+        setup();
+        set_profile_lines(&text, &text);
+        let id = save(code, &open(code, period)["draft"])["id"]
+            .as_i64()
+            .unwrap();
+        rewrite(id, |stored| {
+            set_draft_path(stored, path, json!("OTHER TEXT"))
+        });
+        let opened = open(code, period);
+        assert_eq!(opened["draft"].pointer(path), Some(&json!("")), "{path}");
+        assert_eq!(
+            combs::pool_texts(kind_of(code).unwrap(), &opened["draft"])
+                .get(head)
+                .cloned()
+                .unwrap_or_else(|| opened["values"][head].clone()),
+            json!(text),
+            "{code} {path}"
+        );
+        assert_eq!(said(&opened).len(), 1, "{code} {path}: {}", opened["notes"]);
+    }
+}
+
+/// An amendment of a return filed with text on the later lines keeps every word
+/// of it, or says that it went. The filed return stays as it was filed.
+#[test]
+fn an_amendment_loses_no_later_line_without_saying_so() {
+    for (code, period, path) in [
+        ("1702RT", 0, "/registered_name_lines/1"),
+        ("1702RT", 0, "/registered_address_lines/1"),
+        ("1702MX", 0, "/registered_name_lines/1"),
+        ("1702MX", 0, "/registered_address_lines/1"),
+        ("1601C", 4, "/registered_address_2"),
+    ] {
+        setup();
+        let kind = kind_of(code).unwrap();
+        let id = store_filed(code, &open(code, period)["draft"], "Submitted");
+        rewrite(id, |stored| {
+            set_draft_path(stored, path, json!("OTHER TEXT"))
+        });
+        let filed = raw_row(id).1;
+        let amended = call_async(
+            "screen_form_amend",
+            vec![TIN.into(), code.into(), YEAR.into(), period.into()],
+        )
+        .unwrap_or_else(|error| panic!("{code} {path}: {error}"));
+        assert_eq!(raw_row(id).1, filed, "{code} {path}: the filed return");
+        // Whatever the page does with it next, the text is there or said.
+        let touched = fill(code, &amended["draft"], json!({}));
+        let saved = save(code, &touched["draft"]);
+        let opened = open(code, period);
+        for draft in [&saved["draft"], &opened["draft"]] {
+            let kept = agent::field_map(kind, draft)
+                .unwrap()
+                .values()
+                .any(|value| value.contains("OTHER TEXT"));
+            assert!(
+                kept || said(&opened).len() == 1,
+                "{code} {path}: gone and not said: {}",
+                opened["notes"]
+            );
+        }
+    }
+}
+
+/// What each box of page 1 prints, in the sheet's order, spaces aside.
+fn page_one(kind: AgentFormKind, draft: &Value) -> Vec<String> {
+    let slug = crate::bir_module::print_slug_for(kind.form_code()).expect("a sheet");
+    let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).expect("a print map");
+    let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+    let filled = bir_sheet::fill_sheet(&sheet, &fields).expect("prints");
+    filled.papers[0].pages[0]
+        .cells
+        .iter()
+        .map(|cell| {
+            let text: String = cell.runs.iter().map(|run| run.text.text.as_str()).collect();
+            squeezed(&text)
+        })
+        .collect()
+}
+
+/// The page 1 boxes that do not hold the longest name or address the page
+/// takes yet.
+const CUT_ON_PAGE_ONE: &[&str] = &[];
+/// The boxes a new return keeps closed, so nothing is typed in them here.
+const CLOSED: &[&str] = &[];
+/// The boxes that print on a later page only.
+const NOT_ON_PAGE_ONE: &[&str] = &[];
+
+/// On all 44 forms, page 1 prints every letter of the longest name or address
+/// (up to 300 letters) each of its boxes takes. The boxes it does not reach or
+/// that cannot hold it are named above; what page 1 cuts is not whole, even
+/// when the rest prints elsewhere.
+#[test]
+fn page_one_prints_every_name_and_address_whole_on_every_form() {
+    setup();
+    let (mut cut, mut closed, mut elsewhere) = (Vec::new(), Vec::new(), Vec::new());
+    let mut whole_on = BTreeSet::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let opened = open(code, page_period_of(code));
+        let blank = page_one(kind, &opened["draft"]);
+        let pools = combs::pools(code);
+        for (key, t) in screen_types(code) {
+            let lower = key.to_ascii_lowercase();
+            let named = ["name", "nme", "address", "taxpayerno8"]
+                .iter()
+                .any(|word| lower.contains(word));
+            let later_line = pools.values().any(|pool| pool.keys[1..].contains(&key));
+            if t != "text" || !named || lower.contains("mail") || later_line {
+                continue;
+            }
+            let length = field_length(code, &key).map_or(300, |most| most.min(300) as usize);
+            let text = address_of(length).replace("UNIT", "ZQXJ");
+            let typed = fill_unlocked(code, &opened["draft"], json!({ &key: text }), &[&key]);
+            if typed["rejected"] != json!({}) {
+                closed.push(format!("{code} {key}"));
+                continue;
+            }
+            let shown: String = page_one(kind, &typed["draft"])
+                .into_iter()
+                .zip(&blank)
+                .filter(|(now, was)| now != *was)
+                .map(|(now, _)| now)
+                .collect();
+            if shown.is_empty() {
+                elsewhere.push(format!("{code} {key}"));
+            } else if shown.contains(&squeezed(&text)) {
+                whole_on.insert(code);
+            } else {
+                println!("{code} {key} ({length}): {shown}");
+                cut.push(format!("{code} {key}"));
+            }
+        }
+    }
+    println!("whole on {} forms: {whole_on:?}", whole_on.len());
+    println!("closed: {closed:#?}\nelsewhere: {elsewhere:#?}\ncut: {cut:#?}");
+    assert_eq!(cut, CUT_ON_PAGE_ONE, "names and addresses page 1 cuts");
+    assert_eq!(closed, CLOSED, "boxes a new return keeps closed");
+    assert_eq!(elsewhere, NOT_ON_PAGE_ONE, "boxes on a later page");
 }

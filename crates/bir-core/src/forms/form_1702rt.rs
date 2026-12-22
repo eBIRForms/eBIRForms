@@ -752,16 +752,26 @@ impl Form1702RTDraft {
             return;
         }
         let [name, later @ ..] = &mut self.registered_name_lines;
-        super::profile_lines::keep_one(name, later);
+        if super::profile_lines::is_the_profiles(
+            &self.lifecycle.profile_baseline,
+            &self.lifecycle.profile_edits,
+            super::profile_lines::NAME_1702RT,
+            "/registered_name_lines/0",
+            name,
+        ) {
+            super::profile_lines::clear(later);
+        } else {
+            super::profile_lines::keep_one(name, later);
+        }
         let [address, later @ ..] = &mut self.registered_address_lines;
         if super::profile_lines::is_the_profiles(
             &self.lifecycle.profile_baseline,
             &self.lifecycle.profile_edits,
-            "frm1702RT:txtPg1Pt1I9Address1",
+            super::profile_lines::ADDRESS_1702RT,
             "/registered_address_lines/0",
             address,
         ) {
-            super::profile_lines::keep_one(address, later);
+            super::profile_lines::clear(later);
         }
     }
 

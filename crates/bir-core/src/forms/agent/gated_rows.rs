@@ -774,17 +774,24 @@ fn employer_owner_switched(before: &Value, after: &Value, index: usize) -> bool 
     ) && employer_row_owner(before, index) != employer_row_owner(after, index)
 }
 
-/// Whether the filer edited the address box of this return: its later lines
-/// were then part of the one text typed there, not other text.
-fn address_edited(form: &str, before: &Value) -> bool {
-    let key = match form {
-        "1702RT" => "frm1702RT:txtPg1Pt1I9Address1",
-        "1601C" => "frm1601c:txtAddress",
+/// Whether the filer edited the name or address box of this return: its later
+/// lines were then part of the one text typed there, not other text.
+fn lines_edited(form: &str, gate: Gate, before: &Value) -> bool {
+    use crate::forms::profile_lines as lines;
+    let keys = match (form, gate.gate == G_NAME_LINES.gate) {
+        ("1702RT", true) => lines::NAME_1702RT,
+        ("1702RT", false) => lines::ADDRESS_1702RT,
+        ("1702MX", true) => lines::NAME_1702MX,
+        ("1702MX", false) => lines::ADDRESS_1702MX,
+        ("1601C", false) => lines::ADDRESS_1601C,
         _ => return false,
     };
-    before["profile_edits"]
-        .as_array()
-        .is_some_and(|edits| edits.iter().any(|edit| edit == key))
+    before["profile_edits"].as_array().is_some_and(|edits| {
+        edits
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|edit| keys.contains(&edit))
+    })
 }
 
 /// Whether `text`, on a later line of a name or address, is still in the
@@ -862,11 +869,11 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                     .pointer(path)
                     .is_none_or(|value| empty_for_kind(value, probe_kind));
                 let form = kind.form_code();
-                if (gate.gate == G_ADDRESS_LINES.gate && address_edited(form, before))
-                    || (matches!(
-                        gate.gate,
-                        "registered_name_lines" | "registered_address_lines"
-                    ) && before
+                if matches!(
+                    gate.gate,
+                    "registered_name_lines" | "registered_address_lines"
+                ) && (lines_edited(form, gate, before)
+                    || before
                         .pointer(path)
                         .and_then(Value::as_str)
                         .is_some_and(|text| on_the_first_line(form, gate, after, text)))

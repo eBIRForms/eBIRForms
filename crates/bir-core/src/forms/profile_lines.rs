@@ -9,33 +9,90 @@
 /// The characters `loadBGData` puts on a line (`substring(0, 100)`).
 const LINE: usize = 100;
 
-/// Keep the whole text on `first` and nothing on the later lines. A first line
-/// cut at [`LINE`] goes on in them, as in a file saved by BIR's own program;
-/// any other text there is not the profile's and goes.
+/// Empty the later lines of a text `first` already holds whole.
+pub(crate) fn clear<'a>(later: impl IntoIterator<Item = &'a mut String>) {
+    for line in later {
+        line.clear();
+    }
+}
+
+/// Put the later lines on `first`, a space between them, as the one text the
+/// filer typed over the lines. Lines `first` already ends with (a file whose
+/// lines were joined when it was read) are not added again.
+pub(crate) fn join<'a>(first: &mut String, later: impl IntoIterator<Item = &'a mut String>) {
+    let rest = later
+        .into_iter()
+        .map(std::mem::take)
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.trim().to_string())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let letters = |text: &str| text.split_whitespace().collect::<String>().to_uppercase();
+    if rest.is_empty() || letters(first).ends_with(&letters(&rest)) {
+        return;
+    }
+    first.truncate(first.trim_end().len());
+    if !first.is_empty() {
+        first.push(' ');
+    }
+    first.push_str(&rest);
+}
+
+/// Put the later lines on `first` where BIR's program cuts the text itself: a
+/// line of [`LINE`] characters goes on in the next with nothing between them,
+/// as in a file it saved; any other line was typed and gets a space. Only for
+/// a first line that is not already the profile's whole text.
 pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &'a mut String>) {
     let mut cut = first.chars().count() == LINE;
     for line in later {
         let line = std::mem::take(line);
-        if cut {
-            first.push_str(&line);
-            cut = line.chars().count() == LINE;
+        if line.trim().is_empty() {
+            continue;
         }
+        if !cut && !first.trim().is_empty() {
+            first.push(' ');
+        }
+        first.push_str(&line);
+        cut = line.chars().count() == LINE;
     }
 }
 
+/// The boxes one name or address was typed over.
+pub(crate) const NAME_1702RT: &[&str] = &[
+    "frm1702RT:txtPg1Pt1I8Name1",
+    "frm1702RT:txtPg1Pt1I8Name2",
+    "frm1702RT:txtPg1Pt1I8Name3",
+];
+pub(crate) const ADDRESS_1702RT: &[&str] = &[
+    "frm1702RT:txtPg1Pt1I9Address1",
+    "frm1702RT:txtPg1Pt1I9Address2",
+    "frm1702RT:txtPg1Pt1I9Address3",
+];
+pub(crate) const NAME_1702MX: &[&str] = &[
+    "frm1702MX:txtPg1Pt1I9RegisteredName",
+    "frm1702MX:txtPg1Pt1I9RegisteredName2",
+    "frm1702MX:txtPg1Pt1I9RegisteredName3",
+];
+pub(crate) const ADDRESS_1702MX: &[&str] = &[
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+];
+pub(crate) const ADDRESS_1601C: &[&str] = &["frm1601c:txtAddress", "frm1601c:txtAddress2"];
+
 /// Whether `text` is the whole text the tax profile gave the draft field
-/// `path` (`profile_baseline`) and the filer did not edit its box `key` on
-/// this return (`profile_edits`): the page lays a text typed in the one box
-/// over the lines, so only then is a later line not part of it.
+/// `path` (`profile_baseline`) and the filer edited none of its boxes
+/// `keys` on this return (`profile_edits`): only then is a later line not
+/// part of it.
 pub(crate) fn is_the_profiles(
     baseline: &std::collections::BTreeMap<String, serde_json::Value>,
     edits: &[String],
-    key: &str,
+    keys: &[&str],
     path: &str,
     text: &str,
 ) -> bool {
     !text.trim().is_empty()
-        && !edits.iter().any(|edit| edit == key)
+        && !edits.iter().any(|edit| keys.contains(&edit.as_str()))
         && baseline.get(path).and_then(serde_json::Value::as_str) == Some(text)
 }
 
@@ -93,13 +150,44 @@ mod tests {
         assert_eq!(filed([accented.as_str(), "", ""])[1], "Ñ".repeat(50));
     }
 
+    fn joined(lines: [&str; 3]) -> [String; 3] {
+        let [mut first, mut second, mut third] = lines.map(str::to_string);
+        join(&mut first, [&mut second, &mut third]);
+        [first, second, third]
+    }
+
     #[test]
-    fn other_text_on_a_later_line_goes_and_a_return_that_holds_it_files_it() {
+    fn lines_typed_over_are_one_text_and_a_joined_text_takes_them_once() {
+        assert_eq!(
+            joined(["12 MABINI ST", "BARANGAY UNO", "MAKATI CITY"]),
+            ["12 MABINI ST BARANGAY UNO MAKATI CITY", "", ""]
+        );
+        assert_eq!(
+            joined(["12 MABINI ST", "", "MAKATI "]),
+            ["12 MABINI ST MAKATI", "", ""]
+        );
+        assert_eq!(joined(["", "BARANGAY UNO", ""]), ["BARANGAY UNO", "", ""]);
+        // A file's lines, joined when it was read.
+        let whole = "12 MABINI ST BARANGAY UNO MAKATI CITY";
+        assert_eq!(
+            joined([whole, "BARANGAY UNO", "MAKATI CITY"]),
+            [whole, "", ""]
+        );
+        // A hundred characters are no sign of a cut here.
+        let hundred = "A".repeat(100);
+        assert_eq!(
+            joined([&hundred, "ANNEX", ""]),
+            [format!("{hundred} ANNEX"), String::new(), String::new()]
+        );
+    }
+
+    #[test]
+    fn typed_lines_are_joined_and_a_return_that_holds_them_files_them() {
         assert_eq!(
             kept(["ACME, INC.", "ANOTHER NAME", ""]),
-            ["ACME, INC.", "", ""]
+            ["ACME, INC. ANOTHER NAME", "", ""]
         );
-        assert_eq!(kept(["", "ANOTHER NAME", "X"]), ["", "", ""]);
+        assert_eq!(kept(["", "ANOTHER NAME", "X"]), ["ANOTHER NAME X", "", ""]);
         assert_eq!(
             filed(["ACME, INC.", "ANOTHER NAME", ""]),
             ["ACME, INC.", "ANOTHER NAME", ""]
