@@ -26,6 +26,7 @@ import {
   type ScreenFormAsk,
   type ScreenFormError,
   type ScreenFormExisting,
+  type ScreenFormExtraPages,
   type ScreenFormFact,
   type ScreenFormFilled,
   type ScreenFormOpened,
@@ -45,6 +46,7 @@ import { effectiveStops, nextRow, stopCall, todoRows, type TodoPart, type TodoRo
 import { formatMoney, wholePesosOf } from "../../lib/money";
 import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDateText, parseTypedDate, shortIsoDate, shownDate } from "../../lib/dates";
 import { dateRange } from "./dateRules";
+import { extraPagesText } from "./extraPages";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
 import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
@@ -202,6 +204,8 @@ export interface RowInfo {
   boxMessages: { key: string; sentence: string }[];
   /** The notes of the boxes whose sentences the row prints (nothing to fix: drawn as notes, fg3), in box order. */
   boxNotes?: { key: string; sentence: string }[];
+  /** The line under the attachment count box about the return's lettered pages, while the box takes typing; null for none. */
+  extraPages: { key: string; sentence: string } | null;
   /** G1: every drawn box of the row is one another answer keeps shut — the whole row (number and title too) is not drawn. */
   hidden: boolean;
   /** G1: the row's drawn box keys that are gated away; the rest draw (a schedule's cells are never listed: its grid stays). */
@@ -370,6 +374,8 @@ interface St {
   penalties: ScreenFormPenalties[];
   penaltyOpen: Set<string>;
   poolTexts: Record<string, string>;
+  /** The lettered pages the added rows print on (the host's `extra_pages`), or null: only the line under the count box reads it. */
+  extraPages: ScreenFormExtraPages | null;
   typed: Set<string>;
   typedEdits: Record<string, string>;
   periodParts: Map<string, ScreenFormPeriodPart>;
@@ -504,7 +510,7 @@ function freshState(target: FormTarget): St {
     target, back: null, loading: true, error: "", draft: null, status: "Draft", editable: true, neverFiled: false, storedPeriod: null,
     values: {}, options: {}, locks: {}, lockNotes: {}, notesAlways: new Set(), profile: new Set(), profileEdit: new Set(),
     editing: new Set(), opened: new Set(), focusKey: null, profileOpen: new Set(), sample: target.mode === "sample",
-    blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {},
+    blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {}, extraPages: null,
     typed: new Set(), typedEdits: {}, periodParts: new Map(), periodSet: false, periodValues: {}, periodHeld: null, periodIncomplete: false, periodAsked: null,
     periodAnswered: null, periodComplete: false, periodSeq: 0, periodToken: 0, periodInFlight: null, opens: null,
     existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, confirmedAt: null, amends: null, filedOriginal: null,
@@ -1406,6 +1412,7 @@ export class FormSession {
     s.off = r.off || {};
     s.penalties = r.penalties || [];
     s.poolTexts = r.pools || {};
+    s.extraPages = r.extra_pages ?? null;
     s.profileUpdates = r.profile_updates || [];
     s.profileDiffers = r.profile_differs || [];
     s.profilePrerequisites = r.profile_prerequisites || [];
@@ -2895,6 +2902,7 @@ export class FormSession {
         this.liftOpenGates();
         if (Array.isArray(r.penalties)) st.penalties = r.penalties;
         if (r.pools) st.poolTexts = r.pools;
+        st.extraPages = r.extra_pages ?? null;
         st.factErrors = Array.isArray(r.fact_errors) ? r.fact_errors : [];
         this.syncComputed();
         this.setErrors(r.errors);
@@ -4350,6 +4358,15 @@ export class FormSession {
     return s.showAll || !id || s.touched.has(id) ? note : "";
   }
 
+  /** The line about the return's lettered pages when one of `keys` is the box that counts attachments and it takes typing. */
+  private extraPagesAt(keys: string[]): { key: string; sentence: string } | null {
+    const s = this.st;
+    const pages = s.extraPages;
+    if (!s.editable || !pages || !keys.includes(pages.key) || this.isLocked(pages.key)) return null;
+    const sentence = extraPagesText(pages);
+    return sentence ? { key: pages.key, sentence } : null;
+  }
+
   /** How many box-home sentences row id carries (each box's message counts once). */
   private boxCountFor(id: string): number {
     const it = this.items.get(id);
@@ -5503,6 +5520,7 @@ export class FormSession {
       message: oneDateShown.length || periodShown.length ? "" : shown[id] || "",
       boxMessages: shownKeys.map((k) => ({ key: k, sentence: s.boxMessages[k] })),
       boxNotes: keys.filter((k) => this.rowPrints(k) && this.shownBoxNote(k)).map((k) => ({ key: k, sentence: s.boxNotes[k] })),
+      extraPages: this.extraPagesAt(keys),
       hidden: this.rowHidden(id, it, todoHere, Boolean(shown[id])),
       hiddenBoxes,
       notes: this.lockNotesFor(it),
