@@ -73,7 +73,7 @@ fn holds_a_negative(draft: &Value, path: &str) -> bool {
 
 /// Answers that open the boxes both drafts leave closed: a spouse with
 /// income of their own, each tax regime, an amended return.
-fn openings(code: &str) -> Vec<Vec<(&'static str, Value)>> {
+pub(super) fn openings(code: &str) -> Vec<Vec<(&'static str, Value)>> {
     let both = |shared: &[(&'static str, Value)], each: &[&[(&'static str, Value)]]| {
         each.iter()
             .map(|answers| [shared, answers].concat())
