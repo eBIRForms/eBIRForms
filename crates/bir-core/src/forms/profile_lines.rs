@@ -86,7 +86,8 @@ pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
     let whole: Join = |first, stored, _, later| join(first, stored, later);
     // The page's boxes, the text's field, the line list's first entry, the
     // later lines.
-    let texts: &[(&[&str], &str, &str, &[&str], Join)] = match form_code {
+    type Text<'a> = (&'a [&'a str], &'a str, &'a str, &'a [&'a str], Join);
+    let texts: &[Text] = match form_code {
         "1702RT" => &[
             (
                 NAME_1702RT,
