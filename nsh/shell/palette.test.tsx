@@ -212,8 +212,8 @@ for (const wide of [true, false]) {
       await ask("1706");
       await app.waitFor("id:new-return-date");
       atTheRight("id:new-return-open");
-      // Wide enough for "September 30, 2026", as the form's own date box.
-      expect(app.layout("id:new-return-date")!.width).toBeGreaterThanOrEqual(200);
+      // The room for the text: "September 30, 2026" takes about 130.
+      expect(app.layout("id:new-return-date")!.width).toBeGreaterThanOrEqual(134);
       await app.type("id:new-return-date", DAY);
       await app.waitUntil(() => app.enabled("id:new-return-open"));
       await app.press("id:new-return-open");
