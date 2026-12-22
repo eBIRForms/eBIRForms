@@ -1073,8 +1073,10 @@ impl Form1702MXDraft {
             );
         }
         for (value, field, limit) in [
-            (&self.taxpayer_name, "taxpayer_name", 80usize),
-            (&self.registered_address, "registered_address", 62),
+            // `loadBGData` puts the whole name and address of the profile on
+            // line 1; these bounds are 1702RT's three lines of 100.
+            (&self.taxpayer_name, "taxpayer_name", 300usize),
+            (&self.registered_address, "registered_address", 300),
             (&self.contact_number, "contact_number", 25),
             (&self.email, "email", 112),
         ] {

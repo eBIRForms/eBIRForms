@@ -93,6 +93,7 @@ pub mod official_inputs;
 pub mod payment_cells;
 pub mod penalty_items;
 pub mod print_map;
+pub mod profile_lines;
 pub mod queueable;
 pub mod registry;
 pub mod support_level;
