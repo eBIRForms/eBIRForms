@@ -30,6 +30,19 @@ test("B4: every refusal kind becomes a plain sentence on the item", () => {
   expect(refusalSentence(ctx("`k` is not one of the listed choices"))).toBe("Item 6: pick one of the listed choices.");
 });
 
+test("an amount below zero says so, with what was typed and what the box holds", () => {
+  const row = { item: "4.2", kind: "money", form: "1700" };
+  expect(refusalSentence(ctx("amount refused|0.00|-500.00|`-500.00` is not an amount for row 4.2.", row)))
+    .toBe("Item 4.2: an amount below zero is not taken. You typed -500.00; the box holds 0.00.");
+  expect(refusalSentence(ctx("`-500.00` is not an amount for row 4.2.", row))).toBe("Item 4.2: an amount below zero is not taken.");
+  // The other wordings of the same refusal, and one the minus is not the reason of.
+  for (const why of ["`-5` is not an amount: enter pesos and centavos below 1,000,000,000,000.", "Enter a non-negative amount in pesos and centavos below 1,000,000,000,000.", "Must be zero or greater; enter a non-negative amount."]) {
+    expect(refusalSentence(ctx(`amount refused|1.00|-5.00|${why}`, row))).toBe("Item 4.2: an amount below zero is not taken. You typed -5.00; the box holds 1.00.");
+  }
+  expect(refusalSentence(ctx("amount refused|0.00|-12,345,678,901,234.00|The amount holds at most 12 digits.", row)))
+    .toBe("Item 4.2: you typed -12,345,678,901,234.00; the return holds 0.00. The amount holds at most 12 digits.");
+});
+
 test("PR 2: a two-digit date year gets the four-digit example", () => {
   expect(refusalSentence(ctx("two-digit date year", { item: "4", kind: "date" })))
     .toBe("Item 4: type the four-digit year, for example 08/17/1988.");

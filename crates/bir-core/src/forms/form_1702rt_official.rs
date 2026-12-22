@@ -658,7 +658,8 @@ impl Form1702RTDraft {
                 100,
             ),
         ] {
-            if lines.iter().any(|line| line.chars().count() > max) {
+            let filed = super::profile_lines::filed(lines.each_ref().map(|line| &**line));
+            if filed.iter().any(|line| line.chars().count() > max) {
                 err(field, "Each line holds at most 100 characters.");
             }
         }
@@ -1147,6 +1148,22 @@ impl Form1702RTDraft {
         let mut put = |key: &str, value: String| {
             fields.insert(format!("{P}{key}"), value);
         };
+        // The page never blurs the locked lines of a name or address, so a
+        // space at a line's cut stays: the lines read together are the text.
+        for (stem, lines) in [
+            ("I8Name", &self.registered_name_lines),
+            ("I9Address", &self.registered_address_lines),
+        ] {
+            if lines[1..].iter().all(|line| line.trim().is_empty()) {
+                let filed = super::profile_lines::filed([lines[0].trim(), "", ""]);
+                for (index, line) in filed.iter().enumerate() {
+                    put(
+                        &format!("txtPg1Pt1{stem}{}", index + 1),
+                        line.to_uppercase(),
+                    );
+                }
+            }
+        }
         put("txtPg1Pt1I12Email", self.email.trim().to_string());
         put(
             "drpPg1I5AtcOther",

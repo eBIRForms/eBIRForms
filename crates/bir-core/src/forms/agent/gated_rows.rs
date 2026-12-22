@@ -66,6 +66,8 @@ const C1702RT_AMENDED: &str = "Amended Return is Yes.";
 const C2000_OTHER: &str = "Item 11 names a creditor or debtor.";
 const C2000_BALANCE: &str = "Amended Return is Yes.";
 const C2552_RELIEF: &str = "Item 10 tax relief is Yes.";
+const C_NAME_LINES: &str = "The registered name is one box, filled from the tax profile.";
+const C_ADDRESS_LINES: &str = "The registered address is one box, filled from the tax profile.";
 
 const G1701_SPOUSE_NAME: Gate = Gate {
     gate: "1701_spouse_employer_name",
@@ -223,6 +225,19 @@ const G2000_BALANCE: Gate = Gate {
     note: "Item 15A is for an amended return.",
     cleared: "Item 15A was cleared: this is not an amended return.",
 };
+/// The lines a registered name or address goes on over (`profile_lines`).
+const G_NAME_LINES: Gate = Gate {
+    gate: "registered_name_lines",
+    lock: C_NAME_LINES,
+    note: "The registered name prints over these lines by itself.",
+    cleared: "Item 8 held other text under the registered name. It was removed: the registered name comes from the tax profile.",
+};
+const G_ADDRESS_LINES: Gate = Gate {
+    gate: "registered_address_lines",
+    lock: C_ADDRESS_LINES,
+    note: "The registered address prints over these lines by itself.",
+    cleared: "Item 9 held other text under the registered address. It was removed: the registered address comes from the tax profile.",
+};
 const G2552_RELIEF: Gate = Gate {
     gate: "2552_tax_relief_specification",
     lock: C2552_RELIEF,
@@ -236,6 +251,18 @@ fn prefixed<'a>(key: &'a str, prefix: &str) -> Option<&'a str> {
 
 /// The gate `key` belongs to, or `None` for an ungated box.
 fn gate_of(form: &str, key: &str) -> Option<Gate> {
+    match key {
+        "frm1702RT:txtPg1Pt1I8Name2"
+        | "frm1702RT:txtPg1Pt1I8Name3"
+        | "frm1702MX:txtPg1Pt1I9RegisteredName2"
+        | "frm1702MX:txtPg1Pt1I9RegisteredName3" => return Some(G_NAME_LINES),
+        "frm1702RT:txtPg1Pt1I9Address2"
+        | "frm1702RT:txtPg1Pt1I9Address3"
+        | "frm1702MX:txtPg1Pt1I10RegisteredAddress2"
+        | "frm1702MX:txtPg1Pt1I10RegisteredAddress3"
+        | "frm1601c:txtAddress2" => return Some(G_ADDRESS_LINES),
+        _ => {}
+    }
     match form {
         "1701" => {
             if matches!(
@@ -485,6 +512,8 @@ fn employer_name_lock_reason(draft: &Value, key: &str) -> Option<&'static str> {
 /// so the probe would call the shut box open.
 fn explicit_closed(gate: Gate, draft: &Value, key: &str) -> Option<bool> {
     match gate.gate {
+        // One text on the first line, whatever the return answers.
+        "registered_name_lines" | "registered_address_lines" => Some(true),
         "2000_balance_carried_over" | "1702mx_schedule3_item27" => {
             Some(draft["is_amended"] != true)
         }
@@ -745,6 +774,42 @@ fn employer_owner_switched(before: &Value, after: &Value, index: usize) -> bool 
     ) && employer_row_owner(before, index) != employer_row_owner(after, index)
 }
 
+/// Whether the filer edited the name or address box of this return: its later
+/// lines were then part of the one text typed there, not other text.
+fn lines_edited(form: &str, gate: Gate, before: &Value) -> bool {
+    use crate::forms::profile_lines as lines;
+    let keys = match (form, gate.gate == G_NAME_LINES.gate) {
+        ("1702RT", true) => lines::NAME_1702RT,
+        ("1702RT", false) => lines::ADDRESS_1702RT,
+        ("1702MX", true) => lines::NAME_1702MX,
+        ("1702MX", false) => lines::ADDRESS_1702MX,
+        ("1601C", false) => lines::ADDRESS_1601C,
+        _ => return false,
+    };
+    before["profile_edits"].as_array().is_some_and(|edits| {
+        edits
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|edit| keys.contains(&edit))
+    })
+}
+
+/// Whether `text`, on a later line of a name or address, is still in the
+/// return: the first line holds the whole text now, or already held it.
+fn on_the_first_line(form: &str, gate: Gate, after: &Value, text: &str) -> bool {
+    let name = gate.gate == G_NAME_LINES.gate;
+    let path = match form {
+        "1702RT" if name => "/registered_name_lines/0",
+        "1702RT" => "/registered_address_lines/0",
+        _ if name => "/taxpayer_name",
+        _ => "/registered_address",
+    };
+    after
+        .pointer(path)
+        .and_then(Value::as_str)
+        .is_some_and(|whole| whole.to_uppercase().contains(&text.trim().to_uppercase()))
+}
+
 /// Registered clearings whose target paths went from held content to blank
 /// or zero while their gate is shut after the write. A schedule row is a
 /// clearance unit of its own, keyed by its stable printed-line id; scalar
@@ -803,6 +868,18 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                 let gone = after
                     .pointer(path)
                     .is_none_or(|value| empty_for_kind(value, probe_kind));
+                let form = kind.form_code();
+                if matches!(
+                    gate.gate,
+                    "registered_name_lines" | "registered_address_lines"
+                ) && (lines_edited(form, gate, before)
+                    || before
+                        .pointer(path)
+                        .and_then(Value::as_str)
+                        .is_some_and(|text| on_the_first_line(form, gate, after, text)))
+                {
+                    return false;
+                }
                 held && gone && lock_reason_cached(kind, after, key).is_some()
             })
             .collect();

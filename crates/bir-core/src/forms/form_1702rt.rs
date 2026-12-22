@@ -544,11 +544,18 @@ impl Form1702RTMoreRows {
         }
     }
 
-    /// The rows `saveModalTable` keeps: those with a description.
+    /// The rows that hold an entry. `saveModalTable` keeps those with a
+    /// description and asks for a missing one; the draft's checks ask too, so
+    /// a filed return has one on each. Until then an amount typed before its
+    /// description counts in the item's total.
     pub fn saved(&self, modal: Form1702RTModal) -> Vec<&Form1702RTSpecialDeductionRow> {
         self.rows(modal)
             .iter()
-            .filter(|row| !row.description.trim().is_empty())
+            .filter(|row| {
+                !row.description.trim().is_empty()
+                    || !row.legal_basis.trim().is_empty()
+                    || row.amount.0 != 0
+            })
             .collect()
     }
 
@@ -691,6 +698,20 @@ impl Form1702RTDraft {
         }
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1702rt-v2018c", &mut fields, Some(&official));
+        // The paper lays each whole text over its three lines itself.
+        for (stem, lines) in [
+            ("I8Name", &self.registered_name_lines),
+            ("I9Address", &self.registered_address_lines),
+        ] {
+            if lines[1..].iter().all(|line| line.trim().is_empty()) {
+                let keys = [1, 2, 3].map(|n| format!("frm1702RT:txtPg1Pt1{stem}{n}"));
+                let whole: String = keys
+                    .iter()
+                    .filter_map(|key| fields.insert(key.clone(), String::new()))
+                    .collect();
+                fields.insert(keys[0].clone(), whole);
+            }
+        }
         fields
     }
 
@@ -735,9 +756,52 @@ impl Form1702RTDraft {
         self.lifecycle.is_editable()
     }
 
+    /// Items 8 and 9 are one name and one address, whole on their first line:
+    /// a Draft keeps nothing else under the tax profile's, and a text typed
+    /// over the lines is one on the first.
+    fn keep_profile_lines(&mut self) {
+        // With no baseline the page joins the lines (`profile_lines::one_text`).
+        if !self.is_editable() || self.lifecycle.profile_baseline.is_empty() {
+            return;
+        }
+        let [name, later @ ..] = &mut self.registered_name_lines;
+        if super::profile_lines::is_the_profiles(
+            &self.lifecycle.profile_baseline,
+            &self.lifecycle.profile_edits,
+            super::profile_lines::NAME_1702RT,
+            "/registered_name_lines/0",
+            name,
+        ) {
+            super::profile_lines::clear(later);
+        } else {
+            let typed = super::profile_lines::typed(
+                &self.lifecycle.profile_edits,
+                super::profile_lines::NAME_1702RT,
+            );
+            super::profile_lines::keep_one(name, typed, later);
+        }
+        let [address, later @ ..] = &mut self.registered_address_lines;
+        if super::profile_lines::is_the_profiles(
+            &self.lifecycle.profile_baseline,
+            &self.lifecycle.profile_edits,
+            super::profile_lines::ADDRESS_1702RT,
+            "/registered_address_lines/0",
+            address,
+        ) {
+            super::profile_lines::clear(later);
+        } else {
+            let typed = super::profile_lines::typed(
+                &self.lifecycle.profile_edits,
+                super::profile_lines::ADDRESS_1702RT,
+            );
+            super::profile_lines::keep_one(address, typed, later);
+        }
+    }
+
     /// The official compute chain (see `form_1702rt_official`).
     pub fn recompute(&mut self) {
         self.calculation_issues.clear();
+        self.keep_profile_lines();
         self.official_recompute();
     }
 }

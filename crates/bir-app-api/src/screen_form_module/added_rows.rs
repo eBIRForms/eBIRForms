@@ -19,14 +19,17 @@
 //! Mirrors: a continuation table whose first row is the printed table's
 //! last row (1700's row 4_1 is employer 4; the continuation row 1 of 1707's
 //! Schedules 2 and 3 and 1707A's Schedules 1 and 2 is the schedule's fourth
-//! row) shows that row with its values as soon as the printed table is
+//! row; the added rows' row 1 of 2552's three schedules is its fifth) shows
+//! that row with its values as soon as the printed table is
 //! full, so its Add row opens the row after it. The upload writes the
 //! continuation rows only once there are more rows than the printed table
 //! holds; until then the printed row's boxes are what the mirror shows.
+//! An item that takes added rows ([`PrintedLine`]) is the same with one
+//! printed line: row 1 shows the line until a second row joins it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bir_core::forms::agent::{self, AgentFormKind};
+use bir_core::forms::agent::{self, AgentFormKind, Binding};
 use serde_json::{Map, Value, json};
 
 use super::{schema_entry, values_json};
@@ -107,22 +110,38 @@ struct Mirror {
     boxes: Vec<(String, String)>,
 }
 
-fn mirror_pairs(kind: AgentFormKind) -> Vec<Mirror> {
+/// 2552's three schedules share one draft array: the kind of transaction says
+/// which of them it is, so the table names it for the print only.
+const FORM_2552_ROWS: &str = "schedule";
+
+fn mirror_pairs(kind: AgentFormKind, draft: &Value) -> Vec<Mirror> {
+    let of_2552 = kind.form_code() == "2552";
+    // 2552 works out a row's tax, and Schedule 1's rate: no part of an entry.
+    let entered = |printed: &str| {
+        let entry = kind.definition().box_def(printed);
+        !of_2552
+            || !super::catalogs::inactive_schedule(kind, printed, draft)
+                && entry.is_none_or(|entry| !entry.computed)
+    };
     bir_sheet::added_rows::added_rows(kind.form_code())
         .map(|rows| Mirror {
-            rows: rows.rows,
+            rows: if of_2552 { FORM_2552_ROWS } else { rows.rows },
             printed_rows: rows.printed_rows,
             printed_locked: rows.anchor_locked,
-            boxes: rows
-                .boxes
-                .iter()
-                .map(|(printed, added)| {
-                    (
-                        (*printed).to_string(),
-                        bir_sheet::added_rows::added_key(added, 1),
-                    )
-                })
-                .collect(),
+            boxes: if of_2552 {
+                rows.print_cells
+            } else {
+                rows.boxes
+            }
+            .iter()
+            .filter(|(printed, _)| entered(printed))
+            .map(|(printed, added)| {
+                (
+                    (*printed).to_string(),
+                    bir_sheet::added_rows::added_key(added, 1),
+                )
+            })
+            .collect(),
         })
         .collect()
 }
@@ -136,14 +155,28 @@ fn rows_in(draft: &Value, field: &str) -> usize {
 
 /// The screen's values with the continuation table's first row showing the
 /// printed last row, while the printed table is exactly full.
-pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
-    for mirror in mirror_pairs(kind) {
+pub(crate) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
+    for mirror in mirror_pairs(kind, draft) {
         if rows_in(draft, mirror.rows) != mirror.printed_rows {
             continue;
         }
         for (printed, more) in mirror.boxes {
             if let Some(shown) = map.get(&printed).cloned() {
                 map.insert(more, shown);
+            }
+        }
+    }
+    for line in lines(kind).filter(|line| line.is_row_1(draft)) {
+        for (cell, printed) in line.printed_boxes(kind) {
+            // Words as typed, as every row shows them; the line's own box
+            // shows them in the upload's capitals.
+            let (at, _, template) = line.cells[cell];
+            let shown = match draft.pointer(at) {
+                Some(Value::String(typed)) => Some(typed.clone()),
+                _ => map.get(&printed).cloned(),
+            };
+            if let Some(shown) = shown {
+                map.insert(line.row_box(template, 0), shown);
             }
         }
     }
@@ -156,7 +189,7 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
 /// folds (OTHERS with the continuation's subtotal).
 fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
     let mut filled = BTreeSet::new();
-    for mirror in mirror_pairs(kind) {
+    for mirror in mirror_pairs(kind, draft) {
         let rows = rows_in(draft, mirror.rows);
         for (printed, more) in mirror.boxes {
             if mirror.printed_locked || rows > mirror.printed_rows {
@@ -166,12 +199,20 @@ fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
             }
         }
     }
+    for line in lines(kind).filter(|line| line.is_row_1(draft)) {
+        filled.extend(line.cells.iter().map(|(_, _, key)| line.row_box(key, 0)));
+    }
     filled
 }
 
 /// The reason a refused write shows on each of its boxes.
 pub(super) const REFUSAL: &str = "This row was not saved: writing it would have changed another \
      row of the table. Close the row and open it again from its table.";
+
+/// A column's label without the date format after it.
+pub(super) fn column_name(label: &str) -> &str {
+    label.strip_suffix(" (MM/DD/YYYY)").unwrap_or(label)
+}
 
 struct Column {
     label: String,
@@ -186,12 +227,12 @@ struct Table {
 
 impl Table {
     /// The drawn columns' labels and types: tables that share them hold the
-    /// same rows.
+    /// same rows. 2552's added rows head their date column with its format.
     fn shape(&self) -> Vec<(&str, &str)> {
         self.columns
             .iter()
             .filter(|c| c.kind != "hidden")
-            .map(|c| (c.label.as_str(), c.kind.as_str()))
+            .map(|c| (column_name(&c.label), c.kind.as_str()))
             .collect()
     }
 
@@ -425,8 +466,14 @@ pub(super) fn refused(
 /// row it reads there now: every typed box of the row reads the same, and as
 /// many rows read so as did before. A row the form fills itself (a mirror, a
 /// printed row reading OTHERS) counts on neither side, so a row shown twice
-/// never stands in for one that went.
-pub(super) fn moved(kind: AgentFormKind, before: &Value, after: &Value) -> BTreeSet<String> {
+/// never stands in for one that went; nor does a row `edits` typed. An item's
+/// printed line that is its row 1 now is there too.
+pub(super) fn moved(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+) -> BTreeSet<String> {
     let (Ok(was), Ok(now)) = (values_json(kind, before), values_json(kind, after)) else {
         return BTreeSet::new();
     };
@@ -448,9 +495,26 @@ pub(super) fn moved(kind: AgentFormKind, before: &Value, after: &Value) -> BTree
             }
         }
     }
+    // What the fill typed is new, wherever its table sorts it.
+    let mut typed = was.clone();
+    if let Some(boxes) = typed.as_object_mut() {
+        boxes.extend(edits.clone());
+    }
+    for table in &tables {
+        for (r, keys) in table.rows.iter().enumerate() {
+            if keys.iter().any(|key| edits.contains_key(key))
+                && let Some(cells) = table.holds(r, &typed)
+                && table.holds(r, &was).as_ref() != Some(&cells)
+                && let Some(count) = kept.get_mut(&(table.shape(), cells))
+            {
+                *count = count.saturating_sub(1);
+            }
+        }
+    }
     held.into_iter()
         .filter(|(row, rows)| kept.get(row).copied().unwrap_or_default() >= rows.len())
         .flat_map(|(_, rows)| rows.into_iter().flatten().cloned())
+        .chain(lines_kept(kind, before, after, edits))
         .collect()
 }
 
@@ -471,104 +535,992 @@ pub(super) fn refilled(kind: AgentFormKind, before: &Value, after: &Value) -> BT
         .collect()
 }
 
-/// An item's printed line that takes added rows and then reads them: a
-/// description and amounts the filer can type while it has none.
+/// An item's printed line and its added rows, which are one list on the
+/// official page: "(Add more...)" opens with the line as row 1, two or more
+/// rows make the line read them (OTHERS or VARIOUS with their total), and a
+/// single row left is the line again.
 struct PrintedLine {
     form: &'static str,
     item: &'static str,
     /// The draft array of its added rows.
     rows: &'static str,
-    /// How many added rows it takes for the line to read them.
-    reads_from: usize,
-    description: &'static str,
-    amounts: &'static [&'static str],
+    /// Each draft field of the line, with the row's field and box (`{n}` the
+    /// row's number) that hold the same.
+    cells: &'static [(&'static str, &'static str, &'static str)],
+    /// The number the first row's boxes carry.
+    first: usize,
+    /// Whether one row is stored as the line. 2550Q keeps it as a row too:
+    /// its upload writes the pop-up's boxes from one row on.
+    one_is_the_line: bool,
 }
 
-const PRINTED_LINES: [PrintedLine; 6] = [
+const fn rt_line(
+    item: &'static str,
+    rows: &'static str,
+    cells: &'static [(&'static str, &'static str, &'static str)],
+) -> PrintedLine {
+    PrintedLine {
+        form: "1702RT",
+        item,
+        rows,
+        cells,
+        first: 1,
+        one_is_the_line: true,
+    }
+}
+
+const fn q_line(
+    item: &'static str,
+    rows: &'static str,
+    cells: &'static [(&'static str, &'static str, &'static str)],
+) -> PrintedLine {
+    PrintedLine {
+        form: "2550Q",
+        item,
+        rows,
+        cells,
+        first: 0,
+        one_is_the_line: false,
+    }
+}
+
+const PRINTED_LINES: [PrintedLine; 13] = [
     PrintedLine {
         form: "1701A",
         item: "42",
-        rows: "other_income_more",
-        reads_from: 2,
-        description: "/other_income_42_description",
-        amounts: &[
-            "/taxpayer/other_income_42",
-            "/spouse_column/other_income_42",
+        rows: "/other_income_more",
+        cells: &[
+            (
+                "/other_income_42_description",
+                "/description",
+                "frm1701A:txtmodalPartIVADesc_{n}C1",
+            ),
+            (
+                "/taxpayer/other_income_42",
+                "/taxpayer",
+                "frm1701A:txtmodalPartIVA_{n}C2",
+            ),
+            (
+                "/spouse_column/other_income_42",
+                "/spouse",
+                "frm1701A:txtmodalPartIVA_{n}C3",
+            ),
         ],
+        first: 1,
+        one_is_the_line: true,
     },
     PrintedLine {
         form: "1701A",
         item: "51",
-        rows: "eight_other_income_more",
-        reads_from: 2,
-        description: "/eight_other_income_51_description",
-        amounts: &[
-            "/taxpayer/eight_other_income_51",
-            "/spouse_column/eight_other_income_51",
+        rows: "/eight_other_income_more",
+        cells: &[
+            (
+                "/eight_other_income_51_description",
+                "/description",
+                "frm1701A:txtmodalPartIVBDesc_{n}C1",
+            ),
+            (
+                "/taxpayer/eight_other_income_51",
+                "/taxpayer",
+                "frm1701A:txtmodalPartIVB_{n}C2",
+            ),
+            (
+                "/spouse_column/eight_other_income_51",
+                "/spouse",
+                "frm1701A:txtmodalPartIVB_{n}C3",
+            ),
         ],
+        first: 1,
+        one_is_the_line: true,
     },
     PrintedLine {
-        form: "2550Q",
-        item: "19",
-        rows: "item_19_additional_rows",
-        reads_from: 1,
-        description: "/part_ii/item_19_description",
-        amounts: &["/part_ii/item_19_other_credit_or_payment"],
+        form: "1702MX",
+        item: "4",
+        rows: "/schedule_6/more_rows",
+        cells: &[
+            (
+                "/schedule_6/rows/3/description",
+                "/description",
+                "frm1702MX:txtPg6Sc6_{n}Col1",
+            ),
+            (
+                "/schedule_6/rows/3/legal_basis",
+                "/legal_basis",
+                "frm1702MX:txtPg6Sc6_{n}Col2",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/exempt",
+                "/amounts/exempt",
+                "frm1702MX:txtPg6Sc6_{n}Col3",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/special",
+                "/amounts/special",
+                "frm1702MX:txtPg6Sc6_{n}Col4",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/regular",
+                "/amounts/regular",
+                "frm1702MX:txtPg6Sc6_{n}Col5",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/total",
+                "/amounts/total",
+                "frm1702MX:txtPg6Sc6_{n}Col6",
+            ),
+        ],
+        first: 1,
+        one_is_the_line: true,
     },
-    PrintedLine {
-        form: "2550Q",
-        item: "42",
-        rows: "item_42_additional_rows",
-        reads_from: 1,
-        description: "/part_iv/item_42_description",
-        amounts: &["/part_iv/item_42b_other_input_tax"],
-    },
-    PrintedLine {
-        form: "2550Q",
-        item: "47",
-        rows: "item_47_additional_rows",
-        reads_from: 1,
-        description: "/part_iv/item_47_description",
-        amounts: &["/part_iv/item_47a_other_purchases"],
-    },
-    PrintedLine {
-        form: "2550Q",
-        item: "56",
-        rows: "item_56_additional_rows",
-        reads_from: 1,
-        description: "/part_iv/item_56_description",
-        amounts: &["/part_iv/item_56b_other_deduction"],
-    },
+    rt_line(
+        "54",
+        "/more_rows/item_54",
+        &[
+            (
+                "/part_iv/tax_credits/item_54_other/description",
+                "/description",
+                "frm1702RT:txtPg2Pt4I54.{n}C1",
+            ),
+            (
+                "/part_iv/tax_credits/item_54_other/amount",
+                "/amount",
+                "frm1702RT:txtPg2Pt4I54.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "17i",
+        "/more_rows/schedule_1_item_17i",
+        &[
+            (
+                "/schedule_1/other/5/description",
+                "/description",
+                "frm1702RT:txtPg3Sc1I17i.{n}C1",
+            ),
+            (
+                "/schedule_1/other/5/amount",
+                "/amount",
+                "frm1702RT:txtPg3Sc1I17i.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "4",
+        "/more_rows/schedule_2_item_4",
+        &[
+            (
+                "/schedule_2/rows/3/description",
+                "/description",
+                "frm1702RT:txtPg3Sc2I4.{n}C1",
+            ),
+            (
+                "/schedule_2/rows/3/legal_basis",
+                "/legal_basis",
+                "frm1702RT:txtPg3Sc2I4.{n}C2",
+            ),
+            (
+                "/schedule_2/rows/3/amount",
+                "/amount",
+                "frm1702RT:txtPg3Sc2I4.{n}C3",
+            ),
+        ],
+    ),
+    rt_line(
+        "3",
+        "/more_rows/schedule_5_item_3",
+        &[
+            (
+                "/schedule_5/additions/1/description",
+                "/description",
+                "frm1702RT:txtPg4Sc5I3.{n}C1",
+            ),
+            (
+                "/schedule_5/additions/1/amount",
+                "/amount",
+                "frm1702RT:txtPg4Sc5I3.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "6",
+        "/more_rows/schedule_5_item_6",
+        &[
+            (
+                "/schedule_5/non_taxable_income/1/description",
+                "/description",
+                "frm1702RT:txtPg4Sc5I6.{n}C1",
+            ),
+            (
+                "/schedule_5/non_taxable_income/1/amount",
+                "/amount",
+                "frm1702RT:txtPg4Sc5I6.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "8",
+        "/more_rows/schedule_5_item_8",
+        &[
+            (
+                "/schedule_5/special_deductions/1/description",
+                "/description",
+                "frm1702RT:txtPg4Sc5I8.{n}C1",
+            ),
+            (
+                "/schedule_5/special_deductions/1/amount",
+                "/amount",
+                "frm1702RT:txtPg4Sc5I8.{n}C2",
+            ),
+        ],
+    ),
+    q_line(
+        "19",
+        "/item_19_additional_rows",
+        &[
+            (
+                "/part_ii/item_19_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo19Description{n}",
+            ),
+            (
+                "/part_ii/item_19_other_credit_or_payment",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo19Amount{n}",
+            ),
+        ],
+    ),
+    q_line(
+        "42",
+        "/item_42_additional_rows",
+        &[
+            (
+                "/part_iv/item_42_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo42Description{n}",
+            ),
+            (
+                "/part_iv/item_42b_other_input_tax",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo42Amount{n}",
+            ),
+        ],
+    ),
+    q_line(
+        "47",
+        "/item_47_additional_rows",
+        &[
+            (
+                "/part_iv/item_47_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo47Description{n}",
+            ),
+            (
+                "/part_iv/item_47a_other_purchases",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo47Amount{n}",
+            ),
+        ],
+    ),
+    q_line(
+        "56",
+        "/item_56_additional_rows",
+        &[
+            (
+                "/part_iv/item_56_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo56Description{n}",
+            ),
+            (
+                "/part_iv/item_56b_other_deduction",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo56Amount{n}",
+            ),
+        ],
+    ),
 ];
 
-impl PrintedLine {
-    /// Whether the line holds something typed on `before` that it no longer
-    /// reads on `after`, because its added rows fill it now.
-    fn gave_way(&self, before: &Value, after: &Value) -> bool {
-        let words = |draft: &Value| {
-            let typed = draft.pointer(self.description).and_then(Value::as_str);
-            typed.unwrap_or_default().trim().to_string()
-        };
-        let amount = |draft: &Value, at: &str| {
-            let typed = draft.pointer(at).and_then(Value::as_f64);
-            typed.unwrap_or_default()
-        };
-        rows_in(before, self.rows) < self.reads_from
-            && rows_in(after, self.rows) >= self.reads_from
-            && ((!words(before).is_empty() && words(before) != words(after))
-                || self
-                    .amounts
-                    .iter()
-                    .any(|at| amount(before, at) != 0.0 && amount(before, at) != amount(after, at)))
+/// Each item of `kind` that takes added rows: its number, the boxes of its
+/// line with those of row `n` that hold the same, and whether one row is the
+/// line.
+#[cfg(test)]
+pub(super) fn printed_lines(
+    kind: AgentFormKind,
+    n: usize,
+) -> Vec<(&'static str, Vec<(String, String)>, bool)> {
+    lines(kind)
+        .map(|line| {
+            let boxes = line
+                .printed_boxes(kind)
+                .into_iter()
+                .map(|(cell, key)| (key, line.row_box(line.cells[cell].2, n)))
+                .collect();
+            (line.item, boxes, line.one_is_the_line)
+        })
+        .collect()
+}
+
+/// A draft field that holds nothing: absent, blank or zero, whatever it is
+/// stored as.
+fn nothing(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(Value::String(text)) => empty_cell(text, "money"),
+        Some(Value::Number(number)) => number.as_f64() == Some(0.0),
+        Some(Value::Bool(flag)) => !flag,
+        Some(Value::Array(items)) => items.iter().all(|item| nothing(Some(item))),
+        Some(Value::Object(fields)) => fields.values().all(|field| nothing(Some(field))),
     }
+}
+
+/// A row that holds no entry (its stable ID aside).
+fn entry_free(row: &Value) -> bool {
+    row.as_object().is_none_or(|fields| {
+        fields
+            .iter()
+            .filter(|(name, _)| name.as_str() != "instance_id")
+            .all(|(_, field)| nothing(Some(field)))
+    })
+}
+
+fn lines(kind: AgentFormKind) -> impl Iterator<Item = &'static PrintedLine> {
+    PRINTED_LINES
+        .iter()
+        .filter(move |line| line.form == kind.form_code())
+}
+
+impl PrintedLine {
+    fn rows<'a>(&self, draft: &'a Value) -> &'a [Value] {
+        draft
+            .pointer(self.rows)
+            .and_then(Value::as_array)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the added rows fill the line, as the form's own recompute
+    /// counts them: from two rows on (one on 2550Q), a blank one of 1702RT's
+    /// left out. What the line reads never decides it: a filer may type
+    /// OTHERS or VARIOUS too.
+    fn folded(&self, draft: &Value) -> bool {
+        let rows = self.rows(draft);
+        let count = if self.form == "1702RT" {
+            rows.iter().filter(|row| !entry_free(row)).count()
+        } else {
+            rows.len()
+        };
+        count >= if self.one_is_the_line { 2 } else { 1 }
+    }
+
+    /// Whether the line reads anything.
+    fn reads(&self, draft: &Value) -> bool {
+        !self.cells.iter().all(|(at, ..)| nothing(draft.pointer(at)))
+    }
+
+    /// Whether the line holds an entry of its own, not its rows' total.
+    fn typed(&self, draft: &Value) -> bool {
+        !self.folded(draft) && self.reads(draft)
+    }
+
+    /// The line's entry as the row it makes.
+    fn as_row(&self, draft: &Value) -> Value {
+        let mut row = match self.form {
+            "1702RT" => json!({"description": "", "legal_basis": "", "amount": 0}),
+            "1702MX" => json!({"description": "", "legal_basis": "", "amounts": {}}),
+            _ => json!({}),
+        };
+        for (at, field, _) in self.cells {
+            let value = draft.pointer(at).cloned().unwrap_or_default();
+            super::set_draft_path(&mut row, field, value);
+        }
+        row
+    }
+
+    /// Puts `row` on the line; an empty line where there is none.
+    fn write(&self, draft: &mut Value, row: Option<&Value>) {
+        for (at, field, _) in self.cells {
+            let value = match row {
+                Some(row) => row.pointer(field).cloned().unwrap_or_default(),
+                None => match draft.pointer(at) {
+                    Some(Value::String(_)) => json!(""),
+                    Some(Value::Number(_)) => json!(0),
+                    Some(Value::Object(_)) => blank_whole_peso(),
+                    _ => Value::Null,
+                },
+            };
+            super::set_draft_path(draft, at, value);
+        }
+    }
+
+    /// The box of row `n` (0 the first) for one cell.
+    fn row_box(&self, template: &str, n: usize) -> String {
+        template.replace("{n}", &(n + self.first).to_string())
+    }
+
+    fn has_box(&self, key: &str) -> bool {
+        self.row_of(key).is_some()
+    }
+
+    /// The added row `key` is a box of, the first being 0.
+    fn row_of(&self, key: &str) -> Option<usize> {
+        self.cells.iter().find_map(|(_, _, template)| {
+            let (head, tail) = template.split_once("{n}").unwrap_or((template, ""));
+            let n = key.strip_prefix(head)?.strip_suffix(tail)?;
+            if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            n.parse::<usize>().ok()?.checked_sub(self.first)
+        })
+    }
+
+    /// The printed boxes of the line, each with its cell's place.
+    fn printed_boxes(&self, kind: AgentFormKind) -> Vec<(usize, String)> {
+        let bindings = &kind.definition().bindings;
+        self.cells
+            .iter()
+            .enumerate()
+            .filter_map(|(cell, (at, ..))| {
+                bindings.iter().find_map(|(key, bound)| {
+                    let path = match &bound.binding {
+                        Binding::Text { path, .. }
+                        | Binding::Amount { path, .. }
+                        | Binding::Whole { path, .. } => path,
+                        Binding::Choice { .. } => return None,
+                    };
+                    (path == at).then(|| (cell, key.clone()))
+                })
+            })
+            .collect()
+    }
+
+    /// A single row stored on its own is the line, where the line is empty;
+    /// rows that hold nothing go.
+    fn settle(&self, draft: &mut Value) {
+        if !self.one_is_the_line || self.rows(draft).is_empty() {
+            return;
+        }
+        let mut held = self.rows(draft).iter().filter(|row| !entry_free(row));
+        let first = held.next().cloned();
+        if held.next().is_some() || first.is_some() && self.reads(draft) {
+            return;
+        }
+        if first.is_some() {
+            self.write(draft, first.as_ref());
+        }
+        super::set_draft_path(draft, self.rows, json!([]));
+    }
+
+    /// Whether row 1 shows the line: it holds an entry and has no row yet.
+    fn is_row_1(&self, draft: &Value) -> bool {
+        self.rows(draft).is_empty() && self.typed(draft)
+    }
+
+    /// The item's entries in order: the line's own, which is row 1 while
+    /// there is no other, then its rows. Its rows' total is no entry.
+    fn entries(&self, kind: AgentFormKind, draft: &Value) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        if self.typed(draft) {
+            let row_1 = self.rows(draft).is_empty();
+            let printed = self.printed_boxes(kind);
+            entries.push(Entry {
+                cells: self
+                    .cells
+                    .iter()
+                    .map(|(at, ..)| draft.pointer(at).cloned().unwrap_or_default())
+                    .collect(),
+                boxes: self
+                    .cells
+                    .iter()
+                    .enumerate()
+                    .map(|(cell, (_, _, template))| {
+                        printed
+                            .iter()
+                            .filter(|(at, _)| *at == cell)
+                            .map(|(_, key)| key.clone())
+                            .chain(row_1.then(|| self.row_box(template, 0)))
+                            .collect()
+                    })
+                    .collect(),
+            });
+        }
+        for (n, row) in self.rows(draft).iter().enumerate() {
+            if entry_free(row) {
+                continue;
+            }
+            entries.push(Entry {
+                cells: self
+                    .cells
+                    .iter()
+                    .map(|(_, field, _)| row.pointer(field).cloned().unwrap_or_default())
+                    .collect(),
+                boxes: self
+                    .cells
+                    .iter()
+                    .map(|(_, _, template)| vec![self.row_box(template, n)])
+                    .collect(),
+            });
+        }
+        entries
+    }
+
+    /// Whether the two entries read the same, but in the cells of `was` that
+    /// `edits` wrote. A total the form adds up is no part of an entry.
+    fn same_entry(&self, was: &Entry, now: &Entry, edits: &Map<String, Value>) -> bool {
+        self.cells.iter().enumerate().all(|(cell, (_, field, _))| {
+            *field == "/amounts/total"
+                || was.wrote(cell, edits)
+                || same_cell(&was.cells[cell], &now.cells[cell])
+        })
+    }
+
+    /// The entries of `before`, each with the one `after` still holds it as, on
+    /// the line or in any row: as often as before, so one of two that read
+    /// the same never stands in for the other. One `edits` wrote in is held
+    /// with its new values.
+    fn held(
+        &self,
+        kind: AgentFormKind,
+        before: &Value,
+        after: &Value,
+        edits: &Map<String, Value>,
+    ) -> Vec<(Entry, Option<Entry>)> {
+        let mut now = self.entries(kind, after);
+        let mut was: Vec<(Entry, Option<Entry>)> = self
+            .entries(kind, before)
+            .into_iter()
+            .map(|entry| (entry, None))
+            .collect();
+        // Those left alone first: an edited one would match them too.
+        for edited in [false, true] {
+            for (entry, held) in &mut was {
+                if (0..self.cells.len()).any(|cell| entry.wrote(cell, edits)) != edited {
+                    continue;
+                }
+                if let Some(at) = now
+                    .iter()
+                    .position(|now| self.same_entry(entry, now, edits))
+                {
+                    *held = Some(now.remove(at));
+                }
+            }
+        }
+        was
+    }
+}
+
+/// One entry of an item, on its line or in a row: what each cell holds, and
+/// the boxes that show it.
+struct Entry {
+    cells: Vec<Value>,
+    boxes: Vec<Vec<String>>,
+}
+
+impl Entry {
+    /// Whether `edits` wrote the cell, in any box that shows it.
+    fn wrote(&self, cell: usize, edits: &Map<String, Value>) -> bool {
+        self.boxes[cell].iter().any(|key| edits.contains_key(key))
+    }
+}
+
+/// Whether two cells hold the same entry.
+fn same_cell(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::String(a), Value::String(b)) => a.trim() == b.trim(),
+        (a, b) => a == b || nothing(Some(a)) && nothing(Some(b)),
+    }
+}
+
+fn blank_whole_peso() -> Value {
+    serde_json::to_value(bir_core::forms::form_1702mx::WholePesoInput::default())
+        .unwrap_or_default()
+}
+
+/// Before a write to the boxes `keys`: a single row a return stored on its
+/// own is the item's line, and a line whose added rows the write reaches is
+/// row 1, as "(Add more...)" opens. A write to the line itself leaves a
+/// stored row where it is.
+pub(crate) fn before_writes<'a>(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    keys: impl Iterator<Item = &'a String> + Clone,
+) {
+    for line in lines(kind) {
+        let printed = line.printed_boxes(kind);
+        let on_the_line = keys
+            .clone()
+            .any(|key| printed.iter().any(|(_, box_key)| box_key == key));
+        if !on_the_line {
+            line.settle(draft);
+        }
+        if keys.clone().any(|key| line.has_box(key)) && line.is_row_1(draft) {
+            let row = line.as_row(draft);
+            line.write(draft, None);
+            super::set_draft_path(draft, line.rows, json!([row]));
+        }
+    }
+}
+
+/// After a write or Delete row on `before`: a single row left is the item's
+/// line again, and a line that read rows which are gone is empty. A line that
+/// holds an entry of its own is never written over: beside one row it stays,
+/// and once a second row joins it is a row of its own.
+pub(crate) fn after_writes(kind: AgentFormKind, before: &Value, draft: &mut Value) {
+    for line in lines(kind) {
+        let held: Vec<Value> = line
+            .rows(draft)
+            .iter()
+            .filter(|row| !entry_free(row))
+            .cloned()
+            .collect();
+        if line.folded(before) {
+            // The line reads its rows: with too few left, it is stale.
+            if !line.folded(draft) || line.one_is_the_line && held.len() < 2 {
+                line.write(draft, held.first());
+                super::set_draft_path(draft, line.rows, json!([]));
+            }
+            continue;
+        }
+        if !line.one_is_the_line {
+            continue;
+        }
+        let own = line.typed(before).then(|| line.as_row(before));
+        if let Some(own) = own
+            && line.rows(before).len() == 1
+            && held.len() >= 2
+        {
+            let rows = std::iter::once(own).chain(held).collect();
+            super::set_draft_path(draft, line.rows, Value::Array(rows));
+            continue;
+        }
+        line.settle(draft);
+    }
+}
+
+/// The boxes one call writes, each entry of an item named once.
+pub(crate) struct Joined {
+    pub fields: Map<String, Value>,
+    /// The boxes left out because the same call wrote their entry elsewhere,
+    /// each with the box that has it.
+    named_by: Vec<(String, String)>,
+    /// The boxes that take no value from this call, each with the reason.
+    pub refused: Map<String, Value>,
+}
+
+impl Joined {
+    /// `keys` as the call named them: a box another stands for is told of
+    /// when that one is.
+    pub(crate) fn named(&self, asked: &Map<String, Value>, keys: &[String]) -> Vec<String> {
+        let mut named = Vec::new();
+        for key in keys {
+            let stands_for = self.named_by.iter().filter(|(_, by)| by == key);
+            named.extend(stands_for.map(|(left_out, _)| left_out.clone()));
+            if asked.contains_key(key) || !self.named_by.iter().any(|(_, by)| by == key) {
+                named.push(key.clone());
+            }
+        }
+        named
+    }
+
+    /// [`Self::named`] for the boxes the call wrote, with those it left blank
+    /// in a row that is not there: they are as asked already.
+    #[cfg(feature = "agent")]
+    pub(crate) fn applied(&self, asked: &Map<String, Value>, written: &[String]) -> Vec<String> {
+        let mut applied = self.named(asked, written);
+        applied.extend(
+            asked
+                .keys()
+                .filter(|key| {
+                    !self.fields.contains_key(*key)
+                        && !self.refused.contains_key(*key)
+                        && !self.named_by.iter().any(|(left_out, _)| left_out == *key)
+                })
+                .cloned(),
+        );
+        applied
+    }
+
+    /// [`Self::named`] for reasons by box.
+    pub(crate) fn named_reasons(
+        &self,
+        asked: &Map<String, Value>,
+        reasons: Map<String, Value>,
+    ) -> Map<String, Value> {
+        reasons
+            .into_iter()
+            .flat_map(|(key, why)| {
+                self.named(asked, std::slice::from_ref(&key))
+                    .into_iter()
+                    .map(move |key| (key, why.clone()))
+            })
+            .collect()
+    }
+}
+
+/// Why a line's box is left out beside a different entry for its row 1.
+const TWO_ENTRIES: &str =
+    "this box and row 1 of its added rows are one entry, and the same call fills row 1 differently";
+
+/// A call can write an item's line and its added rows together. The line and
+/// row 1 are one entry, so it is written once: as row 1 when a further row
+/// joins it, on the line otherwise. The same entry in both, in whatever
+/// capitals or with a cell left blank in one, is that entry; row 1 as typed
+/// stands. Two different ones keep row 1 and refuse every box of the line,
+/// so no cell of one joins the other.
+pub(crate) fn joined(kind: AgentFormKind, draft: &Value, fields: &Map<String, Value>) -> Joined {
+    let mut joined = Joined {
+        fields: fields.clone(),
+        named_by: Vec::new(),
+        refused: Map::new(),
+    };
+    for line in lines(kind) {
+        let stored = line.rows(draft).len();
+        // A row nothing is written in is no row, and never splits the line.
+        let written: BTreeSet<usize> = fields
+            .iter()
+            .filter(|(_, value)| !holds_nothing(value))
+            .filter_map(|(key, _)| line.row_of(key))
+            .collect();
+        let absent = |key: &String| {
+            line.row_of(key)
+                .is_some_and(|n| n >= stored.max(1) && !written.contains(&n))
+        };
+        for key in fields.keys().filter(|key| absent(key)) {
+            joined.fields.remove(key);
+        }
+        if line.folded(draft) {
+            continue;
+        }
+        let on_line: Vec<(String, String)> = line
+            .printed_boxes(kind)
+            .into_iter()
+            .filter(|(cell, _)| line.cells[*cell].1 != "/amounts/total")
+            .map(|(cell, key)| (key, line.row_box(line.cells[cell].2, 0)))
+            .collect();
+        if !on_line.iter().any(|(key, _)| fields.contains_key(key)) {
+            continue;
+        }
+        let new_row = written.iter().rev().find(|n| **n >= stored.max(1)).copied();
+        let held = |key: &String| fields.get(key).filter(|value| !blank_value(value));
+        // An older return's row beside the line is an entry of its own. It
+        // is the line's only when the line is empty and the call says so.
+        let apart = stored > 0
+            && (line.reads(draft) || !on_line.iter().any(|(_, row_1)| held(row_1).is_some()));
+        if apart {
+            let Some(new_row) = new_row else {
+                continue;
+            };
+            for (key, row_1) in on_line {
+                if joined.fields.remove(&key).is_none() {
+                    continue;
+                }
+                let why = if line.reads(draft) {
+                    format!(
+                        "this item's line and its added row are two entries: fill the line in a call of its own before adding a row; once a row is added, the line's entry is row 1 ({row_1})"
+                    )
+                } else {
+                    let cell = line
+                        .cells
+                        .iter()
+                        .find(|(.., row)| line.row_box(row, 0) == row_1);
+                    let next =
+                        cell.map_or(row_1.clone(), |(.., row)| line.row_box(row, new_row + 1));
+                    format!(
+                        "this item's line reads the total of its added rows; fill {next} instead"
+                    )
+                };
+                joined.refused.insert(key, json!(why));
+            }
+            continue;
+        }
+        let differs = on_line.iter().any(|(key, row_1)| {
+            held(key)
+                .zip(held(row_1))
+                .is_some_and(|(line, row)| !reads_the_same(line, row))
+        });
+        for (key, row_1) in on_line {
+            if differs {
+                let same = held(&key)
+                    .zip(held(&row_1))
+                    .is_some_and(|(line, row)| reads_the_same(line, row));
+                if joined.fields.remove(&key).is_none() {
+                    continue;
+                }
+                if same {
+                    joined.named_by.push((key, row_1));
+                } else {
+                    joined.refused.insert(key, json!(TWO_ENTRIES));
+                }
+                continue;
+            }
+            let value = held(&row_1)
+                .or(fields.get(&key))
+                .or(fields.get(&row_1))
+                .cloned();
+            let Some(value) = value else {
+                continue;
+            };
+            let (stays, goes) = if new_row.is_some() || stored > 0 {
+                (row_1, key)
+            } else {
+                (key, row_1)
+            };
+            joined.fields.insert(stays.clone(), value);
+            if joined.fields.remove(&goes).is_some() {
+                joined.named_by.push((goes, stays));
+            }
+        }
+    }
+    joined
+}
+
+/// Whether a value a call writes is no entry: blank, or an amount of zero.
+fn holds_nothing(value: &Value) -> bool {
+    let text = match value {
+        Value::String(text) => text.trim().to_string(),
+        other => other.to_string(),
+    };
+    blank_value(value) || agent::parse_amount(&text) == Some(0.0)
+}
+
+fn blank_value(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(text) => text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether two values a call writes are the same entry: words without regard
+/// to capitals, amounts by what they come to.
+fn reads_the_same(a: &Value, b: &Value) -> bool {
+    let text = |value: &Value| match value {
+        Value::String(text) => text.trim().to_lowercase(),
+        other => other.to_string(),
+    };
+    let (a, b) = (text(a), text(b));
+    a == b
+        || matches!(
+            (agent::parse_amount(&a), agent::parse_amount(&b)),
+            (Some(a), Some(b)) if a == b
+        )
+}
+
+/// Moves who filled each entry (`sources`, by box) with the entry: from an
+/// item's line to row 1 as a second row joins, and back with the last one.
+/// A line that reads its rows was filled by nobody.
+#[cfg(feature = "agent")]
+pub(crate) fn carry_sources(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+    sources: &mut BTreeMap<String, String>,
+) {
+    for line in lines(kind) {
+        let mut carried = Vec::new();
+        let mut gone: Vec<String> = line
+            .printed_boxes(kind)
+            .into_iter()
+            .map(|(_, key)| key)
+            .collect();
+        for (was, now) in line.held(kind, before, after, edits) {
+            for (cell, boxes) in was.boxes.iter().enumerate() {
+                let by = || boxes.iter().filter_map(|key| sources.get(key));
+                let source = by().find(|by| *by == "user").or_else(|| by().next());
+                if let (Some(now), Some(source)) = (&now, source) {
+                    let shown = now.boxes[cell].iter();
+                    carried.extend(shown.map(|key| (key.clone(), source.clone())));
+                }
+                gone.extend(boxes.iter().cloned());
+            }
+        }
+        sources.retain(|key, _| !gone.contains(key));
+        sources.extend(carried);
+    }
+}
+
+/// The other boxes that show the entry of `key` on this draft: the line's
+/// for a box of row 1, and row 1's for one of the line, while they are one.
+#[cfg(feature = "agent")]
+pub(crate) fn same_entry_boxes(kind: AgentFormKind, draft: &Value, key: &str) -> Vec<String> {
+    lines(kind)
+        .filter(|line| line.is_row_1(draft))
+        .flat_map(|line| line.entries(kind, draft))
+        .flat_map(|entry| entry.boxes)
+        .find(|boxes| boxes.iter().any(|shown| shown == key))
+        .into_iter()
+        .flatten()
+        .filter(|shown| shown != key)
+        .collect()
+}
+
+/// Every entry in the added rows of an item that takes them, by its box: an
+/// amount by its value, so a row reads the same however many there are.
+pub(super) fn row_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String, String> {
+    let mut entries = BTreeMap::new();
+    for line in lines(kind) {
+        for (n, row) in line.rows(draft).iter().enumerate() {
+            for (_, field, template) in line.cells {
+                let shown = match row.pointer(field) {
+                    value if nothing(value) => continue,
+                    Some(Value::String(text)) => text.trim().to_string(),
+                    Some(Value::Number(amount)) => {
+                        format!("{:.2}", amount.as_f64().unwrap_or_default())
+                    }
+                    _ => continue,
+                };
+                entries.insert(line.row_box(template, n), shown);
+            }
+        }
+    }
+    entries
+}
+
+/// The boxes of `before`, on the items' lines and in their rows, of which
+/// nothing left the return: an entry is kept while the line or a row still
+/// holds it, a write to row 1 is a write to the line it shows, and a line
+/// that read its rows held no entry of the filer's.
+fn lines_kept(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+) -> BTreeSet<String> {
+    let mut kept = BTreeSet::new();
+    for line in lines(kind) {
+        if line.folded(before) {
+            // The line's boxes, and the pop-up's own (`{n}` left out), hold
+            // the rows' total.
+            kept.extend(line.printed_boxes(kind).into_iter().map(|(_, key)| key));
+            kept.extend(line.cells.iter().map(|(_, _, key)| key.replace("{n}", "")));
+        }
+        for (entry, held) in line.held(kind, before, after, edits) {
+            for cell in 0..line.cells.len() {
+                if held.is_some() || entry.wrote(cell, edits) {
+                    kept.extend(entry.boxes[cell].iter().cloned());
+                }
+            }
+        }
+    }
+    kept
 }
 
 /// What the page asks before an added row takes the place of what the filer
 /// typed on the item's printed line; `None` when nothing typed goes.
-pub(super) fn removes(kind: AgentFormKind, before: &Value, after: &Value) -> Option<Value> {
-    let items: Vec<&str> = PRINTED_LINES
-        .iter()
-        .filter(|line| line.form == kind.form_code() && line.gave_way(before, after))
+pub(super) fn removes(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+) -> Option<Value> {
+    let items: Vec<&str> = lines(kind)
+        .filter(|line| {
+            line.typed(before)
+                && line.folded(after)
+                && line
+                    .held(kind, before, after, edits)
+                    .first()
+                    .is_some_and(|(_, held)| held.is_none())
+        })
         .map(|line| line.item)
         .collect();
     if items.is_empty() {

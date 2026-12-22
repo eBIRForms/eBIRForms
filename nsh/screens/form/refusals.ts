@@ -11,7 +11,7 @@ export interface RefusalContext {
   raw: string;
   /** The draft key the message is about. */
   key: string;
-  /** The printed item number ("4", "12A"), or null when the box has none. */
+  /** The printed item number ("4", "12A"; an added row's own, "4.2"), or null when the box has none. */
   item: string | null;
   /** The box's label, without trailing format hints. */
   label: string;
@@ -75,6 +75,10 @@ function gateSentence(ctx: RefusalContext, raw: string): string {
   return `${at} is used when ${rest.charAt(0).toLowerCase()}${rest.slice(1)}.`;
 }
 
+/** How the host refuses an amount for its minus: its writers call a negative "not an amount". */
+const BELOW_ZERO = /is not an amount|non-negative amount|zero or greater/i;
+const NOT_BELOW_ZERO = "an amount below zero is not taken.";
+
 /**
  * The plain sentence for one host refusal. `raw` is matched against the kinds the host
  * answers; anything unmatched gets the fallback, so a key, path or backtick can never leak.
@@ -109,8 +113,9 @@ export function refusalSentence(ctx: RefusalContext): string {
   const comma = /^amount comma\|([^|]*)\|([\s\S]*)$/.exec(raw);
   if (comma) return `${at} ${comma[2]} was read as ${comma[1]}.`;
   const refused = /^amount refused\|([^|]*)\|([^|]*)\|([\s\S]*)$/.exec(raw);
+  if (refused?.[2].startsWith("-") && BELOW_ZERO.test(refused[3])) return `${at} ${NOT_BELOW_ZERO} You typed ${refused[2]}; the box holds ${refused[1]}.`;
   if (refused) return `${at} you typed ${refused[2]}; the return holds ${refused[1]}. ${refusalSentence({ ...ctx, raw: refused[3] })}`;
-
+  if (/^`\s*-[^`]*` is not an amount/i.test(raw)) return `${at} ${NOT_BELOW_ZERO}`;
 
   // A gate: the box is shut by another answer ("Needs item 4 = Yes", the off tag).
   if (/^needs\b/i.test(raw) || /^item\s+\S+\s+is checked\.?$/i.test(raw)) return gateSentence(ctx, raw);

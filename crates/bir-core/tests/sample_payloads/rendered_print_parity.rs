@@ -19,6 +19,8 @@
 //!   where the official TIN has them (`123-456-788-000`): `AAA-BBB-CCC-rest`,
 //!   or the upload's own dash positions when the upload is dashed.
 //! - A rate printed with its percent sign (`5 %`) compares as the number.
+//! - A date prints two digits a month and a day: `1/5/2021` in the upload is
+//!   `01/05/2021` on paper, and no other day.
 //! - Any other text compares exactly, except for case (the print writes BIR
 //!   capital letters, as the official `capital()` does, and keeps an e-mail
 //!   as typed) and line breaks (a long text takes two lines).
@@ -38,7 +40,7 @@
 
 use crate::{
     frozen_slug_for_sample, is_currency_text, norm_numeric, official_amount_keys, official_samples,
-    parse_official_xml_fields, samples_dir,
+    parse_official_xml_fields, prints_the_date, samples_dir,
 };
 use bir_print::frozen_html::{
     filled_document_with_report, merged_writer_cells_json, stacked_lines,
@@ -818,7 +820,9 @@ struct Check<'a> {
 impl Check<'_> {
     fn compare(&mut self, what: &str, key: &str, official: &str, printed: &str, kind: Kind) {
         self.checked += 1;
-        let ok = shows(official, printed, kind) || allowed(self.slug, key, official, printed);
+        let ok = shows(official, printed, kind)
+            || prints_the_date(key, official, printed)
+            || allowed(self.slug, key, official, printed);
         if self.dump || !ok {
             let line = format!(
                 "{} ({}) {what} {key}: official={official:?} printed={printed:?}",
