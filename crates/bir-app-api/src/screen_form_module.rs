@@ -4265,6 +4265,10 @@ fn opened_json(
     checked: BTreeSet<String>,
 ) -> Result<Value, String> {
     let code = kind.form_code();
+    if agent::identity(kind, &draft)?.status == FilingStatus::Draft && !has_profile_baseline(&draft)
+    {
+        bir_core::forms::profile_lines::one_text(code, &mut draft);
+    }
     // What a stored 1702RT draft held in items 40, 41, 42 and 57 before
     // opening recomputed them (maintainer decisions (pre-2020 MCIT is 2% of
     // gross; pre-2020 1702RT computed like BIR); `finish` marks

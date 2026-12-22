@@ -71,6 +71,66 @@ pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &
     }
 }
 
+/// Put every name and address of a stored return on its first line, whole, in
+/// the draft's JSON. The page does so when it opens a Draft that does not yet
+/// say what the profile gave it (an amended copy, an imported file): the text
+/// under the first line was filed or typed, and none of it goes. Reading a file
+/// keeps its lines as they are.
+pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
+    use serde_json::Value;
+    type Join = fn(&mut String, &mut [String]);
+    let cut: Join = |first, later| keep_one(first, later);
+    let whole: Join = |first, later| join(first, later);
+    let texts: &[(&str, &[&str], Join)] = match form_code {
+        "1702RT" => &[
+            (
+                "/registered_name_lines/0",
+                &["/registered_name_lines/1", "/registered_name_lines/2"],
+                cut,
+            ),
+            (
+                "/registered_address_lines/0",
+                &["/registered_address_lines/1", "/registered_address_lines/2"],
+                cut,
+            ),
+        ],
+        "1702MX" => &[
+            (
+                "/taxpayer_name",
+                &["/registered_name_lines/1", "/registered_name_lines/2"],
+                whole,
+            ),
+            (
+                "/registered_address",
+                &["/registered_address_lines/1", "/registered_address_lines/2"],
+                whole,
+            ),
+        ],
+        "1601C" => &[("/registered_address", &["/registered_address_2"], cut)],
+        _ => &[],
+    };
+    let read = |draft: &Value, path: &str| {
+        draft
+            .pointer(path)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
+    for (first, later, join) in texts {
+        let mut lines: Vec<String> = later.iter().map(|path| read(draft, path)).collect();
+        if lines.iter().all(|line| line.trim().is_empty()) {
+            continue;
+        }
+        let mut text = read(draft, first);
+        join(&mut text, &mut lines);
+        for (path, value) in std::iter::once((first, text)).chain(later.iter().zip(lines)) {
+            if let Some(slot) = draft.pointer_mut(path) {
+                *slot = Value::String(value);
+            }
+        }
+    }
+}
+
 /// The boxes one name or address was typed over.
 pub(crate) const NAME_1702RT: &[&str] = &[
     "frm1702RT:txtPg1Pt1I8Name1",

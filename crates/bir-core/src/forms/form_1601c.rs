@@ -1024,7 +1024,8 @@ impl Form1601CDraft {
     pub fn compute(&mut self) {
         // Item 9 is one address, whole on line 1: a Draft keeps nothing else
         // under the tax profile's, and a text typed over both lines is one.
-        if self.is_editable() {
+        // With no baseline the page joins them (`profile_lines::one_text`).
+        if self.is_editable() && !self.profile_baseline.is_empty() {
             let later = [&mut self.registered_address_2];
             if super::profile_lines::is_the_profiles(
                 &self.profile_baseline,

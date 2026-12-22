@@ -560,7 +560,8 @@ impl Form1702MXDraft {
     /// nothing else under the tax profile's, and a text typed over the lines
     /// on this return is one on the first.
     pub fn recompute(&mut self) {
-        if self.is_editable() {
+        // With no baseline the page joins the lines (`profile_lines::one_text`).
+        if self.is_editable() && !self.lifecycle.profile_baseline.is_empty() {
             let [_, later @ ..] = &mut self.registered_name_lines;
             if super::profile_lines::is_the_profiles(
                 &self.lifecycle.profile_baseline,
