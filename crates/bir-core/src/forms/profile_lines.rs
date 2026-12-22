@@ -40,8 +40,9 @@ pub(crate) fn join<'a>(first: &mut String, later: impl IntoIterator<Item = &'a m
 
 /// Put the later lines on `first` where BIR's program cuts the text itself: a
 /// line of [`LINE`] characters goes on in the next with nothing between them,
-/// as in a file it saved; any other line was typed and gets a space. Only for
-/// a first line that is not already the profile's whole text.
+/// as in a file it saved; any other line was typed and gets a space unless it
+/// ends in one. Only for a first line that is not already the profile's whole
+/// text.
 pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &'a mut String>) {
     let mut cut = first.chars().count() == LINE;
     for line in later {
@@ -49,7 +50,7 @@ pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &
         if line.trim().is_empty() {
             continue;
         }
-        if !cut && !first.trim().is_empty() {
+        if !cut && !first.is_empty() && !first.ends_with(char::is_whitespace) {
             first.push(' ');
         }
         first.push_str(&line);
@@ -183,6 +184,10 @@ mod tests {
 
     #[test]
     fn typed_lines_are_joined_and_a_return_that_holds_them_files_them() {
+        assert_eq!(
+            kept(["12 MABINI ST ", "BARANGAY UNO ", "MAKATI"]),
+            ["12 MABINI ST BARANGAY UNO MAKATI", "", ""]
+        );
         assert_eq!(
             kept(["ACME, INC.", "ANOTHER NAME", ""]),
             ["ACME, INC. ANOTHER NAME", "", ""]

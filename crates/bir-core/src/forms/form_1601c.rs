@@ -1022,18 +1022,21 @@ impl Form1601CDraft {
 
     /// Recalculate computed fields based on user inputs.
     pub fn compute(&mut self) {
-        // Item 9 is one address from the tax profile: a Draft that holds it
-        // whole on line 1 keeps nothing else on line 2.
-        if self.is_editable()
-            && super::profile_lines::is_the_profiles(
+        // Item 9 is one address, whole on line 1: a Draft keeps nothing else
+        // under the tax profile's, and a text typed over both lines is one.
+        if self.is_editable() {
+            let later = [&mut self.registered_address_2];
+            if super::profile_lines::is_the_profiles(
                 &self.profile_baseline,
                 &self.profile_edits,
                 super::profile_lines::ADDRESS_1601C,
                 "/registered_address",
                 &self.registered_address,
-            )
-        {
-            super::profile_lines::clear([&mut self.registered_address_2]);
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::keep_one(&mut self.registered_address, later);
+            }
         }
         // Official Schedule I Item 7 = Item 6 less Item 5. The Schedule I
         // total feeds Part II Item 26.

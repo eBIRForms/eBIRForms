@@ -528,9 +528,10 @@ fn a_name_or_address_of_exactly_a_hundred_letters_takes_no_later_line() {
 }
 
 /// An amendment of a return filed with text on the later lines keeps every word
-/// of it, or says that it went. The filed return stays as it was filed.
+/// of it, from its opening to its first save. The filed return stays as it was
+/// filed.
 #[test]
-fn an_amendment_loses_no_later_line_without_saying_so() {
+fn an_amendment_keeps_every_later_line_of_the_filed_return() {
     for (code, period, path) in [
         ("1702RT", 0, "/registered_name_lines/1"),
         ("1702RT", 0, "/registered_address_lines/1"),
@@ -551,21 +552,22 @@ fn an_amendment_loses_no_later_line_without_saying_so() {
         )
         .unwrap_or_else(|error| panic!("{code} {path}: {error}"));
         assert_eq!(raw_row(id).1, filed, "{code} {path}: the filed return");
-        // Whatever the page does with it next, the text is there or said.
         let touched = fill(code, &amended["draft"], json!({}));
         let saved = save(code, &touched["draft"]);
         let opened = open(code, period);
-        for draft in [&saved["draft"], &opened["draft"]] {
+        for draft in [
+            &amended["draft"],
+            &touched["draft"],
+            &saved["draft"],
+            &opened["draft"],
+        ] {
             let kept = agent::field_map(kind, draft)
                 .unwrap()
                 .values()
                 .any(|value| value.contains("OTHER TEXT"));
-            assert!(
-                kept || said(&opened).len() == 1,
-                "{code} {path}: gone and not said: {}",
-                opened["notes"]
-            );
+            assert!(kept, "{code} {path}: gone");
         }
+        assert_eq!(said(&opened), Vec::<String>::new(), "{code} {path}");
     }
 }
 
@@ -585,63 +587,138 @@ fn page_one(kind: AgentFormKind, draft: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The page 1 boxes that do not hold the longest name or address the page
-/// takes yet.
+/// The page 1 boxes that do not hold the longest name or address the return
+/// takes, all of them the long-text change's (texts whole in taller rows, no
+/// additional sheet): each leaves this list when its box prints it whole.
 const CUT_ON_PAGE_ONE: &[&str] = &[];
-/// The boxes a new return keeps closed, so nothing is typed in them here.
+/// Boxes of page 1 a new return keeps closed, whatever answer opens them.
 const CLOSED: &[&str] = &[];
-/// The boxes that print on a later page only.
+/// Boxes of the page that page 1 of the paper has no cell for.
 const NOT_ON_PAGE_ONE: &[&str] = &[];
 
+/// The answers that open a name box of page 1.
+const OPENED_BY: &[(&str, &[&str])] = &[
+    (
+        "frm1700:txtPg1I21SpouseName",
+        &[
+            "frm1700:rdoPg1I15CivilStatusM",
+            "frm1700:rdoPg1I16SpouseHasIncomeY",
+            "frm1700:rdoPg1I17FilingStatusJ",
+        ],
+    ),
+    (
+        "frm1701A:txtSpouseName",
+        &[
+            "frm1701A:optCivilStatus_2",
+            "frm1701A:optSpouseIncome_1",
+            "frm1701A:optFilingStatus_1",
+        ],
+    ),
+    ("frm2000:txtOtherName", &["frm2000:optParty_1"]),
+];
+
+/// The sheet's page a printed key stands on, by the form's own joins.
+fn page_of(joins: &Value, key: &str) -> Option<bool> {
+    joins["joins"]
+        .as_array()?
+        .iter()
+        .find(|join| join["writer_key"] == key)
+        .and_then(|join| join["html_id"].as_str())
+        .map(|id| id.starts_with("p1c"))
+}
+
 /// On all 44 forms, page 1 prints every letter of the longest name or address
-/// (up to 300 letters) each of its boxes takes. The boxes it does not reach or
-/// that cannot hold it are named above; what page 1 cuts is not whole, even
-/// when the rest prints elsewhere.
+/// (up to 300 letters) each of its boxes takes and the return's own check
+/// accepts. The boxes it does not reach or that cannot hold it are named
+/// above; what page 1 cuts is not whole, even when the rest prints elsewhere.
 #[test]
 fn page_one_prints_every_name_and_address_whole_on_every_form() {
     setup();
     let (mut cut, mut closed, mut elsewhere) = (Vec::new(), Vec::new(), Vec::new());
-    let mut whole_on = BTreeSet::new();
+    let mut without = Vec::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
+        let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
+        let joins: Value = serde_json::from_str(
+            &std::fs::read_to_string(format!(
+                "{}/../../html-frozen/{slug}/writer-cells.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+        )
+        .unwrap();
         let opened = open(code, page_period_of(code));
-        let blank = page_one(kind, &opened["draft"]);
         let pools = combs::pools(code);
+        let mut whole = 0;
         for (key, t) in screen_types(code) {
             let lower = key.to_ascii_lowercase();
             let named = ["name", "nme", "address", "taxpayerno8"]
                 .iter()
                 .any(|word| lower.contains(word));
             let later_line = pools.values().any(|pool| pool.keys[1..].contains(&key));
-            if t != "text" || !named || lower.contains("mail") || later_line {
+            let on_page = page_of(&joins, &key);
+            if t != "text"
+                || !named
+                || lower.contains("mail")
+                || later_line
+                || on_page == Some(false)
+            {
                 continue;
             }
-            let length = field_length(code, &key).map_or(300, |most| most.min(300) as usize);
-            let text = address_of(length).replace("UNIT", "ZQXJ");
-            let typed = fill_unlocked(code, &opened["draft"], json!({ &key: text }), &[&key]);
-            if typed["rejected"] != json!({}) {
+            let mut draft = opened["draft"].clone();
+            for answer in OPENED_BY
+                .iter()
+                .filter(|(opens, _)| *opens == key)
+                .flat_map(|(_, answers)| *answers)
+            {
+                draft = fill(code, &draft, json!({ *answer: "true" }))["draft"].clone();
+            }
+            let accepted = validated(code, &draft)["errors"].clone();
+            let most = field_length(code, &key).map_or(300, |most| most.min(300) as usize);
+            let mut typed = None;
+            for length in [most, 160, 150, 100, 50] {
+                if length > most {
+                    continue;
+                }
+                let text = address_of(length).replace("UNIT", "ZQXJ");
+                let filled = fill_unlocked(code, &draft, json!({ &key: text }), &[&key]);
+                if filled["rejected"] != json!({}) {
+                    break;
+                }
+                let errors = validated(code, &filled["draft"])["errors"].clone();
+                let more = |list: &Value| list.as_array().map_or(0, Vec::len);
+                if more(&errors) <= more(&accepted) {
+                    typed = Some((text, filled["draft"].clone()));
+                    break;
+                }
+            }
+            let Some((text, filled)) = typed else {
                 closed.push(format!("{code} {key}"));
                 continue;
-            }
-            let shown: String = page_one(kind, &typed["draft"])
+            };
+            let shown: String = page_one(kind, &filled)
                 .into_iter()
-                .zip(&blank)
-                .filter(|(now, was)| now != *was)
+                .zip(page_one(kind, &draft))
+                .filter(|(now, was)| now != was)
                 .map(|(now, _)| now)
                 .collect();
             if shown.is_empty() {
                 elsewhere.push(format!("{code} {key}"));
             } else if shown.contains(&squeezed(&text)) {
-                whole_on.insert(code);
+                whole += 1;
             } else {
-                println!("{code} {key} ({length}): {shown}");
+                println!("{code} {key} ({}): {shown}", text.len());
                 cut.push(format!("{code} {key}"));
             }
         }
+        println!("{code}: {whole} name and address boxes whole on page 1");
+        if whole == 0 {
+            without.push(code);
+        }
     }
-    println!("whole on {} forms: {whole_on:?}", whole_on.len());
+    println!("without: {without:?}");
     println!("closed: {closed:#?}\nelsewhere: {elsewhere:#?}\ncut: {cut:#?}");
     assert_eq!(cut, CUT_ON_PAGE_ONE, "names and addresses page 1 cuts");
     assert_eq!(closed, CLOSED, "boxes a new return keeps closed");
-    assert_eq!(elsewhere, NOT_ON_PAGE_ONE, "boxes on a later page");
+    assert_eq!(elsewhere, NOT_ON_PAGE_ONE, "boxes with no cell on page 1");
 }

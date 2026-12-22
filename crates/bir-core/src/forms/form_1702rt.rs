@@ -745,8 +745,9 @@ impl Form1702RTDraft {
         self.lifecycle.is_editable()
     }
 
-    /// Items 8 and 9 are one name and one address from the tax profile: a
-    /// Draft keeps nothing else on their second and third lines.
+    /// Items 8 and 9 are one name and one address, whole on their first line:
+    /// a Draft keeps nothing else under the tax profile's, and a text typed
+    /// over the lines is one on the first.
     fn keep_profile_lines(&mut self) {
         if !self.is_editable() {
             return;
@@ -772,6 +773,8 @@ impl Form1702RTDraft {
             address,
         ) {
             super::profile_lines::clear(later);
+        } else {
+            super::profile_lines::keep_one(address, later);
         }
     }
 

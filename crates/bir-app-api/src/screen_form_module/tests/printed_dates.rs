@@ -11,9 +11,50 @@ use bir_core::forms::agent::DatePart;
 const EARLY: [&str; 3] = ["3", "5", "2025"];
 const LATE: [&str; 3] = ["12", "25", "2025"];
 
-/// The date boxes no return below moves: the page keeps them closed or fills
-/// them itself.
-const NOT_REACHED: &[&str] = &[];
+/// The date boxes no return below moves, by form and key with its numbers left
+/// out, and how many there are. The test prints every one by its whole key.
+const NOT_REACHED: &[(&str, usize)] = &[
+    // No field of the return stands behind these: BIR's pages keep them closed.
+    ("1601C frm#c:sched#:txtDatePaid#", 1),
+    ("1702RT frm#RT:txtPg#Pt#I#CheckC#Date", 1),
+    ("1702RT frm#RT:txtPg#Pt#I#DebitMemoC#Date", 1),
+    ("1702RT frm#RT:txtPg#Pt#I#OthersC#Date", 1),
+    ("1702RT frm#RT:txtPg#Pt#I#TaxDebitDate", 1),
+    ("1707A frm#Av#:txtS#C#DateOfTransactionI#", 2),
+    ("2551Q frm#Qv#:txtDate#", 4),
+    ("2551Q txtDateExpiry", 1),
+    ("2551Q txtDateIssue", 1),
+    // A year alone, the same in both dates.
+    ("1604C frm#c:txtRefYear", 1),
+    ("1701Q frm#q:txtBirthYear", 1),
+    // Rows of a table past the ones the page opens. Their dates are kept as whole
+    // dates and written in two digits a month and a day.
+    ("2000 frm#:sched#:txtPaymentDate#", 3),
+    ("2000 frm#:sched#:txtRemittanceDate#", 2),
+    ("2550M txtPeriodCoveredSch#", 10),
+    ("2550Q txtDate#", 10),
+    ("2550Q txtDate#To#", 10),
+    ("2550Q txtDateCovered#", 10),
+    ("2550Q txtDateCovered#To#", 10),
+    ("2550Q txtDatePurchase#", 10),
+    ("2552 frm#:txtPg#Pt#Sch#Date#", 8),
+    ("2552 frm#:txtPg#Pt#Sch#_#Col#", 24),
+];
+
+/// A key with each number in it as `#`.
+fn family(code: &str, key: &str) -> String {
+    let mut out = format!("{code} ");
+    let mut in_number = false;
+    for c in key.chars() {
+        if !c.is_ascii_digit() {
+            out.push(c);
+        } else if !in_number {
+            out.push('#');
+        }
+        in_number = c.is_ascii_digit();
+    }
+    out
+}
 
 /// Move every date a stored draft holds to `date`, each kept in its own shape:
 /// a whole date's text, or a month and a day kept as numbers.
@@ -109,6 +150,7 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
     let mut short = Vec::new();
     let mut undated = Vec::new();
     let mut unreached = Vec::new();
+    let mut families: BTreeMap<String, usize> = BTreeMap::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
@@ -181,6 +223,7 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
             let printed_key = key.split('#').next().unwrap_or(key);
             if !moved.contains(printed_key) {
                 unreached.push(format!("{code} {key}"));
+                *families.entry(family(code, key)).or_default() += 1;
             }
         }
         if code == "1706" {
@@ -197,7 +240,11 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
         }
     }
     println!("not reached: {unreached:#?}");
-    assert_eq!(unreached, NOT_REACHED, "date boxes no return here moves");
+    let expected: BTreeMap<String, usize> = NOT_REACHED
+        .iter()
+        .map(|(family, count)| (family.to_string(), *count))
+        .collect();
+    assert_eq!(families, expected, "date boxes no return here moves");
     short.sort();
     short.dedup();
     assert!(
