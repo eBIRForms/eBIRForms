@@ -2768,10 +2768,68 @@ mod tests {
         let copy = mail(&db, &first, -59, "<a@bir>");
         assert_ne!(copy.id, answer.id);
         assert_eq!(offer(&copy), Ignored);
+        // A copy whose message id was not kept: its file and BIR's time.
+        for form in ["", "+08:00"] {
+            db.conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = json_set(data_json,
+                         '$.confirmed_at', ?1) WHERE status = 'Confirmed'",
+                    params![format!(
+                        "{}T{}{form}",
+                        copy.received_date, copy.received_time
+                    )],
+                )
+                .unwrap();
+            db.conn
+                .execute(
+                    "UPDATE receipt_mail_messages SET message_id = NULL WHERE receipt_id = ?1",
+                    params![copy.id],
+                )
+                .unwrap();
+            assert_eq!(offer(&copy), Ignored, "{form}");
+        }
         assert_eq!(asked(&db), 0);
         // BIR's answer to the second.
         assert_eq!(offer(&mail(&db, &second, 1, "<b@bir>")), Confirmed);
         assert_eq!(statuses(&db), ["Confirmed", "Confirmed"]);
+
+        // An imported return keeps the receipt number of another computer. Here
+        // that is the next mail's, which confirms its own return all the same.
+        let imported = |db: &Database, draft: &F, receipt: i64, file: String, at: &str| {
+            let mut stored = draft.clone();
+            let life = stored.lifecycle_mut();
+            life.receipt_id = Some(receipt);
+            life.confirmed_at = Some(at.to_string());
+            life.submission_filename = Some(file);
+            with_status(db, &stored, FilingStatus::Confirmed);
+        };
+        for file in [first.submission_filename(), "another-file.xml".into()] {
+            let db = Database::open_in_memory_for_tests().unwrap();
+            let [first, second] = two_of_one_name(&db, &sample, entry, [90, 5]);
+            imported(&db, &first, 1, file, "2026-01-05T08:00:00");
+            let answer = mail(&db, &second, 1, "<e@bir>");
+            assert_eq!(answer.id, Some(1));
+            let offer = db.confirm_submission_from_receipt(&answer).unwrap();
+            assert_eq!(offer, Confirmed);
+            assert_eq!(statuses(&db), ["Confirmed", "Confirmed"]);
+        }
+        // Its own mail, read again here, stays its own.
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let [first, _second] = two_of_one_name(&db, &sample, entry, [90, 80]);
+        let foreign = mail(&db, &first, -70, "<f@bir>");
+        db.conn
+            .execute(
+                "UPDATE submission_receipts SET filename = 'another-file.xml' WHERE id = ?1",
+                params![foreign.id],
+            )
+            .unwrap();
+        let own = mail(&db, &first, -60, "<g@bir>");
+        let at = format!("{}T{}", own.received_date, own.received_time);
+        let file = first.submission_filename();
+        imported(&db, &first, foreign.id.unwrap(), file, &at);
+        let offer = db.confirm_submission_from_receipt(&own).unwrap();
+        assert_eq!(offer, Ignored);
+        assert_eq!(statuses(&db), ["Confirmed", "Submitted"]);
 
         // Both were waiting when the mail came, an hour apart or not: the
         // filer says which one it is for, and it is spent after that.
