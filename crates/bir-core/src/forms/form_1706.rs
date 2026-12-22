@@ -783,6 +783,10 @@ impl Form1706Draft {
             "frm1706:txtTotalN".to_string(),
             super::print_map::format_count(self.installment.number_of_installments),
         );
+        super::print_map::two_digit_date_parts(
+            &mut fields,
+            ["frm1706:txtDateMonthI", "frm1706:txtDateDayI"],
+        );
         super::print_map::blank_unset_date_parts(
             &mut fields,
             &[

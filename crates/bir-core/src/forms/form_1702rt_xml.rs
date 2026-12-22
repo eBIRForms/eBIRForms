@@ -86,14 +86,17 @@ impl Form1702RTDraft {
             "frm1702RT:drpPg1Pt1I7RDOCode",
             self.rdo_code.clone(),
         );
-        for (index, value) in self.registered_name_lines.iter().enumerate() {
+        let name = super::profile_lines::filed(self.registered_name_lines.each_ref().map(|l| &**l));
+        for (index, value) in name.iter().enumerate() {
             insert(
                 &mut fields,
                 &format!("frm1702RT:txtPg1Pt1I8Name{}", index + 1),
                 value.clone(),
             );
         }
-        for (index, value) in self.registered_address_lines.iter().enumerate() {
+        let address =
+            super::profile_lines::filed(self.registered_address_lines.each_ref().map(|l| &**l));
+        for (index, value) in address.iter().enumerate() {
             insert(
                 &mut fields,
                 &format!("frm1702RT:txtPg1Pt1I9Address{}", index + 1),

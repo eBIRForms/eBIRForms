@@ -48,6 +48,7 @@ mod carry_forward;
 mod catalogs;
 mod combs;
 mod conditions;
+mod extra_pages;
 pub(crate) mod fact_asks;
 mod official_entry;
 mod penalties;
@@ -172,6 +173,8 @@ export interface ScreenFormOpened {
     penalties: ScreenFormPenalties[];
     /** Each pooled address (by its first line) as the draft holds it: the page shows this, never the field map's cut lines. */
     pools: Record<string, string>;
+    /** The lettered pages this Draft's added rows print on ("Page 2-A"), and the box where the filer counts attachments; null when there are none. For the line under that box only. */
+    extra_pages?: ScreenFormExtraPages | null;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -293,8 +296,16 @@ export interface ScreenFormValidated {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
+    /** The lettered pages the added rows print on (see `ScreenFormOpened.extra_pages`). */
+    extra_pages?: ScreenFormExtraPages | null;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
+}
+export interface ScreenFormExtraPages {
+    /** The box where the filer types how many sheets are attached. */
+    key: string;
+    /** Each extra page as it prints, in order: "Page 2-A", "Page 2-B". */
+    labels: string[];
 }
 export interface ScreenFormOption {
     value: string;
@@ -3596,6 +3607,17 @@ fn many_a_day(code: &str) -> bool {
     matches!(code, "1606" | "1706")
 }
 
+impl SampleMark {
+    /// Blanks the held boxes in a print map: they print as the page shows them.
+    fn hold_blank(&self, fields: &mut BTreeMap<String, String>) {
+        for key in &self.blank {
+            if let Some(value) = fields.get_mut(key) {
+                value.clear();
+            }
+        }
+    }
+}
+
 /// The sample's mark, or `None` for a return.
 fn take_sample_mark(draft: &mut Value) -> Option<SampleMark> {
     let Value::Object(object) = draft else {
@@ -4398,6 +4420,10 @@ fn opened_json(
         checked,
         open_item_1,
     } = known;
+    if agent::identity(kind, &draft)?.status == FilingStatus::Draft && !has_profile_baseline(&draft)
+    {
+        bir_core::forms::profile_lines::one_text(code, &mut draft);
+    }
     // What a stored 1702RT draft held in items 40, 41, 42 and 57 before
     // opening recomputed them (maintainer decisions (pre-2020 MCIT is 2% of
     // gross; pre-2020 1702RT computed like BIR); `finish` marks
@@ -4554,6 +4580,7 @@ fn opened_json(
         set: build.other.is_none(),
         another: build.another,
     });
+    let extra_pages = extra_pages::answer(kind, &status, &draft, mark.as_ref());
     put_sample_mark(&mut draft, mark.as_ref());
     let period_parts: Vec<Value> = parts
         .iter()
@@ -4603,6 +4630,7 @@ fn opened_json(
         "off": off,
         "penalties": penalty_groups,
         "pools": pool_texts,
+        "extra_pages": extra_pages,
         "period_parts": period_parts,
         "period_set": sample.as_ref().is_some_and(|build| build.other.is_none()),
         "profile_differs": differs,
@@ -6808,6 +6836,14 @@ fn apply_screen_edits_here(
         let result = match step {
             // A pooled address (rule 5) comes as one text on its first line.
             ChoiceStep::Fill(value) if pools.contains_key(&key) => {
+                // Recorded first: the lines are written one by one, and an
+                // edited address keeps every line (bir-core `profile_lines`).
+                if def
+                    .box_def(&key)
+                    .is_some_and(|entry| agent::is_profile_box(def, entry))
+                {
+                    mark_profile_edit(&mut next, &key);
+                }
                 combs::write_pool(kind, &pools[&key], &mut next, &value, |line: &str| {
                     lift(line)
                 })
@@ -7536,6 +7572,7 @@ fn screen_form_validate(
             let blank = sample.as_ref().map(|mark| mark.blank.clone());
             let penalty_groups = penalties::json(kind, &draft);
             let pool_texts = combs::pool_texts(kind, &draft);
+            let extra_pages = extra_pages::answer(kind, &status, &draft, sample.as_ref());
             put_sample_mark(&mut draft, sample.as_ref());
             put_amendment_mark(&mut draft, amendment);
             Ok(json!({
@@ -7543,6 +7580,7 @@ fn screen_form_validate(
                 "values": values,
                 "options": options,
                 "errors": errors,
+                "extra_pages": extra_pages,
                 "fact_errors": fact_errors,
                 "off": off,
                 "penalties": penalty_groups,
@@ -8678,48 +8716,73 @@ struct PrintMapOutput {
     zero_default_keys: BTreeSet<String>,
 }
 
+/// What a draft prints in its own boxes, and what its receipt page is looked
+/// up by. It reads the draft alone, never the database.
+struct PrintFields {
+    fields: BTreeMap<String, String>,
+    receipt_id: Option<i64>,
+    /// The address BIR's receipt went to.
+    mailbox: String,
+    test_send: bool,
+    #[cfg(feature = "print-oracle")]
+    zero_default_keys: BTreeSet<String>,
+}
+
 fn print_map_detailed(
     db: &Database,
     kind: AgentFormKind,
     draft: &Value,
 ) -> Result<PrintMapOutput, HostError> {
+    let printed = print_fields(kind, draft)?;
+    Ok(PrintMapOutput {
+        receipt: crate::bir_module::receipt_page(db, printed.receipt_id, &printed.mailbox),
+        fields: printed.fields,
+        test_send: printed.test_send,
+        #[cfg(feature = "print-oracle")]
+        zero_default_keys: printed.zero_default_keys,
+    })
+}
+
+fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostError> {
     fn typed<F: serde::de::DeserializeOwned>(draft: &Value) -> Result<F, HostError> {
         serde_json::from_value(draft.clone()).map_err(|error| host_error(error.to_string()))
     }
     use bir_core::forms::dry_run::is_dry_run;
     let draft = &flattened_lifecycle_for_print(draft);
-    let res: PrintMapResult = match kind {
+    type Printed = (BTreeMap<String, String>, Option<i64>, String, bool);
+    let res: Result<Printed, HostError> = match kind {
         AgentFormKind::Form1601C => out_of_line(|| {
             let d: bir_core::forms::Form1601CDraft = typed(draft)?;
-            let page = crate::bir_module::receipt_page(db, d.receipt_id, &d.email_address);
             Ok((
                 d.to_print_field_map(),
-                page,
+                d.receipt_id,
+                d.email_address.clone(),
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
         AgentFormKind::Form2551Q => out_of_line(|| {
             let d: bir_core::forms::Form2551QDraft = typed(draft)?;
-            let page = crate::bir_module::receipt_page(db, d.receipt_id, &d.email);
             Ok((
                 d.to_print_field_map(),
-                page,
+                d.receipt_id,
+                d.email.clone(),
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
         AgentFormKind::Queueable(queueable) => {
             bir_core::with_queueable_kind!(queueable, F => out_of_line(|| {
                 let d: F = typed(draft)?;
-                let page = crate::bir_module::receipt_page(
-                    db,
-                    d.lifecycle().receipt_id,
-                    d.submission_email(),
-                );
-                Ok((d.print_field_map(), page, is_dry_run(&d.lifecycle().status, d.lifecycle().submitted_dry_run)))
+                let lifecycle = d.lifecycle();
+                Ok((
+                    d.print_field_map(),
+                    lifecycle.receipt_id,
+                    d.submission_email().to_string(),
+                    is_dry_run(&lifecycle.status, lifecycle.submitted_dry_run),
+                ))
             }))
         }
     };
-    let (mut fields, page, test_send) = res?;
+    let (mut fields, receipt_id, mailbox, test_send) = res?;
     #[cfg(feature = "print-oracle")]
     let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
@@ -8742,9 +8805,10 @@ fn print_map_detailed(
     printed_rows::blank_rows_not_held(kind.form_code(), &mut fields);
     #[cfg(feature = "print-oracle")]
     zero_default_keys.retain(|key| fields.get(key).is_some_and(|value| !value.is_empty()));
-    Ok(PrintMapOutput {
+    Ok(PrintFields {
         fields,
-        receipt: page,
+        receipt_id,
+        mailbox,
         test_send,
         #[cfg(feature = "print-oracle")]
         zero_default_keys,
@@ -8876,11 +8940,7 @@ fn page_print_map(
     };
     let (mut fields, receipt, test_send) = print_map(db, kind, &print_draft)?;
     if let Some(mark) = sample {
-        for key in &mark.blank {
-            if let Some(value) = fields.get_mut(key) {
-                value.clear();
-            }
-        }
+        mark.hold_blank(&mut fields);
     }
     Ok((fields, receipt, test_send))
 }
@@ -9516,11 +9576,17 @@ mod tests {
     mod printed_rows;
     // Which editor field each printed box shows (the form guide's map).
     mod print_key_sources;
+    // A registered name or address is one box on the page, on every form.
+    mod profile_lines;
+    // A one-digit month or day prints in two digits, on every form.
+    mod printed_dates;
     // Inline clearings shown by a fill are acknowledged by its save.
     mod inline_clearances;
     // A table's Add row only ever adds a row: every earlier row keeps
     // what it holds, on every form.
     mod added_rows;
+    // The lettered pages the added rows print on, told under the count box.
+    mod extra_pages;
     // Every value filed for an added row is on the paper, on every form.
     mod added_rows_on_paper;
 
@@ -21493,6 +21559,17 @@ mod tests {
                 ),
             ),
             (
+                "1702MX",
+                (
+                    vec![
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+                    ],
+                    vec![38, 38, 30],
+                ),
+            ),
+            (
                 "2200C",
                 (
                     vec![
@@ -21550,6 +21627,10 @@ mod tests {
                 }
             }
             for (head, pool) in combs::pools(code) {
+                // The registered names: tests::profile_lines.
+                if !head.contains("Address") {
+                    continue;
+                }
                 let keys = pool.keys.clone();
                 // The later lines are part of the pool, not boxes of their own.
                 for key in &keys[1..] {
@@ -21560,7 +21641,7 @@ mod tests {
                     assert_eq!(line["t"], "hidden", "{code}: {key}");
                     assert_eq!(line["pooled"], head.as_str(), "{code}: {key}");
                 }
-                // It writes the first line alone, or every line of one list.
+                // It writes the first line alone.
                 let bound: Vec<String> = keys
                     .iter()
                     .filter(|k| {
@@ -21571,11 +21652,7 @@ mod tests {
                     })
                     .cloned()
                     .collect();
-                assert!(
-                    pool.write == [head.clone()] || pool.write == keys,
-                    "{code}: {:?}",
-                    pool.write
-                );
+                assert_eq!(pool.write, [head.clone()], "{code}");
                 assert!(pool.write.iter().all(|k| bound.contains(k)), "{code}");
                 let opened = open(code, page_period_of(code));
                 let unlocked = [head.as_str()];
@@ -22449,6 +22526,38 @@ mod tests {
                 "the pooled address, typed in frm1701:txtPg1I9Address",
             ),
             (
+                "frm1702MX:txtPg1Pt1I9RegisteredName2",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I9RegisteredName3",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I8Name2",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I8Name3",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I9Address2",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I9Address3",
+                "the pooled address, typed in its first line",
+            ),
+            (
                 "frm2200C:txtPg1Pt1I8RegisteredAddress2",
                 "the pooled address, typed in its first line",
             ),
@@ -22600,7 +22709,9 @@ mod tests {
         // (1702EX shut rows locked like 1702MX)).
         // Less 1 for 1702RT txtPg1Pt3I26Others (#851): unfillable, the
         // official markup disables it.
-        assert_eq!(whole, 158, "boxes typed long and printed whole");
+        // Less 8 for the later lines of 1702RT's and 1702MX's name and
+        // address: one box each, typed in its first line.
+        assert_eq!(whole, 150, "boxes typed long and printed whole");
     }
 
     /// Rules page question 4, decided 2026-10-17, end to end on every pooled
@@ -22728,8 +22839,8 @@ mod tests {
             // Plus 1701A (PR 7): its item 9 address is one pool over both
             // combs.
             [
-                "0619E", "0619F", "1600PT", "1600VT", "1701", "1701A", "1702RT", "2200C", "2200M",
-                "2200P", "2552"
+                "0619E", "0619F", "1600PT", "1600VT", "1701", "1701A", "1702MX", "1702MX",
+                "1702RT", "1702RT", "2200C", "2200M", "2200P", "2552"
             ],
             "every pooled form"
         );

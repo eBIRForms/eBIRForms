@@ -658,6 +658,7 @@ export type {
   ScreenFormPenalties,
   ScreenFormFilled,
   ScreenFormValidated,
+  ScreenFormExtraPages,
   ScreenFormOption,
   ScreenFormSaved,
   DeadlineRow,

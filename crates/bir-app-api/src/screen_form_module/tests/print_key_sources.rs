@@ -88,7 +88,7 @@ fn drawn(shown: &BTreeMap<String, Value>, key: &str) -> bool {
     shown.contains_key(key) || shown.contains_key(&format!("{key}#occurrence-1"))
 }
 
-fn sample_drafts(code: &str) -> Vec<Value> {
+pub(super) fn sample_drafts(code: &str) -> Vec<Value> {
     let mut drafts = Vec::new();
     // By file name, so every system reads the samples in one order.
     let mut paths: Vec<_> = std::fs::read_dir(SAMPLES)
@@ -387,6 +387,14 @@ fn write_print_key_sources() {
         // The joins (forms/print-key-joins.json) settle their keys first: the form's own print writer names them.
         let joined = print_keys::joined(code);
         let no_field = &print_keys::joins()["no_field"][code];
+        // The later lines of a text the page takes in one box lead to that box.
+        let first_line: BTreeMap<String, String> = combs::pools(code)
+            .into_iter()
+            .flat_map(|(first, pool)| {
+                let later: Vec<String> = pool.keys.into_iter().skip(1).collect();
+                later.into_iter().map(move |line| (line, first.clone()))
+            })
+            .collect();
         let mut map = joined.clone();
         let mut exceptions = Map::new();
         let mut left: Vec<(&String, Evidence)> = Vec::new();
@@ -411,7 +419,11 @@ fn write_print_key_sources() {
                 exceptions.insert((*key).clone(), json!(reason));
                 continue;
             }
-            match source_of(key, &here, &shown) {
+            match first_line
+                .get(*key)
+                .cloned()
+                .or_else(|| source_of(key, &here, &shown))
+            {
                 Some(source) => {
                     map.insert((*key).clone(), json!(source));
                 }
