@@ -34,7 +34,7 @@ test("Android export needs no dialog and reports the actual Downloads name, incl
   let dialogs = 0;
   app.onDialog(() => { dialogs++; return null; });
   await app.press("id:tp-export-btn");
-  await app.waitFor("text:Saved to Downloads/eBIRForms/BIR_Profile (1).zip");
+  await app.waitFor("text:Saved to Downloads/Buwiz Forms/BIR_Profile (1).zip");
   expect(app.texts()).toContain("Export requests: 1");
   expect(dialogs).toBe(0);
   expect(app.enabled("id:tp-export-btn")).toBe(true);
