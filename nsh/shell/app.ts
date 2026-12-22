@@ -1428,8 +1428,9 @@ function pickNewReturnDate(date: string): void {
 async function startReturn(tin: string, code: string, start: NonNullable<FormTarget["start"]>): Promise<void> {
   try {
     const found = await bir.screen_form_sample_period(tin, code, start, true);
-    // The dialog was closed, or another form picked, while the host answered.
-    if (overlay() !== "new" || newReturn().code !== code) return;
+    // The dialog was closed, or another form or date picked, while the host answered.
+    const asked = newReturn();
+    if (overlay() !== "new" || asked.code !== code || (start.date && asked.date !== start.date)) return;
     if (found.existing && found.opens) {
       const saved = { tin, code, year: found.opens.year, period: found.opens.period, returnKey: found.opens.key };
       if (found.existing.actions.includes("another")) return newReturn.update((n) => ({ ...n, saved }));

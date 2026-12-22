@@ -3514,7 +3514,7 @@ export class FormSession {
     }
     this.wrote("screen_form_receipt_answer");
     this.toast(
-      !confirmed ? "That confirmation no longer fits the return. Nothing was changed." : own ? "This return is confirmed." : "The other return is confirmed.",
+      !confirmed ? "That confirmation no longer fits the return. Nothing was changed." : own ? "This return is confirmed." : "The return you chose is confirmed.",
       confirmed ? "circle-check" : "triangle-alert",
     );
     void this.reload();
