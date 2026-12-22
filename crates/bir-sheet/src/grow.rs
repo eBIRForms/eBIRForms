@@ -1929,14 +1929,31 @@ fn group_labels(page: &FormPageData, slice: &Slice) -> Vec<(TextData, f64)> {
     labels
 }
 
+/// Whether `colour` is the paper's own: ink of it under the last row shows
+/// nothing (1706 carries its drafters' initials there).
+fn is_paper_white(colour: &str) -> bool {
+    matches!(
+        colour.to_ascii_lowercase().as_str(),
+        "#ffffff" | "#fff" | "white"
+    )
+}
+
 /// How far down a page's own items reach.
 pub(crate) fn content_bottom(page: &FormPageData) -> f64 {
     let rules = page
         .rules
         .iter()
-        .filter(|rule| !matches!(rule, RuleData::Path(_)))
+        .filter(|rule| match rule {
+            RuleData::Rect(rect) => !is_paper_white(&rect.fill),
+            RuleData::Path(_) => false,
+            RuleData::Image(_) => true,
+        })
         .map(|rule| rule_extent(rule).1);
-    let texts = page.captions.iter().map(|text| text_extent(text).1);
+    let texts = page
+        .captions
+        .iter()
+        .filter(|text| !is_paper_white(&text.colour))
+        .map(|text| text_extent(text).1);
     let cells = page.cells.iter().map(|cell| cell.y + cell.h);
     rules.chain(texts).chain(cells).fold(0.0, f64::max)
 }
@@ -1952,6 +1969,32 @@ pub(crate) fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
         .filter(|top| *top < bottom - 1.0)
         .map(|top| section_top(page, top))
         .fold(bottom, f64::min)
+        .max(header_frame_bottom(page, bottom).unwrap_or(0.0))
+}
+
+/// The bottom line of the header's frame, where it closes a little under the
+/// header's last field, over the frame that follows it.
+fn header_frame_bottom(page: &FormPageData, bottom: f64) -> Option<f64> {
+    /// How far under the header's last field its frame closes, at most.
+    const REACH: f64 = 12.0;
+    /// The space between two frames, at most.
+    const BETWEEN: f64 = 3.0;
+    let mut lines: Vec<(f64, f64)> = page
+        .rules
+        .iter()
+        .filter(|rule| is_across(rule, page.width))
+        .map(rule_extent)
+        .filter(|line| line.0 >= bottom)
+        .collect();
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (first, next) = (lines.first()?, lines.get(1)?);
+    let clear = page
+        .captions
+        .iter()
+        .map(|text| text_extent(text).0)
+        .all(|top| top < bottom - 1.0 || top >= first.0);
+    (clear && first.0 <= bottom + REACH && (0.05..=BETWEEN).contains(&(next.0 - first.1)))
+        .then_some(first.1)
 }
 
 /// Whether `rule` is the form's barcode: the only picture as wide as a column.
@@ -2453,6 +2496,10 @@ fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f
     Some((band_top, band_bottom, left))
 }
 
+/// The paper a page that grows leaves blank at its foot, at least: more than
+/// any printer's own margin.
+const PAPER_FOOT_PT: f64 = 24.0;
+
 /// Moves what no longer fits on the page at `paper.pages[index]` onto new
 /// pages right after it, each with the page's header and, where a table is
 /// cut, its column heading. `grown_tables` holds each grown table's column
@@ -2475,10 +2522,9 @@ fn paginate(
     let footer_texts: Vec<TextData> = match footer {
         Some(line) => {
             let page = &mut data.papers[paper_index].pages[page_index];
-            let (notes, rest): (Vec<_>, Vec<_>) = page
-                .captions
-                .drain(..)
-                .partition(|text| text_extent(text).0 >= line - 0.5);
+            let (notes, rest): (Vec<_>, Vec<_>) = page.captions.drain(..).partition(|text| {
+                text_extent(text).0 >= line - 0.5 && !is_paper_white(&text.colour)
+            });
             page.captions = rest;
             notes
         }
@@ -2507,6 +2553,13 @@ fn paginate(
     while overflow < MAX_OVERFLOW_PAGES {
         let page = &data.papers[paper_index].pages[index];
         let limit = if index == page_index {
+            // A page that grows a little keeps all it holds on the paper left
+            // under it.
+            let scale = page.transform[3];
+            let foot = (paper_height - PAPER_FOOT_PT - page.transform[5]) / scale;
+            if content_bottom(page) + footer_height <= foot.min(page.height) {
+                break;
+            }
             limit - footer_height
         } else {
             limit
@@ -2518,7 +2571,12 @@ fn paginate(
             .cells
             .iter()
             .map(|cell| (cell.y, cell.y + cell.h))
-            .chain(page.captions.iter().map(ink_extent))
+            .chain(
+                page.captions
+                    .iter()
+                    .filter(|text| !is_paper_white(&text.colour))
+                    .map(ink_extent),
+            )
             .chain(
                 page.rules
                     .iter()

@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::grow::{
-    LINE_MAX, rect_across, rule_extent, shift_cell, shift_rule, shift_text, text_extent,
+    LINE_MAX, is_dark, rect_across, rule_extent, shift_cell, shift_rule, shift_text, text_extent,
 };
 use crate::metrics::{TextMeasure, is_breakable_whitespace, trim_wrap_end, trim_wrap_start};
 use crate::model::{CellData, FormPageData, RuleData, TextData};
@@ -139,14 +139,73 @@ fn over_value(cell: &CellData, text: &TextData) -> bool {
     })
 }
 
+/// How far outside a box its own edges are drawn, at most.
+const EDGE_REACH: f64 = 1.6;
+
+/// A box as its edges run: left, top, right and bottom.
+type Frame = (f64, f64, f64, f64);
+
+/// The frames of `cells`: boxes standing side by side share one.
+fn frames_of(cells: &[&CellData]) -> Vec<Frame> {
+    let mut frames: Vec<Frame> = cells
+        .iter()
+        .map(|cell| (cell.x, cell.y, cell.x + cell.w, cell.y + cell.h))
+        .collect();
+    frames.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.total_cmp(&b.0)));
+    frames.dedup_by(|next, frame| {
+        let joined = (next.0 - frame.2).abs() < 1.0
+            && (next.1 - frame.1).abs() < 0.05
+            && (next.3 - frame.3).abs() < 0.05;
+        if joined {
+            frame.2 = next.2;
+        }
+        joined
+    });
+    frames
+}
+
 /// Whether the ink from (`x0`, `y0`) to (`x1`, `y1`) is one of the edges or
-/// the shade of `cell`, not a longer line it stands on.
-fn frames(cell: &CellData, (x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> bool {
-    const REACH: f64 = 1.6;
-    x0 >= cell.x - REACH
-        && x1 <= cell.x + cell.w + REACH
-        && y0 >= cell.y - REACH
-        && y1 <= cell.y + cell.h + REACH
+/// the shade of `frame`, not a longer line it stands on.
+fn frames(frame: &Frame, (x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> bool {
+    x0 >= frame.0 - EDGE_REACH
+        && x1 <= frame.2 + EDGE_REACH
+        && y0 >= frame.1 - EDGE_REACH
+        && y1 <= frame.3 + EDGE_REACH
+}
+
+/// The shade around a box to check that moves down by `offset` in a row
+/// growing by `by`: over and under it, as the row's shade runs beside it.
+fn shade_around(rules: &[RuleData], cell: &CellData, offset: f64, by: f64) -> Vec<RuleData> {
+    let shade = rules.iter().find_map(|rule| {
+        let RuleData::Rect(rect) = rule else {
+            return None;
+        };
+        let (y0, y1) = rule_extent(rule);
+        let (x0, x1) = rect_across(rect);
+        let over = x0 <= cell.x + 0.5
+            && x1 >= cell.x + cell.w - 0.5
+            && (y1 - cell.y).abs() <= EDGE_REACH
+            && y1 - y0 > 0.6
+            && !is_dark(&rect.fill);
+        over.then_some(rect)
+    });
+    let Some(shade) = shade else {
+        return Vec::new();
+    };
+    let bottom = cell.y + cell.h;
+    [(cell.y, cell.y + offset), (bottom + offset, bottom + by)]
+        .into_iter()
+        .filter(|(from, to)| to > from)
+        .map(|(from, to)| {
+            let mut piece = shade.clone();
+            piece.x = cell.x - 0.24;
+            piece.w = cell.w + 0.48;
+            piece.y = from - 0.24;
+            piece.h = to - from + 0.72;
+            piece.matrix = crate::model::IDENTITY_MATRIX;
+            RuleData::Rect(piece)
+        })
+        .collect()
 }
 
 /// Makes the row from `top` to `bottom` taller by `by`: its boxes, sides and
@@ -219,6 +278,19 @@ fn stretch_row(
         })
     };
 
+    let shades: Vec<RuleData> = checked
+        .iter()
+        .flat_map(|cell| shade_around(&page.rules, cell, offset, by))
+        .collect();
+    let (kept_frames, checked_frames) = (frames_of(&kept), frames_of(&checked));
+    let first_edge = page.rules.iter().position(|rule| {
+        let RuleData::Rect(rect) = rule else {
+            return false;
+        };
+        checked_frames
+            .iter()
+            .any(|frame| frames(frame, rect_across(rect), rule_extent(rule)))
+    });
     for rule in &mut page.rules {
         let (y0, y1) = rule_extent(rule);
         let across = match rule {
@@ -226,13 +298,13 @@ fn stretch_row(
             _ => None,
         };
         let width = across.map_or(f64::INFINITY, |(x0, x1)| x1 - x0);
-        let frame_of = |cells: &[&CellData]| {
-            across.is_some_and(|across| cells.iter().any(|cell| frames(cell, across, (y0, y1))))
+        let frame_of = |boxes: &[Frame]| {
+            across.is_some_and(|across| boxes.iter().any(|frame| frames(frame, across, (y0, y1))))
         };
-        if frame_of(&kept) {
+        if frame_of(&kept_frames) {
             continue;
         }
-        if frame_of(&checked) {
+        if frame_of(&checked_frames) {
             shift_rule(rule, offset);
             continue;
         }
@@ -263,6 +335,9 @@ fn stretch_row(
                 ),
             );
         }
+    }
+    if let Some(at) = first_edge {
+        page.rules.splice(at..at, shades);
     }
     for text in &mut page.captions {
         let (y0, y1) = text_extent(text);

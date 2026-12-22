@@ -276,3 +276,144 @@ fn a_text_longer_than_a_page_goes_on_in_its_column() {
     );
     assert!(forms.len() >= 40, "only {} forms", forms.len());
 }
+
+/// The names of page 1 whose box is one short line: a company name longer
+/// than the line prints whole, at a readable size.
+#[test]
+fn a_long_company_name_prints_whole_on_page_one() {
+    const NAME: &str = "SAMPLE HOLDINGS AND DEVELOPMENT CORPORATION OF THE PHILIPPINES AND ITS \
+                        AFFILIATED TRADING COMPANY INC.";
+    for (slug, key, letters) in [
+        ("1606-2018", "frm1606:txtBuyerName", 60),
+        ("1606-2018", "frm1606:txtSellerName", 60),
+        ("1706-2018", "frm1706:txtBuyerName", 60),
+        ("1706-2018", "frm1706:txtSellerName", 60),
+        ("1701ms-2024", "frm1701MS:txtTaxpayerNo8a", 100),
+        ("1701ms-2024", "derived:sp_name", 100),
+        ("2550m-2007", "frm2550m:txtTaxPayerName", 100),
+    ] {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let name: String = NAME.chars().take(letters).collect();
+        assert_eq!(name.len(), letters, "{slug} {key}");
+        let fields = BTreeMap::from([(key.to_string(), name.clone())]);
+        let filled = crate::fill_sheet(&data, &fields).expect("fill");
+        let ids = boxes_of(&data, key);
+        let boxes: Vec<&FilledCell> = filled.papers[0].pages[0]
+            .cells
+            .iter()
+            .filter(|cell| ids.contains(&cell.cell.id.as_str()))
+            .collect();
+        let print: String = boxes.iter().copied().map(printed).collect();
+        assert_eq!(print, compact(&name), "{slug} {key} in {ids:?}");
+        for run in boxes.iter().flat_map(|cell| &cell.runs) {
+            assert!(
+                run.text.size >= crate::fill::text_floor(&data) - 0.05,
+                "{slug} {key} at {:.2} pt",
+                run.text.size
+            );
+        }
+    }
+}
+
+/// Every sample of every form, once as filed and once with a long text in
+/// every text box: each text keeps its clear space from the lines on both
+/// sides of its box, and nothing prints nearer than 24 pt to the foot of the
+/// paper, but where BIR's own page does.
+#[test]
+fn texts_keep_clear_of_their_side_lines_and_pages_of_the_papers_foot() {
+    const FOOT_PT: f64 = 24.0;
+    let text_fields = text_fields();
+    let mut cases: Vec<(String, &'static str, BTreeMap<String, String>)> =
+        bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .map(|sample| (sample.sample.clone(), sample.slug, sample.fields))
+            .collect();
+    for slug in crate::embedded_slugs() {
+        let fields = text_fields[slug]
+            .iter()
+            .enumerate()
+            .map(|(number, (key, limit))| {
+                let letters = if *limit == 0 { 120 } else { *limit };
+                (key.clone(), long_text(number, letters))
+            })
+            .collect();
+        cases.push((format!("{slug} long"), slug, fields));
+    }
+    let (mut faults, mut texts, mut pages) = (Vec::new(), 0, 0);
+    for (name, slug, fields) in cases {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let foot = |height: f64, page: &crate::FormPageData| {
+            height - crate::grow::content_bottom(page) * page.transform[3] - page.transform[5]
+        };
+        let own = data
+            .papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter().map(move |page| (paper.height, page)))
+            .map(|(height, page)| foot(height, page))
+            .fold(FOOT_PT, f64::min);
+        let filled = crate::fill_sheet(&data, &fields).expect("fill");
+        for (index, (height, page)) in filled
+            .papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter().map(move |page| (paper.height, page)))
+            .enumerate()
+        {
+            pages += 1;
+            let as_data = crate::FormPageData {
+                width: page.width,
+                height: page.height,
+                transform: page.transform,
+                rules: page.rules.clone(),
+                captions: page.captions.clone(),
+                cells: page.cells.iter().map(|cell| cell.cell.clone()).collect(),
+                bands: Vec::new(),
+                rule6_layout: None,
+            };
+            let under = foot(height, &as_data);
+            if under < own - 0.05 {
+                faults.push(format!("{name} p{}: {under:.2} pt of foot", index + 1));
+            }
+            for cell in &page.cells {
+                let [run] = cell.runs.as_slice() else {
+                    continue;
+                };
+                let text = &run.text;
+                if run.slot_index.is_some()
+                    || !cell.cell.comb_slots.is_empty()
+                    || cell.cell.inputs.len() != 1
+                    || text.align != crate::TextAlign::Left
+                    || text.text.trim().is_empty()
+                {
+                    continue;
+                }
+                texts += 1;
+                let widest = text
+                    .text
+                    .lines()
+                    .map(|line| crate::arimo_width_pt(line, text.size))
+                    .fold(0.0, f64::max);
+                let left = text.x - cell.cell.x;
+                let right = cell.cell.x + cell.cell.w - text.x - widest;
+                let least = crate::fill::side_space(cell.cell.w) - 0.1;
+                if left < least || right < least {
+                    faults.push(format!(
+                        "{name} {}: {left:.2} and {right:.2} pt beside {:?} at {:.2} pt",
+                        cell.cell.id, text.text, text.size
+                    ));
+                }
+            }
+        }
+    }
+    println!("{texts} texts on {pages} pages");
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults
+            .iter()
+            .take(80)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}

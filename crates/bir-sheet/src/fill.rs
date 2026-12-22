@@ -1237,6 +1237,11 @@ fn amount_row(work: &CellWork) -> Option<(AmountRow, f64)> {
 /// The row and size of a cell printed as one single-line value in a plain
 /// box.
 fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
+    row_text(work).filter(|_| !work.runs[0].text.text.contains('\n'))
+}
+
+/// A text of any number of lines, with the row it stands in and its size.
+fn row_text(work: &CellWork) -> Option<(AmountRow, f64)> {
     let [run] = work.runs.as_slice() else {
         return None;
     };
@@ -1245,8 +1250,7 @@ fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
         && work.cell.comb.is_none()
         && work.cell.comb_slots.is_empty()
         && text.transform == crate::model::IDENTITY_MATRIX
-        && !text.text.trim().is_empty()
-        && !text.text.contains('\n');
+        && !text.text.trim().is_empty();
     plain.then(|| {
         let row = (
             work.paper,
@@ -1256,6 +1260,23 @@ fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
         );
         (row, text.size)
     })
+}
+
+/// The clear space a text keeps from the lines on both sides of its box, pt.
+pub(crate) const TEXT_SIDE_PT: f64 = 2.0;
+
+/// The space at the sides of a box `width` wide: a box of a few letters has
+/// no room for all of it.
+pub(crate) fn side_space(width: f64) -> f64 {
+    TEXT_SIDE_PT.min(width * 0.08)
+}
+
+/// `input` with the clear space of a text on both sides.
+fn with_side_space(mut input: InputData, width: f64) -> InputData {
+    for side in [1, 3] {
+        input.inset[side] = input.inset[side].max(side_space(width));
+    }
+    input
 }
 
 pub(crate) fn input_without_encoded_writer_value_padding(
@@ -1545,9 +1566,10 @@ impl<'a> FillPass<'a> {
     }
 
     /// The typed values of one table row print at one size: the smallest
-    /// that a text or an amount of the row needs. A value that is repeated
-    /// on the additional sheet because it is too small to read, and a TIN or
-    /// code squeezed into a narrow box, do not set the size of their row.
+    /// that a text or an amount of the row needs, texts never under 7 pt on
+    /// the paper. A value too small to read, a text on several lines and a
+    /// TIN or code squeezed into a narrow box do not set the size of their
+    /// row.
     fn unify_row_value_sizes(&mut self) {
         let prefixed = self.printed_code_prefixes();
         let text_size = self.one_line_floor();
@@ -1556,10 +1578,12 @@ impl<'a> FillPass<'a> {
             if prefixed.contains_key(cell_id) {
                 continue;
             }
-            let Some((row, size)) = row_value(work) else {
+            let Some((row, size)) = row_text(work) else {
                 continue;
             };
-            let sets_size = size >= crate::continuation::LEGIBLE_MIN_PT
+            // A text on several lines follows its row.
+            let sets_size = row_value(work).is_some()
+                && size >= crate::continuation::LEGIBLE_MIN_PT
                 && !is_identifier_cell(&work.cell.writer_key, None);
             rows.entry(row)
                 .or_default()
@@ -2898,6 +2922,7 @@ impl<'a> FillPass<'a> {
         let unpadded_input =
             input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
                 .unwrap_or_else(|| input.clone());
+        let unpadded_input = with_side_space(unpadded_input, cell.w);
         // An amount fits the box it is drawn in (with its right value padding),
         // so it never runs past its cell's left edge.
         let drawn_amount_input = right_align_numeric.then(|| {
@@ -7523,11 +7548,13 @@ mod row_size_tests {
 
     /// The rows (one top and one height) of `cells` in which a one-line
     /// value prints larger than the row's size: the smallest size of a text
-    /// or an amount of the row that is still legible. A code that continues
+    /// or an amount of the row that is still legible, for a text not under
+    /// `text_floor`. A code that continues
     /// the form's printed prefix sits on that prefix's baseline and is no
     /// part of the row's size.
     fn rows_at_several_sizes<'a>(
         cells: impl Iterator<Item = &'a FilledCell>,
+        text_floor: f64,
         rows_checked: &mut usize,
     ) -> Vec<String> {
         let mut rows: BTreeMap<(i64, i64), RowValues<'_>> = BTreeMap::new();
@@ -7570,10 +7597,15 @@ mod row_size_tests {
                 continue;
             };
             *rows_checked += 1;
-            if values
-                .iter()
-                .any(|(_, _, size, _)| *size > row_size + super::FIT_EPSILON_PT)
-            {
+            if values.iter().any(|(_, text, size, _)| {
+                let amount = super::is_formatted_money_amount(text.trim());
+                let most = if amount {
+                    row_size
+                } else {
+                    row_size.max(text_floor)
+                };
+                *size > most + super::FIT_EPSILON_PT
+            }) {
                 problems.push(format!("row size {row_size}: {values:?}"));
             }
         }
@@ -7589,13 +7621,14 @@ mod row_size_tests {
         for sample in bir_sheet_test_fixtures::print_map_samples() {
             let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
             let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            let floor = super::text_floor(&sheet);
             for (page_index, page) in filled
                 .papers
                 .iter()
                 .flat_map(|paper| &paper.pages)
                 .enumerate()
             {
-                for problem in rows_at_several_sizes(page.cells.iter(), &mut rows_checked) {
+                for problem in rows_at_several_sizes(page.cells.iter(), floor, &mut rows_checked) {
                     problems.push(format!("{} p{}: {problem}", sample.sample, page_index + 1));
                 }
             }
@@ -7609,22 +7642,24 @@ mod row_size_tests {
         );
     }
 
-    /// Text shortened to fit its box follows its row: the codes beside a
-    /// shortened description take its size, and a place name beside
-    /// amounts that shrank to fit prints at their size, with as much of
-    /// the name as that size has room for.
+    /// The amounts of a row that shrank to fit share one size, and the
+    /// texts beside them, on one line or several, keep a readable one.
     #[test]
-    fn shortened_text_and_its_row_share_one_size() {
-        let form = filled("1701MS-122025");
-        let (description, size) = printed(&form, "p1c87");
-        assert!(description.contains('\n'), "{description}");
-        for id in ["p1c85", "p1c90", "p1c92"] {
-            assert_eq!(printed(&form, id).1, size, "{id}");
-        }
+    fn texts_beside_small_amounts_keep_a_readable_size() {
+        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
+        let floor = super::text_floor(&sheet);
         let form = filled("2200P-03132025");
         let (amount, size) = printed(&form, "p2c100");
         assert_eq!(amount, "10,000.00");
-        assert_eq!(printed(&form, "p2c99"), ("BATANGAS".into(), size));
+        assert_eq!(printed(&form, "p2c101"), ("2,500.00".into(), size));
+        assert!(size < floor, "{size}");
+        // One word a little too wide for the column goes under 7 pt.
+        let (place, size) = printed(&form, "p2c99");
+        assert_eq!(place, "BATANGAS\nDEPOT");
+        assert!(size >= super::word_floor(&sheet), "{size}");
+        for (id, text) in [("p2c377", "OTHER FUEL"), ("p2c378", "PER\nLITER")] {
+            assert_eq!(printed(&form, id), (text.into(), floor), "{id}");
+        }
     }
 
     /// A TIN squeezed into a narrow column keeps the size it needs and
@@ -7647,14 +7682,13 @@ mod row_size_tests {
     /// baseline.
     #[test]
     fn a_code_typed_after_its_printed_prefix_prints_like_the_prefix() {
-        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
         let form = filled("2200P-03132025");
         for id in ["p2c376", "p2c390"] {
-            let cell = sheet
+            let cell = form
                 .papers
                 .iter()
                 .flat_map(|paper| &paper.pages)
-                .flat_map(|page| page.cells.iter().map(move |cell| (page, cell)))
+                .flat_map(|page| page.cells.iter().map(move |cell| (page, &cell.cell)))
                 .find(|(_, cell)| cell.id == id)
                 .map(|(page, cell)| {
                     let prefix = page
@@ -8077,9 +8111,18 @@ mod writing_line_row_tests {
             }
             let filled = fill_sheet(&sheet, &sample.fields).expect("sample fill");
             let printed = baselines(&filled);
+            // A text on several lines stands around its row's baseline.
+            let several: std::collections::BTreeSet<&str> = filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(|cell| cell.runs.iter().any(|run| run.text.text.contains('\n')))
+                .map(|cell| cell.cell.id.as_str())
+                .collect();
             for page in pages() {
                 for cell in &page.cells {
-                    if !on_a_line(page, cell) {
+                    if !on_a_line(page, cell) || several.contains(cell.id.as_str()) {
                         continue;
                     }
                     let Some(&(baseline, size)) = printed.get(&cell.id) else {

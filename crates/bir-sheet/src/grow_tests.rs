@@ -1397,7 +1397,7 @@ fn value_cells(sheet: &SheetData) -> BTreeSet<&str> {
 }
 
 /// A lettered page's header prints what its source page's prints, in every
-/// box.
+/// box; a long name as much of it as one line holds.
 #[test]
 fn a_lettered_page_repeats_every_header_value() {
     let mut faults = Vec::new();
@@ -1444,7 +1444,12 @@ fn a_lettered_page_repeats_every_header_value() {
                 repeated += 1;
                 repeating.insert(*slug);
             }
-            if printed.get(source) != Some(copy) {
+            // A name too long for the header's box ends in "...".
+            let own = printed.get(source).map(|own| own.replace('\n', " "));
+            let shortened = copy.strip_suffix("...").is_some_and(|start| {
+                start.len() >= 10 && own.as_ref().is_some_and(|own| own.starts_with(start))
+            });
+            if own.as_ref() != Some(copy) && !shortened {
                 faults.push(format!(
                     "{name}: {source} prints {:?}, {id} {copy:?}",
                     printed.get(source)
@@ -1842,6 +1847,12 @@ fn lettered_pages(
             donor_rows_twice(&mut sample.fields);
         }
         let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+        if sample.sample == "2200M-03132025" {
+            let (added, _) = added_fields(&sheet, 30, &mut BTreeSet::new());
+            for (key, value) in added {
+                sample.fields.entry(key).or_insert(value);
+            }
+        }
         let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
             continue;
         };
