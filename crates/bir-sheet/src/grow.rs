@@ -1728,14 +1728,32 @@ fn inner_lines(
             && (f64::midpoint(y0, y1) - y).abs() <= reach)
             .then_some(y1 - y0)
     };
-    let inner = page
+    let at_top: Vec<&RuleData> = page
         .rules
         .iter()
-        .filter_map(|rule| line_at(rule, top, 0.8).map(|weight| (rule.clone(), weight)))
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((mut inner, weight)) = inner else {
+        .filter(|rule| line_at(rule, top, 0.8).is_some())
+        .collect();
+    let thickness = |rule: &RuleData| {
+        let (y0, y1) = rule_extent(rule);
+        y1 - y0
+    };
+    let Some(thinnest) = at_top
+        .iter()
+        .min_by(|a, b| thickness(a).total_cmp(&thickness(b)))
+    else {
         return (row_rules.clone(), row_rules);
     };
+    // A line drawn as more than one stroke is all of them.
+    let (y0, y1) = rule_extent(thinnest);
+    let mut inner: Vec<RuleData> = at_top
+        .iter()
+        .filter(|rule| {
+            let (top, bottom) = rule_extent(rule);
+            top <= y1 && bottom >= y0
+        })
+        .map(|rule| (*rule).clone())
+        .collect();
+    let weight = inner.iter().map(thickness).fold(0.0, f64::max);
     let heavier = |rule: &RuleData| {
         rule_extent(rule).1 <= bottom + 1.0
             && line_at(rule, bottom, 2.0).is_some_and(|own| own > weight + 0.2)
@@ -1748,7 +1766,9 @@ fn inner_lines(
     else {
         return (row_rules.clone(), row_rules);
     };
-    shift_rule(&mut inner, bottom - top);
+    inner
+        .iter_mut()
+        .for_each(|rule| shift_rule(rule, bottom - top));
     let open = |rules: &[RuleData]| -> Vec<RuleData> {
         let mut open: Vec<RuleData> = rules
             .iter()
@@ -1767,7 +1787,7 @@ fn inner_lines(
                 rule
             })
             .collect();
-        open.push(inner.clone());
+        open.extend(inner.iter().cloned());
         open
     };
     let rows = open(&row_rules);
@@ -1967,9 +1987,16 @@ fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
         .fold(bottom, f64::min)
 }
 
+/// Whether `rule` is the form's barcode: the only picture as wide as a column.
+/// The others are the seal and the pictures of its captions.
+pub(crate) fn is_barcode(rule: &RuleData) -> bool {
+    const BARCODE_MIN_WIDTH: f64 = 100.0;
+    matches!(rule, RuleData::Image(image) if image.w * image.matrix[0] >= BARCODE_MIN_WIDTH)
+}
+
 /// The page's header: everything above `bottom`, with new ids, the page label
-/// continued by `letters` and, unless overflow pages print it, no barcode
-/// image; with it the label it prints ("Page 2-A").
+/// continued by `letters` and, unless overflow pages print it, no barcode;
+/// with it the label it prints ("Page 2-A").
 fn header_copy(
     page: &FormPageData,
     bottom: f64,
@@ -1982,12 +2009,12 @@ fn header_copy(
     let rules = page
         .rules
         .iter()
-        .filter(|rule| OVERFLOW_PAGE_PRINTS_BARCODE || !matches!(rule, RuleData::Image(_)))
+        .filter(|rule| OVERFLOW_PAGE_PRINTS_BARCODE || !is_barcode(rule))
         .filter_map(|rule| {
             let (y0, y1) = rule_extent(rule);
             if y0 >= bottom {
                 None
-            } else if y1 <= bottom + 2.0 {
+            } else if y1 <= bottom + 2.0 || matches!(rule, RuleData::Image(_)) {
                 Some(rule.clone())
             } else {
                 rect_piece(rule, y0, bottom)
@@ -3264,6 +3291,54 @@ pub(crate) fn grow_sheet(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The header a lettered page repeats keeps every picture of its page's
+    /// header but the barcode, for every page of every form.
+    #[test]
+    fn a_repeated_header_keeps_its_pictures_but_the_barcode() {
+        let (mut faults, mut seals) = (Vec::new(), 0);
+        for slug in crate::embedded_slugs() {
+            let data = crate::embedded_sheet(slug).expect("embedded sheet");
+            let pages = data.papers.iter().flat_map(|paper| &paper.pages);
+            for (index, page) in pages.enumerate() {
+                let name = format!("{slug} page {}", index + 1);
+                let bottom = page_header_bottom(page, content_bottom(page));
+                let (rules, ..) =
+                    header_copy(page, bottom, (index + 1, "A"), "@1", &mut BTreeMap::new());
+                let pictures = |rules: &[RuleData]| -> Vec<RuleData> {
+                    let picture = |rule: &&RuleData| matches!(rule, RuleData::Image(_));
+                    rules.iter().filter(picture).cloned().collect()
+                };
+                let own: Vec<RuleData> = pictures(&page.rules)
+                    .into_iter()
+                    .filter(|rule| rule_extent(rule).0 < bottom)
+                    .collect();
+                if own.iter().filter(|rule| is_barcode(rule)).count() > 1 {
+                    faults.push(format!("{name}: more than one barcode"));
+                }
+                let expected: Vec<RuleData> =
+                    own.into_iter().filter(|rule| !is_barcode(rule)).collect();
+                if pictures(&rules) != expected {
+                    faults.push(format!("{name}: a picture of the header is missing"));
+                }
+                let square = |rule: &RuleData| {
+                    let RuleData::Image(image) = rule else {
+                        return false;
+                    };
+                    let (wide, tall) = (image.matrix[0], image.matrix[3].abs());
+                    tall > 20.0 && wide < 2.0 * tall
+                };
+                if index == 0 {
+                    if !expected.iter().any(square) {
+                        faults.push(format!("{name}: no seal"));
+                    }
+                    seals += 1;
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+        assert_eq!(seals, 44, "forms whose first page was read");
+    }
 
     #[test]
     fn overflow_pages_take_letters_after_their_page() {
