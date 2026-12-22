@@ -906,6 +906,21 @@ fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
                         .insert(index);
                 }
             }
+            // A lettered page never starts with only the total of the rows
+            // on the page before it.
+            let first = page
+                .cells
+                .iter()
+                .filter(|cell| cell.fillable() && !cell.id.contains('@'))
+                .map(|cell| cell.y)
+                .fold(f64::INFINITY, f64::min);
+            let lettered = page.cells.iter().any(|cell| cell.id.contains('@'));
+            if lettered && crate::grow::is_total_row(page, first) {
+                failures.push(format!(
+                    "paper {paper_index} page {} starts with a total",
+                    index + 1
+                ));
+            }
             let bottom = bottom_of(page);
             let grew = page.cells.iter().any(|cell| cell.id.contains('+'));
             // The line closing the table at a cut stands under its last row.
@@ -943,6 +958,22 @@ fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
                 })
                 .map(|cell| cell.h)
                 .fold(0.0, f64::max);
+            // The table's last row goes over with the total under it, which
+            // never opens a page alone.
+            let last = !row_pages.contains_key(&(*home, *slice, n + 1));
+            let foot = paper.pages[page]
+                .cells
+                .iter()
+                .filter(|cell| {
+                    copied_from(&cell.id).is_some_and(|(source, s, row)| {
+                        homes[source] == *home && s == *slice && row == *n
+                    })
+                })
+                .map(|cell| cell.y + cell.h)
+                .fold(0.0, f64::max);
+            if last && crate::grow::is_total_row(&paper.pages[page], foot) {
+                continue;
+            }
             let free = limit - bottom_of(&paper.pages[page - 1]);
             if free > height + 1.0 {
                 failures.push(format!(
@@ -1044,8 +1075,8 @@ fn every_added_row_prints_inside_its_table() {
     for slug in crate::embedded_slugs() {
         let data = crate::embedded_sheet(slug).expect("embedded sheet");
         let (fields, _) = added_fields(&data, 1, &mut BTreeSet::new());
-        if let Some(grown) = crate::grow::grow_sheet(&data, &fields) {
-            eprintln!("{slug} grows: {:?}", grown.headings);
+        if crate::grow::grow_sheet(&data, &fields).is_some() {
+            eprintln!("{slug} grows");
         }
         for extra in [1, 3, 10, 15, 27, 40].into_iter().chain(most_added(slug)) {
             let (values, found) = grow_failures(&data, extra, &mut waiting);
@@ -1062,6 +1093,7 @@ fn every_added_row_prints_inside_its_table() {
         waiting.iter().cloned().collect::<Vec<_>>().join(", ")
     );
     assert!(checked > 0, "no added rows were exercised");
+    assert!(waiting.is_empty(), "tables that do not grow: {waiting:?}");
     assert!(
         failures.is_empty(),
         "added rows outside their table ({} total):\n  - {}",
@@ -1070,8 +1102,8 @@ fn every_added_row_prints_inside_its_table() {
     );
 }
 
-/// A "(specify)" field that added rows push onto a lettered page keeps its
-/// Rule 6 band there: 2000-OT's Schedule 2 Others, pushed onto Page 2-A by
+/// A "(specify)" field that added rows push onto a lettered page grows
+/// there: 2000-OT's Schedule 2 Others, pushed onto Page 2-A by
 /// Schedule 1.A's rows, prints its long text whole on that page.
 #[test]
 fn a_specify_field_pushed_onto_a_lettered_page_prints_its_long_text_there() {
@@ -1365,12 +1397,11 @@ fn value_cells(sheet: &SheetData) -> BTreeSet<&str> {
 }
 
 /// A lettered page's header prints what its source page's prints, in every
-/// box; an entry shortened on a lettered page is listed under that page's
-/// printed name.
+/// box.
 #[test]
-fn a_lettered_page_repeats_every_header_value_and_is_listed_by_its_name() {
+fn a_lettered_page_repeats_every_header_value() {
     let mut faults = Vec::new();
-    let (mut repeated, mut listed) = (0usize, 0usize);
+    let mut repeated = 0usize;
     let (mut lettered, mut repeating) = (BTreeSet::new(), BTreeSet::new());
     let mut cases: Vec<(String, &'static str, BTreeMap<String, String>)> =
         bir_sheet_test_fixtures::print_map_samples()
@@ -1420,23 +1451,6 @@ fn a_lettered_page_repeats_every_header_value_and_is_listed_by_its_name() {
                 ));
             }
         }
-        let labels = crate::overflow_page_labels(slug, fields).expect("labels");
-        for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
-            for cell in &strip.cells {
-                let page = text(cell);
-                if !cell.cell.id.contains("-truncated-r") || !cell.cell.id.ends_with("-c0") {
-                    continue;
-                }
-                listed += usize::from(labels.contains(&page));
-                let number = page
-                    .strip_prefix("Page ")
-                    .and_then(|n| n.parse::<usize>().ok());
-                let own = pages.len() - labels.len();
-                if !labels.contains(&page) && number.is_none_or(|n| n == 0 || n > own) {
-                    faults.push(format!("{name}: an entry listed under {page:?}"));
-                }
-            }
-        }
     }
     eprintln!(
         "{repeated} header values repeated on {} forms",
@@ -1446,7 +1460,6 @@ fn a_lettered_page_repeats_every_header_value_and_is_listed_by_its_name() {
         repeating, lettered,
         "a form's repeated header boxes stay blank"
     );
-    assert!(listed > 0, "no entry of a lettered page is listed");
     assert!(
         faults.is_empty(),
         "{} faults:\n{}",
@@ -1562,47 +1575,6 @@ fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
         failures.len(),
         failures.join("\n  ")
     );
-}
-
-/// An amount and a text of an added row that are too long for their cells
-/// are shortened there and listed whole on the additional sheet.
-#[test]
-fn an_added_rows_shortened_values_are_listed_whole() {
-    let sheet = crate::embedded_sheet("2000-ot-2018").expect("sheet");
-    let amount = "123456789012345678901234567890123456789012345678901234567890.00";
-    let whole =
-        "123,456,789,012,345,678,901,234,567,890,123,456,789,012,345,678,901,234,567,890.00";
-    let title = "TCT-2026-006-EXTRAORDINARILY-LONG-OVERFLOW-IDENTIFIER";
-    let mut fields = BTreeMap::new();
-    for index in 0..6 {
-        let (number, value) = if index == 5 {
-            (title.to_string(), amount.to_string())
-        } else {
-            (
-                format!("TCT-2026-{:03}", index + 1),
-                "1000000.00".to_string(),
-            )
-        };
-        fields.insert(format!("frm2000OT:sched1A:txtOCTNo{index}"), number);
-        fields.insert(format!("frm2000OT:sched1A:txtFMVSubTot{index}"), value);
-    }
-    let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
-    let listed: Vec<String> = filled
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.strips)
-        .flat_map(|strip| {
-            strip.cells.iter().map(|cell| {
-                cell.runs
-                    .iter()
-                    .map(|run| run.text.text.as_str())
-                    .collect::<String>()
-            })
-        })
-        .collect();
-    let joined = listed.concat();
-    assert!(joined.contains(whole), "the whole amount: {listed:?}");
-    assert!(joined.contains(title), "the whole number: {listed:?}");
 }
 
 #[test]
@@ -2457,6 +2429,7 @@ fn no_page_holds_only_its_header() {
 #[test]
 fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
     let (mut faults, mut pages) = (Vec::new(), 0);
+    let mut numbered = BTreeSet::new();
     let mut check = |name: &str, sheet: &SheetData| {
         for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
             // The header's copies end in the page's own mark, a heading's go
@@ -2487,6 +2460,25 @@ fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
                 if !first && (cell.y - top).abs() > 1.0 {
                     faults.push(format!("{name}: {} is under the header's row", cell.id));
                 }
+            }
+            // A page number of the page's own stands clear of the lines.
+            for label in page
+                .captions
+                .iter()
+                .filter(|text| text.id.ends_with("-page"))
+            {
+                let (y0, y1) = crate::grow::ink_extent(label);
+                let clear = crate::grow::LABEL_CLEAR_PT - 0.05;
+                let near = page.rules.iter().any(|rule| {
+                    let (top, bottom) = crate::grow::rule_extent(rule);
+                    crate::grow::is_across(rule, page.width)
+                        && top < y1 + clear
+                        && bottom > y0 - clear
+                });
+                if near {
+                    faults.push(format!("{name}: {:?} stands against a line", label.text));
+                }
+                numbered.insert(name.split(' ').next().unwrap_or_default().to_owned());
             }
             // An item's number stands at the left of its row, before its name.
             let left = page.cells.iter().map(|c| c.x).fold(f64::INFINITY, f64::min);
@@ -2535,7 +2527,8 @@ fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
             }
         }
     }
-    eprintln!("{pages} lettered pages");
+    eprintln!("{pages} lettered pages, with a page number of their own on {numbered:?}");
+    assert!(!numbered.is_empty(), "no page number was read");
     assert!(pages > 60, "only {pages} lettered pages");
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

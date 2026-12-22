@@ -23,6 +23,7 @@ use crate::model::{
     CellData, FormPageData, InputData, RectRule, Rule6FieldData, Rule6LayoutBandData,
     Rule6PageLayoutData, RuleData, SheetData, SheetPaperData, TextData,
 };
+use crate::tall_rows::TallerCells;
 
 /// Whether a page the added rows push onto prints the source page's barcode
 /// image. Its code text (such as "1700 01/18ENCS P2") prints either way.
@@ -33,7 +34,7 @@ pub(crate) const OVERFLOW_PAGE_PRINTS_BARCODE: bool = false;
 const PART_OF_ROW: &str = "part of row";
 
 /// The thickest a rule is and still a line, in sheet units.
-const LINE_MAX: f64 = 2.0;
+pub(crate) const LINE_MAX: f64 = 2.0;
 
 /// CSS pixels per sheet unit, as the print engine counts them.
 const PX_PER_UNIT: f64 = 4.0 / 3.0;
@@ -119,8 +120,6 @@ const LETTERED_ID: char = '@';
 /// A sheet grown by its added rows, and the schedules grown in it.
 pub(crate) struct GrownSheet {
     pub(crate) data: SheetData,
-    /// The headings of the schedules whose added rows print in their table.
-    pub(crate) headings: BTreeSet<String>,
     /// The values the grown sheet prints beyond the return's own: each
     /// "Other Selected ATC" line's total, and each date a lettered page's
     /// header repeats, by its key.
@@ -211,7 +210,6 @@ pub(crate) fn printed_keys(data: &SheetData) -> HashSet<String> {
 
 /// One table with added rows.
 struct Table {
-    heading: String,
     /// The anchor row's printed number or letter.
     anchor: String,
     /// What dotted added rows are numbered under.
@@ -225,8 +223,6 @@ struct Table {
     /// The line totalling the added rows under the anchor row, if the form
     /// has one.
     subtotal: Option<Subtotal>,
-    /// The headings of the table's other parts, which grow with it.
-    parts: Vec<String>,
 }
 
 /// The line under a table's anchor row that totals its added rows, made
@@ -635,14 +631,12 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
         };
         if count > 0 {
             tables.push(Table {
-                heading: rows.heading.to_string(),
                 anchor: rows.anchor.to_string(),
                 number: rows.number.to_string(),
                 columns,
                 numbering: Numbering::Dotted,
                 rows: count,
                 subtotal: None,
-                parts: Vec::new(),
             });
         }
     }
@@ -691,17 +685,14 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
                     }
                 }
                 table.rows = table.rows.max(count);
-                table.parts.push(definition.heading.to_string());
             }
             None => on_form.push(Table {
-                heading: definition.heading.to_string(),
                 anchor: String::new(),
                 number: String::new(),
                 columns,
                 numbering: Numbering::Unnumbered,
                 rows: count,
                 subtotal: None,
-                parts: Vec::new(),
             }),
         }
     }
@@ -715,7 +706,6 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
         let count = added_rows(&columns);
         if count > 0 {
             tables.push(Table {
-                heading: table.heading.to_string(),
                 anchor: table.anchor.to_string(),
                 number: table.anchor.to_string(),
                 columns,
@@ -729,7 +719,6 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
                     count,
                     fields,
                 )),
-                parts: Vec::new(),
             });
         }
     }
@@ -762,14 +751,12 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
                 None => (anchor.to_string(), Numbering::Unnumbered, None),
             };
             tables.push(Table {
-                heading,
                 anchor: label,
                 number: anchor.to_string(),
                 columns,
                 numbering,
                 rows: count,
                 subtotal,
-                parts: Vec::new(),
             });
         }
     }
@@ -855,7 +842,7 @@ fn cell_key<'a>(cell: &CellData, keys: &'a HashMap<String, String>) -> Option<&'
 }
 
 /// A page item's vertical extent on the page.
-fn rule_extent(rule: &RuleData) -> (f64, f64) {
+pub(crate) fn rule_extent(rule: &RuleData) -> (f64, f64) {
     let span = |m: [f64; 6], y: f64, h: f64| {
         let (a, b) = (m[3] * y + m[5], m[3] * (y + h) + m[5]);
         (a.min(b), a.max(b))
@@ -880,7 +867,7 @@ fn rule_extent(rule: &RuleData) -> (f64, f64) {
     }
 }
 
-fn text_extent(text: &TextData) -> (f64, f64) {
+pub(crate) fn text_extent(text: &TextData) -> (f64, f64) {
     let top = text.transform[3] * text.y + text.transform[5];
     (
         top,
@@ -891,7 +878,7 @@ fn text_extent(text: &TextData) -> (f64, f64) {
 /// A caption's extent for a cut to keep whole: what its letters cover. Its
 /// line's box runs past them above the capitals and, where no letter goes
 /// below the line, under it, and may hang over the row it stands in.
-fn ink_extent(text: &TextData) -> (f64, f64) {
+pub(crate) fn ink_extent(text: &TextData) -> (f64, f64) {
     let (y0, y1) = text_extent(text);
     let line = y1 - y0;
     let below = text.text.chars().any(|c| "gjpqyQ,;()[]{}|_/".contains(c));
@@ -903,7 +890,7 @@ fn ink_extent(text: &TextData) -> (f64, f64) {
 
 /// Moves a rule down by `dy` page units. A rectangle keeps its page's matrix
 /// (lines of one matrix are joined where they meet) and moves within it.
-fn shift_rule(rule: &mut RuleData, dy: f64) {
+pub(crate) fn shift_rule(rule: &mut RuleData, dy: f64) {
     match rule {
         RuleData::Rect(rect) if rect.matrix[3] > 0.0 => rect.y += dy / rect.matrix[3],
         RuleData::Rect(rect) => rect.matrix[5] += dy,
@@ -917,7 +904,7 @@ fn shift_rule(rule: &mut RuleData, dy: f64) {
 /// place and its baseline (the pivot is the box's own, so it moves along and
 /// the caption moves by `dy` whatever the scale), so that what reads its
 /// place from the box sees where it prints; a turned one by its matrix.
-fn shift_text(text: &mut TextData, dy: f64) {
+pub(crate) fn shift_text(text: &mut TextData, dy: f64) {
     if text.transform[1] == 0.0 && text.transform[2] == 0.0 {
         text.y += dy;
         text.anchor_y += dy;
@@ -1066,7 +1053,7 @@ fn number_width(like: &TextData, number: &str) -> f64 {
         * like.transform[0]
 }
 
-fn shift_cell(cell: &mut CellData, dy: f64) {
+pub(crate) fn shift_cell(cell: &mut CellData, dy: f64) {
     cell.y += dy;
     if let Some(hit) = &mut cell.hit_box {
         hit.y += dy;
@@ -1168,6 +1155,9 @@ fn join_copies(data: &mut SheetData, renamed: &BTreeMap<String, String>) {
         .filter_map(|join| {
             let mut copy = join.clone();
             copy.html_id = id(&join.html_id)?;
+            // As for a date: one key each.
+            let page = copy.html_id.rsplit_once(LETTERED_ID)?.1;
+            copy.writer_key = format!("{}{LETTERED_ID}{page}", join.writer_key);
             Some(copy)
         })
         .collect();
@@ -1485,28 +1475,6 @@ fn grow_slice(
         let in_row = cell.y >= top - 0.5 && cell.y + cell.h <= bottom + 0.5;
         if !in_row && below(cell.y) {
             shift_cell(cell, grow);
-        }
-    }
-    if let Some(layout) = &mut page.rule6_layout {
-        // The page's trailing space takes the added rows: its top moves
-        // down, its bottom stays.
-        for band in &mut layout.bands {
-            let trailing = band.kind == TRAILING_SPACE;
-            if band.y0 >= bottom - 0.5 {
-                band.y0 += grow;
-                band.y1 = if trailing {
-                    band.y1.max(band.y0 + 1.0)
-                } else {
-                    band.y1 + grow
-                };
-            } else if band.y1 > bottom - 0.5 && !trailing {
-                band.y1 += grow;
-            }
-        }
-        for field in &mut layout.rule6_fields {
-            if field.insert_after_y >= bottom - 0.5 {
-                field.insert_after_y += grow;
-            }
         }
     }
 
@@ -1963,7 +1931,7 @@ fn group_labels(page: &FormPageData, slice: &Slice) -> Vec<(TextData, f64)> {
 }
 
 /// How far down a page's own items reach.
-fn content_bottom(page: &FormPageData) -> f64 {
+pub(crate) fn content_bottom(page: &FormPageData) -> f64 {
     let rules = page
         .rules
         .iter()
@@ -1976,7 +1944,7 @@ fn content_bottom(page: &FormPageData) -> f64 {
 
 /// Where the header of `page` ends: over the title of its first part or
 /// schedule, whatever stands above `first_table`.
-fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
+pub(crate) fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
     let bottom = crate::band_continuation::detect_page_header_bottom(page, first_table);
     page.captions
         .iter()
@@ -1994,6 +1962,35 @@ pub(crate) fn is_barcode(rule: &RuleData) -> bool {
     matches!(rule, RuleData::Image(image) if image.w * image.matrix[0] >= BARCODE_MIN_WIDTH)
 }
 
+/// The clear space a page number keeps from the header's lines, pt.
+pub(crate) const LABEL_CLEAR_PT: f64 = 1.0;
+
+/// Moves a page number that would stand on or against a line of the header
+/// into the middle of the row under that line.
+fn clear_of_lines(label: &mut TextData, rules: &[RuleData], width: f64) {
+    let (top, bottom) = ink_extent(label);
+    let mut lines: Vec<(f64, f64)> = rules
+        .iter()
+        .filter(|rule| is_across(rule, width))
+        .map(rule_extent)
+        .collect();
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let Some(under) = lines
+        .iter()
+        .filter(|(y0, y1)| *y0 < bottom + LABEL_CLEAR_PT && *y1 > top - LABEL_CLEAR_PT)
+        .map(|line| line.1)
+        .reduce(f64::max)
+    else {
+        return;
+    };
+    let room = lines
+        .iter()
+        .find(|line| line.0 > under + 0.5)
+        .map_or(f64::INFINITY, |line| line.0 - under);
+    let clear = ((room - (bottom - top)) / 2.0).clamp(0.0, 2.0);
+    shift_text(label, under + clear - top);
+}
+
 /// The page's header: everything above `bottom`, with new ids, the page label
 /// continued by `letters` and, unless overflow pages print it, no barcode;
 /// with it the label it prints ("Page 2-A").
@@ -2006,7 +2003,7 @@ fn header_copy(
 ) -> (Vec<RuleData>, Vec<TextData>, Vec<CellData>, Option<String>) {
     // A line running on past the header (the page's frame) keeps its part
     // beside the header.
-    let rules = page
+    let rules: Vec<RuleData> = page
         .rules
         .iter()
         .filter(|rule| OVERFLOW_PAGE_PRINTS_BARCODE || !is_barcode(rule))
@@ -2036,8 +2033,8 @@ fn header_copy(
             copy
         })
         .collect();
-    // A page that prints no page number gets one, on the line under its
-    // edition ("January 2010 (ENCS)").
+    // A page that prints no page number gets one, under its edition ("January
+    // 2010 (ENCS)").
     if printed_label.is_none()
         && let Some(edition) = texts
             .iter()
@@ -2049,6 +2046,7 @@ fn header_copy(
         label.text = format!("Page {page_number}-{letters}");
         printed_label = Some(label.text.clone());
         shift_text(&mut label, edition.line_height.max(edition.size));
+        clear_of_lines(&mut label, &rules, page.width);
         texts.push(label);
     }
     let cells = page
@@ -2250,6 +2248,96 @@ fn leaves_heading(page: &FormPageData, y: f64) -> bool {
     })
 }
 
+/// Whether a page cut at `y` would start with the total of the rows it leaves
+/// behind: a row takes values right over the cut and a total stands under it.
+fn starts_with_total(page: &FormPageData, y: f64) -> bool {
+    let row_over = page
+        .cells
+        .iter()
+        .any(|cell| cell.fillable() && (cell.y + cell.h - y).abs() < 1.6);
+    row_over && is_total_row(page, y)
+}
+
+/// Whether the row of `page` that starts at `y` takes values and its label
+/// starts with "Total".
+pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
+    let bottom = page
+        .cells
+        .iter()
+        .filter(|cell| cell.fillable())
+        .filter(|cell| (cell.y - y).abs() < 1.0)
+        .map(|cell| cell.y + cell.h)
+        .fold(f64::INFINITY, f64::min);
+    if bottom.is_infinite() {
+        return false;
+    }
+    page.captions
+        .iter()
+        .filter(|text| {
+            let (y0, y1) = text_extent(text);
+            let middle = f64::midpoint(y0, y1);
+            middle > y && middle < bottom && text.text.chars().any(|c| c.is_ascii_lowercase())
+        })
+        .min_by(|a, b| caption_middle(a).total_cmp(&caption_middle(b)))
+        .and_then(|text| {
+            text.text
+                .split(|c: char| !c.is_alphabetic())
+                .find(|word| word.len() > 1)
+        })
+        .is_some_and(|word| word.eq_ignore_ascii_case("total"))
+}
+
+/// The part of a page's height under its header that a repeated column heading
+/// may take: a row taller than the rest is parted.
+const TALL_ROW_ROOM: f64 = 120.0;
+
+fn whole_pixels_down(length: f64) -> f64 {
+    (length / 0.75).floor() * 0.75
+}
+
+/// The box of `cell_id` that goes on from `part` pages before.
+pub(crate) fn continued_box(cell_id: &str, part: usize) -> String {
+    format!("{cell_id}{CONTINUED_ID}{part}")
+}
+
+/// What the id of a box carries before the number of its part, when a row
+/// taller than a page parts it over several.
+const CONTINUED_ID: char = '~';
+
+/// Parts the boxes of `page` that the cut at `cut` crosses: each keeps what is
+/// over the cut, and the page gets a box under it for the rest.
+fn part_boxes(page: &mut FormPageData, cut: f64) {
+    let mut rests = Vec::new();
+    for cell in &mut page.cells {
+        if cell.y >= cut - 0.3 || cell.y + cell.h <= cut + 0.3 {
+            continue;
+        }
+        let (own, part) = match cell.id.split_once(CONTINUED_ID) {
+            Some((own, part)) => (own, part.parse().unwrap_or(0)),
+            None => (cell.id.as_str(), 0),
+        };
+        rests.push(CellData {
+            id: continued_box(own, part + 1),
+            writer_key: String::new(),
+            field_name: String::new(),
+            field_kind: None,
+            x: cell.x,
+            y: cut,
+            w: cell.w,
+            h: cell.y + cell.h - cut,
+            hit_box: None,
+            inputs: Vec::new(),
+            comb: None,
+            comb_slots: Vec::new(),
+        });
+        cell.h = cut - cell.y;
+        if let Some(hit) = &mut cell.hit_box {
+            hit.h = hit.h.min(cell.h);
+        }
+    }
+    page.cells.extend(rests);
+}
+
 /// Where a band's rules and captions come from: the table's own column
 /// heading from the page before it grew, a column-label band from the page
 /// being cut (both stand where they stood above the cut).
@@ -2449,6 +2537,7 @@ fn paginate(
                 && *y <= limit
                 && !straddled(*y)
                 && !leaves_heading(page, *y)
+                && !starts_with_total(page, *y)
                 && !grown_tables.iter().any(|table| table.parts_trailer(*y))
         };
         // The page keeps what fits: it is cut at the lowest section start
@@ -2471,20 +2560,38 @@ fn paginate(
         );
         let row = lowest(&mut page.cells.iter().map(|cell| cell.y));
         let row = row.into_iter().chain(added).reduce(f64::max);
-        let cut = section
+        let found = section
             .filter(|section| added.is_none_or(|added| *section >= added - 0.5))
             .or(row)
-            .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)))
-            .unwrap_or_else(|| {
+            .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)));
+        // A row taller than a page is cut where the page is full, and its
+        // text goes on in its column.
+        let tall = page
+            .cells
+            .iter()
+            .any(|cell| cell.y < limit && cell.h > limit - header_bottom - TALL_ROW_ROOM);
+        let cut = match found {
+            Some(cut) => cut,
+            None if tall => {
+                let cut = whole_pixels_down(limit);
+                part_boxes(&mut data.papers[paper_index].pages[index], cut);
+                cut
+            }
+            None => {
                 // Tests name the page; a printed form is cut at its end.
                 let tolerated = !cfg!(test);
                 assert!(
                     tolerated,
-                    "{} page {page_number}: no place to cut above {limit}",
-                    data.slug
+                    "{} page {page_number}: no place to cut from {floor} to {limit}, over {:?}",
+                    data.slug,
+                    unsplit
+                        .iter()
+                        .filter(|(y0, y1)| y1 - y0 > (limit - floor) / 2.0)
+                        .collect::<Vec<_>>()
                 );
                 limit
-            });
+            }
+        };
 
         let suffix = format!("{LETTERED_ID}{}", overflow + 1);
         let letters = overflow_letters(overflow);
@@ -2739,16 +2846,10 @@ fn paginate(
         let (stay, go): (Vec<_>, Vec<_>) =
             page.cells.drain(..).partition(|cell| cell.y < cut - 0.3);
         page.cells = stay;
-        let moved: BTreeSet<String> = go.iter().map(|cell| cell.id.clone()).collect();
         cells.extend(go.into_iter().map(|mut cell| {
             shift_cell(&mut cell, dy);
             cell
         }));
-        let new_layout = page.rule6_layout.take().and_then(|layout| {
-            let (kept, carried) = split_rule6(layout, &moved, cut, dy, top, source.height, &suffix);
-            page.rule6_layout = kept;
-            carried
-        });
         let new_page = FormPageData {
             width: source.width,
             height: source.height,
@@ -2757,7 +2858,7 @@ fn paginate(
             captions: texts,
             cells,
             bands: Vec::new(),
-            rule6_layout: new_layout,
+            rule6_layout: None,
         };
         data.papers[paper_index].pages.insert(index + 1, new_page);
         join_copies(data, &renamed);
@@ -2781,7 +2882,7 @@ fn paginate(
 }
 
 /// The page-space extent across of a rectangle.
-fn rect_across(rect: &RectRule) -> (f64, f64) {
+pub(crate) fn rect_across(rect: &RectRule) -> (f64, f64) {
     let (a, b) = (
         rect.matrix[0] * rect.x + rect.matrix[4],
         rect.matrix[0] * (rect.x + rect.w) + rect.matrix[4],
@@ -2799,7 +2900,7 @@ pub(crate) fn is_dark(fill: &str) -> bool {
 }
 
 /// Whether `rule` is a black line across most of a page `width` wide.
-fn is_across(rule: &RuleData, width: f64) -> bool {
+pub(crate) fn is_across(rule: &RuleData, width: f64) -> bool {
     let RuleData::Rect(rect) = rule else {
         return false;
     };
@@ -3058,114 +3159,29 @@ fn renumber_copies(papers: &mut [SheetPaperData]) {
 /// The Rule 6 band kind that takes what a page grows by.
 const TRAILING_SPACE: &str = "trailing_space";
 
-/// A page's Rule 6 layout cut at `cut`: the part that stays, with trailing
-/// space from the cut down, and the part that goes with the cells in
-/// `moved` onto the next page, moved by `dy` under its header (which ends at
-/// `top`), with trailing space down to `height`. A part with no field is
-/// `None`.
-fn split_rule6(
-    layout: Rule6PageLayoutData,
-    moved: &BTreeSet<String>,
-    cut: f64,
-    dy: f64,
-    top: f64,
-    height: f64,
-    suffix: &str,
-) -> (Option<Rule6PageLayoutData>, Option<Rule6PageLayoutData>) {
-    let trailing = |id: String, y0: f64| Rule6LayoutBandData {
-        id,
-        kind: TRAILING_SPACE.to_owned(),
-        y0,
-        y1: height.max(y0 + 1.0),
-        min_height_pt: None,
-    };
-    let mut kept_bands: Vec<Rule6LayoutBandData> = layout
-        .bands
-        .iter()
-        .filter(|band| band.y0 < cut - 0.3 && band.kind != TRAILING_SPACE)
-        .cloned()
-        .map(|mut band| {
-            band.y1 = band.y1.min(cut);
-            band
-        })
-        .collect();
-    kept_bands.push(trailing(format!("grow{suffix}-kept"), cut));
-    let mut carried_bands = vec![Rule6LayoutBandData {
-        id: format!("grow{suffix}-header"),
-        kind: "page_header".to_owned(),
-        y0: 0.0,
-        y1: top,
-        min_height_pt: None,
-    }];
-    carried_bands.extend(
-        layout
-            .bands
-            .iter()
-            .filter(|band| band.y1 > cut + 0.3 && band.kind != TRAILING_SPACE)
-            .map(|band| Rule6LayoutBandData {
-                id: format!("{}{suffix}", band.id),
-                y0: band.y0.max(cut) + dy,
-                y1: band.y1 + dy,
-                ..band.clone()
-            }),
-    );
-    let end = carried_bands.iter().map(|band| band.y1).fold(top, f64::max);
-    carried_bands.push(trailing(format!("grow{suffix}-trailing"), end));
-    // A field goes with its cell, and points at the band it now lies in.
-    let within = |bands: &[Rule6LayoutBandData], y: f64| {
-        bands
-            .iter()
-            .find(|band| band.y0 <= y && y < band.y1)
-            .or(bands.last())
-            .map_or_else(String::new, |band| band.id.clone())
-    };
-    let page = layout.page;
-    let (mut kept_fields, mut carried_fields) = (Vec::new(), Vec::new());
-    for mut field in layout.rule6_fields {
-        if moved.contains(&field.cell_id) {
-            field.insert_after_y += dy;
-            field.band_id = within(&carried_bands, field.insert_after_y);
-            carried_fields.push(field);
-        } else {
-            field.band_id = within(&kept_bands, field.insert_after_y);
-            kept_fields.push(field);
-        }
-    }
-    let part = |bands: Vec<Rule6LayoutBandData>, fields: Vec<Rule6FieldData>| {
-        (!fields.is_empty()).then_some(Rule6PageLayoutData {
-            page,
-            bands,
-            rule6_fields: fields,
-        })
-    };
-    (
-        part(kept_bands, kept_fields),
-        part(carried_bands, carried_fields),
-    )
-}
-
-/// Renumbers every Rule 6 layout after pages were added.
-fn renumber_rule6(papers: &mut [SheetPaperData]) {
-    let mut sequence = 0u32;
-    for page in papers.iter_mut().flat_map(|paper| paper.pages.iter_mut()) {
-        sequence += 1;
-        if let Some(layout) = &mut page.rule6_layout {
-            layout.page = sequence;
-        }
-    }
-}
-
-/// `data` grown by the rows `fields` adds to its tables, or `None` when no
-/// table has added rows.
+/// `data` grown by the rows `fields` adds to its tables and by what its long
+/// texts need, or `None` when it prints as it is.
 pub(crate) fn grow_sheet(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Option<GrownSheet> {
+    crate::fill::lay_out(data, fields).ok()?.0
+}
+
+/// `data` grown by the rows `fields` adds to its tables and with the boxes
+/// `taller` names as tall as it says, cut into the pages it prints on; `None`
+/// when nothing grows.
+pub(crate) fn grow_rows(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    taller: &TallerCells,
+) -> Option<GrownSheet> {
     let tables = tables(data, fields);
-    if tables.is_empty() {
+    if tables.is_empty() && taller.is_empty() {
         return None;
     }
     let keys = keyed_ids(data);
+    let checks = crate::fill::x_mark_boxes(data);
     // A grown page fills down as far as the sheet's fullest page does.
     let limit = data
         .papers
@@ -3174,7 +3190,10 @@ pub(crate) fn grow_sheet(
         .map(content_bottom)
         .fold(0.0, f64::max);
     let mut grown = data.clone();
-    let mut headings = BTreeSet::new();
+    // Its pages are no longer the form's own, which these name by number.
+    for page in grown.papers.iter_mut().flat_map(|paper| &mut paper.pages) {
+        page.rule6_layout = None;
+    }
     let mut totals = BTreeMap::new();
     let mut page_labels = Vec::new();
     let mut form_pages_before = 0;
@@ -3182,11 +3201,15 @@ pub(crate) fn grow_sheet(
         let mut page_index = 0;
         let mut source_pages = 0;
         while page_index < grown.papers[paper_index].pages.len() {
-            let source = grown.papers[paper_index].pages[page_index].clone();
+            let mut source = grown.papers[paper_index].pages[page_index].clone();
             source_pages += 1;
             let page_number = form_pages_before + source_pages;
             let found = slices(&source, &tables, &keys);
-            if found.is_empty() {
+            let stretched = source
+                .cells
+                .iter()
+                .any(|cell| taller.contains_key(&cell.id));
+            if found.is_empty() && !stretched {
                 page_index += 1;
                 continue;
             }
@@ -3249,8 +3272,6 @@ pub(crate) fn grow_sheet(
                 if let Some(subtotal) = &table.subtotal {
                     totals.insert(subtotal.key.clone(), subtotal.value.clone());
                 }
-                headings.insert(table.heading.clone());
-                headings.extend(table.parts.iter().cloned());
             }
             // The page's band templates describe its rows as they were; only
             // the continuation of tables that did not grow reads them, from
@@ -3261,7 +3282,24 @@ pub(crate) fn grow_sheet(
                 .iter()
                 .map(|slice| slice.grown(tables[slice.table].rows))
                 .sum();
-            let footer = footer_line(&source).map(|line| line + grow);
+            let mut footer = footer_line(&source).map(|line| line + grow);
+            let room = limit - page_header_bottom(&source, limit) - TALL_ROW_ROOM;
+            let page = &mut grown.papers[paper_index].pages[page_index];
+            for (bottom, by) in crate::tall_rows::stretch_rows(page, taller, &checks, room) {
+                let moved = |y: f64| if y >= bottom - 1.0 { y + by } else { y };
+                for table in &mut extents {
+                    table.moved(moved);
+                }
+                footer = footer.map(moved);
+            }
+            // The lettered pages repeat the page's header as it prints.
+            for (bottom, by) in crate::tall_rows::stretch_rows(&mut source, taller, &checks, room) {
+                for table in &mut extents {
+                    for y in [&mut table.heading.0, &mut table.heading.1] {
+                        *y += if *y >= bottom - 1.0 { by } else { 0.0 };
+                    }
+                }
+            }
             page_labels.extend(paginate(
                 &mut grown,
                 paper_index,
@@ -3276,13 +3314,11 @@ pub(crate) fn grow_sheet(
         }
         form_pages_before += source_pages;
     }
-    renumber_rule6(&mut grown.papers);
     renumber_copies(&mut grown.papers);
     let mut values = copied_dates(&grown, fields);
     values.extend(totals);
     Some(GrownSheet {
         data: grown,
-        headings,
         fields: values,
         page_labels,
     })

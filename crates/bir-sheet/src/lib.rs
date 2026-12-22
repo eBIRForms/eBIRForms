@@ -31,11 +31,13 @@ pub mod pdf;
 mod print_keys;
 mod print_state;
 pub mod raster;
-mod rule6;
+mod tall_rows;
 pub mod validate;
 
 #[cfg(test)]
 mod grow_tests;
+#[cfg(test)]
+mod long_text_tests;
 #[cfg(test)]
 mod p2b_safety_tests;
 

@@ -558,19 +558,6 @@ fn print_atc_parts(label: &str) -> (String, String) {
     (format!("{prefix} {number}"), rest.trim().to_string())
 }
 
-/// A comb text split over two printed lines of `width` slots.
-fn print_lines(text: &str, width: usize) -> (String, String) {
-    let chars: Vec<char> = text.trim().chars().collect();
-    let first: String = chars.iter().take(width).collect();
-    let second: String = chars
-        .iter()
-        .skip(width)
-        .collect::<String>()
-        .trim()
-        .to_string();
-    (first.trim_end().to_string(), second)
-}
-
 /// An official amount in a `slots`-wide whole-peso comb
 /// ([`super::print_map::whole_peso_comb_text`]): Form 1702Q's combs take
 /// whole pesos and draw preprinted commas between digit groups, so an amount
@@ -1165,10 +1152,12 @@ impl Form1702qDraft {
             derived.insert("atc_code".to_string(), code);
             derived.insert("atc_description".to_string(), description);
         }
-        let (name1, name2) = print_lines(&value("txtTaxpayerName1"), 38);
+        let (name1, name2) =
+            super::print_map::split_print_line(value("txtTaxpayerName1").trim(), 38);
         derived.insert("name_line1".to_string(), name1);
         derived.insert("name_line2".to_string(), name2);
-        let (address1, address2) = print_lines(&value("txtAddress"), 38);
+        let (address1, address2) =
+            super::print_map::split_print_line(value("txtAddress").trim(), 38);
         derived.insert("address_line1".to_string(), address1);
         derived.insert("address_line2".to_string(), address2);
         // Page 2's TIN comb preprints the 00000 branch; only nine digits fill.
@@ -1988,11 +1977,8 @@ mod tests {
         );
         assert_eq!(get("name_line1"), "SAMPLE DUMMY CORPORATION");
         assert_eq!(get("name_line2"), "");
-        assert_eq!(
-            get("address_line1"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
-        );
-        assert_eq!(get("address_line2"), "UEZON CITY");
+        assert_eq!(get("address_line1"), "123 SAMPLE STREET, BARANGAY EXAMPLE,");
+        assert_eq!(get("address_line2"), "QUEZON CITY");
         assert_eq!(get("tin_digits"), "123456788");
         assert_eq!(get("txtTax25"), "      739265");
         assert_eq!(get("Sched2:txtTax1"), "     5000001");

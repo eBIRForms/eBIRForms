@@ -628,27 +628,6 @@ const HEADER_ONLY_PAGE_CELLS: &[(&str, &[&str])] = &[
 
 const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
-        "2200M-03132025",
-        "p2c197",
-        "SAND AND...",
-        8.55,
-        "a value on its writing line stays on one line; the full text is in the continuation list",
-    ),
-    (
-        "2200M-03142025",
-        "p2c197",
-        "SAND AND...",
-        8.55,
-        "a value on its writing line stays on one line; the full text is in the continuation list",
-    ),
-    (
-        "2200P-03132025",
-        "p2c99",
-        "BATANGA...",
-        6.98,
-        "text shortened to fit its box prints at the size of its table row",
-    ),
-    (
         "2200P-03132025",
         "p2c100",
         "10,000.00",
@@ -731,13 +710,6 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "127,318.60",
         7.75,
         "values print in Arimo and amounts in one table row share one drawn-box size",
-    ),
-    (
-        "2200P-03142025",
-        "p2c99",
-        "BATANGA...",
-        6.98,
-        "text shortened to fit its box prints at the size of its table row",
     ),
     (
         "2200P-03142025",
@@ -1273,6 +1245,40 @@ const ROW_SIBLING_TEXT_CELLS: &[(&str, &[&str])] = &[
     ),
 ];
 
+fn without_spaces(text: &str) -> String {
+    text.chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect::<String>()
+        .to_uppercase()
+}
+
+/// Puts in each text that the oracle shortens ("...") or sets smaller and
+/// native prints whole on the lines it takes, after checking that native
+/// prints a whole value of the return there. Returns how many there are.
+fn with_long_texts(
+    expected: &mut BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    fields: &BTreeMap<String, String>,
+) -> usize {
+    let values: BTreeSet<String> = fields.values().map(|value| without_spaces(value)).collect();
+    let mut found = 0;
+    for (id, native) in actual {
+        let Some(oracle) = expected.get_mut(id) else {
+            continue;
+        };
+        let (print, was) = (without_spaces(&native.text), without_spaces(&oracle.text));
+        let whole = match was.strip_suffix("...") {
+            Some(start) => print.starts_with(start) && values.contains(&print),
+            None => native.text.contains('\n') && print == was,
+        };
+        if whole && native != oracle {
+            oracle.clone_from(native);
+            found += 1;
+        }
+    }
+    found
+}
+
 /// The figures of an amount, whatever its spacing and grouping.
 fn figures(text: &str) -> String {
     text.chars()
@@ -1511,6 +1517,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_row_siblings = BTreeSet::new();
     let mut matched_unprinted = BTreeSet::new();
     let mut unnamed_unprinted = BTreeSet::new();
+    let mut long_texts = 0usize;
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1553,10 +1560,13 @@ fn sheet_fill_matches_html_oracle_goldens() {
         // sheet: such a sample compares the form's own cells, leaving out
         // the oracle's extra sheet and native's added rows and the header
         // copies of the lettered pages they fill.
+        // A text too long for its box prints whole in it, where the oracle
+        // shortens it and lists it on the extra sheet.
         let grown = actual.keys().any(|id| id.contains('+'));
+        oracle_cells
+            .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
+        long_texts += with_long_texts(&mut oracle_cells, &actual, &sample.fields);
         if grown {
-            oracle_cells
-                .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
             actual.retain(|id, _| !id.contains('+') && !id.contains('@'));
         }
         for (slug, cells) in HEADER_ONLY_PAGE_CELLS {
@@ -1635,7 +1645,8 @@ fn sheet_fill_matches_html_oracle_goldens() {
         }
     }
     let forms_passing = all_forms.len().saturating_sub(failed_forms.len());
-    eprintln!("forms passing: {forms_passing}/44");
+    eprintln!("forms passing: {forms_passing}/44, {long_texts} long texts whole");
+    assert!(long_texts > 0, "no sample prints a long text");
     assert!(
         errors.is_empty(),
         "{} fills failed: {}",

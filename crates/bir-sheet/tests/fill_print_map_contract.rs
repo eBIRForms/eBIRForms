@@ -52,7 +52,7 @@ fn right_aligned_amounts_fit_their_drawn_padded_box() {
     let padded = bir_sheet::fill::fill(&padded, &fields).expect("fill padded sheet");
     assert_eq!(
         printed_cell(&padded, "p2c108"),
-        ("125,000.10".to_string(), Some(7.75))
+        ("125,000.10".to_string(), Some(7.69))
     );
     let cell = filled_cell(&padded, "p2c108").expect("p2c108 filled cell");
     let run = cell.runs.first().expect("p2c108 run");

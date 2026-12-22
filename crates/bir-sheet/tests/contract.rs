@@ -303,7 +303,7 @@ fn flow_text(sheet: &FilledSheet) -> String {
 }
 
 #[test]
-fn short_prefix_truncation_still_carries_the_full_writer_value() {
+fn a_text_in_a_box_too_narrow_for_a_word_prints_whole() {
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells[0].w = 8.0;
     let original = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -315,11 +315,8 @@ fn short_prefix_truncation_still_carries_the_full_writer_value() {
         .iter()
         .map(|run| run.text.text.as_str())
         .collect::<String>();
-    assert_eq!(rendered, "...");
-    assert!(
-        flow_text(&filled).contains(original),
-        "the additional sheet carries the original value, not a reverse-inferred prefix"
-    );
+    assert_eq!(rendered.replace('\n', ""), original);
+    assert!(filled.papers.iter().all(|paper| paper.strips.is_empty()));
 }
 
 #[test]
