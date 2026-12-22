@@ -925,21 +925,21 @@ impl Form1702MXDraft {
                 "The Schedule 6 Item 4 (Add more...) list needs two or more rows; enter a single row on Item 4.".to_string(),
             );
         }
-        if modal.iter().any(|row| {
+        if let Some(index) = modal.iter().position(|row| {
             row.description.trim().is_empty()
                 || row.legal_basis.trim().is_empty()
                 || v(&row.amounts.total) == 0
         }) {
             err(
-                "schedule_6.more_rows",
+                &format!("schedule_6.more_rows[{index}]"),
                 "Please fill up Description and Legal Basis and Amount for A or B or C before you can save".to_string(),
             );
         }
-        if modal.iter().any(|row| {
+        if let Some(index) = modal.iter().position(|row| {
             row.description.trim().chars().count() > 8 || row.legal_basis.trim().chars().count() > 8
         }) {
             err(
-                "schedule_6.more_rows",
+                &format!("schedule_6.more_rows[{index}]"),
                 "Schedule 6 Item 4 (Add more...) Description and Legal Basis hold at most 8 characters each.".to_string(),
             );
         }
