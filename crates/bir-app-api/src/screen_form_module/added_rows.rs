@@ -1141,8 +1141,6 @@ pub(crate) struct Joined {
     named_by: Vec<(String, String)>,
     /// The boxes that take no value from this call, each with the reason.
     pub refused: Map<String, Value>,
-    /// Blank writes to rows that are not there: true already, so left out.
-    blank: Vec<String>,
 }
 
 impl Joined {
@@ -1160,10 +1158,21 @@ impl Joined {
         named
     }
 
-    /// [`Self::named`] for the boxes the call wrote.
+    /// [`Self::named`] for the boxes the call wrote, with those it left blank
+    /// in a row that is not there: they are as asked already.
+    #[cfg(feature = "agent")]
     pub(crate) fn applied(&self, asked: &Map<String, Value>, written: &[String]) -> Vec<String> {
         let mut applied = self.named(asked, written);
-        applied.extend(self.blank.iter().cloned());
+        applied.extend(
+            asked
+                .keys()
+                .filter(|key| {
+                    !self.fields.contains_key(*key)
+                        && !self.refused.contains_key(*key)
+                        && !self.named_by.iter().any(|(left_out, _)| left_out == *key)
+                })
+                .cloned(),
+        );
         applied
     }
 
@@ -1199,7 +1208,6 @@ pub(crate) fn joined(kind: AgentFormKind, draft: &Value, fields: &Map<String, Va
         fields: fields.clone(),
         named_by: Vec::new(),
         refused: Map::new(),
-        blank: Vec::new(),
     };
     for line in lines(kind) {
         let stored = line.rows(draft).len();
@@ -1215,7 +1223,6 @@ pub(crate) fn joined(kind: AgentFormKind, draft: &Value, fields: &Map<String, Va
         };
         for key in fields.keys().filter(|key| absent(key)) {
             joined.fields.remove(key);
-            joined.blank.push(key.clone());
         }
         if line.folded(draft) {
             continue;
@@ -1243,18 +1250,21 @@ pub(crate) fn joined(kind: AgentFormKind, draft: &Value, fields: &Map<String, Va
                 if joined.fields.remove(&key).is_none() {
                     continue;
                 }
-                let place = if line.reads(draft) {
-                    row_1
+                let why = if line.reads(draft) {
+                    format!(
+                        "this item's line and its added row are two entries: fill the line in a call of its own before adding a row; once a row is added, the line's entry is row 1 ({row_1})"
+                    )
                 } else {
                     let cell = line
                         .cells
                         .iter()
                         .find(|(.., row)| line.row_box(row, 0) == row_1);
-                    cell.map_or(row_1.clone(), |(.., row)| line.row_box(row, new_row + 1))
+                    let next =
+                        cell.map_or(row_1.clone(), |(.., row)| line.row_box(row, new_row + 1));
+                    format!(
+                        "this item's line reads the total of its added rows; fill {next} instead"
+                    )
                 };
-                let why = format!(
-                    "this item has added rows and its line reads their total; fill {place} instead"
-                );
                 joined.refused.insert(key, json!(why));
             }
             continue;
