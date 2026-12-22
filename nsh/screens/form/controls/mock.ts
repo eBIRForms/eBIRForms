@@ -8,18 +8,21 @@ import { BREAK } from "../../../theme/tokens";
 import type { BoxState, ChoiceOption, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "../contract";
 import type { FieldInput } from "./types";
 
-/** What a box was told, per key: the last text it reported, how many blurs and focuses it reported. */
+/** What a box was told, per key: the last text it reported, how many blurs, focuses and picks (a press or a typed key) it reported. */
 export function reports() {
   const edits = signal<Record<string, string>>({});
   const blurs = signal<Record<string, number>>({});
   const focuses = signal<Record<string, number>>({});
+  const picks = signal<Record<string, number>>({});
   return {
     edits,
     blurs,
     focuses,
+    picks,
     edit: (k: string, text: string) => edits.set({ ...edits(), [k]: text }),
     blur: (k: string) => blurs.set({ ...blurs(), [k]: (blurs()[k] ?? 0) + 1 }),
     focus: (k: string) => focuses.set({ ...focuses(), [k]: (focuses()[k] ?? 0) + 1 }),
+    pick: (k: string) => picks.set({ ...picks(), [k]: (picks()[k] ?? 0) + 1 }),
   };
 }
 export type Reports = ReturnType<typeof reports>;
@@ -82,6 +85,7 @@ export function mockField(log: Reports, f: SchemaField, init: BoxInit = {}, over
       mock.value.set(text);
     },
     onFocus: () => log.focus(f.k),
+    onPicked: () => log.pick(f.k),
     onBlur: () => {
       log.blur(f.k);
       if (!mock.locked()) mock.value.set(shownAfterBlur(f, mock.value()));

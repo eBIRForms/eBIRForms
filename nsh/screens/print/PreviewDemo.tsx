@@ -4,19 +4,26 @@
 // (Save as PDF is cancelled), "cancel-print" (the system print panel is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
 // "fail-revision" (the first PageOps call answers and a revision fails). The recorded
 // calls are the text under the window (testID pd-log); under it, the window's PageOps questions (pd-asked), the
-// counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does.
+// counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does. The
+// demo form page has one field (demoField, row 0:0): a press on its box focuses it, `Test: pick the field on the form` focuses it
+// as the filer does, and `Test: close` / `Test: open` close and open the preview again.
 import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import "../../theme/fonts";
 import "../../theme/sheet-fonts";
 import type { PrintActions, SheetOpsDocument } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
-import { registerFormBridge } from "./focusBridge";
+import { registerFormBridge, type GuideFocus } from "./focusBridge";
 import { previews } from "./store";
 
 const calls = signal<string[]>([]);
 /** What the window asked of the Rust side for the sheet, in order: "ops" (the committed sheet's PageOps). */
 const asked = signal<string[]>([]);
+/** The demo form page's focused field, for the form guide's outline. */
+const formFocus = signal<GuideFocus | null>(null);
+let focusSeq = 0;
+const focusField = (reveal = false) => formFocus.set({ key: "demoField", seq: ++focusSeq, row: "0:0", ...(reveal ? { reveal } : {}) });
+const previewOpen = signal(true);
 
 /** The A4 page the canvas path draws four times: a rule, a caption and a field value. */
 const SHEET_PAGE = {
@@ -135,8 +142,11 @@ function Demo() {
       resolveCell: (_cellId, writerKey) => (writerKey === "demoField" ? { groupId: "key:demoField", mode: "multi", rowId: "0:0" } : null),
       focusTarget: (target) => {
         calls.update((all) => [...all, `focus ${target.rowId}`]);
+        focusField(true);
         return true;
       },
+      guideFocus: () => formFocus(),
+      guideCell: (_cellId, writerKey) => writerKey === "demoField" && formFocus() !== null,
     }),
   );
   previews.apply({
@@ -198,13 +208,24 @@ function Demo() {
   };
   return (
     <View class="flex-1">
-      <PreviewWindow previewKey="2551Q" actions={actions} />
+      <If when={previewOpen()}>
+        <PreviewWindow previewKey="2551Q" actions={actions} />
+      </If>
       <Text testID="pd-log">{`calls: ${calls().join(", ") || "none"}`}</Text>
       <Text testID="pd-asked">{`asked: ${asked().join(", ") || "nothing"}`}</Text>
       <Text testID="pd-loads">{`page loads: ${previews.get("2551Q")?.loads ?? 0}`}</Text>
       <Text testID="pd-revision">{`revision: ${previews.get("2551Q")?.revision ?? 0}`}</Text>
       <Button testID="pd-revise" onPress={revise}>
         <Text>Test: a newer document</Text>
+      </Button>
+      <Button testID="pd-focus-form" onPress={() => focusField()}>
+        <Text>Test: pick the field on the form</Text>
+      </Button>
+      <Button testID="pd-close" onPress={() => previewOpen.set(false)}>
+        <Text>Test: close</Text>
+      </Button>
+      <Button testID="pd-open" onPress={() => previewOpen.set(true)}>
+        <Text>Test: open</Text>
       </Button>
     </View>
   );
