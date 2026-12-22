@@ -5700,6 +5700,13 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     with_row_removed(screen_form_fill(&fill_arguments), true)
 }
 
+/// What the page's own fill makes of `edits` on `draft`.
+#[cfg(all(test, feature = "agent"))]
+pub(crate) fn filled_by_the_page(code: &str, draft: &Value, edits: Value) -> Value {
+    let arguments = HostArguments::new(vec![code.into(), json(draft.clone()), json(edits)]);
+    to_json(&screen_form_fill(&arguments).unwrap())
+}
+
 fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
@@ -5733,7 +5740,10 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // there would change another row, every edited box of that row is
     // refused together, each with the reason, and the rest of the batch is
     // written without it (added_rows.rs).
-    let mut edits = edits;
+    // An item's line and its added rows' row 1 are one entry, written once.
+    let asked = edits;
+    let joined = added_rows::joined(kind, &draft, &asked);
+    let mut edits = joined.fields.clone();
     let mut added_refused = BTreeSet::new();
     if editable {
         added_rows::before_writes(kind, &mut draft, edits.keys());
@@ -5766,6 +5776,8 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     for key in added_refused {
         rejected.insert(key, json!(added_rows::REFUSAL));
     }
+    rejected.extend(joined.refused.clone());
+    let rejected = joined.named_reasons(&asked, rejected);
     if editable {
         added_rows::after_writes(kind, &before, &mut draft);
         // An added 2550Q row needs a stable row ID before it is saved; the

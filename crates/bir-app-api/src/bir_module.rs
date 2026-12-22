@@ -5783,12 +5783,38 @@ fn pull_device_filings_agent() -> HostResult {
     }
 }
 
+/// Writes the boxes a standing send gives, an item's line and its added rows
+/// as one list, and returns those the return does not take, each with why.
+#[cfg(feature = "agent")]
+pub(crate) fn fill_standing(
+    kind: bir_core::forms::agent::AgentFormKind,
+    draft: &mut serde_json::Value,
+    fields: &serde_json::Map<String, serde_json::Value>,
+) -> Vec<serde_json::Value> {
+    use crate::screen_form_module::added_rows;
+    let before = draft.clone();
+    let joined = added_rows::joined(kind, draft, fields);
+    let mut refused = joined.refused.clone();
+    added_rows::before_writes(kind, draft, joined.fields.keys());
+    for (key, value) in &joined.fields {
+        if let Err(why) = bir_core::forms::agent::fill(kind, draft, key, value, None) {
+            refused.insert(key.clone(), why.into());
+        }
+    }
+    added_rows::after_writes(kind, &before, draft);
+    joined
+        .named_reasons(fields, refused)
+        .into_iter()
+        .map(|(key, why)| serde_json::json!({"field": key, "message": why}))
+        .collect()
+}
+
 #[cfg(feature = "agent")]
 fn accept_device_filing(
     db: &bir_core::db::Database,
     filing: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    use bir_core::forms::agent::{self, AgentFormKind};
+    use bir_core::forms::agent::AgentFormKind;
     let code = filing
         .get("form_code")
         .and_then(|value| value.as_str())
@@ -5848,15 +5874,7 @@ fn accept_device_filing(
     let mut draft =
         crate::screen_form_module::load_draft(db, kind, &profile, year, period, false, None)?;
     if let Some(fields) = filing.get("fields").and_then(|value| value.as_object()) {
-        let mut fill_errors = Vec::new();
-        let before = draft.clone();
-        crate::screen_form_module::added_rows::before_writes(kind, &mut draft, fields.keys());
-        for (key, value) in fields {
-            if let Err(message) = agent::fill(kind, &mut draft, key, value, None) {
-                fill_errors.push(serde_json::json!({"field": key, "message": message}));
-            }
-        }
-        crate::screen_form_module::added_rows::after_writes(kind, &before, &mut draft);
+        let fill_errors = fill_standing(kind, &mut draft, fields);
         if !fill_errors.is_empty() {
             return Ok(serde_json::json!({
                 "ok": false,
