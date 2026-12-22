@@ -306,7 +306,6 @@ const FIXED: &[(&str, &str)] = &[
     ("1600PT /schedule", "five rows on the form"),
     ("1600VT /schedule", "five rows on the form"),
     ("1600WP /atc_rows", "Items 14 and 15"),
-    ("1600WP /schedule", "ten rows on the form"),
     ("1601FQ /schedule1", "five rows on the form"),
     ("1701MS /spouse/itemized_rows", "only their total is filed"),
     (
@@ -427,6 +426,21 @@ fn shows(printed: &str, value: &str) -> bool {
         if year.len() == 4 && shown.contains(&format!("{month:0>2}{day:0>2}{}", &year[2..])))
 }
 
+/// Whether a filed value says nothing: blank, unticked or zero.
+fn says_nothing(value: &str) -> bool {
+    let value = value.trim();
+    value == "false"
+        || value
+            .chars()
+            .all(|c| matches!(c, '0' | '.' | ',' | '%' | '-') || c.is_whitespace())
+}
+
+/// A schedule control's column and the number of its row, which it ends with.
+fn row_number(key: &str) -> Option<(&str, usize)> {
+    let column = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    Some((column, key[column.len()..].parse().ok()?))
+}
+
 /// The values of the rows a return holds beyond its first that its paper
 /// leaves out, each named.
 fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, Vec<String>) {
@@ -436,15 +450,38 @@ fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, V
         (Ok(before), Ok(after)) => (before, after),
         (Err(error), _) | (_, Err(error)) => return (0, vec![format!("{name}: no XML: {error}")]),
     };
+    let slug = crate::bir_module::print_slug_for(code).expect("print sheet");
+    let sheet = bir_sheet::embedded_sheet(slug).expect("sheet");
+    // The rows the sheet prints of each column: `txtName` with 1 to 6.
+    let mut printed_rows: BTreeMap<&str, usize> = BTreeMap::new();
+    for cell in sheet
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+    {
+        if let Some((column, row)) = row_number(&cell.writer_key) {
+            let last = printed_rows.entry(column).or_default();
+            *last = row.max(*last);
+        }
+    }
     let added: Vec<(&String, &String)> = after
         .iter()
-        .filter(|(key, _)| !before.contains_key(*key))
+        // A return that files its blank rows too (1600WP's ten) holds an
+        // added row's controls already, saying nothing.
+        .filter(|(key, value)| {
+            before.get(*key).is_none_or(|held| {
+                says_nothing(held)
+                    && !says_nothing(value)
+                    && row_number(key).is_some_and(|(column, row)| {
+                        printed_rows.get(column).is_some_and(|last| row > *last)
+                    })
+            })
+        })
         .collect();
     if added.is_empty() {
         return (0, failures);
     }
-    let slug = crate::bir_module::print_slug_for(code).expect("print sheet");
-    let sheet = bir_sheet::embedded_sheet(slug).expect("sheet");
     let fields = with_database(|db| print_map(db, kind, draft))
         .unwrap_or_else(|error| panic!("{name} prints: {error:?}"))
         .0;
@@ -632,6 +669,9 @@ fn form_failures(
                         .collect();
                 }
                 let mut rows = rows.clone();
+                while rows.last().is_some_and(|row| informative(row) == 0) {
+                    rows.pop();
+                }
                 rows.truncate(total);
                 for by in rows.len()..total {
                     rows.push(varied(fullest, by));
@@ -732,4 +772,6 @@ fn every_filed_value_of_an_added_row_is_on_the_paper() {
         failures.join("\n  ")
     );
     assert!(growing.len() >= 40, "only {} arrays grow", growing.len());
+    // Its return files all ten rows, blank or not; the sheet prints six.
+    assert!(growing.contains("1600WP /schedule"), "1600WP does not grow");
 }
