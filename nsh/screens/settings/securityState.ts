@@ -252,7 +252,7 @@ export function startTotp(): void {
   const t = securityTarget();
   const who = t.admin ? (app.isHelpdesk() ? "admin" : app.taxpayer()?.tin_display || "admin") : app.taxpayer()?.tin_display || t.root;
   try {
-    totpSecret.set(store.call("generate_totp_secret", `eBIRForms ${who}`).secret);
+    totpSecret.set(store.call("generate_totp_secret", `Buwiz Forms ${who}`).secret);
     totpCode.set("");
   } catch (error) {
     fail(error);

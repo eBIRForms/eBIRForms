@@ -170,7 +170,7 @@ async function submitMacLogin(): Promise<void> {
   let ok = false;
   let why: string | null = null;
   try {
-    ok = await store.call("mac_login", "reset the eBIRForms admin PIN");
+    ok = await store.call("mac_login", "reset the Buwiz Forms admin PIN");
   } catch (e) {
     why = errorText(e);
   }

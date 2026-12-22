@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  The iOS app's privacy manifest, copied to the root of eBIRForms.app by `just package-ios-appstore`.
+  The iOS app's privacy manifest, copied to the root of Buwiz Forms.app by `just package-ios-appstore`.
   Required-reason APIs the binary uses:
   - UserDefaults: NSH reads the system's temperature unit (nsh-platform-ios surface.rs), CA92.1.
   - System boot time: mach_absolute_time for elapsed time (nsh-platform-ios synth.rs, Rust's Instant), 35F9.1.

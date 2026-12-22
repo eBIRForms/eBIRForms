@@ -309,7 +309,7 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
         "recovery_key" => bir_core::legacy_claim::LegacyCredential::RecoveryKey(secret),
         "computer_login" => bir_core::legacy_claim::LegacyCredential::ComputerLogin {
-            proven: crate::hooks::hooks().os_authenticate("open the older eBIRForms data"),
+            proven: crate::hooks::hooks().os_authenticate("open the older Buwiz Forms data"),
         },
         _ => {
             return Err(HostError::new(

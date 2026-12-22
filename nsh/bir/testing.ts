@@ -73,7 +73,7 @@ export const FAKE_REFUSALS: Record<Exclude<FakeActivateKind, "ok">, string> = {
   bad_tin: "This TIN is not valid.",
   name_missing: "Add the registered name first.",
   name_too_long: "This name is too long. Shorten it and try again.",
-  bad_request: "Buwiz could not read this request. Update eBIRForms and try again.",
+  bad_request: "Buwiz could not read this request. Update Buwiz Forms and try again.",
   forbidden: "This sign-in cannot add TINs. Sign out of Buwiz and sign in again.",
   test_tin: "Test TINs are added by Buwiz.",
   tin_already_active: "This TIN is already activated on your account.",

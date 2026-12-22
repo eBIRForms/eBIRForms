@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup-macos.sh — install everything needed to build and run E-BIRForms on macOS.
+# setup-macos.sh — install everything needed to build and run Buwiz Forms on macOS.
 #
 # What it installs:
 #   - Xcode Command Line Tools (cc/clang, lipo, codesign, PlistBuddy,

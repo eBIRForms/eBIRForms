@@ -1,4 +1,4 @@
-# eBIRForms on macOS
+# Buwiz Forms on macOS
 
 Status: fully tested. Back to the [README](../../README.md). The same matrix
 for all platforms is in [FEATURES.md](../FEATURES.md).
@@ -35,7 +35,7 @@ there, but nobody has run it on that platform.
 
 - Download the `.dmg` from the
   [Releases](https://github.com/eBIRForms/eBIRForms/releases) page and drag
-  `eBIRForms.app` to Applications.
+  `Buwiz Forms.app` to Applications.
 - From source: run `scripts/setup-macos.sh`, then `just run` (a development
   window on a scratch database). `just _package-mac` builds the universal
   `.app` and DMG (it runs `scripts/package_macos_release.sh`); `just app`

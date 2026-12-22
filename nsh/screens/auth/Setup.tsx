@@ -37,7 +37,7 @@ export function Setup() {
 function Choose() {
   return (
     <AuthCard testID="setup-card">
-      <Heading title={deviceCopy("Who will use eBIRForms on this computer?")} line="This decides who the admin is. Nobody can lock the others out." />
+      <Heading title={deviceCopy("Who will use Buwiz Forms on this computer?")} line="This decides who the admin is. Nobody can lock the others out." />
       <ChoiceTile
         testID="setup-solo"
         icon="user"

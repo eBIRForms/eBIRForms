@@ -1,5 +1,5 @@
 {
-  "name": "eBIRForms",
+  "name": "Buwiz Forms",
   "id": "dev.goldcoders.bir",
   "version": "1.0.0",
   "build": 27,
@@ -32,8 +32,8 @@
   },
   "macos": {
     "infoPlist": {
-      "NSLocalNetworkUsageDescription": "eBIRForms connects to a device on your local network only if you enter one as the mail server for receipt tracking.",
-      "NSScreenCaptureUsageDescription": "eBIRForms captures its own window so an agent can take a screenshot of the painted form (not the rest of the desktop)."
+      "NSLocalNetworkUsageDescription": "Buwiz Forms connects to a device on your local network only if you enter one as the mail server for receipt tracking.",
+      "NSScreenCaptureUsageDescription": "Buwiz Forms captures its own window so an agent can take a screenshot of the painted form (not the rest of the desktop)."
     },
     "entitlements": {
       "com.apple.security.network.client": true
@@ -42,7 +42,7 @@
   "ios": {
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
-      "NSFaceIDUsageDescription": "eBIRForms uses Face ID to unlock the app.",
+      "NSFaceIDUsageDescription": "Buwiz Forms uses Face ID to unlock the app.",
       "UIDeviceFamily": [
         1,
         2
@@ -73,7 +73,7 @@
   "appearance": "system",
   "theme": "theme/theme.json",
   "window": {
-    "title": "eBIRForms",
+    "title": "Buwiz Forms",
     "defaultSize": {
       "width": 1440,
       "height": 900

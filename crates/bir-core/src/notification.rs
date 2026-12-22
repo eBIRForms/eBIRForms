@@ -163,18 +163,18 @@ pub enum NotificationKind {
 pub(crate) fn banner_text(kind: NotificationKind) -> (&'static str, &'static str) {
     let body = match kind {
         NotificationKind::ReturnSent { dry_run: false } => {
-            "A return was sent. Open eBIRForms to see it."
+            "A return was sent. Open Buwiz Forms to see it."
         }
         NotificationKind::ReturnSent { dry_run: true } => {
-            "Test send. Nothing reached the BIR. Open eBIRForms to see it."
+            "Test send. Nothing reached the BIR. Open Buwiz Forms to see it."
         }
         NotificationKind::ConfirmationArrived => {
-            "BIR's confirmation arrived. Open eBIRForms to see it."
+            "BIR's confirmation arrived. Open Buwiz Forms to see it."
         }
-        NotificationKind::Attention => "Something needs your attention in eBIRForms.",
-        NotificationKind::Heartbeat => "This is a test notification from eBIRForms.",
+        NotificationKind::Attention => "Something needs your attention in Buwiz Forms.",
+        NotificationKind::Heartbeat => "This is a test notification from Buwiz Forms.",
     };
-    ("eBIRForms", body)
+    ("Buwiz Forms", body)
 }
 
 /// F9's test seam: every banner kind asked of the OS, delivery or not — the epoch gate's test
@@ -296,7 +296,7 @@ mod macos_native {
 #[cfg(target_os = "macos")]
 fn display_via_osascript(title: &str, body: &str) -> bool {
     let script = format!(
-        "display notification {} with title \"eBIRForms\" subtitle {}",
+        "display notification {} with title \"Buwiz Forms\" subtitle {}",
         applescript_string(body),
         applescript_string(title)
     );
@@ -387,29 +387,32 @@ mod tests {
         let cases = [
             (
                 NotificationKind::ReturnSent { dry_run: false },
-                "A return was sent. Open eBIRForms to see it.",
+                "A return was sent. Open Buwiz Forms to see it.",
             ),
             (
                 NotificationKind::ConfirmationArrived,
-                "BIR's confirmation arrived. Open eBIRForms to see it.",
+                "BIR's confirmation arrived. Open Buwiz Forms to see it.",
             ),
             (
                 NotificationKind::Attention,
-                "Something needs your attention in eBIRForms.",
+                "Something needs your attention in Buwiz Forms.",
             ),
         ];
         for (kind, body) in cases {
-            assert_eq!(banner_text(kind), ("eBIRForms", body));
+            assert_eq!(banner_text(kind), ("Buwiz Forms", body));
         }
         assert_eq!(
             banner_text(NotificationKind::Heartbeat),
-            ("eBIRForms", "This is a test notification from eBIRForms.")
+            (
+                "Buwiz Forms",
+                "This is a test notification from Buwiz Forms."
+            )
         );
         assert_eq!(
             banner_text(NotificationKind::ReturnSent { dry_run: true }),
             (
-                "eBIRForms",
-                "Test send. Nothing reached the BIR. Open eBIRForms to see it."
+                "Buwiz Forms",
+                "Test send. Nothing reached the BIR. Open Buwiz Forms to see it."
             )
         );
         for kind in [

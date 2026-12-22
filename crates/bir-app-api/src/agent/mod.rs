@@ -461,7 +461,7 @@ pub fn tree_from_debug(debug: Option<&str>) -> UiTree {
         app: APP.into(),
         platform: PlatformKind::Desktop,
         ready: true,
-        nodes: vec![UiNode::window("window", "eBIRForms").with_children(children)],
+        nodes: vec![UiNode::window("window", "Buwiz Forms").with_children(children)],
         rev: None,
     }
 }

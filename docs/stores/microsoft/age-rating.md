@@ -2,11 +2,11 @@
 
 Microsoft uses the IARC questionnaire for the Store's age ratings. The questionnaire is dynamic: the first category answer changes the later questions, and the owner must answer and attest to the exact questions shown in Partner Center. This file is the factual answer sheet a person can use; it is not a substitute for reading the live questionnaire.
 
-Microsoft says the rating is about the suitability of the app's content, not the age of the intended audience. eBIRForms is a business/tax application, but nothing in its content is restricted to adults.
+Microsoft says the rating is about the suitability of the app's content, not the age of the intended audience. Buwiz Forms is a business/tax application, but nothing in its content is restricted to adults.
 
 ## Factual content answers
 
-| Topic | Answer for eBIRForms | Basis |
+| Topic | Answer for Buwiz Forms | Basis |
 |---|---|---|
 | App category for the first question | Choose the closest business/finance/productivity category shown for a tax-preparation app | The app prepares, validates, prints and files BIR tax returns. |
 | Violence, weapons, horror or frightening content | None | The app contains forms, validation text, calendars and account/settings screens only. |

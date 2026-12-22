@@ -356,7 +356,7 @@ export function LegacyUnlockPage() {
   );
 }
 
-/** The offer (§A.3.6): "Tax profiles from an older version of eBIRForms were found on this device."
+/** The offer (§A.3.6): "Tax profiles from an older version of Buwiz Forms were found on this device."
  *  Add them to this account / No / Not now. */
 export function OfferPage() {
   const busy = signal(false);
@@ -382,7 +382,7 @@ export function OfferPage() {
   return (
     <OpenPage testID="migration-offer">
       <View class="items-center gap-3">
-        <PageHeading testID="migration-offer-title">Tax profiles from an older version of eBIRForms were found on this device.</PageHeading>
+        <PageHeading testID="migration-offer-title">Tax profiles from an older version of Buwiz Forms were found on this device.</PageHeading>
         <Text variant="body" tone="fg2">Choose No only if this isn't yours. The older data stays untouched and won't be offered to this account again; there is no undo.</Text>
         <If when={error() !== null}>
           <Text variant="meta" tone="danger" testID="migration-offer-error">{error()}</Text>

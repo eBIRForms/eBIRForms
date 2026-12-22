@@ -173,7 +173,7 @@ fn run_cli() -> Result<(), ExitCode> {
 }
 
 /// What `bir-headless serve` answers when there is no saved sign-in, or no room for it.
-pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
+pub const NOT_SIGNED_IN: &str = "Sign in in the Buwiz Forms app first.";
 
 /// The database `bir-headless serve` opens (accounts-and-lock PLAN §A.2, decided), in
 /// `db::app_database_path`'s order:

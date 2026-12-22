@@ -67,7 +67,7 @@ test("recording gives the hotkey back to the system, cancelling takes it again, 
   await app.waitFor("text:chords=ctrl+alt+h");
   await app.host.send("run", { id: "chord:ctrl+alt+h" });
   await app.waitUntil(() => hidden(app));
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
 });
 
