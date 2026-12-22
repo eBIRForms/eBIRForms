@@ -9260,6 +9260,8 @@ mod tests {
     // A table's Add row only ever adds a row: every earlier row keeps
     // what it holds, on every form.
     mod added_rows;
+    // Every value filed for an added row is on the paper, on every form.
+    mod added_rows_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;

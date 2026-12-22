@@ -137,7 +137,11 @@
     "frm1600WP:txtTaxpayerName": "SAMPLE DUMMY TAXPAYER",
     "frm1600WP:txtZipCode": "1100",
     "hPartIITableSize": "2",
-    "txtEmail": "sample.taxpayer@example.com"
+    "txtEmail": "sample.taxpayer@example.com",
+    "derived:sched_seq10": "",
+    "derived:sched_seq7": "",
+    "derived:sched_seq8": "",
+    "derived:sched_seq9": ""
   },
   "receipt_page": false,
   "test_send": false,

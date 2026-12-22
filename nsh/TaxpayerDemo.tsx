@@ -267,7 +267,7 @@ function Demo() {
         calls.set(calls() + 1);
         if (download?.error) throw new Error(download.error);
         if (download?.cancelled) return { kind: "cancelled" };
-        return { kind: "exported", path: exportPath ?? `Downloads/eBIRForms/${download?.name}` };
+        return { kind: "exported", path: exportPath ?? `Downloads/Buwiz Forms/${download?.name}` };
       };
     }
     // No Shell, so no boot: what was read before the seed is read again.

@@ -1051,10 +1051,10 @@ impl Form1601FqDraft {
                 .map_or("", String::as_str),
         )
         .to_string();
-        // Part II rows 1-6: the rate (` 20.0`) over its 2-slot whole comb
-        // and 1-slot tenths box; Schedule 1's dropdowns print blank for the
-        // page's `-` / `NA` placeholders.
-        for n in 1..=6 {
+        // Part II rows 1-6 and the rows added under them: the rate (` 20.0`)
+        // over its 2-slot whole comb and 1-slot tenths box; Schedule 1's
+        // dropdowns print blank for the page's `-` / `NA` placeholders.
+        for n in 1..=self.schedule.len().max(FORM_1601FQ_MAIN_ROWS) {
             let rate = fields
                 .get(&format!("frm1601FQ:txtTaxRate{n}"))
                 .map(|rate| rate.trim().to_string())

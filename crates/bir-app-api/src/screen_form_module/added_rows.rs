@@ -46,58 +46,12 @@ const FORM_2552_BOXES: [(&str, u8); 7] = [
     ("TaxRate", 7),
 ];
 
-/// 1700 Schedule 1's row boxes (`{n}` the row: 4, or 4_k in the "(add
-/// more...)" table).
-const FORM_1700_BOXES: [&str; 11] = [
-    "rdoPg2I{n}PartVIEmployeeT",
-    "rdoPg2I{n}PartVIEmployeeS",
-    "txtPg2I{n}PartVIEmployerName1",
-    "txtPg2I{n}PartVIEmployerName2",
-    "txtPg2I{n}PartVIEmployerTIN1",
-    "txtPg2I{n}PartVIEmployerTIN2",
-    "txtPg2I{n}PartVIEmployerTIN3",
-    "txtPg2I{n}PartVIEmployerBranchCode",
-    "txtPg2ISched1c_{n}REG",
-    "txtPg2ISched1d_{n}CIFR",
-    "txtPg2ISched1e_{n}TW",
-];
-
-/// 1707A's Schedule 1 and 2 row boxes (`{n}` is `I4` printed, `_k` in the
-/// continuation table).
-const FORM_1707A_GAINS: [&str; 6] = [
-    "txtS1C1DateOfTransaction{n}",
-    "txtS1C2NameOfCorporateStock{n}",
-    "txtS1C3SellingPrice{n}",
-    "txtS1C4Cost{n}",
-    "txtS1C5CapitalGains{n}",
-    "txtS1C6TaxPaid{n}",
-];
-const FORM_1707A_LOSSES: [&str; 5] = [
-    "txtS2C1DateOfTransaction{n}",
-    "txtS2C2NameOfCorporateStock{n}",
-    "txtS2C3SellingPrice{n}",
-    "txtS2C4Cost{n}",
-    "txtS2C5CapitalLoss{n}",
-];
-
-/// 1707's Schedule 2 and 3 printed row 4 boxes, each with the box of the
-/// continuation table's row 1 that shows the same.
-const FORM_1707_SHARES: [(&str, &str); 4] = [
-    ("txtPg2P4Sch2NameOfCorpStock4", "txtPg2Pt4S2_1Col1"),
-    ("txtPg2P4Sch2NoOfShares4", "txtPg2Pt4S2_1Col2"),
-    ("txtPg2P4Sch2StockCertNo4", "txtPg2Pt4S2_1Col3"),
-    ("txtPg2P4Sch2TaxBaseSellPrice4", "txtPg2Pt4S2_1Col4"),
-];
-const FORM_1707_EXPENSES: [(&str, &str); 2] = [
-    ("txtPg2P4Sch3Particulars4", "txtPg2Pt4S3_1Col1"),
-    ("txtPg2P4Sch3Amount4", "txtPg2Pt4S3_1Col2"),
-];
-
 /// A printed schedule's last row and the continuation table's first row,
-/// which hold the same draft row (`rows` its array).
+/// which hold the same draft row (`rows` its array), from the table the
+/// print reads too (`bir_sheet::added_rows`).
 struct Mirror {
     rows: &'static str,
-    /// How many rows the schedule prints.
+    /// The rows the form prints, the last of them mirrored.
     printed_rows: usize,
     /// Whether the page locks the printed row: the filer writes rows 4 on in
     /// the continuation table, so the printed row only ever shows them.
@@ -107,85 +61,46 @@ struct Mirror {
 }
 
 fn mirror_pairs(kind: AgentFormKind, draft: &Value) -> Vec<Mirror> {
-    let templated =
-        |prefix: &str, fields: &[&str], printed: &str, more: &str| -> Vec<(String, String)> {
-            fields
+    bir_sheet::added_rows::added_rows(kind.form_code())
+        .map(|rows| Mirror {
+            rows: rows.rows,
+            printed_rows: rows.printed_rows,
+            printed_locked: rows.anchor_locked,
+            boxes: rows
+                .boxes
                 .iter()
-                .map(|field| {
+                .map(|(printed, added)| {
                     (
-                        format!("{prefix}{}", field.replace("{n}", printed)),
-                        format!("{prefix}{}", field.replace("{n}", more)),
+                        (*printed).to_string(),
+                        bir_sheet::added_rows::added_key(added, 1),
                     )
                 })
-                .collect()
-        };
-    let listed = |prefix: &str, pairs: &[(&str, &str)]| -> Vec<(String, String)> {
-        pairs
-            .iter()
-            .map(|(printed, more)| (format!("{prefix}{printed}"), format!("{prefix}{more}")))
-            .collect()
-    };
-    match kind.form_code() {
-        "1700" => vec![Mirror {
-            rows: "employers",
-            printed_rows: 4,
-            printed_locked: false,
-            boxes: templated("frm1700:", &FORM_1700_BOXES, "4", "4_1"),
-        }],
-        "1707" => vec![
-            Mirror {
-                rows: "shares",
-                printed_rows: 4,
-                printed_locked: false,
-                boxes: listed("frm1707:", &FORM_1707_SHARES),
-            },
-            Mirror {
-                rows: "expenses",
-                printed_rows: 4,
-                printed_locked: false,
-                boxes: listed("frm1707:", &FORM_1707_EXPENSES),
-            },
-        ],
-        "1707A" => vec![
-            Mirror {
-                rows: "gains",
-                printed_rows: 4,
-                printed_locked: true,
-                boxes: templated("frm1707Av2021:", &FORM_1707A_GAINS, "I4", "_1"),
-            },
-            Mirror {
-                rows: "losses",
-                printed_rows: 4,
-                printed_locked: true,
-                boxes: templated("frm1707Av2021:", &FORM_1707A_LOSSES, "I4", "_1"),
-            },
-        ],
-        // The three schedules share one list: the kind of transaction says
-        // which of them it is.
-        "2552" => (1..=3)
-            .filter(|schedule| {
-                let boxes = format!("frm2552:txtPg2Pt5Sch{schedule}");
-                !super::catalogs::inactive_schedule(kind, &boxes, draft)
-            })
-            .map(|schedule| Mirror {
-                rows: "schedule",
-                printed_rows: 5,
-                printed_locked: false,
-                boxes: FORM_2552_BOXES
-                    .iter()
-                    .filter(|(field, _)| schedule != 1 || *field != "TaxRate")
-                    .map(|(field, column)| {
-                        let schedule = format!("frm2552:txtPg2Pt5Sch{schedule}");
-                        (
-                            format!("{schedule}{field}5"),
-                            format!("{schedule}_1Col{column}"),
-                        )
-                    })
-                    .collect(),
-            })
-            .collect(),
-        _ => Vec::new(),
+                .collect(),
+        })
+        .chain(mirrors_2552(kind, draft))
+        .collect()
+}
+
+/// 2552's three schedules share one list: the kind of transaction says which
+/// of them it is. Its added rows print on the sheet's own continuation.
+fn mirrors_2552(kind: AgentFormKind, draft: &Value) -> Option<Mirror> {
+    if kind.form_code() != "2552" {
+        return None;
     }
+    let schedule = (1..=3)
+        .map(|schedule| (schedule, format!("frm2552:txtPg2Pt5Sch{schedule}")))
+        .find(|(_, boxes)| !super::catalogs::inactive_schedule(kind, boxes, draft));
+    let (schedule, boxes) = schedule?;
+    Some(Mirror {
+        rows: "schedule",
+        printed_rows: 5,
+        printed_locked: false,
+        boxes: FORM_2552_BOXES
+            .iter()
+            .filter(|(field, _)| schedule != 1 || *field != "TaxRate")
+            .map(|(field, column)| (format!("{boxes}{field}5"), format!("{boxes}_1Col{column}")))
+            .collect(),
+    })
 }
 
 fn rows_in(draft: &Value, field: &str) -> usize {

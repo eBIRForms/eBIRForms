@@ -1220,6 +1220,29 @@ fn every_official_sample_prints_its_upload_on_the_rendered_sheet() {
             cent_of.extend(pesos.into_iter().zip(cents));
             decimal_cells.extend(ids(&row, "decimal_html_id", "decimal_html_ids"));
         }
+        // A value in an amount column of a table's rows is that number,
+        // however the upload punctuates it.
+        let row_amounts: BTreeSet<&String> = rendered
+            .overflow
+            .schedules
+            .iter()
+            .flat_map(|schedule| {
+                schedule.rows.iter().flat_map(|row| {
+                    row.keys
+                        .iter()
+                        .zip(&schedule.columns)
+                        .filter(|(_, column)| column.is_amount)
+                        .map(|(key, _)| key)
+                })
+            })
+            .collect();
+        let row_kind = |key: &String, off: &str| {
+            if row_amounts.contains(key) && norm_numeric(off).is_some() {
+                Kind::Amount
+            } else {
+                kind_of(key, off, &amounts)
+            }
+        };
         let upload_keys = upload_keys(&band);
         let cents: BTreeSet<String> = cent_of.values().cloned().collect();
         let cloned = band_printed.writers.iter().map(|(cell, _)| cell);
@@ -1269,12 +1292,18 @@ fn every_official_sample_prints_its_upload_on_the_rendered_sheet() {
             }
             if let Some(key) = upload_keys.get(cell) {
                 let off = get(key);
+                // As on the form's own pages, a text shortened with "..."
+                // counts when the additional sheet carries it whole.
+                let shown = match band_printed.truncated.get(cell) {
+                    Some(full) if plain_cells.iter().any(|c| c == full.trim()) => full.clone(),
+                    _ => shown,
+                };
                 check.compare(
                     &format!("continuation -> {cell}"),
                     key,
                     off,
                     &shown,
-                    kind_of(key, off, &amounts),
+                    row_kind(key, off),
                 );
             }
         }
@@ -1298,7 +1327,7 @@ fn every_official_sample_prints_its_upload_on_the_rendered_sheet() {
                     {
                         continue;
                     }
-                    let kind = kind_of(key, off, &amounts);
+                    let kind = row_kind(key, off);
                     let value = row.values.get(index).map(String::as_str).unwrap_or("");
                     check.compare("continued row: print map", key, off, value, kind);
                     if on_band.contains(key) {

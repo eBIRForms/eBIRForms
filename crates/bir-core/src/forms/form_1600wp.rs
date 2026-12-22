@@ -554,9 +554,9 @@ impl Form1600WpDraft {
         put("att_tin2", b);
         put("att_tin3", c);
         put("att_branch", d);
-        // Schedule 1.1 prints 6 rows with a Seq. No. column not carried in the
-        // upload XML.
-        for index in 0..6 {
+        // Schedule 1.1 prints 6 rows, and its added rows under them, with a
+        // Seq. No. column not carried in the upload XML.
+        for index in 0..self.schedule.len().max(6) {
             let n = index + 1;
             let has_row = self.schedule.get(index).is_some_and(|row| !row.is_blank());
             put(

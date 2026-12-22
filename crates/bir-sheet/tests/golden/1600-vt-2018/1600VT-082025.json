@@ -12,7 +12,10 @@
     "AtcCode6",
     "AtcCode7",
     "AtcCode8",
-    "AtcCode9"
+    "AtcCode9",
+    "derived:rate6",
+    "derived:rate7",
+    "derived:rate8"
   ],
   "cells": {
     "p1c100": {

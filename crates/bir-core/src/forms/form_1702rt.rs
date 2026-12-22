@@ -692,6 +692,10 @@ impl Form1702RTDraft {
                 fields.insert(format!("derived:year_end_{name}{}", at + 1), digit.clone());
             }
         }
+        // Each "(Add more...)" item's rows, which print under it.
+        for modal in FORM_1702RT_MODALS {
+            fields.extend(self.modal_controls(modal));
+        }
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1702rt-v2018c", &mut fields, Some(&official));
         fields

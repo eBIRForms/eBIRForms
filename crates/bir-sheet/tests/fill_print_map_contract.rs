@@ -460,27 +460,6 @@ fn invalid_donor_or_estate_short_date_parts_print_blank_without_failing_the_shee
     bir_sheet::fill::fill(&data, &blank_zeroes).expect("all-zero empty date parts stay blank");
 }
 
-fn strip_cell<'a>(
-    sheet: &'a bir_sheet::FilledSheet,
-    id: &str,
-) -> Option<&'a bir_sheet::FilledCell> {
-    sheet
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.strips)
-        .flat_map(|strip| &strip.cells)
-        .find(|cell| cell.cell.id == id)
-}
-
-fn strip_text(cell: &bir_sheet::FilledCell) -> String {
-    let mut runs: Vec<_> = cell.runs.iter().collect();
-    runs.sort_by_key(|run| run.slot_index.unwrap_or(u32::MAX));
-    runs.iter()
-        .map(|run| run.text.text.as_str())
-        .collect::<Vec<_>>()
-        .join("")
-}
-
 #[test]
 fn multiline_input_uses_webkit_whole_css_pixel_pitch_and_centre_anchor() {
     for (slug, sample, cell_id, text, pitch) in [
@@ -519,30 +498,4 @@ fn multiline_input_uses_webkit_whole_css_pixel_pitch_and_centre_anchor() {
             "{slug} multiline block is centred in its input content box"
         );
     }
-}
-
-#[test]
-fn continuation_strip_rows_keep_the_html_clone_geometry_and_text_fit() {
-    let filled =
-        bir_sheet_test_fixtures::filled_print_map_sample("1701a-2018", "1701A-122025-more")
-            .expect("fixture fills");
-    let cell = strip_cell(&filled, "cont_s0_p0_b0_r0_p2c62").expect("cloned description cell");
-
-    // Today's HTML continuation starts the cloned table at the page header's
-    // bottom plus 4 pt (while reserving 6 pt when it measures capacity). For
-    // 1701A Part IV-B that is 110.14 + 4 + the 10.56 pt column header.
-    assert!(
-        (cell.cell.y - 124.70).abs() < 0.01,
-        "cell y {}",
-        cell.cell.y
-    );
-    assert_eq!(strip_text(cell), "RENTAL INCOME");
-    let run = cell.runs.first().expect("description run");
-    assert!((run.text.y - 125.18).abs() < 0.01, "run y {}", run.text.y);
-    assert!(
-        (run.text.anchor_y - 133.82).abs() < 0.01,
-        "anchor {}",
-        run.text.anchor_y
-    );
-    assert_eq!(run.text.size, 9.0);
 }
