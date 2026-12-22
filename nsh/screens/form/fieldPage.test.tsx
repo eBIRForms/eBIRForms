@@ -58,17 +58,23 @@ test("PR 2: a phone date row includes its required-date error in its accessible 
   expect(app.shows("label:Due Date, not set, Item 4 needs a due date.")).toBe(true);
 });
 
-for (const width of [390, 1280]) {
-  test(`PR 2: a locked one-date hint is shown whole at ${width} points`, async () => {
-    const app = await open(ENTRY, {
-      width, height: 900, platform: width < 600 ? "ios" : "macos",
-      host: { params: { formCode: "2552", year: 2025, period: 1, mode: "return" } },
-    });
-    await app.waitFor("id:fp-frm2552:txtPg1I1Month#date");
-    expect(app.shows("id:fp-frm2552:txtPg1I1Month#date-hint")).toBe(true);
-    expect(app.texts()).toContain("Set by the date of transaction you start this return with (New return).");
+test("2552 item 1 of a return without its date takes one, and holds it", async () => {
+  const ITEM_1 = "id:fp-frm2552:txtPg1I1Month#date";
+  const app = await open(ENTRY, {
+    width: 1280, height: 900, platform: "macos",
+    host: { params: { formCode: "2552", year: 2025, period: 1, mode: "return" } },
   });
-}
+  await app.waitFor(ITEM_1);
+  expect(app.shows(`${ITEM_1}-hint`)).toBe(false);
+  await app.type(ITEM_1, "03/15/2024");
+  await app.keyboard.press("tab");
+  await app.waitUntil(() => app.texts().some((text) => text.includes("This return is for 2025")), { timeout: 5000 });
+  await app.type(ITEM_1, "03/15/2025");
+  await app.keyboard.press("tab");
+  await app.waitUntil(() => !app.texts().some((text) => text.includes("This return is for 2025")), { timeout: 5000 });
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  expect(`${app.texts().join(" ")} ${app.value(ITEM_1) ?? ""}`).toMatch(/March 15, 2025|03\/15\/2025/);
+});
 
 // Typing shows at once; the host's answer lands after the 300 ms flush. The
 // wait covers the flush and the fill's round trip, then the box must still

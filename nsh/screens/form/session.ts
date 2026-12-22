@@ -104,6 +104,8 @@ export interface FormTarget {
   /** A new return started under this key (the typed date), offered for the sample newKeyFrom. */
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** sample from New return: its answer, the period the form opens with (`screen_form_sample_period`'s parts); empty when the form asks for it. */
+  start?: Record<string, string | number>;
   /** Parts open when the page first mounts (default only the first); the shell start/test fixtures use this to open a deep box. */
   openParts?: number[];
 }
@@ -1290,9 +1292,15 @@ export class FormSession {
       this.publish();
     }
     let r: ScreenFormOpened;
+    let opens: St["opens"] = null;
     try {
       const key = target.key ?? null;
-      if (target.mode === "sample") r = await bir.screen_form_sample(target.tin, target.formCode);
+      if (target.mode === "sample" && Object.keys(target.start ?? {}).length) {
+        const started = await bir.screen_form_sample_period(target.tin, target.formCode, target.start!);
+        if (!started.sample) throw new Error(started.existing ? `Your ${started.existing.label} return is already saved.` : "Type the whole date first.");
+        r = started.sample;
+        opens = started.opens || null;
+      } else if (target.mode === "sample") r = await bir.screen_form_sample(target.tin, target.formCode);
       else if (target.mode === "filed_original") r = await bir.screen_form_filed_original(target.formCode, target.snapshotId ?? 0);
       else if (target.mode === "amend") r = await bir.screen_form_amend(target.tin, target.formCode, target.year, target.period, key);
       else if (target.newKeyFrom != null) r = await bir.screen_form_open(target.tin, target.formCode, target.year, target.period, key, target.newKey ?? null, target.newKeyFrom);
@@ -1312,6 +1320,7 @@ export class FormSession {
     this.reopening = false;
     this.st.loading = false;
     this.takeOpened(r);
+    this.st.opens = opens;
     // The page answers the print preview from its first return on: one bridge, whatever return it shows later.
     this.leaveBridge ??= registerFormBridge({
       formCode: this.st.target.formCode,

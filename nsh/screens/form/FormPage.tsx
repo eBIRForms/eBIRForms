@@ -70,7 +70,7 @@ import {
 import { app, store } from "../../shell";
 import { DRY_RUN_WORD } from "../../lib/statusWord";
 import { ItemRow, ProfileFold } from "./rows";
-import { ACCOUNT_FIX, existingOfferFor, filedOriginalStrip, FILED_KEPT, PERIOD_PART_LABELS, profileChangedNote, partName, profileDiffersNote, profileUpdatesNote, SAMPLE_NOTE, sectionNames } from "./schema";
+import { ACCOUNT_FIX, existingOfferFor, filedOriginalStrip, FILED_KEPT, NEW_RETURN_NOTE, PERIOD_PART_LABELS, profileChangedNote, partName, profileDiffersNote, profileUpdatesNote, SAMPLE_NOTE, sectionNames } from "./schema";
 import { formUi } from "./formUi";
 import { FormSession, type FormTarget, type Overlay, type SessionHooks, type ToastAction } from "./session";
 
@@ -89,6 +89,8 @@ export interface FormPageProps {
   mode: FormTarget["mode"];
   /** filed_original: the history snapshot. */
   snapshotId?: number;
+  /** sample: New return's answer, the period the form opens with. */
+  start?: FormTarget["start"];
   /** Parts open when the page first mounts. */
   openParts?: number[];
   /** The page wants to go (nothing calls it yet: the frame's own back does). */
@@ -205,7 +207,7 @@ export function FormPage(props: FormPageProps) {
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
   };
   const s = new FormSession(
-    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId, openParts: props.openParts },
+    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId, start: props.start, openParts: props.openParts },
     hooks,
   );
   props.onSession?.(s);
@@ -684,9 +686,18 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
 function Notes(props: { s: FormSession }) {
   const s = props.s;
   const h = () => s.header();
+  /** Opened by New return as a form that asks for its own period. */
+  const asksItself = () => {
+    const start = s.target().start;
+    return start !== undefined && Object.keys(start).length === 0;
+  };
   return (
     <View class="gap-4" classList={{ "mb-4": Boolean(h()) }}>
-      <If when={h().sample}>
+      {/* New return: a period it asked for needs no note. */}
+      <If when={h().sample && asksItself()}>
+        <Text testID="fp-new-return-note" variant="meta" tone="fg2">{NEW_RETURN_NOTE}</Text>
+      </If>
+      <If when={h().sample && !s.target().start}>
         <Text testID="fp-sample-note" variant="meta" tone="fg2">{TOUCH ? SAMPLE_NOTE.replace("the + button or Cmd/Ctrl+N", "the + button") : SAMPLE_NOTE}</Text>
       </If>
       <If when={h().profileUpdates.length}>

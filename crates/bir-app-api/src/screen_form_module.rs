@@ -68,6 +68,7 @@ mod rows_excise;
 mod rows_income_q;
 mod rows_monthly;
 mod rows_withholding;
+mod start_date;
 
 /// TypeScript appended to the `bir` module's declarations.
 pub const DECLARATIONS: &str = r#"
@@ -79,6 +80,8 @@ export interface ScreenFormIndexEntry {
     pages: number;
     n: number;
     q: number;
+    /** What New return asks first: the return's date, the month or quarter it names itself, or (`form`) nothing, since the form asks for its period. Absent or null: one of the year's periods. */
+    asks?: { what: "date" | "month" | "quarter" | "form"; label: string } | null;
 }
 export interface ScreenFormError {
     field: string;
@@ -302,12 +305,12 @@ export function screen_forms_index(): ScreenFormIndexEntry[];
 export function screen_form_open(tin: string, form_code: string, year: number, period: number, key?: number | null, new_key?: number | null, new_key_from?: string | null): Promise<ScreenFormOpened>;
 /** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. */
 export function screen_form_sample(tin: string, form_code: string): Promise<ScreenFormOpened>;
-/** A sample's typed period parts (key -> value): incomplete, an existing stored return, or a fresh sample for that period. */
+/** A sample's typed period parts (key -> value), or New return's answer (`{date: "MM/DD/YYYY"}`, `{year, month}` or `{year, quarter}`): incomplete, an existing stored return, or a fresh sample for that period. */
 /** A NEW amended return copied from a stored one that reached BIR; nothing is stored until it is saved. The filed version is kept in this return's history. */
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string>): Promise<ScreenFormSamplePeriod>;
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */
@@ -548,6 +551,7 @@ fn parse_form_schemas() -> Vec<FormSchema> {
                     "pages": form["pages"],
                     "n": form["n"],
                     "q": form["q"],
+                    "asks": form["c"].as_str().map_or(Value::Null, start_date::ask),
                 }),
                 source: Mutex::new(Some((form, fixes))),
                 built: OnceLock::new(),
@@ -4309,6 +4313,12 @@ fn opened_json(
         }
     }
     agent::draft_locks(kind, &draft, &mut locks);
+    // A Draft without its own date takes it in item 1.
+    if sample.is_none() {
+        for key in start_date::open_item_1(kind, &draft) {
+            locks.remove(&key);
+        }
+    }
     let profile = agent::profile_keys(kind, &from_profile);
     let profile_edit = agent::profile_edit_keys(kind, &from_profile);
     // The value the profile makes for each box "Save to profile" may ask
@@ -4507,6 +4517,7 @@ fn screen_form_sample_period(
         _ => return Err(host_error("parts must be an object of key -> value")),
     };
     let parts = sample_period_parts(kind);
+    let typed = start_date::period_parts(code, &parts, &typed).unwrap_or(typed);
     let raw_parts = typed.clone();
     let typed = read_typed_period(code, &parts, &typed);
     enum Answer {
@@ -5735,6 +5746,17 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // refused together, each with the reason, and the rest of the batch is
     // written without it (added_rows.rs).
     let mut edits = edits;
+    let opened_item_1 = if editable && sample.is_none() && amendment.is_none() {
+        start_date::open_item_1(kind, &draft)
+    } else {
+        Vec::new()
+    };
+    let mut date_refused = Map::new();
+    if edits.keys().any(|key| opened_item_1.contains(key)) {
+        date_refused = with_database(|db| {
+            start_date::write_item_1(db, kind, &mut draft, &mut edits).map_err(HostError::new)
+        })?;
+    }
     let mut added_refused = BTreeSet::new();
     if editable && added_rows::in_a_table(kind, &edits) {
         let mut trial = draft.clone();
@@ -5760,6 +5782,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     }
     let mut rejected = apply_screen_edits(kind, &mut draft, &edits, editable, &unlocked)?;
     rejected.extend(forgotten);
+    rejected.extend(date_refused);
     for key in added_refused {
         rejected.insert(key, json!(added_rows::REFUSAL));
     }
@@ -5816,7 +5839,16 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // Locks this fill opened or shut (PR 8: a folded 1702RT item, item 42;
     // PR 11: an excise return's penalties kept as entered, then computed),
     // each with its note; `null` opens the box. bir-core's, as the open's.
-    let relocks = agent::live_locks(kind, &draft);
+    let mut relocks = agent::live_locks(kind, &draft);
+    let still_open = start_date::open_item_1(kind, &draft);
+    for key in opened_item_1 {
+        let lock = if still_open.contains(&key) {
+            Value::Null
+        } else {
+            json!(agent::Lock::Identity.reason())
+        };
+        relocks.insert(key, lock);
+    }
     let mut relock_notes: Map<String, Value> = relocks
         .iter()
         .map(|(key, lock)| {
@@ -7756,6 +7788,8 @@ fn refuse_replacing_a_stored_return(
     let id = draft["id"].as_i64();
     let Some(stored) = stored_return(db, kind, draft)? else {
         return match id {
+            // A Draft saved without its date moves to the day typed since.
+            Some(id) if start_date::dates_the_stored_draft(db, kind, id, draft)? => Ok(()),
             Some(id) => Err(format!(
                 "this {code} draft names row {id}, which is not stored for its period; open the return again"
             )),
@@ -9212,6 +9246,8 @@ mod tests {
     // sweep and its recorder, then the rule's own tests.
     mod radio_untick;
     mod radio_untick_rule;
+    // What New return asks, and item 1 of a return without its date.
+    mod start_date;
     // The amended-return previous-payment gates.
     mod previous_payment;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
@@ -10172,10 +10208,11 @@ mod tests {
                         filled = next;
                     }
                     Some(reason) => assert!(
-                        reason
-                            .as_str()
-                            .unwrap()
-                            .contains("picks which return this is"),
+                        reason == rows_as_needed::DATE_ERROR
+                            || reason
+                                .as_str()
+                                .unwrap()
+                                .contains("picks which return this is"),
                         "{code}: {key} refused: {reason}"
                     ),
                 }
@@ -10542,8 +10579,8 @@ mod tests {
     /// month and year are the return's own (the excise returns and 1600WP:
     /// locked, the period it was opened for), the day is the one typeable
     /// part and dates it. Where the whole date is the return's own (2200AN,
-    /// 2200S, 2552), no part is typeable on a stored return and it stays
-    /// undated (a Form library sample is the route, tested above).
+    /// 2200S, 2552), only the whole date counts (tests/start_date.rs) and a
+    /// part of it leaves the stored return undated.
     #[test]
     fn partial_typing_does_not_date_a_prefilled_return() {
         use bir_core::forms::event_trigger::{PREFILLED_TRIGGER_FORMS, trigger_paths};
@@ -10581,7 +10618,7 @@ mod tests {
                         let filled = fill_one(&base, field);
                         assert!(
                             !filled["rejected"].as_object().unwrap().is_empty(),
-                            "{code}: {field} is the return's own"
+                            "{code}: {field} alone is no date"
                         );
                         let saved = save(code, &filled["draft"]);
                         assert_eq!(stored_trigger(stored_id(&saved)), None, "{code}");
@@ -20950,6 +20987,13 @@ mod tests {
                 {
                     continue;
                 }
+                // The return's own date is of its own year (tests/start_date.rs).
+                if super::start_date::open_item_1(kind, &opened["draft"])
+                    .iter()
+                    .any(|key| key == month)
+                {
+                    continue;
+                }
                 split_seen += 1;
                 let mut edits = Map::new();
                 for (key, value) in [(month, "07"), (day, "19"), (year, "2031")] {
@@ -21073,7 +21117,6 @@ mod tests {
         // row 4 is the fourth row and takes its date.
         "1707A frm1707Av2021:txtS1C1DateOfTransactionI4: computed by BIR's own formulas",
         "1707A frm1707Av2021:txtS2C1DateOfTransactionI4: computed by BIR's own formulas",
-        "2000OT frm2000OT:txtTransactionDate: picks which return this is; reopen the form for another TIN or period",
         "2550Q frm2550qv2024:RtnPeriodFromNo4: cannot be filled here: derived by the app: changes with /return_period_from/day, /return_period_from/month, /return_period_from/year but never shows one field's value",
         "2550Q frm2550qv2024:RtnPeriodToNo4: cannot be filled here: derived by the app: changes with /return_period_to/day, /return_period_to/month, /return_period_to/year but never shows one field's value",
         // Part III Details of Payment, shown since PR 1: the official

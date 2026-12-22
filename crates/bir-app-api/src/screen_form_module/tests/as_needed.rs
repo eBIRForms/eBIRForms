@@ -547,16 +547,15 @@ fn pr9_2000ot_item_16_shows_the_atcs_rate() {
 }
 
 /// 2000OT's item 1 is the return's identity, bound to /transaction_date
-/// (decision 10): a return opened without a date says what sets it
-/// (`waits`, shown in the box), and one started for a date shows it,
-/// locked.
+/// (decision 10): a return opened without a date takes it in the box, and
+/// one started for a date shows it, locked.
 #[test]
-fn pr9_2000ot_item_1_date_says_what_sets_it() {
+fn pr9_2000ot_item_1_date_is_typed_once() {
     setup();
     let key = "frm2000OT:txtTransactionDate";
     let blank = open("2000OT", 1);
     assert_eq!(blank["values"][key], "");
-    assert_eq!(blank["waits"][key], rows_as_needed::DATE_FROM_NEW_RETURN);
+    assert_eq!(blank["locks"][key], Value::Null, "typed in the box");
     // A day key the client sends alone writes no date on a trigger form
     // (D8c): the date it names starts the return only when the host offered
     // it for the sample — the page's `new_key_from`.
@@ -2310,8 +2309,7 @@ const ONE_DATE_BOXES: &[(&str, &str, [&str; 3])] = &[
 /// picked, sent as the three parts); the draft keeps them split. A return
 /// not yet dated shows no date, never "00/00/2026". Lesson 13: a blank
 /// clears the parts, anything else must be a MM/DD/YYYY date's parts with a
-/// 4-digit year; 2552's item 1 is the return's identity and says what sets
-/// it.
+/// 4-digit year; 2552's item 1 is the return's identity, typed once.
 #[test]
 fn pr9_dates_over_three_boxes_are_one_date_box() {
     setup();
@@ -2361,8 +2359,8 @@ fn pr9_dates_over_three_boxes_are_one_date_box() {
         .unwrap()
         .2
     {
-        assert_eq!(opened["waits"][key], rows_as_needed::DATE_FROM_NEW_RETURN);
-        assert!(opened["locks"][key].is_string());
+        assert_eq!(opened["waits"][key], Value::Null);
+        assert_eq!(opened["locks"][key], Value::Null, "typed in the box");
     }
     // Review item 7: the host writes 1706's and 1707's date parts itself
     // (rows_as_needed.rs fill), so no "cannot be filled here" lock applies;
@@ -2665,17 +2663,10 @@ fn pr2_registered_date_keys_are_drawn_and_impossible_batches_do_not_land() {
         let edits = json!({ keys[0]: "02", keys[1]: "30", keys[2]: "2026" });
         let filled = fill(code, &opened["draft"], edits);
         let reason = filled["rejected"][keys[0]].as_str().unwrap_or("");
-        if code == "2552" {
-            assert!(
-                reason.contains("picks which return this is"),
-                "{code}: {reason}"
-            );
-        } else {
-            assert!(
-                !reason.is_empty(),
-                "{code} {keys:?}: impossible date not refused"
-            );
-        }
+        assert!(
+            !reason.is_empty(),
+            "{code} {keys:?}: impossible date not refused"
+        );
         for key in keys {
             assert_eq!(filled["values"][key], opened["values"][key], "{code} {key}");
         }
@@ -3007,13 +2998,17 @@ fn pr3_1600wp_from_day_can_advance_when_to_is_derived() {
     assert_eq!(advanced["values"][to_day], "15");
 }
 
-/// Decision 6 (2552): its item 1 date is the return's identity — every write
-/// is refused by the identity lock, so refuse_dates skips it: an impossible
-/// date gets the lock's reason, never a date sentence that would pre-empt it.
+/// Decision 6 (2552): once given, its item 1 date is the return's identity —
+/// every write is refused by the identity lock, so refuse_dates skips it: an
+/// impossible date gets the lock's reason, never a date sentence that would
+/// pre-empt it.
 #[test]
 fn pr9_2552_item_1_date_is_the_identity_lock_not_a_date_check() {
     setup();
-    let opened = open("2552", 1);
+    let started = sample_period(TIN, "2552", json!({"date": "05/02/2026"}));
+    save("2552", &started["sample"]["draft"]);
+    let found = sample_period(TIN, "2552", json!({"date": "05/02/2026"}));
+    let opened = open_from("2552", &found["opens"]);
     let keys = ONE_DATE_BOXES
         .iter()
         .find(|(code, _, _)| *code == "2552")

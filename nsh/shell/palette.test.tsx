@@ -131,6 +131,53 @@ test("desktop: the start-a-return dialog lists the year's forms, period, templat
   expect(app.shows("id:new-return")).toBe(false);
 }, 60_000);
 
+test("desktop: a form with one return per date asks the dialog for it, and the same date opens the saved return", async () => {
+  const DAY = `03/15/${new Date().getFullYear()}`;
+  const app = await open(ENTRY, { ...WIDE, ...asking({ forms: ["0605", "2552", "2553"] }) });
+  await app.waitFor("id:sidebar");
+  const ask = async (code: string) => {
+    await app.keyboard.press("mod+k");
+    await app.waitFor("id:palette-input");
+    await app.type("id:palette-input", code);
+    await app.waitUntil(() => app.texts().some((text) => text.startsWith(`${code} · `)) && !app.texts().includes("GO TO"));
+    await app.submit("id:palette-input");
+    await app.waitFor("id:new-return");
+  };
+  await ask("2552");
+  expect(app.texts()).toContain("Date of transaction");
+  expect(app.shows("id:new-return-period")).toBe(false);
+  expect(app.enabled("id:new-return-open")).toBe(false);
+  await app.type("id:new-return-date", DAY);
+  await app.waitUntil(() => app.enabled("id:new-return-open"));
+  await app.press("id:new-return-open");
+  await app.waitFor("id:form-page", { timeout: 20000 });
+  expect(app.shows("id:new-return")).toBe(false);
+  const ITEM_1 = "id:fp-frm2552:txtPg1I1Month#date";
+  await app.waitFor(ITEM_1);
+  await app.waitUntil(() => (app.value(ITEM_1) ?? "") !== "", { timeout: 20000 });
+  expect(app.shows("id:fp-sample-note")).toBe(false);
+  // It saves by itself once its date is set; asked for that date again, the dialog opens it.
+  const SHEETS = "id:fp-frm2552:txtPg1I3NoOfSheets";
+  await app.type(SHEETS, "2");
+  await app.waitUntil(() => !app.texts().includes("Sample"), { timeout: 20000 });
+  await ask("2552");
+  await app.type("id:new-return-date", DAY);
+  await app.waitUntil(() => app.enabled("id:new-return-open"));
+  await app.press("id:new-return-open");
+  await app.waitUntil(() => app.texts().some((text) => text.startsWith("Opened your saved ")), { timeout: 20000 });
+
+  // 2000's month and 2553's quarter are theirs to name; 0605 asks on the form itself.
+  await ask("2553");
+  expect(app.shows("id:new-return-period")).toBe(true);
+  await app.press("id:new-return-cancel");
+  await app.waitFor("id:new-return", { state: "gone" });
+  await ask("0605");
+  expect(app.shows("id:new-return-asks-later")).toBe(true);
+  await app.press("id:new-return-open");
+  await app.waitFor("id:fp-new-return-note");
+  expect(app.shows("id:fp-sample-note")).toBe(false);
+}, 60_000);
+
 test("desktop: the dialog says why it cannot open: no taxpayer, no tax year", async () => {
   const none = await open(ENTRY, { ...WIDE, ...asking({ demo: false }) });
   await none.waitFor("id:sidebar");

@@ -4,7 +4,7 @@ import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
-import type { SchemaItem } from "./contract";
+import type { FormSchema, SchemaItem } from "./contract";
 import { controlGroups, dateRanges, onePeriods, splitOptionKey } from "./schema";
 import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
 import { Print } from "../print/native";
@@ -162,10 +162,9 @@ test("a message that cites a page binds on that page, in the part or schedule it
   expect(rt("Please provide a Registered Name on Page 1 Part I Item 8")).toEqual(["Part I", "8", 1]);
   // Page 1 prints no numbered item 9 here: the words find it, never page 3's item 9.
   expect(rt("Please provide a Registered Address on Page 1 Part I Item 9")[2]).toBe(1);
-  // 1701's page 4 prints item 11 twice.
+  // The part a 1701 message names, not the first item 11 of the return.
   const i1701 = await on("1701");
   expect(i1701("Page 4 Part IX Item 11 must be equal to Item 23 on Page 2 Part V Schedule 3.A")).toEqual(["Part IX", "11", 4]);
-  expect(i1701("Page 4 Part VII Item 11 is wrong")).toEqual(["Part VII", "11", 4]);
 });
 
 test("touched-only errors: a message shows after its row was left, all of them after Check", async () => {

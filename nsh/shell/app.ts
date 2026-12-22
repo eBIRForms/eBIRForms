@@ -88,6 +88,8 @@ export interface OpenReturnOptions {
   snapshotId?: number;
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** sample: New return's answer the form opens with (see startReturn). */
+  start?: FormTarget["start"];
   /** Parts open when the page first mounts (test/dev opens use this for a deep box). */
   openParts?: number[];
 }
@@ -133,7 +135,7 @@ const sidebarOpen = signal(true);
 const panel = signal<PanelName | null>(null);
 const lastPanel = signal<PanelName>("profile");
 const overlay = signal<OverlayName | null>(null);
-const newReturn = signal<{ code: string | null; period: number | null }>({ code: null, period: null });
+const newReturn = signal<{ code: string | null; period: number | null; date: string }>({ code: null, period: null, date: "" });
 const paletteQuery = signal("");
 const paletteIndex = signal(0);
 
@@ -883,7 +885,7 @@ onSessionChange(() => {
   batch(() => {
     paletteQuery.set("");
     paletteIndex.set(0);
-    newReturn.set({ code: null, period: null });
+    newReturn.set({ code: null, period: null, date: "" });
   });
 });
 
@@ -1259,6 +1261,7 @@ export function openReturn(opts: OpenReturnOptions): void {
     snapshotId: opts.snapshotId,
     newKey: opts.newKey,
     newKeyFrom: opts.newKeyFrom,
+    start: opts.start,
     openParts: opts.openParts,
   };
   navigate("form", { target }, from);
@@ -1369,17 +1372,41 @@ function startNewReturn(code?: string): void {
   if (!forms.length) return void toast(`No forms for ${year()} yet. Choose them under Forms first.`);
   if (code && !forms.includes(code)) return void toast(`${t.name} does not file ${code} in ${year()}. Add it under Forms first.`);
   batch(() => {
-    newReturn.set({ code: code || forms[0], period: null });
+    newReturn.set({ code: code || forms[0], period: null, date: "" });
     overlay.set("new");
   });
 }
 
 function pickNewReturnForm(code: string): void {
-  newReturn.set({ code, period: null });
+  newReturn.set({ code, period: null, date: "" });
 }
 
 function pickNewReturnPeriod(period: number): void {
   newReturn.update((n) => ({ ...n, period }));
+}
+
+function pickNewReturnDate(date: string): void {
+  newReturn.update((n) => ({ ...n, date }));
+}
+
+/**
+ * Starts a return for the date, month or quarter New return asked for: the one already saved for it opens; else a new form
+ * opens with it filled in, as the Form library's does once its period is typed.
+ */
+async function startReturn(tin: string, code: string, start: NonNullable<FormTarget["start"]>): Promise<void> {
+  try {
+    const found = await bir.screen_form_sample_period(tin, code, start);
+    // The dialog was closed, or another form picked, while the host answered.
+    if (overlay() !== "new" || newReturn().code !== code) return;
+    if (found.existing && found.opens) {
+      openReturn({ tin, code, year: found.opens.year, period: found.opens.period, returnKey: found.opens.key });
+      return void toast(`Opened your saved ${found.existing.label} return.`);
+    }
+    const year = found.opens?.year ?? Number(start.year ?? String(start.date).slice(-4));
+    openReturn({ tin, code, year, period: found.opens?.period ?? 0, mode: "sample", start });
+  } catch (e) {
+    toast(errorText(e), "triangle-alert");
+  }
 }
 
 function setPaletteQuery(text: string): void {
@@ -2360,6 +2387,8 @@ export const app = {
   startNewReturn,
   pickNewReturnForm,
   pickNewReturnPeriod,
+  pickNewReturnDate,
+  startReturn,
   setPaletteQuery,
   setPaletteIndex,
   setThemePreference,

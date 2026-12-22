@@ -515,6 +515,11 @@ fn page_and_core_locks(
     }
     let mut core = base.clone();
     agent::draft_locks(kind, &opened["draft"], &mut core);
+    // The page's own too: item 1 takes the date of a Draft without one.
+    for key in super::super::start_date::open_item_1(kind, &opened["draft"]) {
+        base.remove(&key);
+        core.remove(&key);
+    }
     let page = opened["locks"].as_object().expect("the open's locks");
     let keys: BTreeSet<&String> = page.keys().chain(core.keys()).collect();
     for key in &keys {

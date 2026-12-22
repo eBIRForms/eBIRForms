@@ -36,6 +36,7 @@ function FormView(props: { target: FormTarget }) {
       key={props.target.key}
       mode={props.target.mode}
       snapshotId={props.target.snapshotId}
+      start={props.target.start}
       openParts={props.target.openParts}
       onClose={() => app.back()}
       onOpenReturn={(t) => app.retarget(t)}

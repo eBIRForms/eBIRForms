@@ -2703,6 +2703,9 @@ fn every_listed_dropdown_choice_is_accepted_by_the_host() {
         };
         let locks = opened["locks"].as_object().cloned().unwrap_or_default();
         let kind = AgentFormKind::from_code(code).expect("schema form is an agent form");
+        let own_year = bir_core::forms::agent::identity(kind, &opened["draft"])
+            .expect("a draft names its period")
+            .taxable_year;
         // A select inside a registered one-date (PR 2's `one_dates`) is not
         // an ordinary dropdown: the page's date control sends all three
         // parts and the host judges them as one date, so each listed choice
@@ -2766,9 +2769,16 @@ fn every_listed_dropdown_choice_is_accepted_by_the_host() {
                                 value.clone()
                             } else {
                                 // A real date beside the choice: January
-                                // first, year 2023 (positions month, day,
-                                // year as `one_dates` lists them).
-                                ["01", "01", "2023"][at].to_string()
+                                // first (positions month, day, year as
+                                // `one_dates` lists them), of 2023 or, for
+                                // the return's own date, of its year.
+                                let own = super::start_date::open_item_1(kind, &opened["draft"]);
+                                let year = if own.iter().any(|own| own == key) {
+                                    own_year
+                                } else {
+                                    2023
+                                };
+                                ["01".to_string(), "01".to_string(), year.to_string()][at].clone()
                             };
                             whole.insert(part.clone(), json!(part_value));
                         }
