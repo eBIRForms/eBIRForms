@@ -5,7 +5,7 @@
 import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
-import { existingOfferFor, profileChangedNote, rfc3339, sendWords, sentWords, tryTime } from "./schema";
+import { existingOfferFor, profileChangedNote, receiptQuestionWords, rfc3339, sendWords, sentWords, tryTime } from "./schema";
 import type { ScreenFormExisting, SendState } from "../../bir";
 import { FormSession, type FormTarget } from "./session";
 
@@ -164,4 +164,24 @@ test("a return sent for real (no dry-run fact) says Sent to BIR", async () => {
   expect(stored("2550Q", 3).submitted_dry_run).toBe(undefined);
   expect(await line(at("2550Q", 3))).toBe("Sent to BIR Jul 20, 2025. Nothing here can be changed.");
   expect((await header(at("2550Q", 3))).chip).toBe("Submitted");
+});
+
+test("a BIR confirmation two returns share names each by its buyer, amount and time sent", () => {
+  const now = new Date(2026, 8, 19, 10, 0);
+  const sent = (hour: number, minute: number) => new Date(2026, 8, 18, hour, minute).toISOString();
+  const question = {
+    receipt_id: 7,
+    received: "18 September 2026, 03:13 PM",
+    returns: [
+      { draft_id: 2, party: "Buyer: Ben Cruz", amount: 90000, submitted_at: sent(15, 5) },
+      { draft_id: 1, party: null, amount: null, submitted_at: sent(14, 1) },
+    ],
+  };
+  expect(receiptQuestionWords(question, now)).toEqual({
+    text: "Its confirmation is of 18 September 2026, 03:13 PM, and both returns have that file name. Leave this if you do not know.",
+    choices: [
+      { id: 2, label: "This return · Buyer: Ben Cruz · ₱90,000.00 · sent on Sep 18 at 3:05 PM" },
+      { id: 1, label: "The other return · sent on Sep 18 at 2:01 PM" },
+    ],
+  });
 });

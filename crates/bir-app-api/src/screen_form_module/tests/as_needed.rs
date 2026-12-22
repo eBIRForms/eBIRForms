@@ -3971,3 +3971,121 @@ fn two_returns_for_one_day_and_title_are_refused_or_asked() {
         assert!(told(&own).is_empty() && !asked(&own), "{code}: its own");
     }
 }
+
+/// 1606 and 1706: a BIR mail that fits two sent returns of one file name
+/// confirms neither by itself. Each page asks which one it is for, and the
+/// answer confirms that one alone.
+#[test]
+fn a_bir_mail_two_returns_share_is_answered_on_the_page() {
+    setup();
+    for (code, side, party) in [
+        ("1606", "Seller", "/seller_name"),
+        ("1706", "Buyer", "/buyer_name"),
+    ] {
+        let sent = |entry: i64, person: &str| {
+            let mut draft = open(code, entry)["draft"].clone();
+            for (key, value) in [
+                (key_bound_to(code, "/transaction_month"), "09"),
+                (key_bound_to(code, "/transaction_day"), "18"),
+                (key_bound_to(code, "/transaction_year"), "2025"),
+                (key_bound_to(code, "/tct_number"), "T-12345"),
+                (key_bound_to(code, party), person),
+            ] {
+                draft = fill(code, &draft, json!({ key: value }))["draft"].clone();
+            }
+            store_filed(code, &draft, "Submitted")
+        };
+        let ids = [sent(1, "Ana Reyes"), sent(2, "Ben Cruz")];
+        let file = format!("{TIN}-{code}-09182025.xml");
+        for id in ids {
+            raw_exec(
+                &format!(
+                    "UPDATE form_drafts SET data_json =
+                         json_set(data_json, '$.submission_filename', ?1) WHERE id = {id}"
+                ),
+                &[&file],
+            );
+        }
+        let receipt = with_database(|db| {
+            let pass = || Some("pass".to_string());
+            let domain = || Some("bir.gov.ph".to_string());
+            let verdict = bir_core::receipt_auth::ReceiptAuthenticationVerdict {
+                trusted_header: true,
+                dkim_result: pass(),
+                dkim_domain: domain(),
+                dkim_aligned: true,
+                spf_result: pass(),
+                spf_domain: domain(),
+                spf_aligned: true,
+                dmarc_result: pass(),
+                dmarc_domain: domain(),
+                dmarc_aligned: true,
+            };
+            let day = chrono::NaiveDate::from_ymd_opt(2025, 9, 19).unwrap();
+            let mail = bir_core::receipt::BirReceiptConfirmation {
+                filename: file.clone(),
+                date_received: day,
+                time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".into()),
+                raw_text: "This confirms receipt".into(),
+                raw_html: None,
+            };
+            let (receipt, _) = db
+                .save_submission_receipt_with_email_date_and_authentication(
+                    &mail,
+                    None,
+                    Some(&verdict),
+                )
+                .unwrap();
+            let id = receipt.id.unwrap();
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let inbox = profile.inbox_email();
+            db.persist_google_oauth_for_inbox(inbox, "access-fixture", "refresh-fixture", None)
+                .unwrap();
+            db.save_receipt_mail_message_with_id(id, 1, id as u32, inbox, Some(code))
+                .unwrap();
+            db.confirm_submission_from_receipt(&receipt).unwrap();
+            Ok(id)
+        })
+        .unwrap();
+
+        let page = |entry: i64| open(code, entry);
+        for (entry, people) in [
+            (1, ["Ana Reyes", "Ben Cruz"]),
+            (2, ["Ben Cruz", "Ana Reyes"]),
+        ] {
+            let opened = page(entry);
+            assert_eq!(opened["draft"]["status"], "Submitted", "{code} {entry}");
+            let question = &opened["receipt_question"];
+            assert_eq!(question["receipt_id"], receipt, "{code} {entry}");
+            let returns = question["returns"].as_array().unwrap();
+            assert_eq!(returns.len(), 2, "{code} {entry}");
+            assert_eq!(returns[0]["draft_id"], opened["draft"]["id"], "{code}");
+            for (one, person) in returns.iter().zip(people) {
+                let named = one["party"].as_str().unwrap();
+                assert!(
+                    named.starts_with(side)
+                        && named.to_uppercase().contains(&person.to_uppercase()),
+                    "{code}: {named}"
+                );
+                assert!(one["submitted_at"].is_string() && one["amount"].is_number());
+            }
+        }
+        let answer = |chosen: i64| {
+            let args = vec![
+                code.into(),
+                json(page(1)["draft"].clone()),
+                receipt.into(),
+                chosen.into(),
+            ];
+            call("screen_form_receipt_answer", args).unwrap()
+        };
+        assert_eq!(answer(ids[1] + 1000), false, "{code}: not one of the two");
+        assert_eq!(answer(ids[1]), true, "{code}");
+        assert_eq!(page(2)["draft"]["status"], "Confirmed", "{code}");
+        let other = page(1);
+        assert_eq!(other["draft"]["status"], "Submitted", "{code}");
+        assert_eq!(other["receipt_question"], Value::Null, "{code}: spent");
+        assert_eq!(answer(ids[0]), false, "{code}: spent");
+    }
+}

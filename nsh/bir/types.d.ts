@@ -865,6 +865,14 @@ export interface ScreenFormIndexEntry {
     /** What New return asks first: the return's date, the month or quarter it names itself, or (`form`) nothing, since the form asks for its period. Absent or null: one of the year's periods. */
     asks?: { what: "date" | "month" | "quarter" | "form"; label: string } | null;
 }
+/** A BIR confirmation whose file name two or more Submitted returns share: the filer says which one it is for. */
+export interface ReceiptQuestion {
+    receipt_id: number;
+    /** When the BIR received the file, as its mail says. */
+    received: string;
+    /** The returns it fits, this one first, each by what tells it from the others: the buyer or seller, the amount to pay, when it was sent. */
+    returns: { draft_id: number; party: string | null; amount: number | null; submitted_at: string | null }[];
+}
 export interface ScreenFormError {
     field: string;
     message: string;
@@ -936,6 +944,8 @@ export interface ScreenFormOpened {
     send: SendState | null;
     /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
     account_confirmation?: AccountConfirmationRow | null;
+    /** A Submitted return: a BIR confirmation that fits it and another return alike (`screen_form_receipt_answer`); null when there is none. */
+    receipt_question?: ReceiptQuestion | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -1127,6 +1137,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** The filer's answer to `ScreenFormOpened.receipt_question`: the confirmation is for the stored return draft_id. False when it no longer fits (nothing confirmed). */
+export function screen_form_receipt_answer(form_code: string, draft: object, receipt_id: number, draft_id: number): boolean;
 /** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
 export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 

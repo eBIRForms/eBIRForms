@@ -13,7 +13,7 @@ use super::drafts::{
     AbandonedClaimRelease, abandoned_claim_audit, claim_fields_partial, claim_fields_present,
     filing_status_to_db, require_abandoned_release_reason,
 };
-use super::receipts::{ReceiptConfirmationOutcome, ReceiptSource};
+use super::receipts::{ReceiptConfirmationOutcome, ReceiptSource, receipt_file_base};
 use super::{Database, DbError, SettingsWriter, SubmissionReceipt, write_settings_in_transaction};
 use crate::forms::FilingStatus;
 use crate::forms::dry_run::is_dry_run;
@@ -30,6 +30,44 @@ pub struct SameSale {
     pub certain: bool,
     /// The other return's year and entry, which open it.
     pub at: (u16, u32),
+}
+
+/// A BIR mail that fits several Submitted returns of one file name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReceiptQuestion {
+    pub receipt_id: i64,
+    /// When BIR received the file, as its mail says.
+    pub received: String,
+    pub returns: Vec<ReceiptQuestionReturn>,
+}
+
+/// One of the returns, by what tells it from the others.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReceiptQuestionReturn {
+    pub draft_id: i64,
+    /// The sale's other side ("buyer" or "seller") and its name.
+    pub party: Option<(&'static str, String)>,
+    pub amount: Option<f64>,
+    pub submitted_at: Option<String>,
+}
+
+/// When BIR received the file: Philippine time, as the mail says it.
+fn receipt_time(
+    receipt: &SubmissionReceipt,
+) -> Result<chrono::DateTime<chrono::FixedOffset>, DbError> {
+    use chrono::TimeZone;
+    let text = format!("{}T{}", receipt.received_date, receipt.received_time);
+    let naive =
+        chrono::NaiveDateTime::parse_from_str(&text, "%Y-%m-%dT%H:%M:%S").map_err(|error| {
+            DbError::Other(format!(
+                "Receipt has an invalid received timestamp: {error}"
+            ))
+        })?;
+    chrono::FixedOffset::east_opt(8 * 3600)
+        .ok_or_else(|| DbError::Other("UTC+08:00 offset is unavailable".to_string()))?
+        .from_local_datetime(&naive)
+        .single()
+        .ok_or_else(|| DbError::Other("Receipt received timestamp is ambiguous".to_string()))
 }
 
 /// Result of claiming one exact queued generation before PUT.
@@ -350,6 +388,11 @@ impl Database {
             }
             if stored.lifecycle().status == FilingStatus::Submitted {
                 message += " That one was sent and is not confirmed yet.";
+            }
+            if receipt_file_base(&draft.submission_filename())
+                == receipt_file_base(&stored.submission_filename())
+            {
+                message += " Both returns get the same file name at BIR.";
             }
             message += " Continue if this is another sale, or the same one sent again.";
         }
@@ -1452,49 +1495,193 @@ impl Database {
         Ok(id)
     }
 
-    /// Confirm a Submitted return from a matching BIR receipt.
-    /// The Submitted draft whose uploaded filename is the receipt's (the
-    /// `#email#` part and case are ignored; BIR echoes the base name).
-    fn find_submitted_queueable_by_filename<F: QueueableForm>(
+    /// The Submitted returns a receipt can be for, and whether an upload with
+    /// no known outcome may be its owner too. Each has the receipt's file name
+    /// (BIR echoes the base name) and was sent early enough for BIR to have
+    /// answered it then. A dry run is never matched to a BIR email.
+    fn receipt_candidates<F: QueueableForm>(
         &self,
-        receipt_filename: &str,
+        receipt: &SubmissionReceipt,
         source: ReceiptSource,
-        expected_draft_id: Option<i64>,
-    ) -> Result<Option<F>, DbError> {
-        fn base(name: &str) -> String {
-            let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
-            let name = name.split('#').next().unwrap_or(name);
-            name.trim_end_matches(".xml").to_ascii_lowercase()
-        }
-        let wanted = base(receipt_filename);
+    ) -> Result<(Vec<F>, bool), DbError> {
+        let wanted = receipt_file_base(&receipt.filename);
+        let mut found = Vec::new();
+        let mut unknown = false;
         if wanted.is_empty() {
-            return Ok(None);
+            return Ok((found, unknown));
         }
+        let received = receipt_time(receipt);
+        let answers = |since: Option<&str>, authorized: Option<&str>| match (&received, since) {
+            (Ok(received), Some(since)) if chrono::DateTime::parse_from_rfc3339(since).is_ok() => {
+                crate::filing_queue::receipt_belongs_to_this_generation(
+                    *received, authorized, since,
+                )
+            }
+            // A time that cannot be read is told when the return is chosen.
+            _ => true,
+        };
         let mut stmt = self.conn.prepare(
-            "SELECT id, data_json FROM form_drafts WHERE form_code = ?1 AND status IN ('Submitted', 'Filed')",
+            "SELECT id, data_json FROM form_drafts
+             WHERE form_code = ?1 AND status IN ('Submitted', 'Filed', 'Queued') ORDER BY id",
         )?;
         let rows = stmt.query_map(params![F::FORM_CODE], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
         })?;
         for row in rows {
             let (id, raw) = row?;
-            if expected_draft_id.is_some_and(|expected| id != expected) {
-                continue;
-            }
             let mut draft: F = serde_json::from_str(&raw)?;
             draft.set_draft_id(Some(id));
-            // A dry run is never matched to a BIR email.
-            if source.may_confirm(draft.lifecycle().submitted_dry_run)
-                && draft
-                    .lifecycle()
+            let life = draft.lifecycle();
+            let authorized = life
+                .queue_authorization
+                .as_ref()
+                .map(|auth| auth.authorized_at.as_str());
+            if life.status == FilingStatus::Queued {
+                unknown |= life.submission_put_started_at.is_some()
+                    && receipt_file_base(&draft.submission_filename()) == wanted
+                    && answers(life.submission_put_started_at.as_deref(), authorized);
+            } else if life.status == FilingStatus::Submitted
+                && source.may_confirm(life.submitted_dry_run)
+                && life
                     .submission_filename
                     .as_deref()
-                    .is_some_and(|name| base(name) == wanted)
+                    .is_some_and(|name| receipt_file_base(name) == wanted)
+                && answers(life.submitted_at.as_deref(), authorized)
             {
-                return Ok(Some(draft));
+                found.push(draft);
             }
         }
-        Ok(None)
+        Ok((found, unknown))
+    }
+
+    /// The return a receipt is for by its file name. Two returns can have one
+    /// name (a day's two sales of one title): the app confirms one only when no
+    /// other can be the owner, and otherwise the filer is asked.
+    fn queueable_by_receipt_name<F: QueueableForm>(
+        &self,
+        receipt: &SubmissionReceipt,
+        source: ReceiptSource,
+        expected_draft_id: Option<i64>,
+    ) -> Result<Option<F>, DbError> {
+        let (mut found, unknown) = self.receipt_candidates::<F>(receipt, source)?;
+        if let Some(expected) = expected_draft_id {
+            return Ok(found
+                .into_iter()
+                .find(|draft| draft.draft_id() == Some(expected)));
+        }
+        if found.len() > 1
+            && !self.receipt_is_spent(receipt, source)?
+            && self.receipt_mailbox_may_confirm(receipt, source)?
+        {
+            self.record_alert(
+                Some(&receipt.tin),
+                super::alert_kinds::RECEIPT_FITS_TWO_RETURNS,
+                super::AlertSeverity::Warning,
+                &format!("Which {} did the BIR confirm?", F::FORM_CODE),
+                &format!(
+                    "The BIR confirmation of {} fits {} of your {} returns. Open one of them to choose.",
+                    crate::background_cron::display_received_at(
+                        &receipt.received_date,
+                        &receipt.received_time
+                    ),
+                    found.len(),
+                    F::FORM_CODE
+                ),
+                super::AlertAction::None,
+            )?;
+        }
+        Ok(if found.len() == 1 && !unknown {
+            found.pop()
+        } else {
+            None
+        })
+    }
+
+    /// The BIR mails that fit `draft` and another Submitted return alike, for
+    /// the filer to say which one each is for.
+    pub fn receipt_questions<F: QueueableForm>(
+        &self,
+        draft: &F,
+    ) -> Result<Vec<ReceiptQuestion>, DbError> {
+        let life = draft.lifecycle();
+        let (Some(id), FilingStatus::Submitted, Some(name)) =
+            (draft.draft_id(), &life.status, &life.submission_filename)
+        else {
+            return Ok(Vec::new());
+        };
+        let name = receipt_file_base(name);
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, filename FROM submission_receipts ORDER BY id")?;
+        let named = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut questions = Vec::new();
+        for (receipt_id, filename) in named {
+            if receipt_file_base(&filename) != name {
+                continue;
+            }
+            let Some(receipt) = self.get_submission_receipt_by_id(receipt_id)? else {
+                continue;
+            };
+            let source = ReceiptSource::BirEmail;
+            let verdict = receipt.authentication.clone().unwrap_or_default();
+            if crate::receipt_auth::receipt_is_authenticated(&verdict)
+                != crate::receipt_auth::Authenticity::Verified
+                || self.receipt_is_spent(&receipt, source)?
+                || !self.receipt_mailbox_may_confirm(&receipt, source)?
+            {
+                continue;
+            }
+            let (returns, _) = self.receipt_candidates::<F>(&receipt, source)?;
+            if returns.len() < 2 || returns.iter().all(|one| one.draft_id() != Some(id)) {
+                continue;
+            }
+            questions.push(ReceiptQuestion {
+                receipt_id,
+                received: crate::background_cron::display_received_at(
+                    &receipt.received_date,
+                    &receipt.received_time,
+                ),
+                returns: returns
+                    .iter()
+                    .filter_map(|one| {
+                        Some(ReceiptQuestionReturn {
+                            draft_id: one.draft_id()?,
+                            party: one.sale().map(|sale| (sale.party, sale.party_name)),
+                            amount: one.amount_payable(),
+                            submitted_at: one.lifecycle().submitted_at.clone(),
+                        })
+                    })
+                    .collect(),
+            });
+        }
+        Ok(questions)
+    }
+
+    /// The filer's answer to a [`Self::receipt_questions`] question: the mail
+    /// is for this return. A mail that no longer fits it confirms nothing.
+    pub fn confirm_return_the_filer_named<F: QueueableForm>(
+        &self,
+        receipt_id: i64,
+        draft_id: i64,
+    ) -> Result<ReceiptConfirmationOutcome, DbError> {
+        let Some(receipt) = self.get_submission_receipt_by_id(receipt_id)? else {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        };
+        let verdict = receipt.authentication.clone().unwrap_or_default();
+        if crate::receipt_auth::receipt_is_authenticated(&verdict)
+            != crate::receipt_auth::Authenticity::Verified
+        {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
+        self.confirm_queueable_from_receipt_as::<F>(
+            &receipt,
+            ReceiptSource::BirEmail,
+            Some(draft_id),
+        )
     }
 
     /// A BIR email's receipt confirms the Submitted return it names, never a
@@ -1547,13 +1734,10 @@ impl Database {
         // open-ended slot while the official filename carries a date (and a
         // TCT number), so the period alone can't find them. Match the exact
         // filename the worker uploaded instead.
+        let by_name = by_period.is_none();
         let draft = match by_period {
             Some(draft) => Some(draft),
-            None => self.find_submitted_queueable_by_filename::<F>(
-                &receipt.filename,
-                source,
-                expected_draft_id,
-            )?,
+            None => self.queueable_by_receipt_name::<F>(receipt, source, expected_draft_id)?,
         };
         let Some(mut draft) = draft else {
             return Ok(ReceiptConfirmationOutcome::Ignored);
@@ -1570,7 +1754,9 @@ impl Database {
                 F::FORM_CODE
             ))
         })?;
-        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+        if self.receipt_is_spent(receipt, source)?
+            || !self.receipt_mailbox_may_confirm(receipt, source)?
+        {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
         let submitted_at = draft.lifecycle().submitted_at.clone().ok_or_else(|| {
@@ -1585,20 +1771,7 @@ impl Database {
                 F::FORM_CODE
             ))
         })?;
-        let date_str = format!("{}T{}", receipt.received_date, receipt.received_time);
-        let receipt_naive = chrono::NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%dT%H:%M:%S")
-            .map_err(|error| {
-            DbError::Other(format!(
-                "Receipt has an invalid received timestamp: {error}"
-            ))
-        })?;
-        let offset = chrono::FixedOffset::east_opt(8 * 3600)
-            .ok_or_else(|| DbError::Other("UTC+08:00 offset is unavailable".to_string()))?;
-        use chrono::TimeZone;
-        let receipt_dt = offset
-            .from_local_datetime(&receipt_naive)
-            .single()
-            .ok_or_else(|| DbError::Other("Receipt received timestamp is ambiguous".to_string()))?;
+        let receipt_dt = receipt_time(receipt)?;
         let authorized_at = draft
             .lifecycle()
             .queue_authorization
@@ -1612,11 +1785,18 @@ impl Database {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
         draft.lifecycle_mut().transition_to_confirmed(
-            date_str,
+            format!("{}T{}", receipt.received_date, receipt.received_time),
             Some(receipt_id),
             Some(receipt.filename.clone()),
         );
         self.save_confirmed_queueable(&draft)?;
+        if by_name {
+            // Asked again at the next poll while another mail still fits two.
+            self.resolve_alert(
+                Some(&receipt.tin),
+                super::alert_kinds::RECEIPT_FITS_TWO_RETURNS,
+            )?;
+        }
         Ok(ReceiptConfirmationOutcome::Confirmed)
     }
 }
@@ -2473,6 +2653,191 @@ mod tests {
         second.lifecycle_mut().status = FilingStatus::Queued;
         let refused = db.save_queued_queueable(&second).unwrap_err().to_string();
         assert!(refused.contains("has title number"), "{refused}");
+    }
+
+    /// BIR's mail for `draft`'s file, received `minutes` from now. `message`:
+    /// its message id.
+    fn mail<F: QueueableForm>(
+        db: &Database,
+        draft: &F,
+        minutes: i64,
+        message: &str,
+    ) -> SubmissionReceipt {
+        let received =
+            chrono::Utc::now() + chrono::Duration::hours(8) + chrono::Duration::minutes(minutes);
+        let confirmation = crate::receipt::BirReceiptConfirmation {
+            filename: format!(
+                "{}.xml",
+                draft.submission_filename().split('#').next().unwrap()
+            ),
+            date_received: received.date_naive(),
+            time_received: received.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: format!("This confirms receipt {message}"),
+            raw_html: None,
+        };
+        let (receipt, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &confirmation,
+                None,
+                Some(&crate::receipt_auth::verified_bir_authentication_for_tests()),
+            )
+            .unwrap();
+        let mailbox = "sample@example.com";
+        let id = receipt.id.unwrap();
+        save_profile_with_inbox(db);
+        db.persist_google_oauth_for_inbox(mailbox, "access-fixture", "refresh-fixture", None)
+            .unwrap();
+        db.save_receipt_mail_message_with_id(id, 123, id as u32, mailbox, Some(message))
+            .unwrap();
+        receipt
+    }
+
+    /// Two Submitted returns of one file name, sent `minutes` ago.
+    fn two_of_one_name<F: QueueableForm>(
+        db: &Database,
+        sample: &F,
+        entry: fn(&mut F, u32),
+        minutes: [i64; 2],
+    ) -> [F; 2] {
+        let mut number = 0;
+        minutes.map(|minutes| {
+            number += 1;
+            let mut draft = sample.clone();
+            draft.set_draft_id(None);
+            entry(&mut draft, number);
+            let id = db.save_queueable_draft(&draft).unwrap();
+            draft.set_draft_id(Some(id));
+            draft
+                .queue(crate::filing_queue::QueueAuthSource::Gui)
+                .unwrap();
+            let name = draft.submission_filename();
+            draft.lifecycle_mut().transition_to_submitted(name, false);
+            // As if queued before it was sent, too.
+            draft.lifecycle_mut().queue_authorization = None;
+            let sent = chrono::Utc::now() - chrono::Duration::minutes(minutes);
+            draft.lifecycle_mut().submitted_at = Some(sent.to_rfc3339());
+            with_status(db, &draft, FilingStatus::Submitted);
+            draft
+        })
+    }
+
+    /// One BIR mail confirms at most one return, and the app never guesses
+    /// which one.
+    fn one_mail_confirms_one<F: QueueableForm>(sample: F, entry: fn(&mut F, u32)) {
+        use ReceiptConfirmationOutcome::{Confirmed, Ignored};
+        let statuses = |db: &Database| -> Vec<String> {
+            let mut stmt = db
+                .conn
+                .prepare("SELECT json_extract(data_json, '$.status') FROM form_drafts ORDER BY id")
+                .unwrap();
+            let rows = stmt.query_map([], |row| row.get(0)).unwrap();
+            rows.collect::<Result<_, _>>().unwrap()
+        };
+        let asked = |db: &Database| {
+            db.list_active_alerts(None)
+                .unwrap()
+                .iter()
+                .filter(|alert| alert.kind == crate::db::alert_kinds::RECEIPT_FITS_TWO_RETURNS)
+                .count()
+        };
+
+        // Only the first was sent when BIR answered: no doubt whose mail it
+        // is. Offered again at every poll, it never confirms the second.
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let [first, second] = two_of_one_name(&db, &sample, entry, [90, 5]);
+        let answer = mail(&db, &first, -60, "<a@bir>");
+        let offer = |receipt| db.confirm_submission_from_receipt(receipt).unwrap();
+        assert_eq!(offer(&answer), Confirmed);
+        assert_eq!(statuses(&db), ["Confirmed", "Submitted"]);
+        with_status(
+            &db,
+            &{
+                let mut early = second.clone();
+                early.lifecycle_mut().submitted_at = first.lifecycle().submitted_at.clone();
+                early
+            },
+            FilingStatus::Submitted,
+        );
+        for _ in 0..2 {
+            assert_eq!(offer(&answer), Ignored);
+            assert_eq!(statuses(&db), ["Confirmed", "Submitted"]);
+        }
+        // The same mail read from another mailbox: its text differs, its
+        // message id does not.
+        let copy = mail(&db, &first, -59, "<a@bir>");
+        assert_ne!(copy.id, answer.id);
+        assert_eq!(offer(&copy), Ignored);
+        assert_eq!(asked(&db), 0);
+        // BIR's answer to the second.
+        assert_eq!(offer(&mail(&db, &second, 1, "<b@bir>")), Confirmed);
+        assert_eq!(statuses(&db), ["Confirmed", "Confirmed"]);
+
+        // Both were waiting when the mail came, an hour apart or not: the
+        // filer says which one it is for, and it is spent after that.
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let [first, second] = two_of_one_name(&db, &sample, entry, [70, 10]);
+        let answer = mail(&db, &first, 1, "<c@bir>");
+        let offer = |receipt| db.confirm_submission_from_receipt(receipt).unwrap();
+        assert_eq!(offer(&answer), Ignored);
+        assert_eq!(statuses(&db), ["Submitted", "Submitted"]);
+        assert_eq!(asked(&db), 1);
+        for draft in [&first, &second] {
+            let questions = db.receipt_questions(draft).unwrap();
+            assert_eq!(questions.len(), 1);
+            assert_eq!(Some(questions[0].receipt_id), answer.id);
+            let ids: Vec<_> = questions[0]
+                .returns
+                .iter()
+                .map(|one| one.draft_id)
+                .collect();
+            assert_eq!(ids, [first.draft_id().unwrap(), second.draft_id().unwrap()]);
+        }
+        let name = |draft: &F| {
+            db.confirm_return_the_filer_named::<F>(answer.id.unwrap(), draft.draft_id().unwrap())
+                .unwrap()
+        };
+        assert_eq!(name(&second), Confirmed);
+        assert_eq!(statuses(&db), ["Submitted", "Confirmed"]);
+        assert_eq!(name(&first), Ignored, "spent");
+        assert_eq!(offer(&answer), Ignored, "spent");
+        assert_eq!(db.receipt_questions(&first).unwrap(), []);
+        assert_eq!(asked(&db), 0);
+
+        // An amended return leaves its row; its history keeps the mail spent.
+        db.revert_queueable_for_amendment::<F>(
+            second.tin(),
+            second.taxable_year(),
+            second.period_column(),
+        )
+        .unwrap();
+        assert_eq!(statuses(&db), ["Submitted", "Draft"]);
+        assert_eq!(offer(&answer), Ignored);
+        assert_eq!(statuses(&db), ["Submitted", "Draft"]);
+
+        // An upload whose outcome is not known may be the mail's owner.
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let [first, mut second] = two_of_one_name(&db, &sample, entry, [70, 10]);
+        let life = second.lifecycle_mut();
+        life.submission_put_started_at = life.submitted_at.take();
+        with_status(&db, &second, FilingStatus::Queued);
+        let answer = mail(&db, &first, 1, "<d@bir>");
+        let offer = |receipt| db.confirm_submission_from_receipt(receipt).unwrap();
+        assert_eq!(offer(&answer), Ignored);
+        assert_eq!(statuses(&db), ["Submitted", "Queued"]);
+    }
+
+    #[test]
+    fn one_bir_mail_confirms_one_1606_and_one_1706() {
+        use crate::forms::{form_1606, form_1706};
+        one_mail_confirms_one::<form_1706::Form1706Draft>(
+            form_1706::tests::sample(),
+            |draft, entry| draft.open_ended_key = entry,
+        );
+        one_mail_confirms_one::<form_1606::Form1606Draft>(
+            form_1606::tests::sample(),
+            |draft, entry| draft.open_ended_key = entry,
+        );
     }
 
     /// A return keeps its row when its send fails and is queued again, and

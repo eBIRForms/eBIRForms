@@ -50,6 +50,14 @@ pub(crate) fn receipt_content_key(
     hex::encode(hasher.finalize())
 }
 
+/// The name BIR knows a file by: no folder, `#email#` part, extension or
+/// letter case.
+pub(crate) fn receipt_file_base(name: &str) -> String {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let name = name.split('#').next().unwrap_or(name);
+    name.trim_end_matches(".xml").to_ascii_lowercase()
+}
+
 pub(super) fn is_audited_2551q_receipt_form_type(form_type: &str) -> bool {
     matches!(form_type, "2551Qv2018" | "2551Q")
 }
@@ -669,6 +677,78 @@ impl Database {
         )
     }
 
+    /// Whether this BIR mail has confirmed a return already: one mail answers
+    /// one file. The stored returns say so, and the history of the amended
+    /// ones, so it holds for every form and after a restart.
+    ///
+    /// The mail is the same one when it is the same stored receipt or has the
+    /// same message id. A copy that reached the app another way is known by
+    /// its file name and BIR's received time, unless the message ids tell the
+    /// two apart. The account server ties its receipt to one send by ticket,
+    /// so only the receipt itself counts there.
+    pub(crate) fn receipt_is_spent(
+        &self,
+        receipt: &SubmissionReceipt,
+        source: ReceiptSource,
+    ) -> Result<bool, DbError> {
+        let Some(id) = receipt.id else {
+            return Ok(false);
+        };
+        let file = receipt_file_base(&receipt.filename);
+        let received = format!("{}T{}", receipt.received_date, receipt.received_time);
+        let messages = self.receipt_message_ids(id)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT json_extract(data_json, '$.receipt_id'),
+                    json_extract(data_json, '$.confirmed_at'),
+                    json_extract(data_json, '$.submission_filename')
+             FROM form_drafts
+             WHERE json_valid(data_json)
+               AND (json_extract(data_json, '$.receipt_id') IS NOT NULL
+                    OR json_extract(data_json, '$.confirmed_at') IS NOT NULL)
+             UNION ALL
+             SELECT receipt_id, confirmed_at, submission_filename
+             FROM amendment_snapshots WHERE confirmed_at IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<i64>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (used, confirmed_at, name) = row?;
+            if used == Some(id) {
+                return Ok(true);
+            }
+            if source == ReceiptSource::AccountServer
+                || name.is_none_or(|name| receipt_file_base(&name) != file)
+            {
+                continue;
+            }
+            let theirs = match used {
+                Some(used) => self.receipt_message_ids(used)?,
+                None => Vec::new(),
+            };
+            if messages.iter().any(|message| theirs.contains(message))
+                || (confirmed_at.as_deref() == Some(received.as_str())
+                    && (messages.is_empty() || theirs.is_empty()))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn receipt_message_ids(&self, receipt_id: i64) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT message_id FROM receipt_mail_messages
+             WHERE receipt_id = ?1 AND message_id IS NOT NULL",
+        )?;
+        let ids = stmt.query_map(params![receipt_id], |row| row.get(0))?;
+        ids.collect::<Result<_, _>>().map_err(DbError::from)
+    }
+
     /// Provenance recorded for one stored receipt: `bir_email` for every row
     /// written before the account feed existed, `account_server` for a feed row.
     pub fn submission_receipt_source(&self, id: i64) -> Result<Option<String>, DbError> {
@@ -819,7 +899,9 @@ impl Database {
                 "A receipt must be persisted before it can confirm a submission".to_string(),
             )
         })?;
-        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+        if self.receipt_is_spent(receipt, source)?
+            || !self.receipt_mailbox_may_confirm(receipt, source)?
+        {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
 
@@ -931,7 +1013,9 @@ impl Database {
                 "A receipt must be persisted before it can confirm a submission".to_string(),
             )
         })?;
-        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+        if self.receipt_is_spent(receipt, source)?
+            || !self.receipt_mailbox_may_confirm(receipt, source)?
+        {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
 

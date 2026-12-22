@@ -83,6 +83,14 @@ export interface ScreenFormIndexEntry {
     /** What New return asks first: the return's date, the month or quarter it names itself, or (`form`) nothing, since the form asks for its period. Absent or null: one of the year's periods. */
     asks?: { what: "date" | "month" | "quarter" | "form"; label: string } | null;
 }
+/** A BIR confirmation whose file name two or more Submitted returns share: the filer says which one it is for. */
+export interface ReceiptQuestion {
+    receipt_id: number;
+    /** When the BIR received the file, as its mail says. */
+    received: string;
+    /** The returns it fits, this one first, each by what tells it from the others: the buyer or seller, the amount to pay, when it was sent. */
+    returns: { draft_id: number; party: string | null; amount: number | null; submitted_at: string | null }[];
+}
 export interface ScreenFormError {
     field: string;
     message: string;
@@ -90,6 +98,8 @@ export interface ScreenFormError {
     /** A notice the filer may mark checked without changing anything: the token `screen_form_check_notice` takes, and its button's label. */
     dismiss?: string;
     dismiss_label?: string;
+    /** The stored return the message is about (`screen_form_open`'s year, period and key), and its button's label. */
+    open?: { year: number; period: number; key: number; label: string };
 }
 export type ScreenFormStatus = "Draft" | "Queued" | "Submitted" | "Confirmed" | "Paid";
 export interface ScreenFormProfilePrerequisite {
@@ -152,6 +162,8 @@ export interface ScreenFormOpened {
     send: SendState | null;
     /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
     account_confirmation?: AccountConfirmationRow | null;
+    /** A Submitted return: a BIR confirmation that fits it and another return alike (`screen_form_receipt_answer`); null when there is none. */
+    receipt_question?: ReceiptQuestion | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -343,6 +355,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** The filer's answer to `ScreenFormOpened.receipt_question`: the confirmation is for the stored return draft_id. False when it no longer fits (nothing confirmed). */
+export function screen_form_receipt_answer(form_code: string, draft: object, receipt_id: number, draft_id: number): boolean;
 /** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
 export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 "#;
@@ -371,6 +385,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("screen_form_cancel_queue", screen_form_cancel_queue)
         .function("screen_form_notes_seen", screen_form_notes_seen)
         .function("screen_form_check_notice", screen_form_check_notice)
+        .function("screen_form_receipt_answer", screen_form_receipt_answer)
         .function(
             "screen_form_forget_inline_clearances",
             screen_form_forget_inline_clearances,
@@ -442,6 +457,60 @@ fn screen_form_check_notice(arguments: &HostArguments) -> HostResult {
     let token = arguments.string(2)?.to_owned();
     with_database(|db| rows_1604::check_notice(db, kind, &draft, &token).map_err(host_error))?;
     Ok(HostValue::Null)
+}
+
+/// The BIR mail that fits this Submitted return and another one alike, this
+/// return first; null without one.
+fn receipt_question(db: &Database, kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
+    let Some(question) = agent::receipt_questions(kind, db, draft)?
+        .into_iter()
+        .next()
+    else {
+        return Ok(Value::Null);
+    };
+    let mut returns = question.returns;
+    returns.sort_by_key(|one| draft["id"].as_i64() != Some(one.draft_id));
+    let returns: Vec<Value> = returns
+        .into_iter()
+        .map(|one| {
+            let party = one.party.filter(|(_, name)| !name.trim().is_empty());
+            json!({
+                "draft_id": one.draft_id,
+                "party": party.map(|(side, name)| {
+                    let side = if side == "buyer" { "Buyer" } else { "Seller" };
+                    format!("{side}: {}", name.trim())
+                }),
+                "amount": one.amount,
+                "submitted_at": one.submitted_at,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "receipt_id": question.receipt_id,
+        "received": question.received,
+        "returns": returns,
+    }))
+}
+
+/// The filer's answer to [`receipt_question`], for one of the returns that
+/// question names.
+fn screen_form_receipt_answer(arguments: &HostArguments) -> HostResult {
+    let kind = kind_of(arguments.string(0)?)?;
+    let draft = draft_argument(arguments, 1)?;
+    let (receipt, chosen) = (arguments.integer(2)?, arguments.integer(3)?);
+    let confirmed = with_database(|db| {
+        let named = agent::receipt_questions(kind, db, &draft)
+            .map_err(host_error)?
+            .iter()
+            .any(|question| {
+                question.receipt_id == receipt
+                    && question.returns.iter().any(|one| one.draft_id == chosen)
+            });
+        Ok(named
+            && agent::confirm_return_the_filer_named(kind, db, receipt, chosen)
+                .map_err(host_error)?)
+    })?;
+    Ok(HostValue::Bool(confirmed))
 }
 
 fn screen_form_forget_inline_clearances(arguments: &HostArguments) -> HostResult {
@@ -4033,6 +4102,19 @@ fn open_screen_form(
         }),
         _ => Value::Null,
     };
+    let receipt_question = if sample {
+        Value::Null
+    } else {
+        with_database(|db| receipt_question(db, kind, &draft).map_err(host_error)).unwrap_or_else(
+            |error| {
+                tracing::warn!(
+                    "{code}: reading the BIR mails that fit two returns failed: {}",
+                    error.message()
+                );
+                Value::Null
+            },
+        )
+    };
     Ok(async move {
         let mut opened = on_large_stack(move || {
             opened_json(kind, year, period, draft, from_profile, build, known)
@@ -4048,6 +4130,7 @@ fn open_screen_form(
         opened["notes"] = json!(notes);
         opened["send"] = send;
         opened["account_confirmation"] = account_confirmation;
+        opened["receipt_question"] = receipt_question;
         for (field, value) in carried {
             opened[field] = value;
         }

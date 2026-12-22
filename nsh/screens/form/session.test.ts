@@ -1,11 +1,11 @@
 // The form session through the real door, against an empty scratch database and the demo taxpayer (Juana Santos).
 // Tests in this file share one database, in order.
 import { expect, test } from "nsh/test";
-import { bir } from "../../bir";
+import { bir, type ReceiptQuestion, type ScreenFormExisting } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
 import type { FormSchema, SchemaItem } from "./contract";
-import { controlGroups, dateRanges, onePeriods, splitOptionKey } from "./schema";
+import { controlGroups, dateRanges, existingOfferFor, onePeriods, splitOptionKey } from "./schema";
 import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
 import { Print } from "../print/native";
 import { FormSession, bindError, sentStatusLine, type FormTarget } from "./session";
@@ -393,6 +393,110 @@ test("Sample: typing 06/2025 in 1601C's filing-period box looks up that period a
   s.saveNow();
   expect(s.overlay()?.kind).not.toBe("sample-period");
   s.dispose();
+});
+
+test("Sample: a day that has a 1706 return offers another for it, and what was typed goes into the second one", async () => {
+  createDemoTaxpayer();
+  const stored = () => bir.list_returns("saved").filter((r) => r.form_code === "1706");
+  const before = stored().length;
+  const DATE = "frm1706:txtDateMonth#date";
+  for (const sheets of ["2", "3"]) {
+    const s = await opened({ tin: DEMO.tin, formCode: "1706", year: 0, period: 0, mode: "sample" });
+    s.edit("frm1706:txtSheets", sheets);
+    s.edit(DATE, "03/15/2026");
+    await s.idle();
+    if (sheets === "3") {
+      const overlay = s.overlay();
+      expect(overlay?.kind).toBe("existing");
+      const offer = existingOfferFor((overlay as { existing: ScreenFormExisting }).existing);
+      expect(offer.choices.map((c) => c.id)).toEqual(["load", "another", "keep"]);
+      expect(offer.fastLane).toBe(false);
+      s.takeExisting("another");
+      await s.idle();
+    }
+    s.saveNow();
+    await s.idle();
+    expect(s.saveState().state).toBe("saved");
+    expect(s.valueOf("frm1706:txtSheets")).toBe(sheets);
+    s.dispose();
+  }
+  expect(stored().length).toBe(before + 2);
+});
+
+test("1706: Check's message about a day's other return has a button that opens it", async () => {
+  createDemoTaxpayer();
+  const asked: FormTarget[] = [];
+  const made: FormSession[] = [];
+  for (const sheets of ["4", "5"]) {
+    const s = new FormSession({ tin: DEMO.tin, formCode: "1706", year: 0, period: 0, mode: "sample" }, { onOpen: (t) => void asked.push(t) });
+    expect(await s.open()).toBe(null);
+    await s.idle();
+    s.edit("frm1706:txtDateMonth#date", "04/16/2026");
+    await s.idle();
+    if (s.overlay()?.kind === "existing") s.takeExisting("another");
+    await s.idle();
+    for (const [box, text] of [["txtSheets", sheets], ["txtTCT", "T-98765"], ["txtTINB1", "111"], ["txtTINB2", "222"], ["txtTINB3", "333"], ["txtBuyerName", "Ana Reyes"]]) s.edit(`frm1706:${box}`, text);
+    await s.idle();
+    s.saveNow();
+    await s.idle();
+    made.push(s);
+  }
+  const [first, second] = made;
+  const row = second.itemIdForKey("frm1706:txtTCT")!;
+  first.check();
+  second.check();
+  await second.idle();
+  const others = second.row(row)().others;
+  expect(others.map((o) => o.label)).toEqual(["Open that return"]);
+  second.openOther(others[0].target);
+  expect(asked.length).toBe(1);
+  const opened = new FormSession(asked[0]);
+  expect(await opened.open()).toBe(null);
+  expect(opened.valueOf("frm1706:txtSheets")).toBe("4");
+  for (const s of [...made, opened]) s.dispose();
+});
+
+test("A BIR confirmation two sent returns share is asked on the page, and the answer names one of them", async () => {
+  createDemoTaxpayer();
+  const host = bir as { -readonly [K in keyof typeof bir]: (typeof bir)[K] };
+  const real = { open: host.screen_form_open, answer: host.screen_form_receipt_answer };
+  const sent = "2026-09-18T07:05:00Z";
+  let question: ReceiptQuestion | null = {
+    receipt_id: 7,
+    received: "18 September 2026, 03:13 PM",
+    returns: [
+      { draft_id: 2, party: "Buyer: Ben Cruz", amount: 90000, submitted_at: sent },
+      { draft_id: 1, party: "Buyer: Ana Reyes", amount: 60000, submitted_at: sent },
+    ],
+  };
+  const answers: unknown[][] = [];
+  host.screen_form_open = (async (...args: Parameters<typeof real.open>) => ({
+    ...(await real.open(...args)),
+    status: "Submitted",
+    editable: false,
+    submitted_at: sent,
+    receipt_question: question,
+  })) as typeof real.open;
+  host.screen_form_receipt_answer = (_code, _draft, receipt, draft) => {
+    answers.push([receipt, draft]);
+    question = null;
+    return true;
+  };
+  try {
+    const s = await opened({ tin: DEMO.tin, formCode: "1706", year: 2026, period: 9, mode: "return" });
+    const asked = s.header().receiptQuestion!;
+    expect(asked.choices.map((c) => c.id)).toEqual([2, 1]);
+    expect(asked.choices[1].label).toContain("The other return · Buyer: Ana Reyes · ₱60,000.00 · sent ");
+    expect(answers).toEqual([]);
+    s.answerReceipt(1);
+    await s.idle();
+    expect(answers).toEqual([[7, 1]]);
+    expect(s.header().receiptQuestion).toBe(null);
+    s.dispose();
+  } finally {
+    host.screen_form_open = real.open;
+    host.screen_form_receipt_answer = real.answer;
+  }
 });
 
 test("1600WP: changing the From date from May 10 to May 15 updates both ends without a box message", async () => {

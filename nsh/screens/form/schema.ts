@@ -2,8 +2,9 @@
 import type { ChoiceOption, FieldType, FormSchema, SchemaField, SchemaItem, SchemaPart } from "./contract";
 import { tinSegment } from "./controls/model";
 import { MONTHS, shortIsoDate } from "../../lib/dates";
+import { formatMoney } from "../../lib/money";
 import { isDryRun } from "../../lib/statusWord";
-import type { ScreenFormExisting, SendState } from "../../bir";
+import type { ReceiptQuestion, ScreenFormExisting, SendState } from "../../bir";
 import { stripOtherError } from "./refusals";
 
 /**
@@ -246,6 +247,23 @@ export function tryTime(at: Date, now: Date): string {
   return `on ${day} at ${time}`;
 }
 
+/** The question about a BIR confirmation two Submitted returns share by file name: its line, and each return by what differs. */
+export function receiptQuestionWords(question: ReceiptQuestion, now: Date): { text: string; choices: { id: number; label: string }[] } {
+  return {
+    text: `Its confirmation is of ${question.received}, and ${question.returns.length === 2 ? "both" : `${question.returns.length}`} returns have that file name. Leave this if you do not know.`,
+    choices: question.returns.map((one, i) => {
+      const sent = one.submitted_at ? rfc3339(one.submitted_at) : null;
+      const says = [
+        i === 0 ? "This return" : "The other return",
+        one.party,
+        one.amount == null ? null : `₱${formatMoney(String(one.amount))}`,
+        sent && `sent ${tryTime(sent, now)}`,
+      ];
+      return { id: one.draft_id, label: says.filter(Boolean).join(" · ") };
+    }),
+  };
+}
+
 /** A sentence that ends in a full stop (or its own ! or ?). */
 const stopped = (text: string): string => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
@@ -321,7 +339,7 @@ export const PERIOD_PART_LABELS: Record<string, string> = {
 };
 
 export interface OfferChoice {
-  id: "load" | "view" | "amend" | "keep";
+  id: "load" | "view" | "amend" | "another" | "keep";
   label: string;
   hint: string;
   variant: "primary" | "secondary" | "danger";
@@ -332,19 +350,22 @@ export function existingOfferFor(existing: ScreenFormExisting): { title: string;
   const label = existing.label;
   const has = (action: string) => (existing.actions || []).includes(action as never);
   const keep: OfferChoice = { id: "keep", label: "Keep this form", hint: "Stay in the sample; the period clears.", variant: "secondary" };
+  const stay: OfferChoice[] = has("another")
+    ? [{ id: "another", label: "Start another for this day", hint: "For another sale. What you typed stays.", variant: "secondary" }, keep]
+    : [keep];
   if (existing.status === "Draft") {
     return {
       title: `You already have a ${label} draft`,
       subtitle: existing.updated_at ? `edited ${shortIsoDate(existing.updated_at)}.` : "",
-      choices: [{ id: "load", label: "Load saved draft", hint: "Continue where you left off.", variant: "primary" }, keep],
-      fastLane: true,
+      choices: [{ id: "load", label: "Load saved draft", hint: "Continue where you left off.", variant: "primary" }, ...stay],
+      fastLane: !has("another"),
     };
   }
   if (existing.status === "Queued") {
     return {
       title: `${label} is queued to send to BIR`,
       subtitle: "",
-      choices: [{ id: "view", label: "View it", hint: "Read-only while it waits to send.", variant: "primary" }, keep],
+      choices: [{ id: "view", label: "View it", hint: "Read-only while it waits to send.", variant: "primary" }, ...stay],
       fastLane: false,
     };
   }
@@ -354,7 +375,7 @@ export function existingOfferFor(existing: ScreenFormExisting): { title: string;
   const hint = dry ? "See exactly what was in the test send." : `See exactly what was ${filed}.`;
   const choices: OfferChoice[] = [{ id: "view", label: "View read-only", hint, variant: "primary" }];
   if (has("amend")) choices.push({ id: "amend", label: "Amend this return", hint: `New amended return. ${FILED_KEPT}`, variant: "danger" });
-  choices.push(keep);
+  choices.push(...stay);
   return { title: dry ? `Test send: not filed. Nothing reached the BIR.` : `${label} was ${filed}`, subtitle: "", choices, fastLane: false };
 }
 

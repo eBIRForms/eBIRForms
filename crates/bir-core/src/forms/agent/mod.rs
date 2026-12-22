@@ -428,6 +428,41 @@ pub fn validate_stored(
     Ok(errors)
 }
 
+/// The BIR mails that fit `draft` and another Submitted return alike
+/// ([`crate::db::Database::receipt_questions`]). 1601C and 2551Q have one
+/// return a period, so none.
+pub fn receipt_questions(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &Value,
+) -> Result<Vec<crate::db::ReceiptQuestion>, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(Vec::new());
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        let typed: F = parse(kind, draft)?;
+        db.receipt_questions(&typed).map_err(|error| error.to_string())
+    })
+}
+
+/// Confirm the return the filer named for a BIR mail; false when the mail no
+/// longer fits it.
+pub fn confirm_return_the_filer_named(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    receipt_id: i64,
+    draft_id: i64,
+) -> Result<bool, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(false);
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        db.confirm_return_the_filer_named::<F>(receipt_id, draft_id)
+            .map(|outcome| outcome == crate::db::ReceiptConfirmationOutcome::Confirmed)
+            .map_err(|error| error.to_string())
+    })
+}
+
 /// [`Database::same_sale`] for a draft as the page holds it.
 ///
 /// [`Database::same_sale`]: crate::db::Database::same_sale
