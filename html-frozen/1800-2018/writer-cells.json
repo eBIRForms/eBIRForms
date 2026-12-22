@@ -1,7 +1,7 @@
 {
   "form_id": "1800-v2018",
   "html_slug": "1800-2018",
-  "rule": "Fill-path only, mapped by sheet geometry: each join targets the fillable cell whose printed caption (from the frozen page text layer) sits beside or just above it. Schedule rows are matched by the printed column header and row order; layout index 0-4 is printed rows 1-5. Amounts print the writer official text: a peso comb plus a 2-slot centavo comb, or one text cell where the sheet has no comb pair. Booleans fill X in the box left of the printed option, with the Yes box before No by reading order. Left out: the 8A ZIP cell (caption overlaps), item 13A specify (option code), and rows with no layout key. The TIN branch cells and item 14 centavos now print. Since #113 the page 2 TIN prints from derived:tin_digits (Form1800Draft::to_print_field_map); date_joins split each Part III payment date (MM/DD/YYYY) across its MM, DD and YYYY combs; every value the print map carries has a box or a reviewed not_joined reason.",
+  "rule": "Fill-path only, mapped by sheet geometry: each join targets the fillable cell whose printed caption (from the frozen page text layer) sits beside or just above it. Schedule rows are matched by the printed column header and row order; layout index 0-9 is printed rows 1-10. Amounts print the writer official text: a peso comb plus a 2-slot centavo comb, or one text cell where the sheet has no comb pair. Booleans fill X in the box left of the printed option, with the Yes box before No by reading order. Left out: the 8A ZIP cell (caption overlaps), item 13A specify (option code), and rows with no layout key. The TIN branch cells and item 14 centavos now print. Since #113 the page 2 TIN prints from derived:tin_digits (Form1800Draft::to_print_field_map); date_joins split each Part III payment date (MM/DD/YYYY) across its MM, DD and YYYY combs; every value the print map carries has a box or a reviewed not_joined reason.",
   "joins": [
     {
       "writer_key": "frm1800v2018:txtMonth",
@@ -340,6 +340,66 @@
       "reason": "Fair Market Value column, Schedule A row 5"
     },
     {
+      "writer_key": "frm1800v2018:schedA:txtParticulars5",
+      "html_id": "p2c90",
+      "printed": "Schedule A row 6 Particulars",
+      "reason": "Particulars column, Schedule A row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtFairMarketValue5",
+      "html_id": "p2c91",
+      "printed": "Schedule A row 6 Fair Market Value",
+      "reason": "Fair Market Value column, Schedule A row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtParticulars6",
+      "html_id": "p2c93",
+      "printed": "Schedule A row 7 Particulars",
+      "reason": "Particulars column, Schedule A row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtFairMarketValue6",
+      "html_id": "p2c94",
+      "printed": "Schedule A row 7 Fair Market Value",
+      "reason": "Fair Market Value column, Schedule A row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtParticulars7",
+      "html_id": "p2c96",
+      "printed": "Schedule A row 8 Particulars",
+      "reason": "Particulars column, Schedule A row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtFairMarketValue7",
+      "html_id": "p2c97",
+      "printed": "Schedule A row 8 Fair Market Value",
+      "reason": "Fair Market Value column, Schedule A row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtParticulars8",
+      "html_id": "p2c99",
+      "printed": "Schedule A row 9 Particulars",
+      "reason": "Particulars column, Schedule A row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtFairMarketValue8",
+      "html_id": "p2c100",
+      "printed": "Schedule A row 9 Fair Market Value",
+      "reason": "Fair Market Value column, Schedule A row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtParticulars9",
+      "html_id": "p2c102",
+      "printed": "Schedule A row 10 Particulars",
+      "reason": "Particulars column, Schedule A row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedA:txtFairMarketValue9",
+      "html_id": "p2c103",
+      "printed": "Schedule A row 10 Fair Market Value",
+      "reason": "Fair Market Value column, Schedule A row 10"
+    },
+    {
       "writer_key": "frm1800v2018:schedB1:txtOCT0",
       "html_id": "p2c113",
       "printed": "Schedule B row 1 OCT/TCT/CCT No.",
@@ -490,6 +550,156 @@
       "reason": "Classification column, Schedule B row 5"
     },
     {
+      "writer_key": "frm1800v2018:schedB1:txtOCT5",
+      "html_id": "p2c143",
+      "printed": "Schedule B row 6 OCT/TCT/CCT No.",
+      "reason": "OCT column header, Schedule B row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtTaxDecNo5",
+      "html_id": "p2c144",
+      "printed": "Schedule B row 6 Tax Declaration No.",
+      "reason": "Tax Declaration (TD) column, Schedule B row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLocation5",
+      "html_id": "p2c145",
+      "printed": "Schedule B row 6 Location",
+      "reason": "Location column, Schedule B row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLotImprovement5",
+      "html_id": "p2c146",
+      "printed": "Schedule B row 6 Lot/Improvement",
+      "reason": "Lot/Improvement column, Schedule B row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtClassification5",
+      "html_id": "p2c147",
+      "printed": "Schedule B row 6 Classification",
+      "reason": "Classification column, Schedule B row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtOCT6",
+      "html_id": "p2c149",
+      "printed": "Schedule B row 7 OCT/TCT/CCT No.",
+      "reason": "OCT column header, Schedule B row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtTaxDecNo6",
+      "html_id": "p2c150",
+      "printed": "Schedule B row 7 Tax Declaration No.",
+      "reason": "Tax Declaration (TD) column, Schedule B row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLocation6",
+      "html_id": "p2c151",
+      "printed": "Schedule B row 7 Location",
+      "reason": "Location column, Schedule B row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLotImprovement6",
+      "html_id": "p2c152",
+      "printed": "Schedule B row 7 Lot/Improvement",
+      "reason": "Lot/Improvement column, Schedule B row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtClassification6",
+      "html_id": "p2c153",
+      "printed": "Schedule B row 7 Classification",
+      "reason": "Classification column, Schedule B row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtOCT7",
+      "html_id": "p2c155",
+      "printed": "Schedule B row 8 OCT/TCT/CCT No.",
+      "reason": "OCT column header, Schedule B row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtTaxDecNo7",
+      "html_id": "p2c156",
+      "printed": "Schedule B row 8 Tax Declaration No.",
+      "reason": "Tax Declaration (TD) column, Schedule B row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLocation7",
+      "html_id": "p2c157",
+      "printed": "Schedule B row 8 Location",
+      "reason": "Location column, Schedule B row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLotImprovement7",
+      "html_id": "p2c158",
+      "printed": "Schedule B row 8 Lot/Improvement",
+      "reason": "Lot/Improvement column, Schedule B row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtClassification7",
+      "html_id": "p2c159",
+      "printed": "Schedule B row 8 Classification",
+      "reason": "Classification column, Schedule B row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtOCT8",
+      "html_id": "p2c161",
+      "printed": "Schedule B row 9 OCT/TCT/CCT No.",
+      "reason": "OCT column header, Schedule B row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtTaxDecNo8",
+      "html_id": "p2c162",
+      "printed": "Schedule B row 9 Tax Declaration No.",
+      "reason": "Tax Declaration (TD) column, Schedule B row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLocation8",
+      "html_id": "p2c163",
+      "printed": "Schedule B row 9 Location",
+      "reason": "Location column, Schedule B row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLotImprovement8",
+      "html_id": "p2c164",
+      "printed": "Schedule B row 9 Lot/Improvement",
+      "reason": "Lot/Improvement column, Schedule B row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtClassification8",
+      "html_id": "p2c165",
+      "printed": "Schedule B row 9 Classification",
+      "reason": "Classification column, Schedule B row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtOCT9",
+      "html_id": "p2c167",
+      "printed": "Schedule B row 10 OCT/TCT/CCT No.",
+      "reason": "OCT column header, Schedule B row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtTaxDecNo9",
+      "html_id": "p2c168",
+      "printed": "Schedule B row 10 Tax Declaration No.",
+      "reason": "Tax Declaration (TD) column, Schedule B row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLocation9",
+      "html_id": "p2c169",
+      "printed": "Schedule B row 10 Location",
+      "reason": "Location column, Schedule B row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtLotImprovement9",
+      "html_id": "p2c170",
+      "printed": "Schedule B row 10 Lot/Improvement",
+      "reason": "Lot/Improvement column, Schedule B row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB1:txtClassification9",
+      "html_id": "p2c171",
+      "printed": "Schedule B row 10 Classification",
+      "reason": "Classification column, Schedule B row 10"
+    },
+    {
       "writer_key": "frm1800v2018:schedB2:txtArea0",
       "html_id": "p2c178",
       "printed": "Schedule B continuation row 1 Area",
@@ -608,6 +818,126 @@
       "html_id": "p2c201",
       "printed": "Schedule B continuation row 5 FMV (whichever is higher)",
       "reason": "whichever-is-higher column, Schedule B continuation row 5"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtArea5",
+      "html_id": "p2c203",
+      "printed": "Schedule B continuation row 6 Area",
+      "reason": "AREA column, Schedule B continuation row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFTD5",
+      "html_id": "p2c204",
+      "printed": "Schedule B continuation row 6 FMV per TD",
+      "reason": "FMV per TD column, Schedule B continuation row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue5",
+      "html_id": "p2c205",
+      "printed": "Schedule B continuation row 6 FMV per BIR (Zonal Value)",
+      "reason": "FMV per BIR zonal column, Schedule B continuation row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFairMarketValue5",
+      "html_id": "p2c206",
+      "printed": "Schedule B continuation row 6 FMV (whichever is higher)",
+      "reason": "whichever-is-higher column, Schedule B continuation row 6"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtArea6",
+      "html_id": "p2c208",
+      "printed": "Schedule B continuation row 7 Area",
+      "reason": "AREA column, Schedule B continuation row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFTD6",
+      "html_id": "p2c209",
+      "printed": "Schedule B continuation row 7 FMV per TD",
+      "reason": "FMV per TD column, Schedule B continuation row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue6",
+      "html_id": "p2c210",
+      "printed": "Schedule B continuation row 7 FMV per BIR (Zonal Value)",
+      "reason": "FMV per BIR zonal column, Schedule B continuation row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFairMarketValue6",
+      "html_id": "p2c211",
+      "printed": "Schedule B continuation row 7 FMV (whichever is higher)",
+      "reason": "whichever-is-higher column, Schedule B continuation row 7"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtArea7",
+      "html_id": "p2c213",
+      "printed": "Schedule B continuation row 8 Area",
+      "reason": "AREA column, Schedule B continuation row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFTD7",
+      "html_id": "p2c214",
+      "printed": "Schedule B continuation row 8 FMV per TD",
+      "reason": "FMV per TD column, Schedule B continuation row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue7",
+      "html_id": "p2c215",
+      "printed": "Schedule B continuation row 8 FMV per BIR (Zonal Value)",
+      "reason": "FMV per BIR zonal column, Schedule B continuation row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFairMarketValue7",
+      "html_id": "p2c216",
+      "printed": "Schedule B continuation row 8 FMV (whichever is higher)",
+      "reason": "whichever-is-higher column, Schedule B continuation row 8"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtArea8",
+      "html_id": "p2c218",
+      "printed": "Schedule B continuation row 9 Area",
+      "reason": "AREA column, Schedule B continuation row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFTD8",
+      "html_id": "p2c219",
+      "printed": "Schedule B continuation row 9 FMV per TD",
+      "reason": "FMV per TD column, Schedule B continuation row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue8",
+      "html_id": "p2c220",
+      "printed": "Schedule B continuation row 9 FMV per BIR (Zonal Value)",
+      "reason": "FMV per BIR zonal column, Schedule B continuation row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFairMarketValue8",
+      "html_id": "p2c221",
+      "printed": "Schedule B continuation row 9 FMV (whichever is higher)",
+      "reason": "whichever-is-higher column, Schedule B continuation row 9"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtArea9",
+      "html_id": "p2c223",
+      "printed": "Schedule B continuation row 10 Area",
+      "reason": "AREA column, Schedule B continuation row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFTD9",
+      "html_id": "p2c224",
+      "printed": "Schedule B continuation row 10 FMV per TD",
+      "reason": "FMV per TD column, Schedule B continuation row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue9",
+      "html_id": "p2c225",
+      "printed": "Schedule B continuation row 10 FMV per BIR (Zonal Value)",
+      "reason": "FMV per BIR zonal column, Schedule B continuation row 10"
+    },
+    {
+      "writer_key": "frm1800v2018:schedB2:txtFairMarketValue9",
+      "html_id": "p2c226",
+      "printed": "Schedule B continuation row 10 FMV (whichever is higher)",
+      "reason": "whichever-is-higher column, Schedule B continuation row 10"
     },
     {
       "writer_key": "derived:tin_digits",
@@ -1008,11 +1338,6 @@
         "frm1800v2018:schedA:txtFairMarketValue15",
         "frm1800v2018:schedA:txtFairMarketValue16",
         "frm1800v2018:schedA:txtFairMarketValue17",
-        "frm1800v2018:schedA:txtFairMarketValue5",
-        "frm1800v2018:schedA:txtFairMarketValue6",
-        "frm1800v2018:schedA:txtFairMarketValue7",
-        "frm1800v2018:schedA:txtFairMarketValue8",
-        "frm1800v2018:schedA:txtFairMarketValue9",
         "frm1800v2018:schedA:txtParticulars10",
         "frm1800v2018:schedA:txtParticulars11",
         "frm1800v2018:schedA:txtParticulars12",
@@ -1020,14 +1345,9 @@
         "frm1800v2018:schedA:txtParticulars14",
         "frm1800v2018:schedA:txtParticulars15",
         "frm1800v2018:schedA:txtParticulars16",
-        "frm1800v2018:schedA:txtParticulars17",
-        "frm1800v2018:schedA:txtParticulars5",
-        "frm1800v2018:schedA:txtParticulars6",
-        "frm1800v2018:schedA:txtParticulars7",
-        "frm1800v2018:schedA:txtParticulars8",
-        "frm1800v2018:schedA:txtParticulars9"
+        "frm1800v2018:schedA:txtParticulars17"
       ],
-      "reason": "Schedule A row past the 5 rows the sheet prints: an add-more row of the page, uploaded with the return; the sheet has no box for it"
+      "reason": "Schedule A row past the 10 rows the sheet prints: an add-more row of the page, uploaded with the return; it prints in a row added under row 10"
     },
     {
       "writer_keys": [
@@ -1038,11 +1358,6 @@
         "frm1800v2018:schedB1:txtClassification14",
         "frm1800v2018:schedB1:txtClassification15",
         "frm1800v2018:schedB1:txtClassification16",
-        "frm1800v2018:schedB1:txtClassification5",
-        "frm1800v2018:schedB1:txtClassification6",
-        "frm1800v2018:schedB1:txtClassification7",
-        "frm1800v2018:schedB1:txtClassification8",
-        "frm1800v2018:schedB1:txtClassification9",
         "frm1800v2018:schedB1:txtLocation10",
         "frm1800v2018:schedB1:txtLocation11",
         "frm1800v2018:schedB1:txtLocation12",
@@ -1050,11 +1365,6 @@
         "frm1800v2018:schedB1:txtLocation14",
         "frm1800v2018:schedB1:txtLocation15",
         "frm1800v2018:schedB1:txtLocation16",
-        "frm1800v2018:schedB1:txtLocation5",
-        "frm1800v2018:schedB1:txtLocation6",
-        "frm1800v2018:schedB1:txtLocation7",
-        "frm1800v2018:schedB1:txtLocation8",
-        "frm1800v2018:schedB1:txtLocation9",
         "frm1800v2018:schedB1:txtLotImprovement10",
         "frm1800v2018:schedB1:txtLotImprovement11",
         "frm1800v2018:schedB1:txtLotImprovement12",
@@ -1062,11 +1372,6 @@
         "frm1800v2018:schedB1:txtLotImprovement14",
         "frm1800v2018:schedB1:txtLotImprovement15",
         "frm1800v2018:schedB1:txtLotImprovement16",
-        "frm1800v2018:schedB1:txtLotImprovement5",
-        "frm1800v2018:schedB1:txtLotImprovement6",
-        "frm1800v2018:schedB1:txtLotImprovement7",
-        "frm1800v2018:schedB1:txtLotImprovement8",
-        "frm1800v2018:schedB1:txtLotImprovement9",
         "frm1800v2018:schedB1:txtOCT10",
         "frm1800v2018:schedB1:txtOCT11",
         "frm1800v2018:schedB1:txtOCT12",
@@ -1074,11 +1379,6 @@
         "frm1800v2018:schedB1:txtOCT14",
         "frm1800v2018:schedB1:txtOCT15",
         "frm1800v2018:schedB1:txtOCT16",
-        "frm1800v2018:schedB1:txtOCT5",
-        "frm1800v2018:schedB1:txtOCT6",
-        "frm1800v2018:schedB1:txtOCT7",
-        "frm1800v2018:schedB1:txtOCT8",
-        "frm1800v2018:schedB1:txtOCT9",
         "frm1800v2018:schedB1:txtTaxDecNo10",
         "frm1800v2018:schedB1:txtTaxDecNo11",
         "frm1800v2018:schedB1:txtTaxDecNo12",
@@ -1086,11 +1386,6 @@
         "frm1800v2018:schedB1:txtTaxDecNo14",
         "frm1800v2018:schedB1:txtTaxDecNo15",
         "frm1800v2018:schedB1:txtTaxDecNo16",
-        "frm1800v2018:schedB1:txtTaxDecNo5",
-        "frm1800v2018:schedB1:txtTaxDecNo6",
-        "frm1800v2018:schedB1:txtTaxDecNo7",
-        "frm1800v2018:schedB1:txtTaxDecNo8",
-        "frm1800v2018:schedB1:txtTaxDecNo9",
         "frm1800v2018:schedB2:txtArea10",
         "frm1800v2018:schedB2:txtArea11",
         "frm1800v2018:schedB2:txtArea12",
@@ -1098,11 +1393,6 @@
         "frm1800v2018:schedB2:txtArea14",
         "frm1800v2018:schedB2:txtArea15",
         "frm1800v2018:schedB2:txtArea16",
-        "frm1800v2018:schedB2:txtArea5",
-        "frm1800v2018:schedB2:txtArea6",
-        "frm1800v2018:schedB2:txtArea7",
-        "frm1800v2018:schedB2:txtArea8",
-        "frm1800v2018:schedB2:txtArea9",
         "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue10",
         "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue11",
         "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue12",
@@ -1110,11 +1400,6 @@
         "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue14",
         "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue15",
         "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue16",
-        "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue5",
-        "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue6",
-        "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue7",
-        "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue8",
-        "frm1800v2018:schedB2:txtFMVperTDperBIRZonalValue9",
         "frm1800v2018:schedB2:txtFTD10",
         "frm1800v2018:schedB2:txtFTD11",
         "frm1800v2018:schedB2:txtFTD12",
@@ -1122,25 +1407,15 @@
         "frm1800v2018:schedB2:txtFTD14",
         "frm1800v2018:schedB2:txtFTD15",
         "frm1800v2018:schedB2:txtFTD16",
-        "frm1800v2018:schedB2:txtFTD5",
-        "frm1800v2018:schedB2:txtFTD6",
-        "frm1800v2018:schedB2:txtFTD7",
-        "frm1800v2018:schedB2:txtFTD8",
-        "frm1800v2018:schedB2:txtFTD9",
         "frm1800v2018:schedB2:txtFairMarketValue10",
         "frm1800v2018:schedB2:txtFairMarketValue11",
         "frm1800v2018:schedB2:txtFairMarketValue12",
         "frm1800v2018:schedB2:txtFairMarketValue13",
         "frm1800v2018:schedB2:txtFairMarketValue14",
         "frm1800v2018:schedB2:txtFairMarketValue15",
-        "frm1800v2018:schedB2:txtFairMarketValue16",
-        "frm1800v2018:schedB2:txtFairMarketValue5",
-        "frm1800v2018:schedB2:txtFairMarketValue6",
-        "frm1800v2018:schedB2:txtFairMarketValue7",
-        "frm1800v2018:schedB2:txtFairMarketValue8",
-        "frm1800v2018:schedB2:txtFairMarketValue9"
+        "frm1800v2018:schedB2:txtFairMarketValue16"
       ],
-      "reason": "Schedule B row past the 5 rows the sheet prints: an add-more row of the page, uploaded with the return; the sheet has no box for it"
+      "reason": "Schedule B row past the 10 rows the sheet prints: an add-more row of the page, uploaded with the return; it prints in a row added under row 10"
     }
   ],
   "not_joined_cells": [
@@ -1167,226 +1442,6 @@
     {
       "html_id": "p2c65",
       "reason": "item 37 Less: Exempt Gift: no layout key on this form"
-    },
-    {
-      "html_id": "p2c90",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c91",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c93",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c94",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c96",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c97",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c99",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c100",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c102",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c103",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c143",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c144",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c145",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c146",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c147",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c149",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c150",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c151",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c152",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c153",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c155",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c156",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c157",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c158",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c159",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c161",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c162",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c163",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c164",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c165",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c167",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c168",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c169",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c170",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c171",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c203",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c204",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c205",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c206",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c208",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c209",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c210",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c211",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c213",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c214",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c215",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c216",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c218",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c219",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c220",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c221",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c223",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c224",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c225",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
-    },
-    {
-      "html_id": "p2c226",
-      "reason": "schedule row 6-10: the layout carries only five rows per schedule"
     }
   ]
 }

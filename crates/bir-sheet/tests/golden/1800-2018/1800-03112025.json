@@ -4,110 +4,6 @@
   "sample": "1800-03112025",
   "unprinted_keys": [],
   "cells": {
-    "cont_s0_p0_b0_r0_p2c84": {
-      "text": "ITEM 6 JEWELRY",
-      "font_size_pt": 8.91
-    },
-    "cont_s0_p0_b0_r0_p2c85": {
-      "text": "60,000.75",
-      "font_size_pt": 8.91
-    },
-    "cont_s0_p0_b0_r1_p2c84": {
-      "text": "ITEM 7 JEWELRY",
-      "font_size_pt": 8.91
-    },
-    "cont_s0_p0_b0_r1_p2c85": {
-      "text": "70,000.88",
-      "font_size_pt": 8.91
-    },
-    "cont_s0_p0_b0_r2_p2c84": {
-      "text": "ITEM 8 JEWELRY",
-      "font_size_pt": 8.91
-    },
-    "cont_s0_p0_b0_r2_p2c85": {
-      "text": "80,001.00",
-      "font_size_pt": 8.91
-    },
-    "cont_s1_p0_b0_r0_p2c119": {
-      "text": "T-666",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r0_p2c120": {
-      "text": "TD-006",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r0_p2c121": {
-      "text": "LOT 6, SAMPLE SUBD., PASIG CITY",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r0_p2c122": {
-      "text": "IMPROVEMENT",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r0_p2c123": {
-      "text": "CR",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r1_p2c119": {
-      "text": "T-777",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r1_p2c120": {
-      "text": "TD-007",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r1_p2c121": {
-      "text": "LOT 7, SAMPLE SUBD., PASIG CITY",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r1_p2c122": {
-      "text": "IMPROVEMENT",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b0_r1_p2c123": {
-      "text": "CR",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r0_p2c183": {
-      "text": "60",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r0_p2c184": {
-      "text": "600000",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r0_p2c185": {
-      "text": "720000",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r0_p2c186": {
-      "text": "720,000.00",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r1_p2c183": {
-      "text": "70",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r1_p2c184": {
-      "text": "700000",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r1_p2c185": {
-      "text": "840000",
-      "font_size_pt": 9.0
-    },
-    "cont_s1_p0_b1_r1_p2c186": {
-      "text": "840,000.00",
-      "font_size_pt": 9.0
-    },
-    "cont_tot_s0_p2c105": {
-      "text": "2,314,572.04",
-      "font_size_pt": 9.0
-    },
-    "cont_tot_s1_p2c228": {
-      "text": "4,440,000.00",
-      "font_size_pt": 9.0
-    },
     "p1c10": {
       "text": "01",
       "font_size_pt": 9.0,
@@ -903,6 +799,30 @@
       "text": "CR",
       "font_size_pt": 9.0
     },
+    "p2c143": {
+      "text": "T-666",
+      "font_size_pt": 9.0
+    },
+    "p2c144": {
+      "text": "TD-006",
+      "font_size_pt": 9.0
+    },
+    "p2c145": {
+      "text": "LOT 6, SAMPLE SUBD., PASIG CITY",
+      "font_size_pt": 9.0
+    },
+    "p2c146": {
+      "text": "IMPROVEMENT",
+      "font_size_pt": 9.0
+    },
+    "p2c147": {
+      "text": "CR",
+      "font_size_pt": 9.0
+    },
+    "p2c149": {
+      "text": "T-777",
+      "font_size_pt": 9.0
+    },
     "p2c15": {
       "text": "00",
       "font_size_pt": 9.0,
@@ -910,6 +830,22 @@
         "0",
         "0"
       ]
+    },
+    "p2c150": {
+      "text": "TD-007",
+      "font_size_pt": 9.0
+    },
+    "p2c151": {
+      "text": "LOT 7, SAMPLE SUBD., PASIG CITY",
+      "font_size_pt": 9.0
+    },
+    "p2c152": {
+      "text": "IMPROVEMENT",
+      "font_size_pt": 9.0
+    },
+    "p2c153": {
+      "text": "CR",
+      "font_size_pt": 9.0
     },
     "p2c17": {
       "text": "6754572",
@@ -1013,6 +949,38 @@
     },
     "p2c201": {
       "text": "600,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c203": {
+      "text": "60",
+      "font_size_pt": 9.0
+    },
+    "p2c204": {
+      "text": "600000",
+      "font_size_pt": 9.0
+    },
+    "p2c205": {
+      "text": "720000",
+      "font_size_pt": 9.0
+    },
+    "p2c206": {
+      "text": "720,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c208": {
+      "text": "70",
+      "font_size_pt": 9.0
+    },
+    "p2c209": {
+      "text": "700000",
+      "font_size_pt": 9.0
+    },
+    "p2c210": {
+      "text": "840000",
+      "font_size_pt": 9.0
+    },
+    "p2c211": {
+      "text": "840,000.00",
       "font_size_pt": 9.0
     },
     "p2c228": {
@@ -1362,99 +1330,29 @@
         "2"
       ]
     },
-    "page-continuation-s0-p0-band-header-p2c5": {
-      "text": "12345678800000",
-      "font_size_pt": 9.0,
-      "slots": [
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "8",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0"
-      ]
+    "p2c90": {
+      "text": "ITEM 6 JEWELRY",
+      "font_size_pt": 8.8
     },
-    "page-continuation-s0-p0-band-header-p2c6": {
-      "text": "SAMPLE DUMMY TAXPAYER",
-      "font_size_pt": 9.0,
-      "slots": [
-        "S",
-        "A",
-        "M",
-        "P",
-        "L",
-        "E",
-        " ",
-        "D",
-        "U",
-        "M",
-        "M",
-        "Y",
-        " ",
-        "T",
-        "A",
-        "X",
-        "P",
-        "A",
-        "Y",
-        "E",
-        "R"
-      ]
+    "p2c91": {
+      "text": "60,000.75",
+      "font_size_pt": 8.8
     },
-    "page-continuation-s1-p0-band-header-p2c5": {
-      "text": "12345678800000",
-      "font_size_pt": 9.0,
-      "slots": [
-        "1",
-        "2",
-        "3",
-        "4",
-        "5",
-        "6",
-        "7",
-        "8",
-        "8",
-        "0",
-        "0",
-        "0",
-        "0",
-        "0"
-      ]
+    "p2c93": {
+      "text": "ITEM 7 JEWELRY",
+      "font_size_pt": 8.91
     },
-    "page-continuation-s1-p0-band-header-p2c6": {
-      "text": "SAMPLE DUMMY TAXPAYER",
-      "font_size_pt": 9.0,
-      "slots": [
-        "S",
-        "A",
-        "M",
-        "P",
-        "L",
-        "E",
-        " ",
-        "D",
-        "U",
-        "M",
-        "M",
-        "Y",
-        " ",
-        "T",
-        "A",
-        "X",
-        "P",
-        "A",
-        "Y",
-        "E",
-        "R"
-      ]
+    "p2c94": {
+      "text": "70,000.88",
+      "font_size_pt": 8.91
+    },
+    "p2c96": {
+      "text": "ITEM 8 JEWELRY",
+      "font_size_pt": 8.8
+    },
+    "p2c97": {
+      "text": "80,001.00",
+      "font_size_pt": 8.8
     }
   }
 }

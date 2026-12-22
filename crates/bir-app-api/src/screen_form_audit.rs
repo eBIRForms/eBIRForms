@@ -3411,9 +3411,15 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
                 .unwrap_or_else(|| panic!("{code}: print slug missing"));
             let fields = print_map_of(kind, draft)
                 .unwrap_or_else(|error| panic!("{code}: print map: {error}"));
+            // A table's added rows print in the boxes the native sheet grows.
+            let sheet = bir_sheet::embedded_sheet(slug)
+                .unwrap_or_else(|error| panic!("{code} ({slug}): {error:?}"));
+            let unprinted = bir_sheet::fill::unprinted_keys(&sheet, &fields)
+                .unwrap_or_else(|error| panic!("{code} ({slug}): {error:?}"));
             let missing = bir_print::frozen_html::unprinted_keys(slug, &fields)
                 .unwrap_or_else(|error| panic!("{code} ({slug}): {error}"))
                 .into_iter()
+                .filter(|key| unprinted.contains(key))
                 .filter(|key| !bir_print::continuation::continuation_covers_key(slug, key))
                 .collect::<Vec<_>>();
             assert!(

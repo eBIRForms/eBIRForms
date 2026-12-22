@@ -55,20 +55,65 @@ fn overflow_letters(index: usize) -> String {
 }
 
 /// `text` with its "Page N" continued by `letters` ("Page 2" → "Page 2-A"),
-/// wherever in the caption it stands; `None` when it names no page.
-fn relabel(text: &str, letters: &str) -> Option<String> {
+/// wherever in the caption it stands, and that label alone; `None` when it
+/// names no page.
+fn relabel(text: &str, letters: &str) -> Option<(String, String)> {
     let mut from = 0;
     while let Some(at) = text[from..].find("Page ") {
         let start = from + at + "Page ".len();
         let digits = text[start..].bytes().take_while(u8::is_ascii_digit).count();
         if digits > 0 {
             let end = start + digits;
-            return Some(format!("{}-{letters}{}", &text[..end], &text[end..]));
+            return Some((
+                format!("{}-{letters}{}", &text[..end], &text[end..]),
+                format!("Page {}-{letters}", &text[start..end]),
+            ));
         }
         from = start;
     }
     None
 }
+
+/// The name of a sheet's page `number` (counted from 1, lettered pages
+/// included) as its paper prints it: a lettered page's own label ("Page
+/// 2-A"), any other page's number among the form's own pages.
+pub(crate) fn printed_page_name(data: &SheetData, number: usize) -> String {
+    let lettered = |page: &FormPageData| {
+        page.captions
+            .iter()
+            .filter(|text| text.id.contains(LETTERED_ID))
+            .find_map(|text| {
+                text.text.match_indices("Page ").find_map(|(at, _)| {
+                    let name = text.text[at + "Page ".len()..]
+                        .split(char::is_whitespace)
+                        .next()?;
+                    let (digits, letters) = name.split_once('-')?;
+                    let named = !digits.is_empty()
+                        && digits.bytes().all(|byte| byte.is_ascii_digit())
+                        && !letters.is_empty()
+                        && letters.bytes().all(|byte| byte.is_ascii_uppercase());
+                    named.then(|| format!("Page {name}"))
+                })
+            })
+    };
+    let pages: usize = data.papers.iter().map(|paper| paper.pages.len()).sum();
+    // An extra sheet's own number goes on from the form's last page.
+    let mut own = number.saturating_sub(pages);
+    let mut name = None;
+    for page in data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .take(number)
+    {
+        name = lettered(page);
+        own += usize::from(name.is_none());
+    }
+    name.unwrap_or_else(|| format!("Page {own}"))
+}
+
+/// What the ids of a lettered page's copied header hold and no other id does.
+const LETTERED_ID: char = '@';
 
 /// A sheet grown by its added rows, and the schedules grown in it.
 pub(crate) struct GrownSheet {
@@ -76,26 +121,51 @@ pub(crate) struct GrownSheet {
     /// The headings of the schedules whose added rows print in their table.
     pub(crate) headings: BTreeSet<String>,
     /// The values the grown sheet prints beyond the return's own: each
-    /// "Other Selected ATC" line's total, by its key.
+    /// "Other Selected ATC" line's total, and each date a lettered page's
+    /// header repeats, by its key.
     pub(crate) fields: BTreeMap<String, String>,
+    /// The label of each page the rows were carried on to ("Page 2-A"), in
+    /// print order.
+    pub(crate) page_labels: Vec<String>,
+}
+
+/// The labels ("Page 2-A", "Page 2-B") of the pages a return's added rows
+/// are carried on to, in print order: none when the rows all fit on the
+/// form's own pages, or none was added.
+///
+/// `slug` names the form's sheet and `fields` is its print map, as for
+/// [`crate::fill_sheet`]. The rows are laid out as they print; no value is
+/// filled in and nothing is drawn.
+///
+/// # Errors
+///
+/// When no sheet is embedded for `slug`, or it does not load.
+pub fn overflow_page_labels(
+    slug: &str,
+    fields: &BTreeMap<String, String>,
+) -> Result<Vec<String>, crate::SheetDataError> {
+    let sheet = crate::embedded_sheet(slug)?;
+    Ok(grow_sheet(&sheet, fields).map_or_else(Vec::new, |grown| grown.page_labels))
 }
 
 /// How a column names an added row's key: added row `n` is row
 /// `last + n` of the column's key template.
-struct AddedKey {
+#[derive(Debug)]
+pub(crate) struct AddedKey {
     template: String,
     last: usize,
 }
 
 impl AddedKey {
-    fn new(template: impl Into<String>, last: usize) -> Self {
+    pub(crate) fn new(template: impl Into<String>, last: usize) -> Self {
         Self {
             template: template.into(),
             last,
         }
     }
 
-    fn key(&self, n: usize) -> String {
+    /// The key of added row `n`.
+    pub(crate) fn key(&self, n: usize) -> String {
         added_key(&self.template, self.last + n)
     }
 
@@ -172,18 +242,6 @@ struct Subtotal {
 /// 8, … under item 18): `(sheet, table heading, the anchor row's printed
 /// number, the summed column's key stem)`.
 const SUBTOTAL_TABLES: &[(&str, &str, &str, &str)] = &[
-    (
-        "1600-pt-2018",
-        "Schedule 1",
-        "5",
-        "frm1600PT:Pg2Sc1AmtOfTxWthhld",
-    ),
-    (
-        "1600-vt-2018",
-        "Schedule 1",
-        "5",
-        "frm1600VT:Pg2Sc1AmtOfTxWthhld",
-    ),
     ("1601eq-2019", "Part II", "18", "frm1601EQ:txtTaxbeWithHeld"),
     (
         "1601-fq-2020",
@@ -191,6 +249,68 @@ const SUBTOTAL_TABLES: &[(&str, &str, &str, &str)] = &[
         "19",
         "frm1601FQ:txtTaxbeWithHeld",
     ),
+];
+
+/// A table of a form whose rows are its numbered items (13 to 17), so that
+/// no caption names it a schedule: the form adds rows to it and totals them
+/// on a line of their own, as the tables of [`SUBTOTAL_TABLES`].
+pub(crate) struct ItemTable {
+    pub(crate) slug: &'static str,
+    pub(crate) heading: &'static str,
+    /// The anchor row's printed number.
+    anchor: &'static str,
+    /// The anchor row's place in the table: its keys' row index.
+    pub(crate) last: usize,
+    /// The summed column's key stem.
+    summed: &'static str,
+    /// Each column's key template, `{n}` the row.
+    pub(crate) columns: &'static [&'static str],
+}
+
+impl ItemTable {
+    /// Each anchor cell's print key, with its added rows' keys.
+    pub(crate) fn columns(&self) -> Vec<(String, AddedKey)> {
+        self.columns
+            .iter()
+            .map(|template| {
+                (
+                    added_key(template, self.last),
+                    AddedKey::new(*template, self.last),
+                )
+            })
+            .collect()
+    }
+}
+
+/// Part II of 1600-PT and 1600-VT: the ATCs past the five the form prints
+/// (its "Other Selected ATC" rows).
+pub(crate) const ITEM_TABLES: &[ItemTable] = &[
+    ItemTable {
+        slug: "1600-pt-2018",
+        heading: "Part II",
+        anchor: "17",
+        last: 5,
+        summed: "frm1600PT:txtPg1P2TaxWithheld",
+        columns: &[
+            "frm1600PT:txtAtcCd{n}",
+            "frm1600PT:txtPg1P2TaxBase{n}",
+            "derived:rate{n}",
+            "frm1600PT:txtPg1P2TaxWithheld{n}",
+        ],
+    },
+    ItemTable {
+        slug: "1600-vt-2018",
+        heading: "Part II",
+        anchor: "17",
+        last: 5,
+        summed: "frm1600VT:txtPg1P2TaxWithheld",
+        columns: &[
+            "frm1600VT:txtAtcCd{n}",
+            "frm1600VT:txtPg1P2TaxBase{n}",
+            "derived:rate{n}",
+            "frm1600VT:txtPg1P2TaxWithheld{n}",
+        ],
+    },
 ];
 
 /// The label of the line totalling the added rows.
@@ -314,6 +434,157 @@ fn added_row_label(printed: &str, row: &str) -> String {
 /// official form numbers them (2000-OT Schedule 1.A: 1, 2, 3, …).
 const COUNTING_TABLES: &[(&str, &str)] = &[("2000-ot-2018", "1.A")];
 
+/// `key` with the number it counts its row by left open, when it is the key
+/// `above` (the same column's, one row up) counted on by one and otherwise
+/// the same: `drpATCCode2` under `drpATCCode1`.
+fn counted_key(above: &str, key: &str) -> Option<AddedKey> {
+    let bytes = key.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() {
+        if !bytes[at].is_ascii_digit() {
+            at += 1;
+            continue;
+        }
+        let end = at
+            + bytes[at..]
+                .iter()
+                .take_while(|byte| byte.is_ascii_digit())
+                .count();
+        if let Ok(row) = key[at..end].parse::<usize>()
+            && row > 0
+            && format!("{}{}{}", &key[..at], row - 1, &key[end..]) == above
+        {
+            return Some(AddedKey::new(
+                format!("{}{{n}}{}", &key[..at], &key[end..]),
+                row,
+            ));
+        }
+        at = end;
+    }
+    None
+}
+
+/// The keyed cells of a table's anchor row that `columns` leaves out, each
+/// with its added rows' keys: a cell printing what the row above prints in
+/// the same column, counted on by one (2000's ATC and payment date, 1801's
+/// Classification, 1601-FQ's rate in whole percent and tenths). So an added
+/// row prints every cell its anchor row prints.
+pub(crate) fn counted_columns(
+    data: &SheetData,
+    keys: &HashMap<String, String>,
+    columns: &[(String, AddedKey)],
+) -> Vec<(String, AddedKey)> {
+    let mut found: Vec<(String, AddedKey)> = Vec::new();
+    for page in data.papers.iter().flat_map(|paper| &paper.pages) {
+        let anchors: Vec<&CellData> = page
+            .cells
+            .iter()
+            .filter(|cell| {
+                cell_key(cell, keys)
+                    .is_some_and(|key| columns.iter().any(|(anchor, _)| anchor == key))
+            })
+            .collect();
+        for cell in &page.cells {
+            let Some(key) = cell_key(cell, keys) else {
+                continue;
+            };
+            let in_row = anchors.iter().any(|anchor| {
+                cell.y >= anchor.y - 0.5 && cell.y + cell.h <= anchor.y + anchor.h + 0.5
+            });
+            if !in_row
+                || columns
+                    .iter()
+                    .chain(&found)
+                    .any(|(anchor, _)| anchor == key)
+            {
+                continue;
+            }
+            let counted = page
+                .cells
+                .iter()
+                .filter(|above| {
+                    (above.x - cell.x).abs() < 0.5
+                        && (above.w - cell.w).abs() < 0.5
+                        && above.y < cell.y
+                })
+                .max_by(|a, b| a.y.total_cmp(&b.y))
+                .and_then(|above| cell_key(above, keys))
+                .and_then(|above| counted_key(above, key));
+            if let Some(added) = counted {
+                found.push((key.clone(), added));
+            }
+        }
+    }
+    found
+}
+
+/// A schedule the form's captions name row by row, that its return may add
+/// rows to.
+pub(crate) struct CaptionedTable {
+    pub(crate) heading: String,
+    /// The row index its first and last printed rows' keys carry.
+    first: usize,
+    pub(crate) last: usize,
+    /// Each anchor cell's print key, with its added rows' keys.
+    pub(crate) columns: Vec<(String, AddedKey)>,
+}
+
+/// Every [`CaptionedTable`] of `data` that neither the registry nor the
+/// added rows' map holds.
+pub(crate) fn captioned_tables(data: &SheetData) -> Vec<CaptionedTable> {
+    let registry: Vec<&str> = crate::continuation::POPUP_SCHEDULES
+        .iter()
+        .filter(|definition| definition.slug == data.slug)
+        .map(|definition| definition.heading)
+        .collect();
+    let mapped: HashSet<&str> = added_rows_on_sheet(&data.slug)
+        .flat_map(|rows| rows.print_cells.iter().map(|(anchor, _)| *anchor))
+        .collect();
+    let keys = keyed_ids(data);
+    let parsed: Value = serde_json::to_value(&data.writer_cells).unwrap_or(Value::Null);
+    crate::continuation::discover_schedules(&parsed)
+        .into_iter()
+        .filter(|spec| {
+            !registry
+                .iter()
+                .any(|heading| heading.eq_ignore_ascii_case(&spec.heading))
+        })
+        .filter_map(|spec| {
+            let last = spec.columns.iter().map(|column| column.end_idx).max()?;
+            let first = spec
+                .columns
+                .iter()
+                .map(|column| column.start_idx)
+                .min()
+                .unwrap_or(1);
+            let mut columns: Vec<_> = spec
+                .columns
+                .iter()
+                .filter(|column| column.end_idx == last)
+                .map(|column| {
+                    (
+                        format!("{}{last}", column.stem),
+                        AddedKey::new(format!("{}{{n}}", column.stem), last),
+                    )
+                })
+                .collect();
+            if columns
+                .iter()
+                .any(|(anchor, _)| mapped.contains(anchor.as_str()))
+            {
+                return None;
+            }
+            columns.extend(counted_columns(data, &keys, &columns));
+            Some(CaptionedTable {
+                heading: spec.heading,
+                first,
+                last,
+                columns,
+            })
+        })
+        .collect()
+}
+
 /// The tables of `data` with rows added in `fields`.
 fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
     let filled = |key: &String| {
@@ -419,69 +690,59 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
             .into_iter()
             .filter(|table| table.rows > 0 && !table.columns.is_empty()),
     );
-    let registry: Vec<&str> = crate::continuation::POPUP_SCHEDULES
-        .iter()
-        .filter(|definition| definition.slug == data.slug)
-        .map(|definition| definition.heading)
-        .collect();
-    let parsed: Value = serde_json::to_value(&data.writer_cells).unwrap_or(Value::Null);
-    for spec in crate::continuation::discover_schedules(&parsed) {
-        if registry
-            .iter()
-            .any(|heading| heading.eq_ignore_ascii_case(&spec.heading))
-        {
-            continue;
+    for table in ITEM_TABLES.iter().filter(|table| table.slug == data.slug) {
+        let columns = table.columns();
+        let count = added_rows(&columns);
+        if count > 0 {
+            tables.push(Table {
+                heading: table.heading.to_string(),
+                anchor: table.anchor.to_string(),
+                number: table.anchor.to_string(),
+                columns,
+                numbering: Numbering::Counting(table.last),
+                rows: count,
+                subtotal: Some(Subtotal::new(
+                    data,
+                    table.heading,
+                    table.summed,
+                    table.last,
+                    count,
+                    fields,
+                )),
+                parts: Vec::new(),
+            });
         }
-        let Some(last) = spec.columns.iter().map(|column| column.end_idx).max() else {
-            continue;
-        };
-        let first = spec
-            .columns
-            .iter()
-            .map(|column| column.start_idx)
-            .min()
-            .unwrap_or(1);
-        let columns: Vec<_> = spec
-            .columns
-            .iter()
-            .filter(|column| column.end_idx == last)
-            .map(|column| {
-                (
-                    format!("{}{last}", column.stem),
-                    AddedKey::new(format!("{}{{n}}", column.stem), last),
-                )
-            })
-            .collect();
+    }
+    for CaptionedTable {
+        heading,
+        first,
+        last,
+        columns,
+    } in captioned_tables(data)
+    {
         let count = added_rows(&columns);
         if count > 0 {
             let anchor = if first == 0 { last + 1 } else { last };
             let totalled = SUBTOTAL_TABLES
                 .iter()
-                .find(|(slug, part, ..)| data.slug == *slug && spec.heading.contains(part));
+                .find(|(slug, part, ..)| data.slug == *slug && heading.contains(part));
             let (label, numbering, subtotal) = match totalled {
                 // The rows go on from the anchor's row id under their line.
                 Some((_, _, label, stem)) => (
                     label.to_string(),
                     Numbering::Counting(anchor),
-                    Some(Subtotal::new(
-                        data,
-                        &spec.heading,
-                        stem,
-                        last,
-                        count,
-                        fields,
-                    )),
+                    Some(Subtotal::new(data, &heading, stem, last, count, fields)),
                 ),
                 None if COUNTING_TABLES
                     .iter()
-                    .any(|(slug, part)| data.slug == *slug && spec.heading.contains(part)) =>
+                    .any(|(slug, part)| data.slug == *slug && heading.contains(part)) =>
                 {
                     (anchor.to_string(), Numbering::Counting(anchor), None)
                 }
                 None => (anchor.to_string(), Numbering::Unnumbered, None),
             };
             tables.push(Table {
-                heading: spec.heading.clone(),
+                heading,
                 anchor: label,
                 number: anchor.to_string(),
                 columns,
@@ -607,6 +868,19 @@ fn text_extent(text: &TextData) -> (f64, f64) {
     )
 }
 
+/// A caption's extent for a cut to keep whole: what its letters cover. Its
+/// line's box runs past them above the capitals and, where no letter goes
+/// below the line, under it, and may hang over the row it stands in.
+fn ink_extent(text: &TextData) -> (f64, f64) {
+    let (y0, y1) = text_extent(text);
+    let line = y1 - y0;
+    let below = text.text.chars().any(|c| "gjpqyQ,;()[]{}|_/".contains(c));
+    (
+        y0 + line * 0.15,
+        y1 - line * if below { 0.03 } else { 0.18 },
+    )
+}
+
 /// Moves a rule down by `dy` page units. A rectangle keeps its page's matrix
 /// (lines of one matrix are joined where they meet) and moves within it.
 fn shift_rule(rule: &mut RuleData, dy: f64) {
@@ -634,6 +908,10 @@ fn shift_text(text: &mut TextData, dy: f64) {
 
 /// The room kept between an added row's number and the cell right of it.
 const NUMBER_PAD: f64 = 1.0;
+
+/// The white between an added row's number and the value after it in one
+/// cell, as the form's own rows leave.
+const VALUE_GAP: f64 = 2.5;
 
 /// The narrowest an added row's number is condensed to before its size goes
 /// down.
@@ -677,6 +955,95 @@ impl NumberFit {
         number.transform[0] *= self.condense;
         number.size = self.size;
     }
+}
+
+/// The room `number` has in its row, from its left edge: back to the line or
+/// cell edge left of it, and on to the next cell, box or value.
+fn number_room(number: &TextData, cells: &[CellData], rules: &[RuleData]) -> (f64, f64) {
+    let left = number.x + number.transform[4];
+    let (y0, y1) = text_extent(number);
+    let middle = f64::midpoint(y0, y1);
+    // A box drawn in the cell (1700's check boxes) bounds it too.
+    let drawn: Vec<(f64, f64)> = rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let (y0, y1) = rule_extent(rule);
+            let (x0, x1) = rect_across(rect);
+            (is_dark(&rect.fill) && x1 - x0 <= LINE_MAX && y0 < middle && y1 > middle)
+                .then_some((x0, x1))
+        })
+        .collect();
+    let before = cells
+        .iter()
+        .map(|cell| cell.x)
+        .chain(drawn.iter().map(|line| line.1))
+        .filter(|x| *x <= left)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let after = cells
+        .iter()
+        .map(|cell| cell.x)
+        .chain(drawn.iter().map(|line| line.0))
+        .filter(|x| *x > left + 1.0)
+        .fold(f64::INFINITY, f64::min);
+    (left - before - NUMBER_PAD, after - left - NUMBER_PAD)
+}
+
+/// How the numbers of rows that count on from their table's last row stay
+/// clear of the values beside them: a longer number (10 after 9) starts
+/// further left, as the forms' own do, and where that is not enough every
+/// number of the table is narrowed alike.
+struct CountedFit {
+    room: f64,
+    narrowed: Option<NumberFit>,
+}
+
+impl CountedFit {
+    fn of(anchor: &TextData, rows: usize, cells: &[CellData], rules: &[RuleData]) -> Self {
+        let (before, mut room) = number_room(anchor, cells, rules);
+        // A value printing right after the number, in the same cell.
+        let left = anchor.x + anchor.transform[4];
+        for cell in cells {
+            for input in &cell.inputs {
+                let start = cell.x + input.inset[3] - left;
+                if input.style.align == crate::TextAlign::Left && start > 1.0 {
+                    room = room.min(start);
+                }
+            }
+        }
+        let widest = (1..=rows)
+            .filter_map(|n| counted_ordinal(&anchor.text, n))
+            .map(|number| (number_width(anchor, &number), number))
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        let before = if before.is_finite() {
+            before.max(0.0)
+        } else {
+            0.0
+        };
+        Self {
+            room,
+            narrowed: widest
+                .and_then(|(_, number)| NumberFit::of(anchor, number.trim(), room + before)),
+        }
+    }
+
+    fn apply(&self, number: &mut TextData) {
+        if let Some(fit) = self.narrowed {
+            fit.apply(number);
+        }
+        let over = number_width(number, &number.text) - self.room;
+        if number.align == crate::TextAlign::Left && over > 0.0 && over.is_finite() {
+            number.transform[4] -= over;
+        }
+    }
+}
+
+/// The width of `number` set as `like` is.
+fn number_width(like: &TextData, number: &str) -> f64 {
+    crate::continuation::arimo_width_pt_weight(number.trim(), like.size, like.weight)
+        * like.transform[0]
 }
 
 fn shift_cell(cell: &mut CellData, dy: f64) {
@@ -733,8 +1100,9 @@ fn renamed_cell(cell: &CellData, suffix: &str, renamed: &mut BTreeMap<String, St
 }
 
 /// Joins the renamed cells of a page's header: each copied id prints the
-/// same key as its original, so it joins the original's join (a date or a
-/// derived join keeps one cell, so its copy stays blank).
+/// same key as its original, so it joins the original's join; a date or a
+/// derived value, whose join holds one set of cells, is joined once more on
+/// the copied ones.
 fn join_copies(data: &mut SheetData, renamed: &BTreeMap<String, String>) {
     let cells = &mut data.writer_cells;
     let id = |old: &String| renamed.get(old).cloned();
@@ -758,6 +1126,44 @@ fn join_copies(data: &mut SheetData, renamed: &BTreeMap<String, String>) {
         let ids: Vec<_> = join.html_ids.iter().filter_map(id).collect();
         join.html_ids.extend(ids);
     }
+    let dates: Vec<_> = cells
+        .date_joins
+        .iter()
+        .filter_map(|join| {
+            let mut copy = join.clone();
+            copy.mm_html_id = id(&join.mm_html_id)?;
+            copy.dd_html_id = join.dd_html_id.as_ref().and_then(id);
+            copy.yyyy_html_id = id(&join.yyyy_html_id)?;
+            // A sheet joins a date's key once: the copy has its own, which
+            // `copied_dates` gives the date's value.
+            let page = copy.mm_html_id.rsplit_once(LETTERED_ID)?.1;
+            copy.writer_key = format!("{}{LETTERED_ID}{page}", join.writer_key);
+            Some(copy)
+        })
+        .collect();
+    cells.date_joins.extend(dates);
+    let derived: Vec<_> = cells
+        .derived_joins
+        .iter()
+        .filter_map(|join| {
+            let mut copy = join.clone();
+            copy.html_id = id(&join.html_id)?;
+            Some(copy)
+        })
+        .collect();
+    cells.derived_joins.extend(derived);
+}
+
+/// The value of each date a lettered page's header repeats, by the copy's key.
+fn copied_dates(data: &SheetData, fields: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    data.writer_cells
+        .date_joins
+        .iter()
+        .filter_map(|join| {
+            let (source, _) = join.writer_key.rsplit_once(LETTERED_ID)?;
+            Some((join.writer_key.clone(), fields.get(source)?.clone()))
+        })
+        .collect()
 }
 
 fn copied_money(
@@ -855,6 +1261,22 @@ fn join_added_row(
         }
     }
     cells.xbox_joins.extend(xboxes);
+    // What the print drops or pads in the table's own row (2200-AN's
+    // preprinted "XG") it does in the added one.
+    let rewrites: Vec<_> = cells
+        .rewrites
+        .iter()
+        .filter_map(|rewrite| {
+            let mut copy = rewrite.clone();
+            copy.writer_key = rekey(&rewrite.writer_key)?;
+            Some(copy)
+        })
+        .collect();
+    for rewrite in rewrites {
+        if !cells.rewrites.contains(&rewrite) {
+            cells.rewrites.push(rewrite);
+        }
+    }
 }
 
 /// One row slice of a table on a page: where its anchor row sits.
@@ -1078,13 +1500,55 @@ fn grow_slice(
         .iter()
         .find(|text| text.text.trim() == table.anchor)
         .cloned();
+    // The cell of the row a caption stands in.
+    let holds = |cell: &CellData, text: &TextData| {
+        let (y0, y1) = text_extent(text);
+        let (left, middle) = (text.x + text.transform[4], f64::midpoint(y0, y1));
+        left >= cell.x - 0.5
+            && left < cell.x + cell.w
+            && middle >= cell.y
+            && middle <= cell.y + cell.h
+    };
     let note_room = matches!(table.numbering, Numbering::Dotted)
-        && row_cells.iter().any(|cell| {
-            cell.w >= 100.0
-                && cell.inputs.is_empty()
-                && cell.comb_slots.is_empty()
-                && cell_key(cell, keys).is_none()
+        && ordinal.as_ref().is_some_and(|ordinal| {
+            row_cells.iter().any(|cell| {
+                cell.w >= 100.0
+                    && cell.inputs.is_empty()
+                    && cell.comb_slots.is_empty()
+                    && cell_key(cell, keys).is_none()
+                    && holds(cell, ordinal)
+            })
         });
+    // A number standing right before its item's label (2550-Q's "42 Others
+    // (Specify)") has no room for the added row's longer one: the added rows
+    // print their number alone there, the label standing over them.
+    let label_words: BTreeSet<String> = ordinal
+        .as_ref()
+        .filter(|_| matches!(table.numbering, Numbering::Dotted))
+        .and_then(|ordinal| {
+            let cell = row_cells.iter().find(|cell| holds(cell, ordinal))?;
+            let words: Vec<&TextData> = row_texts
+                .iter()
+                .filter(|text| text.id != ordinal.id && holds(cell, text))
+                .filter(|text| text.text.chars().any(char::is_alphabetic))
+                .collect();
+            let widest = (1..=table.rows)
+                .filter_map(|n| table.number(n))
+                .map(|number| {
+                    crate::continuation::arimo_width_pt_weight(
+                        &number,
+                        ordinal.size,
+                        ordinal.weight,
+                    ) * ordinal.transform[0]
+                })
+                .fold(0.0, f64::max);
+            let end = ordinal.x + ordinal.transform[4] + widest + NUMBER_PAD;
+            words
+                .iter()
+                .any(|text| text.x + text.transform[4] < end)
+                .then(|| words.iter().map(|text| text.id.clone()).collect())
+        })
+        .unwrap_or_default();
     if let Some(subtotal) = &table.subtotal {
         subtotal_line(
             page,
@@ -1105,27 +1569,31 @@ fn grow_slice(
             let widest = (1..=table.rows)
                 .filter_map(|n| table.number(n))
                 .max_by(|a, b| width(a).total_cmp(&width(b)))?;
-            let left = anchor.x + anchor.transform[4];
-            let middle = f64::midpoint(text_extent(anchor).0, text_extent(anchor).1);
-            // A box drawn in the cell (1700's check boxes) bounds it too.
-            let drawn = row_rules.iter().filter_map(|rule| {
-                let RuleData::Rect(rect) = rule else {
-                    return None;
-                };
-                let (y0, y1) = rule_extent(rule);
-                let (x0, x1) = rect_across(rect);
-                (is_dark(&rect.fill) && x1 - x0 <= LINE_MAX && y0 < middle && y1 > middle)
-                    .then_some(x0)
-            });
-            let room = row_cells
-                .iter()
-                .map(|cell| cell.x)
-                .chain(drawn)
-                .filter(|x| *x > left + 1.0)
-                .fold(f64::INFINITY, f64::min)
-                - left
-                - NUMBER_PAD;
+            let (_, room) = number_room(anchor, &row_cells, &row_rules);
             NumberFit::of(anchor, &widest, room)
+        });
+    // A number standing in the cell of its row's own value (1702-MX's
+    // Schedule 6): the added rows' values start after their longer numbers,
+    // all at one place.
+    let value_start = ordinal
+        .as_ref()
+        .filter(|_| matches!(table.numbering, Numbering::Dotted))
+        .and_then(|ordinal| {
+            let cell = row_cells
+                .iter()
+                .find(|cell| !cell.inputs.is_empty() && holds(cell, ordinal))?;
+            let widest = (1..=table.rows)
+                .filter_map(|n| table.number(n))
+                .map(|number| {
+                    crate::continuation::arimo_width_pt_weight(
+                        &number,
+                        ordinal.size,
+                        ordinal.weight,
+                    ) * ordinal.transform[0]
+                })
+                .fold(0.0, f64::max);
+            let end = ordinal.x + ordinal.transform[4] + widest + VALUE_GAP;
+            Some((cell.id.clone(), end - cell.x))
         });
     // An unnumbered table's anchor row that prints one ordinal: its added
     // rows count on from it.
@@ -1140,6 +1608,10 @@ fn grow_slice(
             _ => None,
         }
     };
+    let counted_fit = counted
+        .as_ref()
+        .and_then(|id| row_texts.iter().find(|text| text.id == *id))
+        .map(|anchor| CountedFit::of(anchor, table.rows, &row_cells, &row_rules));
     for n in 1..=table.rows {
         let dy = lead + pitch * n as f64;
         let suffix = format!("{prefix}{n}");
@@ -1154,9 +1626,19 @@ fn grow_slice(
             page.rules.push(copy);
         }
         for text in &row_texts {
+            if label_words.contains(&text.id) {
+                continue;
+            }
             let mut copy = text.clone();
             copy.id = format!("{}{suffix}", text.id);
-            if text.text.trim() == table.anchor {
+            if counted.as_deref() == Some(text.id.as_str())
+                && let Some(number) = counted_ordinal(&text.text, n)
+            {
+                copy.text = number;
+                if let Some(fit) = &counted_fit {
+                    fit.apply(&mut copy);
+                }
+            } else if text.text.trim() == table.anchor {
                 let Some(number) = table.number(n) else {
                     continue;
                 };
@@ -1164,10 +1646,6 @@ fn grow_slice(
                 if let Some(fit) = number_fit {
                     fit.apply(&mut copy);
                 }
-            } else if counted.as_deref() == Some(text.id.as_str())
-                && let Some(number) = counted_ordinal(&text.text, n)
-            {
-                copy.text = number;
             }
             shift_text(&mut copy, dy);
             page.captions.push(copy);
@@ -1185,6 +1663,13 @@ fn grow_slice(
         let mut ids = BTreeMap::new();
         for cell in &row_cells {
             let mut copy = renamed_cell(cell, &suffix, &mut ids);
+            if let Some((_, start)) = value_start.as_ref().filter(|(id, _)| *id == cell.id) {
+                for input in &mut copy.inputs {
+                    if input.style.align == crate::TextAlign::Left {
+                        input.inset[3] = input.inset[3].max(*start);
+                    }
+                }
+            }
             let key = cell_key(cell, keys);
             copy.writer_key = match key.filter(|key| anchors.contains(key.as_str())) {
                 Some(key) if !cell.writer_key.is_empty() => table
@@ -1364,6 +1849,9 @@ struct GrownTable {
     /// The top of the table's last row, where its last two rows under the
     /// added ones stay together (1700's 5A and 5B).
     last_row: f64,
+    /// The captions of the label cells merged over its rows, each with how
+    /// far under the top of a page's first row it stands.
+    labels: Vec<(TextData, f64)>,
 }
 
 impl GrownTable {
@@ -1379,6 +1867,63 @@ impl GrownTable {
         let last = self.row_lines.last().copied().unwrap_or(self.end);
         y > last + 0.5 && y > self.last_row - 1.0 && y < self.end - 0.5
     }
+
+    /// Whether a cut at `y` parts the added rows from the label cells merged
+    /// over the rows above them.
+    fn parts_labels(&self, y: f64) -> bool {
+        let (first, last) = match self.row_lines.as_slice() {
+            [first, .., last] => (*first, *last),
+            _ => return false,
+        };
+        y >= first - 0.5 && y < last - 0.5
+    }
+}
+
+/// The captions of the label cells merged over the anchor row of `slice` and
+/// rows above it (2200-M's tax code XM060), each with how far under the top
+/// of the first row that a page carries on it stands: as in its own cell, or
+/// in the middle of the row where the cell holds it lower.
+fn group_labels(page: &FormPageData, slice: &Slice) -> Vec<(TextData, f64)> {
+    let mut labels = Vec::new();
+    for cell in &page.cells {
+        let merged = !cell.fillable()
+            && cell.y < slice.top - 1.0
+            && cell.y + cell.h > slice.bottom - 1.0
+            && slice.anchor_cells.iter().all(|&index| {
+                let anchor = &page.cells[index];
+                anchor.x >= cell.x + cell.w - 1.0 || anchor.x + anchor.w <= cell.x + 1.0
+            });
+        if !merged {
+            continue;
+        }
+        let texts: Vec<&TextData> = page
+            .captions
+            .iter()
+            .filter(|text| {
+                let (y0, y1) = text_extent(text);
+                let (across, down) = (caption_middle(text), (y0 + y1) / 2.0);
+                !text.text.trim().is_empty()
+                    && across > cell.x
+                    && across < cell.x + cell.w
+                    && down > cell.y
+                    && down < cell.y + cell.h
+            })
+            .collect();
+        let (first, last) = texts
+            .iter()
+            .map(|text| text_extent(text))
+            .fold((f64::INFINITY, 0.0_f64), |(first, last), (y0, y1)| {
+                (first.min(y0), last.max(y1))
+            });
+        let middle = ((slice.pitch() - (last - first)) / 2.0).max(0.0);
+        let under = (first - cell.y).min(middle);
+        labels.extend(
+            texts
+                .into_iter()
+                .map(|text| (text.clone(), text_extent(text).0 - first + under)),
+        );
+    }
+    labels
 }
 
 /// How far down a page's own items reach.
@@ -1394,14 +1939,15 @@ fn content_bottom(page: &FormPageData) -> f64 {
 }
 
 /// The page's header: everything above `bottom`, with new ids, the page label
-/// turned into `label` and, unless overflow pages print it, no barcode image.
+/// continued by `letters` and, unless overflow pages print it, no barcode
+/// image; with it the label it prints ("Page 2-A").
 fn header_copy(
     page: &FormPageData,
     bottom: f64,
     (page_number, letters): (usize, &str),
     suffix: &str,
     renamed: &mut BTreeMap<String, String>,
-) -> (Vec<RuleData>, Vec<TextData>, Vec<CellData>) {
+) -> (Vec<RuleData>, Vec<TextData>, Vec<CellData>, Option<String>) {
     // A line running on past the header (the page's frame) keeps its part
     // beside the header.
     let rules = page
@@ -1419,7 +1965,7 @@ fn header_copy(
             }
         })
         .collect();
-    let mut labelled = false;
+    let mut printed_label = None;
     let mut texts: Vec<TextData> = page
         .captions
         .iter()
@@ -1427,16 +1973,16 @@ fn header_copy(
         .map(|text| {
             let mut copy = text.clone();
             copy.id = format!("{}{suffix}", text.id);
-            if let Some(label) = relabel(&copy.text, letters) {
-                copy.text = label;
-                labelled = true;
+            if let Some((text, label)) = relabel(&copy.text, letters) {
+                copy.text = text;
+                printed_label.get_or_insert(label);
             }
             copy
         })
         .collect();
     // A page that prints no page number gets one, on the line under its
     // edition ("January 2010 (ENCS)").
-    if !labelled
+    if printed_label.is_none()
         && let Some(edition) = texts
             .iter()
             .filter(|text| text.text.contains("(ENCS)"))
@@ -1445,6 +1991,7 @@ fn header_copy(
         let mut label = edition.clone();
         label.id = format!("{}-page", edition.id);
         label.text = format!("Page {page_number}-{letters}");
+        printed_label = Some(label.text.clone());
         shift_text(&mut label, edition.line_height.max(edition.size));
         texts.push(label);
     }
@@ -1454,7 +2001,7 @@ fn header_copy(
         .filter(|cell| cell.y < bottom - 1.0)
         .map(|cell| renamed_cell(cell, suffix, renamed))
         .collect();
-    (rules, texts, cells)
+    (rules, texts, cells, printed_label)
 }
 
 /// How far apart two rows of a table may stand (a label row such as `Add:
@@ -1763,7 +2310,7 @@ fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f
 /// pages right after it, each with the page's header and, where a table is
 /// cut, its column heading. `grown_tables` holds each grown table's column
 /// heading on `source` (the page before it grew) and its rows' extent on the
-/// grown page.
+/// grown page. Returns the new pages' labels, in order.
 #[allow(clippy::too_many_arguments)]
 fn paginate(
     data: &mut SheetData,
@@ -1774,7 +2321,8 @@ fn paginate(
     mut grown_tables: Vec<GrownTable>,
     footer: Option<f64>,
     page_number: usize,
-) {
+) -> Vec<String> {
+    let mut page_labels = Vec::new();
     // The page's notes under its last full-width line stay on it, under
     // what it keeps.
     let footer_texts: Vec<TextData> = match footer {
@@ -1824,7 +2372,7 @@ fn paginate(
             .cells
             .iter()
             .map(|cell| (cell.y, cell.y + cell.h))
-            .chain(page.captions.iter().map(text_extent))
+            .chain(page.captions.iter().map(ink_extent))
             .chain(
                 page.rules
                     .iter()
@@ -1868,18 +2416,28 @@ fn paginate(
             .filter(|section| added.is_none_or(|added| *section >= added - 0.5))
             .or(row)
             .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)))
-            .unwrap_or(limit);
+            .unwrap_or_else(|| {
+                // Tests name the page; a printed form is cut at its end.
+                let tolerated = !cfg!(test);
+                assert!(
+                    tolerated,
+                    "{} page {page_number}: no place to cut above {limit}",
+                    data.slug
+                );
+                limit
+            });
 
-        let suffix = format!("@{}", overflow + 1);
+        let suffix = format!("{LETTERED_ID}{}", overflow + 1);
         let letters = overflow_letters(overflow);
         let mut renamed = BTreeMap::new();
-        let (mut rules, mut texts, mut cells) = header_copy(
+        let (mut rules, mut texts, mut cells, label) = header_copy(
             source,
             header_bottom,
             (page_number, &letters),
             &suffix,
             &mut renamed,
         );
+        page_labels.extend(label);
         // Below the header and every line of it (its bottom border runs a
         // little under the header's own bottom): where the page's first frame
         // under the header starts, when one starts right there, so the pair
@@ -2033,6 +2591,18 @@ fn paginate(
                 }
             }
         }
+        // Rows moved off the label cell of their group carry its label on.
+        for (label, under) in grown_tables
+            .iter()
+            .filter(|table| table.parts_labels(cut))
+            .flat_map(|table| &table.labels)
+        {
+            let mut copy = label.clone();
+            copy.id = format!("{}{suffix}-label", label.id);
+            let dy = top + under - text_extent(label).0;
+            shift_text(&mut copy, dy);
+            texts.push(copy);
+        }
         floor = top + 1.0;
         for table in &mut grown_tables {
             table.moved(|y| {
@@ -2136,8 +2706,10 @@ fn paginate(
         overflow += 1;
     }
     let page = &mut data.papers[paper_index].pages[page_index];
+    // A page that is not cut keeps its notes where they moved to, or as far
+    // down as the page runs.
     let dy = if overflow == 0 {
-        0.0
+        (limit - footer_top - footer_height).min(0.0)
     } else {
         content_bottom(page) + 1.0 - footer_top
     };
@@ -2146,6 +2718,7 @@ fn paginate(
             shift_text(&mut text, dy);
             text
         }));
+    page_labels
 }
 
 /// The page-space extent across of a rectangle.
@@ -2423,7 +2996,6 @@ fn renumber_copies(papers: &mut [SheetPaperData]) {
     }
 }
 
-/// Renumbers every Rule 6 layout after pages were added.
 /// The Rule 6 band kind that takes what a page grows by.
 const TRAILING_SPACE: &str = "trailing_space";
 
@@ -2513,6 +3085,7 @@ fn split_rule6(
     )
 }
 
+/// Renumbers every Rule 6 layout after pages were added.
 fn renumber_rule6(papers: &mut [SheetPaperData]) {
     let mut sequence = 0u32;
     for page in papers.iter_mut().flat_map(|paper| paper.pages.iter_mut()) {
@@ -2544,6 +3117,7 @@ pub(crate) fn grow_sheet(
     let mut grown = data.clone();
     let mut headings = BTreeSet::new();
     let mut totals = BTreeMap::new();
+    let mut page_labels = Vec::new();
     let mut form_pages_before = 0;
     for paper_index in 0..grown.papers.len() {
         let mut page_index = 0;
@@ -2593,6 +3167,7 @@ pub(crate) fn grow_sheet(
                     } else {
                         f64::INFINITY
                     },
+                    labels: group_labels(&source, slice),
                 });
                 let added: Vec<_> = renamed.drain(before..).collect();
                 for (ids, n) in added {
@@ -2628,7 +3203,7 @@ pub(crate) fn grow_sheet(
                 .map(|slice| slice.grown(tables[slice.table].rows))
                 .sum();
             let footer = footer_line(&source).map(|line| line + grow);
-            paginate(
+            page_labels.extend(paginate(
                 &mut grown,
                 paper_index,
                 page_index,
@@ -2637,17 +3212,20 @@ pub(crate) fn grow_sheet(
                 extents,
                 footer,
                 page_number,
-            );
+            ));
             page_index += grown.papers[paper_index].pages.len() - page_count + 1;
         }
         form_pages_before += source_pages;
     }
     renumber_rule6(&mut grown.papers);
     renumber_copies(&mut grown.papers);
+    let mut values = copied_dates(&grown, fields);
+    values.extend(totals);
     Some(GrownSheet {
         data: grown,
         headings,
-        fields: totals,
+        fields: values,
+        page_labels,
     })
 }
 
@@ -2662,8 +3240,11 @@ mod tests {
         assert_eq!(overflow_letters(25), "Z");
         assert_eq!(overflow_letters(26), "AA");
         assert_eq!(
-            relabel("BIR Form 2550M - February 2007 (ENCS)   Page 2", "A").as_deref(),
-            Some("BIR Form 2550M - February 2007 (ENCS)   Page 2-A")
+            relabel("BIR Form 2550M - February 2007 (ENCS)   Page 2", "A"),
+            Some((
+                "BIR Form 2550M - February 2007 (ENCS)   Page 2-A".to_owned(),
+                "Page 2-A".to_owned()
+            ))
         );
         assert_eq!(relabel("Page", "A"), None);
     }

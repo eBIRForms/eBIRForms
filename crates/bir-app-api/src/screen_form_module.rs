@@ -9294,6 +9294,8 @@ mod tests {
     mod added_rows;
     // The lettered pages the added rows print on, told under the count box.
     mod extra_pages;
+    // Every value filed for an added row is on the paper, on every form.
+    mod added_rows_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;

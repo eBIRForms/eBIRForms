@@ -293,8 +293,8 @@ const FORM_1702EX_SCHEDULE_3_ITEM_8: &[(&str, &str)] = &[
     ),
 ];
 
-/// 1702-MX Schedule 6 prints the description and legal basis of its rows;
-/// the sheet keys no amount cell in rows 1 to 4.
+/// 1702-MX Schedule 6 prints its rows' description, legal basis and four
+/// amounts.
 const FORM_1702MX_SCHEDULE_6: &[(&str, &str)] = &[
     (
         "frm1702MX:txtPg3Sc6I4description",
@@ -336,6 +336,154 @@ const FORM_1702RT_SCHEDULE_V_ITEM_6: &[(&str, &str)] = &[
 const FORM_1702RT_SCHEDULE_V_ITEM_8: &[(&str, &str)] = &[
     ("frm1702RT:txtPg4Sc5I8C1", "frm1702RT:txtPg4Sc5I8.{n}C1"),
     ("frm1702RT:txtPg4Sc5I8C2", "frm1702RT:txtPg4Sc5I8.{n}C2"),
+];
+
+/// 2552 Part V's popup (its rows 5.1, 5.2, … from the fifth on): the row's
+/// columns (a) to (c) in the schedule's upper half, (d) to (h) in its lower.
+const FORM_2552_SCHEDULE_1: &[(&str, &str)] = &[
+    (
+        "frm2552:txtPg2Pt5Sch1Date5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col1",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1Seller5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col2",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1Buyer5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col3",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1Corp5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col4",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1NumShares5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col5",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1TaxBase5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col6",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1TaxRate5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col7",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch1TaxDue5",
+        "frm2552:txtPg2Pt5Sch1_{n}Col8",
+    ),
+];
+
+const FORM_2552_SCHEDULE_2: &[(&str, &str)] = &[
+    (
+        "frm2552:txtPg2Pt5Sch2Date5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col1",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2Seller5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col2",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2Buyer5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col3",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2Corp5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col4",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2NumShares5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col5",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2TaxBase5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col6",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2TaxRate5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col7",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch2TaxDue5",
+        "frm2552:txtPg2Pt5Sch2_{n}Col8",
+    ),
+];
+
+const FORM_2552_SCHEDULE_3: &[(&str, &str)] = &[
+    (
+        "frm2552:txtPg2Pt5Sch3Date5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col1",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3Seller5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col2",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3Buyer5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col3",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3Corp5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col4",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3NumShares5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col5",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3TaxBase5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col6",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3TaxRate5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col7",
+    ),
+    (
+        "frm2552:txtPg2Pt5Sch3TaxDue5",
+        "frm2552:txtPg2Pt5Sch3_{n}Col8",
+    ),
+];
+
+/// 2550-Q's "Others (Specify)" items: their popup's rows print from the
+/// print map's keys (bir-core `Form2550QDraft::to_print_field_map`), counted
+/// from 1.
+const FORM_2550Q_ITEM_19: &[(&str, &str)] = &[
+    (
+        "frm2550qv2024:addSpecifyNo19",
+        "derived:item19_{n}_description",
+    ),
+    (
+        "frm2550qv2024:otherCreditsNo19",
+        "derived:item19_{n}_amount",
+    ),
+];
+
+const FORM_2550Q_ITEM_42: &[(&str, &str)] = &[
+    (
+        "frm2550qv2024:addSpecifyNo42",
+        "derived:item42_{n}_description",
+    ),
+    ("frm2550qv2024:otherSpecify42", "derived:item42_{n}_amount"),
+];
+
+/// The popup files a row's purchases (column A) only: its input tax (column
+/// B) has no value to print.
+const FORM_2550Q_ITEM_47: &[(&str, &str)] = &[
+    (
+        "frm2550qv2024:addSpecifyNo47",
+        "derived:item47_{n}_description",
+    ),
+    ("frm2550qv2024:otherSpecify47", "derived:item47_{n}_amount"),
+    ("otherSpecify47B", "derived:item47_{n}_input_tax"),
+];
+
+const FORM_2550Q_ITEM_56: &[(&str, &str)] = &[
+    (
+        "frm2550qv2024:addSpecifyNo56",
+        "derived:item56_{n}_description",
+    ),
+    ("frm2550qv2024:otherSpecify56", "derived:item56_{n}_amount"),
 ];
 
 /// A form popup's table, printed only: `(form, sheet, heading, printed rows,
@@ -557,6 +705,69 @@ pub const ADDED_ROWS: &[AddedRows] = &[
         "8",
         FORM_1702RT_SCHEDULE_V_ITEM_8,
     ),
+    popup(
+        "2552",
+        "2552-2018",
+        "Part V Schedule 1",
+        5,
+        "5",
+        "5",
+        FORM_2552_SCHEDULE_1,
+    ),
+    popup(
+        "2552",
+        "2552-2018",
+        "Part V Schedule 2",
+        5,
+        "5",
+        "5",
+        FORM_2552_SCHEDULE_2,
+    ),
+    popup(
+        "2552",
+        "2552-2018",
+        "Part V Schedule 3",
+        5,
+        "5",
+        "5",
+        FORM_2552_SCHEDULE_3,
+    ),
+    popup(
+        "2550Q",
+        "2550q-2024",
+        "Item 19",
+        1,
+        "19",
+        "19",
+        FORM_2550Q_ITEM_19,
+    ),
+    popup(
+        "2550Q",
+        "2550q-2024",
+        "Item 42",
+        1,
+        "42",
+        "42",
+        FORM_2550Q_ITEM_42,
+    ),
+    popup(
+        "2550Q",
+        "2550q-2024",
+        "Item 47",
+        1,
+        "47",
+        "47",
+        FORM_2550Q_ITEM_47,
+    ),
+    popup(
+        "2550Q",
+        "2550q-2024",
+        "Item 56",
+        1,
+        "56",
+        "56",
+        FORM_2550Q_ITEM_56,
+    ),
 ];
 
 #[cfg(test)]
@@ -632,10 +843,19 @@ mod tests {
     #[test]
     fn every_registry_column_is_an_added_row_box() {
         for rows in ADDED_ROWS {
-            let entry = POPUP_SCHEDULES
+            let Some(entry) = POPUP_SCHEDULES
                 .iter()
                 .find(|entry| entry.slug == rows.slug && entry.heading == rows.heading)
-                .unwrap_or_else(|| panic!("{} {}: no registry entry", rows.slug, rows.heading));
+            else {
+                // 2552's and 2550-Q's popups never printed on an extra sheet.
+                assert!(
+                    matches!(rows.slug, "2552-2018" | "2550q-2024"),
+                    "{} {}: no registry entry",
+                    rows.slug,
+                    rows.heading
+                );
+                continue;
+            };
             assert_eq!(
                 entry.printed_capacity, rows.printed_rows,
                 "{} {}",
