@@ -456,7 +456,7 @@ fn fields(xml: &str) -> Fields {
         .skip(1)
         .filter_map(|chunk| {
             let (key, rest) = chunk.split("</div>").next()?.split_once('=')?;
-            // A few fields have no form before their name; the server skips them.
+            // A few fields have no form before their name. They are not part of this check.
             key.split_once(':')?;
             let value = rest.strip_suffix(&format!("{key}=")).unwrap_or(rest);
             Some((key.to_owned(), value.trim().to_owned()))
@@ -528,11 +528,15 @@ fn period(form: &Form, fields: &Fields) -> Result<String, String> {
                 }
             }
             Title(name) => {
-                let title = value(fields, name)?;
-                if title.is_empty() {
-                    return Err(format!("no title number in {name}"));
+                let title = value(fields, name)?.replace('-', "").to_ascii_uppercase();
+                if !(1..=20).contains(&title.len())
+                    || !title.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                {
+                    return Err(format!(
+                        "{name} is not 1 to 20 letters or digits: {title:?}"
+                    ));
                 }
-                format!("_{}", title.replace('-', "").to_ascii_uppercase())
+                format!("_{title}")
             }
         };
     }
@@ -589,19 +593,11 @@ fn read(file_name: &str, fields: &Fields) -> Result<(), String> {
         Tail::TaxType => rest.strip_prefix("WB").or_else(|| rest.strip_prefix("WF")),
     }
     .ok_or_else(|| format!("the name ends {rest:?} after {period}"))?;
-    if rest.is_empty() {
-        return Ok(());
+    // Nothing follows: an amended return keeps the name of the first one.
+    if !rest.is_empty() {
+        return Err(format!("the name has {rest:?} after the period {period}"));
     }
-    if !rest.starts_with('V') {
-        return Err(format!("the fields spell the period {period}"));
-    }
-    match form.amended {
-        Some(name) if value(fields, name)? == "true" => Ok(()),
-        _ => Err(format!(
-            "{:?} is not ticked on an amended return",
-            form.amended
-        )),
-    }
+    Ok(())
 }
 
 /// One return: its file name, what was changed in the sample, its fields.
@@ -715,7 +711,7 @@ fn changes(code: &str, seed: &Value) -> Vec<(String, Change)> {
         }
     }
     if seed.get("tct_number").is_some() {
-        for title in ["T-1234567890", "TCT-12345678901234", "2025Q1", "T-0001V1"] {
+        for title in ["T-1234567890", "abcdefghij1234567890", "2025Q1", "T-0001V1"] {
             out.push((
                 format!("title={title}"),
                 Box::new(move |value| value["tct_number"] = title.into()),
@@ -930,4 +926,40 @@ fn a_field_under_another_name_is_noticed_on_every_form() {
             );
         }
     }
+}
+
+/// A title number the server does not take in a file name is refused by the
+/// form's own check, on the box, before anything is sent.
+#[test]
+fn a_title_number_the_server_refuses_is_refused_by_the_form() {
+    fn refused<F: QueueableForm>(value: Value) -> bool {
+        let mut draft = serde_json::from_value::<F>(value).expect("a draft");
+        draft.compute();
+        draft
+            .validate()
+            .iter()
+            .any(|(field, _)| field == "tct_number")
+    }
+    let mut forms = 0;
+    for (name, seeds) in super::agent_seeds() {
+        if seeds[0].get("tct_number").is_none() {
+            continue;
+        }
+        forms += 1;
+        let kind = QueueableKind::from_form_code(&name.to_ascii_uppercase()).expect("a kind");
+        for (title, takes) in [
+            ("ABCDEFGHIJ1234567890", true),
+            ("ABCDEFGHIJ12345678901", false),
+            ("", false),
+            ("T 123", false),
+            ("T/123", false),
+            ("T_123", false),
+        ] {
+            let mut value = seeds[0].clone();
+            value["tct_number"] = title.into();
+            let refused = bir_core::with_queueable_kind!(kind, F => refused::<F>(value));
+            assert_eq!(refused, !takes, "{name}: title {title:?}");
+        }
+    }
+    assert_eq!(forms, 2, "1606 and 1706 name a title");
 }
