@@ -2,6 +2,7 @@
 // What a test asks for goes in `open(entry, { host: { params } })`:
 //   demo   default true: create the demo taxpayer; false: an empty database
 //   years  default true: give her the current tax year with 1601C and 2551Q; false: no tax year yet
+//   forms  the forms she files that year, instead of those two
 //   branch true: add a second branch (00001, Cebu branch)       second true: add a second taxpayer (generated: Sample Trading Corp)
 //   theme  the stored theme setting before the app starts ("Dark")
 //   start  the dev route ("view=library;theme=dark")             poll true: run the polls
@@ -19,6 +20,7 @@ import { store } from "./shell/store";
 interface Params {
   demo?: boolean;
   years?: boolean;
+  forms?: string[];
   branch?: boolean;
   second?: boolean;
   theme?: string;
@@ -43,7 +45,7 @@ function seed(p: Params) {
   if (p.years !== false && bir.list_tax_years(head.tin).length === 0) {
     const year = new Date().getFullYear();
     bir.add_tax_year(head.tin, year, false);
-    bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
+    bir.set_yearly_forms(head.tin, year, p.forms ?? ["1601C", "2551Q"]);
   }
   if (p.branch && !taxpayer.branches.some((b) => b.code === "00001")) bir.create_branch(taxpayer.tin_root, { branch_code: "00001", name: "Cebu branch" });
   if (p.second && !bir.list_taxpayers().some((t) => t.tin_root === "000111225")) {

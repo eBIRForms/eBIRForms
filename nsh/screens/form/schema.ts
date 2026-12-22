@@ -314,6 +314,9 @@ export function profileDiffersNote(differs: string[]): string {
 export const SAMPLE_NOTE =
   "A sample from the Form library. Set its period and it becomes your return for that period, saved as you type; if that period already has a return, you choose what to do with it. Save as return asks for the period. New return (the + button or Cmd/Ctrl+N) starts a blank one.";
 
+/** The same note on a form New return opened that asks for its own period. */
+export const NEW_RETURN_NOTE = "Set this return's period and it is saved as you type. If that period already has a return, you choose what to do with it.";
+
 /** A sample's period parts in the period dialog, labelled. */
 export const PERIOD_PART_LABELS: Record<string, string> = {
   year: "Year (YYYY)",

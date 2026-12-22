@@ -858,6 +858,42 @@ const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 12] = [
     ),
 ];
 
+/// The boxes a 1702RT (Add more...) alert is about: the named box of the row
+/// it reads ("Page 4 Item 8.2 Amount ..."), else the item's own line. Page 4
+/// prints an item 8 in two schedules, so the number alone never places it.
+pub(super) fn popup_row_keys(
+    kind: AgentFormKind,
+    field: &str,
+    message: &str,
+    on_screen: &BTreeSet<String>,
+) -> Vec<String> {
+    let Some(modal) = field.strip_prefix("more_rows.").and_then(|row_name| {
+        FORM_1702RT_MODALS
+            .into_iter()
+            .find(|modal| kind.form_code() == "1702RT" && modal.row_name() == row_name)
+    }) else {
+        return Vec::new();
+    };
+    let amount = if modal.has_legal_basis() { 3 } else { 2 };
+    let numbered = format!("Page {} Item {}.", modal.page(), modal.item());
+    let row = message.strip_prefix(&numbered).and_then(|rest| {
+        let (n, what) = rest.split_once(' ')?;
+        let column = match what {
+            what if what.starts_with("Description") => 1,
+            what if what.starts_with("Legal Basis") => 2,
+            _ => amount,
+        };
+        Some(format!("frm1702RT:{}.{n}C{column}", modal.row_name()))
+    });
+    if let Some(key) = row.filter(|key| on_screen.contains(key)) {
+        return vec![key];
+    }
+    (1..=amount)
+        .map(|column| format!("frm1702RT:{}C{column}", modal.row_name()))
+        .filter(|key| on_screen.contains(key))
+        .collect()
+}
+
 /// Each message the form's validation gives, with an item number the
 /// printed sheet does not give that item reworded to the printed one.
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
