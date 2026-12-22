@@ -24,6 +24,7 @@ use gpui_agent::{AgentHost, DispatchResult, PROTOCOL_VERSION};
 use serde_json::{Map, Value, json};
 
 use super::{APP, database_kind, tree_from_debug};
+use crate::screen_form_module::added_rows;
 
 /// Commands waiting for `bir.agent_take`.
 #[derive(Clone)]
@@ -117,6 +118,8 @@ struct OpenForm {
     /// (Cancel, or leaving the question), the next settle forgets exactly
     /// those reports; they described a clearing that never happened.
     awaiting_before: Option<Value>,
+    /// The boxes the held fill writes: an entry it changed is still that one.
+    awaiting_fields: Map<String, Value>,
     awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
 }
 
@@ -751,6 +754,7 @@ impl Session {
             dirty: false,
             awaiting: false,
             awaiting_before: None,
+            awaiting_fields: Map::new(),
             awaiting_clearances: None,
         });
         self.commands
@@ -779,7 +783,8 @@ impl Session {
             .as_ref()
             .ok_or("open a form first (bir_form_open)")?;
         let def = open.kind.definition();
-        let map = agent::field_map(open.kind, &open.draft)?;
+        let mut map = agent::field_map(open.kind, &open.draft)?;
+        added_rows::values(open.kind, &open.draft, &mut map);
         let mut boxes: Vec<Value> = def
             .fillable()
             .map(|entry| {
@@ -841,6 +846,13 @@ impl Session {
             {
                 crate::screen_form_module::forget_inline_clearances(Some(id), generation, &gates);
             }
+            added_rows::carry_sources(
+                kind,
+                &open.draft,
+                &draft,
+                &std::mem::take(&mut open.awaiting_fields),
+                &mut open.sources,
+            );
             open.draft = draft;
         }
         Ok(())
@@ -865,6 +877,10 @@ impl Session {
         let no_key_written = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
             .is_some_and(|spec| fields.contains_key(spec.no_key));
         let source = fill_source(args, &fields, kind, &draft)?;
+        // An item's line and its added rows' row 1 are one entry, written once.
+        let asked = fields;
+        let joined = added_rows::joined(kind, &draft, &asked);
+        let fields = joined.fields.clone();
         let db = self.lock_db()?;
         let profile = load_profile(&db, &tin, year)?;
         let from_profile = profile_context(&db, kind, &profile, year, period)?;
@@ -873,13 +889,21 @@ impl Session {
         let mut refused = Map::new();
         let (forgot, kept_answers) = forget_unanswered(kind, &mut draft, args, &fields)?;
         refused.extend(kept_answers);
+        refused.extend(joined.refused.clone());
         let mut chosen = BTreeMap::new();
         let mut pending: Vec<(String, Value)> = Vec::new();
-        for (key, value) in &fields {
-            if sources
+        // What the filer typed on the line is theirs in row 1 too.
+        let typed_by_the_filer = |key: &String| {
+            sources
                 .get(key)
                 .is_some_and(|kept_source| kept_source == "user")
-                && source != "user"
+        };
+        for (key, value) in &fields {
+            if source != "user"
+                && (typed_by_the_filer(key)
+                    || added_rows::same_entry_boxes(kind, &draft, key)
+                        .iter()
+                        .any(typed_by_the_filer))
             {
                 kept.push(key.clone());
                 continue;
@@ -893,6 +917,9 @@ impl Session {
         if kind.form_code() == "1701MS" {
             pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        // Rows join an item's line as they do on the page (added_rows.rs).
+        let written: Vec<String> = pending.iter().map(|(key, _)| key.clone()).collect();
+        added_rows::before_writes(kind, &mut draft, written.iter());
         // Enforce the form page's gates (`screen_form_module::page_gate_refusal`)
         // using the same reviewed reason a person sees. Defer gated keys until
         // earlier/sibling answers in the same call have been applied and computed
@@ -953,8 +980,10 @@ impl Session {
                 closes_previous_payment,
             );
         }
+        added_rows::after_writes(kind, &before, &mut draft);
         agent::compute(kind, &mut draft)?;
-        let map = agent::field_map(kind, &draft)?;
+        let mut map = agent::field_map(kind, &draft)?;
+        added_rows::values(kind, &draft, &mut map);
         let not_shown = not_shown(def, &fields, &filled, &chosen, &map);
         let mut edits = Map::new();
         // A fill that removes what the filer typed is the filer's to approve:
@@ -1012,7 +1041,12 @@ impl Session {
                 if not_shown.iter().any(|hidden| hidden == key) {
                     continue;
                 }
-                edits.insert(key.clone(), Value::String(def.box_value(key, &map)));
+                // Words as the call gave them, not in the upload's capitals:
+                // the window stores what it is sent.
+                let shown = def.box_value(key, &map);
+                let given = fields.get(key).and_then(Value::as_str).map(str::trim);
+                let words = given.filter(|given| given.to_uppercase() == shown);
+                edits.insert(key.clone(), json!(words.unwrap_or(&shown)));
             }
         }
         drop(db);
@@ -1020,16 +1054,22 @@ impl Session {
             if asks.is_some() {
                 open.awaiting = true;
                 open.awaiting_before = Some(before.clone());
+                open.awaiting_fields = fields.clone();
                 open.awaiting_clearances = awaiting_clearances.clone();
             } else {
                 open.awaiting = false;
                 open.awaiting_before = None;
+                open.awaiting_fields = Map::new();
                 open.awaiting_clearances = None;
-                open.draft = draft;
-                open.dirty |= !filled.is_empty() || !forgot.is_empty();
+                added_rows::carry_sources(kind, &before, &draft, &fields, &mut open.sources);
                 for key in &filled {
+                    for shown in added_rows::same_entry_boxes(kind, &draft, key) {
+                        open.sources.insert(shown, source.clone());
+                    }
                     open.sources.insert(key.clone(), source.clone());
                 }
+                open.draft = draft;
+                open.dirty |= !filled.is_empty() || !forgot.is_empty();
             }
         }
         // The window holds its own copy of the return and saves all of it: the
@@ -1051,6 +1091,13 @@ impl Session {
                 "approval required: {message} Nothing was stored; the window asks the filer. Continue stores the fill, Cancel keeps the return. Read the return again with form.fields."
             ));
         }
+        // The answer names the boxes the call named.
+        let (filled, kept, not_shown) = (
+            joined.applied(&asked, &filled),
+            joined.named(&asked, &kept),
+            joined.named(&asked, &not_shown),
+        );
+        let refused = joined.named_reasons(&asked, refused);
         let mut result = json!({
             "form": kind.form_code(),
             "source": source,
@@ -1270,10 +1317,15 @@ impl Session {
         refused.extend(kept_answers);
         let def = kind.definition();
         let mut chosen = BTreeMap::new();
+        let asked = fields;
+        let joined = added_rows::joined(kind, &draft, &asked);
+        let fields = joined.fields.clone();
+        refused.extend(joined.refused.clone());
         let mut ordered: Vec<(&String, &Value)> = fields.iter().collect();
         if kind.form_code() == "1701MS" {
             ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        added_rows::before_writes(kind, &mut draft, fields.keys());
         for (key, value) in ordered {
             match agent::fill(kind, &mut draft, key, value, Some(&from_profile)) {
                 Ok(()) => {
@@ -1296,10 +1348,12 @@ impl Session {
                 closes_previous_payment,
             );
         }
+        added_rows::after_writes(kind, &before, &mut draft);
         agent::compute(kind, &mut draft)?;
         let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         let question = queue_question(kind, &*self.lock_db()?, &draft)?;
-        let map = agent::field_map(kind, &draft)?;
+        let mut map = agent::field_map(kind, &draft)?;
+        added_rows::values(kind, &draft, &mut map);
         let computed: Map<String, Value> = def
             .boxes
             .iter()
@@ -1310,6 +1364,12 @@ impl Session {
             })
             .collect();
         let discarded = discarded(def, &fields, &applied, &chosen, &map);
+        // The answer names the boxes the call named.
+        let (applied, discarded) = (
+            joined.applied(&asked, &applied),
+            joined.named(&asked, &discarded),
+        );
+        let refused = joined.named_reasons(&asked, refused);
         let ok = errors.is_empty() && refused.is_empty() && discarded.is_empty();
         if strict && !ok {
             let mut problems: Vec<String> = refused
@@ -5326,6 +5386,253 @@ mod tests {
         .unwrap();
         let filled = call(&mut alone, "form.fill", json!({"fields": {}, "ask": ask})).unwrap();
         assert!(filled.get("awaiting_approval").is_none(), "{filled}");
+    }
+
+    /// The assistant's rows join an item's line as the page's do: one row is
+    /// the line, a second makes the line their total, and a line the filer
+    /// typed is not the assistant's to change through row 1.
+    #[test]
+    fn an_assistants_added_rows_are_one_list_with_the_items_line() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1702RT", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        let key = |name: &str| format!("frm1702RT:txtPg2Pt4I54{name}");
+        let filled = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C1"): "Rent", key(".1C2"): "900"}}),
+        )
+        .unwrap();
+        assert!(filled.get("not_shown").is_none(), "{filled}");
+        let rows = |session: &Session| {
+            session.open.as_ref().unwrap().draft["more_rows"]["item_54"]
+                .as_array()
+                .map_or(0, Vec::len)
+        };
+        assert_eq!(rows(&session), 0);
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        for name in ["C1", ".1C1"] {
+            assert_eq!(read(&fields, &key(name)).to_uppercase(), "RENT", "{name}");
+        }
+        session
+            .open
+            .as_mut()
+            .unwrap()
+            .sources
+            .insert(key("C2"), "user".to_string());
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C2"): "950"}}),
+        )
+        .unwrap();
+        assert_eq!(kept["kept_user_boxes"], json!([key(".1C2")]));
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".2C1"): "Freight", key(".2C2"): "100"}}),
+        )
+        .unwrap();
+        assert_eq!(rows(&session), 2);
+        // The line's amount is the filer's still, now in row 1.
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C2"): "950"}}),
+        )
+        .unwrap();
+        assert_eq!(kept["kept_user_boxes"], json!([key(".1C2")]));
+        let sources = &session.open.as_ref().unwrap().sources;
+        assert_eq!(sources.get(&key("C2")), None, "the line reads its rows");
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, &key("C1")), "OTHERS");
+        assert_eq!(
+            agent::parse_amount(&read(&fields, &key("C2"))),
+            Some(1000.0)
+        );
+    }
+
+    /// 1702RT's item 54 open for a fill, nothing in it, and its box keys.
+    fn item_54() -> (Session, impl Fn(&str) -> String) {
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1702RT", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        while session.commands.pop().is_some() {}
+        (session, |name: &str| {
+            format!("frm1702RT:txtPg2Pt4I54{name}")
+        })
+    }
+
+    /// One entry written on the line and in row 1 by one call, in whatever
+    /// capitals or with a cell only in one of them, is there once.
+    #[test]
+    fn an_entry_written_on_the_line_and_in_row_1_counts_once() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for (line, row_1) in [
+            (
+                vec![("C1", "RENT"), ("C2", "900")],
+                vec![(".1C1", "Rent"), (".1C2", "900")],
+            ),
+            (vec![("C1", "Rent")], vec![(".1C2", "900")]),
+            (
+                vec![("C1", "Rent"), ("C2", "")],
+                vec![(".1C1", ""), (".1C2", "900")],
+            ),
+        ] {
+            let (mut session, key) = item_54();
+            let fields: Map<String, Value> = line
+                .iter()
+                .chain(&row_1)
+                .map(|(name, value)| (key(name), json!(value)))
+                .collect();
+            // A standing send writes the boxes the same way.
+            let kind = session.open.as_ref().unwrap().kind;
+            let mut standing = session.open.as_ref().unwrap().draft.clone();
+            let refused = crate::bir_module::fill_standing(kind, &mut standing, &fields);
+            assert!(refused.is_empty(), "{refused:?}");
+            agent::compute(kind, &mut standing).unwrap();
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("refused").is_none(), "{filled}");
+            assert!(filled.get("not_shown").is_none(), "{filled}");
+            assert_eq!(
+                filled["applied"].as_array().unwrap().len(),
+                fields.len(),
+                "{filled}"
+            );
+            let draft = &session.open.as_ref().unwrap().draft;
+            assert_eq!(draft["more_rows"]["item_54"], json!([]), "{fields:?}");
+            assert_eq!(standing["part_iv"], draft["part_iv"], "{fields:?}");
+            assert_eq!(standing["more_rows"], draft["more_rows"], "{fields:?}");
+            let shown = call(&mut session, "form.fields", json!({})).unwrap();
+            assert_eq!(read(&shown, &key("C1")).to_uppercase(), "RENT");
+            assert_eq!(
+                agent::parse_amount(&read(&shown, &key("C2"))),
+                Some(900.0),
+                "{fields:?}"
+            );
+        }
+        // Two different entries: row 1 stays, the line is refused by name.
+        let (mut session, key) = item_54();
+        let filled = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {
+                key("C1"): "Rent", key("C2"): "900",
+                key(".1C1"): "Freight", key(".1C2"): "100",
+            }}),
+        )
+        .unwrap();
+        assert!(filled["refused"].get(key("C1")).is_some(), "{filled}");
+        assert!(filled["refused"].get(key("C2")).is_some(), "{filled}");
+        let shown = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(agent::parse_amount(&read(&shown, &key("C2"))), Some(100.0));
+        // Row 1 with its words only: the line's amount never joins it, and a
+        // plain fill, the check and a standing send refuse the same boxes.
+        let (mut session, key) = item_54();
+        let kind = session.open.as_ref().unwrap().kind;
+        let fields = json!({key("C1"): "Rent", key("C2"): "900", key(".1C1"): "Freight"});
+        let mut standing = session.open.as_ref().unwrap().draft.clone();
+        let stopped =
+            crate::bir_module::fill_standing(kind, &mut standing, fields.as_object().unwrap());
+        assert_eq!(stopped.len(), 2, "{stopped:?}");
+        let ask = |strict: bool| {
+            json!({
+                "code": "1702RT", "year": 2026, "period": 0, "tin": TIN,
+                "fields": fields, "strict": strict,
+            })
+        };
+        let checked = call(&mut session, "form.check", ask(false)).unwrap();
+        let why = call(&mut session, "form.check", ask(true)).unwrap_err();
+        assert!(why.contains(&key("C2")), "{why}");
+        let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+        for answer in [&checked, &filled] {
+            assert_eq!(answer["applied"], json!([key(".1C1")]), "{answer}");
+            let refused: Vec<&String> = answer["refused"].as_object().unwrap().keys().collect();
+            assert_eq!(refused, [&key("C1"), &key("C2")], "{answer}");
+        }
+        let shown = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&shown, &key("C1")), "FREIGHT");
+        assert_eq!(
+            agent::parse_amount(&read(&shown, &key("C2"))).unwrap_or_default(),
+            0.0
+        );
+    }
+
+    /// The line and further rows in one call: the line's entry is row 1, and
+    /// the open window, which saves its own copy of the return whole, gets
+    /// every value the call wrote.
+    #[test]
+    fn a_line_and_rows_filled_together_reach_the_open_window() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for more in [2, 3] {
+            let (mut session, key) = item_54();
+            let before = session.open.as_ref().unwrap().draft.clone();
+            let mut fields =
+                Map::from_iter([(key("C1"), json!("Rent")), (key("C2"), json!("900"))]);
+            for n in 2..=more {
+                fields.insert(key(&format!(".{n}C1")), json!(format!("Freight {n}")));
+                fields.insert(key(&format!(".{n}C2")), json!("100"));
+            }
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("not_shown").is_none(), "{filled}");
+            assert_eq!(filled["applied"].as_array().unwrap().len(), fields.len());
+            let choose = session.commands.pop().expect("the window is told");
+            assert_eq!(choose["edits"][key(".1C1")], "Rent", "{choose}");
+            let window = crate::screen_form_module::filled_by_the_page(
+                "1702RT",
+                &before,
+                choose["edits"].clone(),
+            );
+            let stored = &session.open.as_ref().unwrap().draft;
+            assert_eq!(window["rejected"], json!({}));
+            assert_eq!(window["draft"]["more_rows"], stored["more_rows"]);
+            assert_eq!(window["draft"]["part_iv"], stored["part_iv"]);
+            let rows = stored["more_rows"]["item_54"].as_array().unwrap();
+            assert_eq!(rows.len(), more);
+            assert_eq!(rows[0]["description"], "Rent");
+        }
+    }
+
+    /// form.check keeps a single added row, which is the item's line.
+    #[test]
+    fn a_check_keeps_a_single_added_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let (mut session, key) = item_54();
+        let ask = |fields: Value, strict: bool| {
+            json!({
+                "code": "1702RT", "year": 2026, "period": 0, "tin": TIN,
+                "fields": fields, "strict": strict,
+            })
+        };
+        let row = json!({key(".1C1"): "Rent", key(".1C2"): "900"});
+        let checked = call(&mut session, "form.check", ask(row.clone(), false)).unwrap();
+        assert_eq!(checked["discarded"], json!([]), "{checked}");
+        assert_eq!(checked["refused"], json!({}), "{checked}");
+        assert_eq!(checked["applied"].as_array().unwrap().len(), 2);
+        // Strict fails on what else a blank return misses, never on the row.
+        match call(&mut session, "form.check", ask(row, true)) {
+            Ok(checked) => assert_eq!(checked["ok"], json!(true)),
+            Err(why) => assert!(!why.contains("txtPg2Pt4I54"), "{why}"),
+        }
     }
 
     /// A fill that only leaves a stored choice unanswered (`fields` empty,

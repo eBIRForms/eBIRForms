@@ -32,12 +32,20 @@ export function isTinItem(it: SchemaItem): boolean {
 }
 
 /**
- * The phone TIN grid's column weights (PR 8): every box an equal share of the row, but the last one 1.4 when it is the
- * 5-digit branch code — the 3-3-3-5 TIN's 1 : 1 : 1 : 1.4. A shape with no 5-digit last box (three boxes, a whole-TIN
- * box, a branch code of another length) gets equal columns.
+ * The phone TIN grid's column weights (PR 8): every box an equal share of the row, but the branch code 1.4 — the
+ * 3-3-3-5 TIN's 1 : 1 : 1 : 1.4. The branch code is the last of four boxes: the tax profile gives it five digits on
+ * every form, whatever length the form's own box names. Three boxes and a whole-TIN box get equal columns.
  */
 export function tinWeights(fs: readonly SchemaField[]): number[] {
-  return fs.map((f, i) => (i === fs.length - 1 && f.m === 5 ? 1.4 : 1));
+  return fs.map((f, i) => (i === fs.length - 1 && (fs.length === 4 || f.m === 5) ? 1.4 : 1));
+}
+
+/**
+ * The widths in points of a TIN row's boxes at 600 pt and wider: 58 for three digits, 76 for the branch code's five
+ * (the grid's 1.4 weight), and a lone whole-TIN box its own width (14 digits do not fit 58 pt).
+ */
+export function tinWidths(fs: readonly SchemaField[]): number[] {
+  return tinWeights(fs).map((weight, i) => (weight > 1 ? 76 : fs.length === 1 ? controlWidth(fs[i], 320) : 58));
 }
 
 /** Drops hidden fields, tables whose every column is hidden, and items left with no field (unless they carry a note). */
@@ -298,6 +306,9 @@ export function profileDiffersNote(differs: string[]): string {
 /** The note at the top of a Form library sample (Save is explicit until its period is set; then it autosaves). */
 export const SAMPLE_NOTE =
   "A sample from the Form library. Set its period and it becomes your return for that period, saved as you type; if that period already has a return, you choose what to do with it. Save as return asks for the period. New return (the + button or Cmd/Ctrl+N) starts a blank one.";
+
+/** The same note on a form New return opened that asks for its own period. */
+export const NEW_RETURN_NOTE = "Set this return's period and it is saved as you type. If that period already has a return, you choose what to do with it.";
 
 /** A sample's period parts in the period dialog, labelled. */
 export const PERIOD_PART_LABELS: Record<string, string> = {

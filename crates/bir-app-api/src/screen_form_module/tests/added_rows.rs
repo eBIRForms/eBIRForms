@@ -12,7 +12,9 @@
 
 use super::row_moves::{OPENS_ROWS, open_any};
 use super::*;
-use crate::screen_form_module::added_rows::{REFUSAL, empty_cell, moved, same_reading};
+use crate::screen_form_module::added_rows::{
+    REFUSAL, column_name, empty_cell, moved, same_reading,
+};
 
 /// The pairs the sweep drives, as "<form> <first table's first box> ->
 /// <second table's first box>": the second table's rows land in the same
@@ -32,6 +34,56 @@ const DRIVEN: &[&str] = &[
     "2200P frm2200P:txtSched1ATC26 -> frm2200P:txtSched1ATC28",
     "2200P frm2200P:txtSched1PlaceOfRemoval1 -> frm2200P:txtSched1ATC26",
     "2200P frm2200P:txtSched1PlaceOfRemoval1 -> frm2200P:txtSched1ATC28",
+    "2552 frm2552:txtPg2Pt5Sch1Date1 -> frm2552:txtPg2Pt5Sch1_1Col1",
+    "2552 frm2552:txtPg2Pt5Sch2Date1 -> frm2552:txtPg2Pt5Sch2_1Col1",
+    "2552 frm2552:txtPg2Pt5Sch3Date1 -> frm2552:txtPg2Pt5Sch3_1Col1",
+];
+
+/// Tables without a typed text column, which this sweep cannot tell rows
+/// apart in: it leaves them out. The Add row sweep below fills them in.
+const UNNAMED: &[&str] = &[
+    "1600PT frm1600PT:txtAtcCd1",
+    "1600PT frm1600PT:txtAtcCd6",
+    "1600VT frm1600VT:txtAtcCd1",
+    "1600VT frm1600VT:txtAtcCd6",
+    "1600WP frm1600WP:txtAtcCode1",
+    "1601EQ frm1601EQ:txtAtcCd1",
+    "1601EQ frm1601EQ:txtAtcCd7",
+    "1601FQ drpTreatyCode0",
+    "1601FQ frm1601FQ:txtAtcCode1",
+    "1601FQ frm1601FQ:txtAtcCode7",
+    "1701 frm1701:txtPg3IShed6_4Year",
+    "2000 drpATCCode0",
+    "2200A frm2200Av2020:txtSched1_1A_2020_Export",
+    "2200A frm2200Av2020:txtSched1_1B_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2A_2020A_Export",
+    "2200A frm2200Av2020:txtSched1_2A_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2B_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2C_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2D_2020_Export",
+    "2200A frm2200Av2020:txtSched1_3A_2020A_Export",
+    "2200A frm2200Av2020:txtSched1_3A_2020_Export",
+    "2200A frm2200Av2020:txtSched1_3B_2020_Export",
+    "2200C frm2200C:CPPexmpt1",
+    "2200M frm2200M:LocallyExtractedRate1",
+    "2200M frm2200M:txtSched1_ImportedTaxableG1",
+    "2200M frm2200M:txtSched1_ImportedTaxableG9",
+    "2200M frm2200M:txtSched1_VOMRITaxableA4",
+    "2200T frm2200Tv2020:txtSched1_1A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_1B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_1C_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_2_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_3A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_3B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_4A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_4B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_5_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_6_10ml_Export",
+    "2200T frm2200Tv2020:txtSched1_7A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_7B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_xt080_Export",
+    "2550M frm2550m:txtAtcCde1",
+    "2551Q drpATC1",
 ];
 
 /// The most rows the sweep types into a first table.
@@ -73,7 +125,7 @@ fn grids(code: &str) -> Vec<Grid> {
                 .flatten()
                 .map(|col| {
                     (
-                        col["l"].as_str().unwrap_or_default().to_string(),
+                        column_name(col["l"].as_str().unwrap_or_default()).to_string(),
                         col["t"].as_str().unwrap_or_default().to_string(),
                         col["c"].as_bool() == Some(true) || col["c"].as_u64() == Some(1),
                     )
@@ -108,6 +160,24 @@ fn add_row(grid: &Grid, values: &Value) -> Option<usize> {
             .zip(&grid.rows[r])
             .filter(|((_, kind, _), _)| kind != "hidden")
             .all(|((_, kind, _), key)| empty_cell(shown(values, key), kind))
+    })
+}
+
+/// The row the sweep fills in next: the one Add row opens or, in a table
+/// whose rows come with something in them (a rate, a code the form names),
+/// the first not yet `done` with a typed box left blank.
+fn next_row(grid: &Grid, values: &Value, done: &BTreeSet<usize>) -> Option<usize> {
+    add_row(grid, values).or_else(|| {
+        (0..grid.rows.len()).find(|r| {
+            !done.contains(r)
+                && grid
+                    .columns
+                    .iter()
+                    .zip(&grid.rows[*r])
+                    .any(|((_, kind, computed), key)| {
+                        !computed && kind != "hidden" && empty_cell(shown(values, key), kind)
+                    })
+        })
     })
 }
 
@@ -166,7 +236,7 @@ struct Screen {
 impl Screen {
     /// One row through the table's Add row: its name, and its amount in the
     /// same fill (the name alone when the amount is refused). `None` when
-    /// the table shows no blank row; the refusal when the row is refused.
+    /// every row of the table has a name; the refusal when the row is refused.
     fn add(
         &mut self,
         code: &str,
@@ -174,9 +244,15 @@ impl Screen {
         text: &str,
         amount: &str,
     ) -> Option<Result<(), String>> {
-        let r = add_row(grid, &self.values)?;
+        let named = name_column(grid)?;
+        // 2552's Schedule 1 prints its rate on every row, blank or not.
+        let r = add_row(grid, &self.values).or_else(|| {
+            grid.rows
+                .iter()
+                .position(|row| shown(&self.values, &row[named]).trim().is_empty())
+        })?;
         let row = &grid.rows[r];
-        let name = row[name_column(grid)?].clone();
+        let name = row[named].clone();
         let mut tries = vec![json!({ name.clone(): text })];
         if let Some(column) = amount_column(grid) {
             tries.insert(
@@ -216,27 +292,28 @@ fn an_added_row_never_changes_an_earlier_row() {
     setup();
     let mut driven: BTreeSet<String> = BTreeSet::new();
     let mut failures: Vec<String> = Vec::new();
+    let mut unnamed: BTreeSet<String> = BTreeSet::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let grids = grids(code);
-        for (a, first) in grids.iter().enumerate() {
+        let starts = starts(code);
+        unnamed.extend(
+            grids
+                .iter()
+                .filter(|grid| name_column(grid).is_none())
+                .map(|grid| format!("{code} {}", grid.rows[0][0])),
+        );
+        for (start, (a, first)) in starts
+            .iter()
+            .flat_map(|start| grids.iter().enumerate().map(move |table| (start, table)))
+        {
             if name_column(first).is_none() {
                 continue;
             }
-            let opened = open_any(code);
             let mut screen = Screen {
-                draft: opened["draft"].clone(),
-                values: opened["values"].clone(),
+                draft: start["draft"].clone(),
+                values: start["values"].clone(),
             };
-            if let Some((_, answers)) = OPENS_ROWS.iter().find(|(form, _)| *form == code) {
-                let edits: Map<String, Value> = answers
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), json!(v)))
-                    .collect();
-                let answer = fill(code, &screen.draft, Value::Object(edits));
-                screen.draft = answer["draft"].clone();
-                screen.values = answer["values"].clone();
-            }
             // The first table, one row at a time, until it is full or a row
             // is refused (a printed row the continuation fills, a row shut).
             let mut typed: Vec<String> = Vec::new();
@@ -302,6 +379,8 @@ fn an_added_row_never_changes_an_earlier_row() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+    let expected: BTreeSet<String> = UNNAMED.iter().map(|table| (*table).to_string()).collect();
+    assert_eq!(unnamed, expected);
     let expected: BTreeSet<String> = DRIVEN.iter().map(|pair| (*pair).to_string()).collect();
     assert_eq!(driven, expected);
 }
@@ -656,7 +735,8 @@ fn type_into(
 
 /// Fills every table of `part` through its Add row, one box at a time as
 /// the row's drawer does, and says after each box what the page asked and
-/// which earlier entries the return no longer reads.
+/// which earlier entries the return no longer reads. Returns the tables a
+/// row was typed in and the boxes outside them that took an entry.
 fn fill_tables(
     code: &str,
     parts: &[Value],
@@ -695,6 +775,7 @@ fn fill_tables(
                 screen.draft = answer["draft"].clone();
                 screen.values = answer["values"].clone();
                 options = answer["options"].clone();
+                filled.insert(format!("{code} {key}"));
                 typed.push(Typed {
                     boxes: key,
                     cells: vec![(kind.clone(), same_reading(&text, &kind))],
@@ -717,10 +798,12 @@ fn fill_tables(
         }
         let name = &grid.rows[0][0];
         let most = if goes_on { MOST_ROWS } else { 4 };
+        let mut done = BTreeSet::new();
         for _ in 0..grid.rows.len().min(most) {
-            let Some(r) = add_row(grid, &screen.values) else {
+            let Some(r) = next_row(grid, &screen.values, &done) else {
                 break;
             };
+            done.insert(r);
             let mut keys = grid.rows[r].clone();
             let mut took_one = false;
             let mut current = Typed {
@@ -812,12 +895,9 @@ fn starts(code: &str) -> Vec<Value> {
     }
     let mut found = vec![fill(code, &opened["draft"], Value::Object(edits.clone()))];
     let mut openings = super::minus_entry::openings(code);
-    // Each kind of transaction opens its own schedule.
-    if code == "2552" {
-        openings.extend(
-            ["primary_offering", "secondary_offering"]
-                .map(|kind| vec![("/transaction", json!(kind))]),
-        );
+    // Schedule 8 opens with an amount in item 13A.
+    if code == "2550M" {
+        openings.push(vec![("/sales_to_government", json!(50_000.0))]);
     }
     for answers in openings {
         let mut draft = opened["draft"].clone();
@@ -827,6 +907,19 @@ fn starts(code: &str) -> Vec<Value> {
             }
         }
         found.push(fill(code, &draft, Value::Object(edits.clone())));
+    }
+    // Schedule 2 of 1602Q opens with Yes to item 13; each kind of
+    // transaction opens its own schedule of 2552.
+    let answers: &[&str] = match code {
+        "1602Q" => &["frm1602Q:OptSpecialTax1"],
+        "2552" => &[
+            "frm2552:rdoPg1I11TransactionPrimary",
+            "frm2552:rdoPg1I11TransactionSecondary",
+        ],
+        _ => &[],
+    };
+    for key in answers {
+        found.push(fill(code, &opened["draft"], json!({ *key: "true" })));
     }
     // The Form library's sample answers what these leave open.
     let mut draft = sample(code)["draft"].clone();
@@ -841,19 +934,6 @@ fn starts(code: &str) -> Vec<Value> {
 /// with their total). A new one fails the sweep, and so does a listed one
 /// that no longer goes.
 const REPLACED: &[&str] = &[
-    "1701A frm1701A:txtmodalPartIVADesc_1C1 [Description] asks: frm1701A:txt42Desc, frm1701A:txt42B",
-    "1701A frm1701A:txtmodalPartIVBDesc_1C1 [Description] asks: frm1701A:txt51Desc, frm1701A:txt51B",
-    "1702MX frm1702MX:txtPg6Sc6_1Col1 [Description] asks: frm1702MX:txtPg3Sc6I4description, frm1702MX:txtPg3Sc6I4legal",
-    "1702RT frm1702RT:txtPg2Pt4I54.1C1 [Description] asks: frm1702RT:txtPg2Pt4I54C1, frm1702RT:txtPg2Pt4I54C2",
-    "1702RT frm1702RT:txtPg3Sc1I17i.1C1 [Description] asks: frm1702RT:txtPg3Sc1I17iC1, frm1702RT:txtPg3Sc1I17iC2",
-    "1702RT frm1702RT:txtPg3Sc2I4.1C1 [Description] asks: frm1702RT:txtPg3Sc2I4C1, frm1702RT:txtPg3Sc2I4C2, frm1702RT:txtPg3Sc2I4C3",
-    "1702RT frm1702RT:txtPg4Sc5I3.1C1 [Description] asks: frm1702RT:txtPg4Sc5I3C1, frm1702RT:txtPg4Sc5I3C2",
-    "1702RT frm1702RT:txtPg4Sc5I6.1C1 [Description] asks: frm1702RT:txtPg4Sc5I6C1, frm1702RT:txtPg4Sc5I6C2",
-    "1702RT frm1702RT:txtPg4Sc5I8.1C1 [Description] asks: frm1702RT:txtPg4Sc5I8C1, frm1702RT:txtPg4Sc5I8C2",
-    "2550Q frm2550qv2024:totalTaxPayableNo19Description0 [Description] asks: frm2550qv2024:addSpecifyNo19",
-    "2550Q frm2550qv2024:totalTaxPayableNo42Description0 [Description] asks: frm2550qv2024:addSpecifyNo42",
-    "2550Q frm2550qv2024:totalTaxPayableNo47Description0 [Description] asks: frm2550qv2024:addSpecifyNo47",
-    "2550Q frm2550qv2024:totalTaxPayableNo56Description0 [Description] asks: frm2550qv2024:addSpecifyNo56",
     // The ATC names its own row's transaction.
     "2553 frm2553:txt14A [ATC] silent: its own row",
 ];
@@ -861,18 +941,7 @@ const REPLACED: &[&str] = &[
 /// Tables no box of which takes an entry in any return the sweep starts
 /// from: their rows are shut behind an answer it does not give. One that
 /// opens fails the sweep until it leaves the list.
-const SHUT: &[&str] = &[
-    "1601FQ drpTreatyCode0",
-    "1602Q frm1602Q:txtSched2TreatyCode1",
-    "1603Q frm1603Q:Sched1:txtATC1",
-    "1701 frm1701:txtPg3IShed6_4Year",
-    "1701 frm1701:txtPg4IShed6_9Year",
-    "2000 drpATCCode0",
-    "2550M txtPeriodCoveredSch80",
-    "2551Q drpATC1",
-    "2552 frm2552:txtPg2Pt5Sch1Date1",
-    "2552 frm2552:txtPg2Pt5Sch2_1Col1",
-];
+const SHUT: &[&str] = &[];
 
 /// How many tests share the forms, so they run beside each other.
 const SHARES: usize = 4;
@@ -934,6 +1003,18 @@ fn asks_only_when_a_typed_entry_goes(share: usize) {
                 .iter()
                 .map(|grid| format!("{code} {}", grid.rows[0][0]))
                 .filter(|table| !filled.contains(table)),
+        );
+        // The items' own lines the sweep never typed in, by their boxes.
+        shut.extend(
+            crate::screen_form_module::added_rows::printed_lines(kind, 0)
+                .into_iter()
+                .flat_map(|(item, boxes, _)| {
+                    boxes
+                        .into_iter()
+                        .map(move |(line, _)| (format!("{code} {line}"), item))
+                })
+                .filter(|(line, _)| !filled.contains(line))
+                .map(|(line, item)| format!("{line} (item {item})")),
         );
         for asked in out {
             if asked.gone.is_empty() {
@@ -1013,72 +1094,280 @@ fn a_fifth_1700_employer_asks_nothing_and_keeps_the_fourth() {
     assert_eq!(now.as_array().unwrap().len(), 5);
 }
 
-/// 1702RT: an item that reads OTHERS holds the total of its added rows, so a
-/// third row's amount asks nothing; the entry typed on the item's printed
-/// line is asked about when a second row takes its place.
+/// 2552: a sixth and seventh transaction join the five printed ones in each
+/// schedule, box by box as the row's drawer types them. Row 5 reads OTHERS,
+/// its entry stays as the added rows' first, and nothing is asked.
 #[test]
-fn a_1702rt_added_row_asks_only_about_the_printed_line_it_replaces() {
+fn a_sixth_and_seventh_2552_transaction_are_added_after_the_fifth() {
     setup();
-    let opened = open("1702RT", 0);
-    let row = |n: usize| {
-        json!({
-            format!("frm1702RT:txtPg4Sc5I3.{n}C1"): format!("Added {n}"),
-            format!("frm1702RT:txtPg4Sc5I3.{n}C2"): (n * 100).to_string(),
-        })
-    };
-    let mut draft = opened["draft"].clone();
-    for n in 1..=4 {
-        let answer = fill("1702RT", &draft, row(n));
-        assert_eq!(answer["rejected"], json!({}), "row {n}");
-        assert_eq!(answer["removes"], Value::Null, "row {n}");
-        draft = answer["draft"].clone();
+    for (schedule, kind) in [(1, "LSE"), (2, "Primary"), (3, "Secondary")] {
+        let answer = format!("frm2552:rdoPg1I11Transaction{kind}");
+        let mut now = fill(
+            "2552",
+            &open_any("2552")["draft"],
+            json!({ answer: "true" }),
+        );
+        let key = |n: usize, field: &str, column: u8| {
+            let boxes = format!("frm2552:txtPg2Pt5Sch{schedule}");
+            if n <= 5 {
+                format!("{boxes}{field}{n}")
+            } else {
+                format!("{boxes}_{}Col{column}", n - 4)
+            }
+        };
+        for n in 1..=7 {
+            for (field, column, value) in [
+                ("Date", 1, format!("03/{n:02}/2026")),
+                ("Seller", 2, format!("Seller {n}")),
+                ("TaxBase", 6, format!("{n}000")),
+            ] {
+                let key = key(n, field, column);
+                now = fill("2552", &now["draft"], json!({ key.clone(): value }));
+                assert_eq!(now["rejected"], json!({}), "{key}");
+                assert_eq!(now["removes"], Value::Null, "{key}");
+            }
+        }
+        let sellers: Vec<&str> = now["draft"]["schedule"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["seller"].as_str().unwrap())
+            .collect();
+        let expected: Vec<String> = (1..=7).map(|n| format!("Seller {n}")).collect();
+        assert_eq!(sellers, expected, "Schedule {schedule}");
+        assert_eq!(now["values"][key(5, "Seller", 2)], "OTHERS");
+        let first = format!("frm2552:txtPg2Pt5Sch{schedule}_1Col2");
+        assert_eq!(now["values"][first], "SELLER 5");
     }
-    let printed = fill(
-        "1702RT",
-        &opened["draft"],
-        json!({
-            "frm1702RT:txtPg4Sc5I3C1": "Printed line",
-            "frm1702RT:txtPg4Sc5I3C2": "900",
-        }),
-    );
-    let one = fill("1702RT", &printed["draft"], row(1));
-    assert_eq!(one["removes"], Value::Null);
-    let two = fill("1702RT", &one["draft"], row(2));
-    assert_eq!(
-        two["removes"]["keys"],
-        json!(["frm1702RT:txtPg4Sc5I3C1", "frm1702RT:txtPg4Sc5I3C2"])
-    );
 }
 
-/// 2550Q: the first added row of item 19 takes the place of the description
-/// typed on the item, which the page asks about; the next row, and an item
-/// left blank, ask nothing.
+/// What a test types in a box of an item that takes added rows: words in a
+/// description or legal basis, else an amount.
+fn entry(kind: AgentFormKind, key: &str, words: &str, amount: &str) -> Value {
+    let is_text = matches!(
+        kind.definition()
+            .bindings
+            .get(key)
+            .map(|bound| &bound.binding),
+        Some(Binding::Text { .. })
+    );
+    json!(if is_text { words } else { amount })
+}
+
+/// The draft without what no two fills share: its times and its rows' IDs.
+/// An amount whose text is blank is blank, whether it counts as none or zero.
+fn plain(draft: &Value) -> Value {
+    let mut draft = draft.clone();
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(fields) => {
+                for name in ["created_at", "updated_at", "instance_id"] {
+                    fields.remove(name);
+                }
+                if fields.get("raw") == Some(&json!(""))
+                    && fields
+                        .get("amount")
+                        .is_some_and(|amount| amount.as_f64().is_none_or(|n| n == 0.0))
+                {
+                    fields.insert("amount".to_string(), Value::Null);
+                }
+                fields.values_mut().for_each(strip);
+            }
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    strip(&mut draft);
+    draft
+}
+
+/// The items whose added rows and printed line are one list, on every form:
+/// an entry typed on the line shows as row 1; the next row joins it without
+/// a question, and the return is the one whose rows were typed as rows;
+/// deleting that row leaves the line as it was typed, and deleting row 1
+/// leaves it empty.
 #[test]
-fn a_2550q_added_row_asks_about_the_description_it_replaces() {
+fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
+    row_1_is_the_line("First");
+}
+
+/// A filer's own OTHERS or VARIOUS is an entry like any other: the number of
+/// rows says when the line reads their total, never its words.
+#[test]
+fn others_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
+    row_1_is_the_line("OTHERS");
+}
+
+#[test]
+fn various_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
+    row_1_is_the_line("VARIOUS");
+}
+
+fn row_1_is_the_line(word: &str) {
     setup();
-    let start = starts("2550Q").remove(0);
-    let added = |n: usize| {
-        json!({
-            format!("frm2550qv2024:totalTaxPayableNo19Description{n}"): format!("Added {n}"),
-            format!("frm2550qv2024:totalTaxPayableNo19Amount{n}"): "100",
+    let mut proven = BTreeSet::new();
+    // Items with a start that takes every box of the line.
+    let mut whole = BTreeSet::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let lines = crate::screen_form_module::added_rows::printed_lines(kind, 0);
+        let second = crate::screen_form_module::added_rows::printed_lines(kind, 1);
+        for (at, (item, boxes, one_is_the_line)) in lines.iter().enumerate() {
+            let line = |to_row: bool| -> Value {
+                let typed = boxes.iter().map(|(printed, row)| {
+                    let key = if to_row { row } else { printed };
+                    (key.clone(), entry(kind, printed, word, "900"))
+                });
+                Value::Object(typed.collect())
+            };
+            let row_2: Map<String, Value> = second[at]
+                .1
+                .iter()
+                .map(|(printed, row)| (row.clone(), entry(kind, printed, "Second", "100")))
+                .collect();
+            for start in starts(code) {
+                let on_line = fill(code, &start["draft"], line(false));
+                let shown = |answer: &Value, key: &str| answer["values"][key].clone();
+                let taken: Vec<&(String, String)> = boxes
+                    .iter()
+                    .filter(|(printed, _)| on_line["rejected"][printed].is_null())
+                    .collect();
+                // Shut in this start: an answer keeps the item closed.
+                if taken.len() < boxes.len().min(2) {
+                    continue;
+                }
+                let place = format!("{code} item {item}");
+                if taken.len() == boxes.len() {
+                    whole.insert(place.clone());
+                }
+                let reads = |answer: &Value, key: &str| {
+                    same_reading(shown(answer, key).as_str().unwrap_or_default(), "money")
+                };
+                for (printed, row) in &taken {
+                    assert_eq!(
+                        reads(&on_line, row),
+                        reads(&on_line, printed),
+                        "{place}: {row}"
+                    );
+                }
+                let mut draft = on_line["draft"].clone();
+                for (key, value) in &row_2 {
+                    let answer = fill(code, &draft, json!({ key.clone(): value.clone() }));
+                    if boxes
+                        .iter()
+                        .all(|(printed, _)| on_line["rejected"][printed].is_null())
+                    {
+                        assert_eq!(answer["rejected"], json!({}), "{place}: {key}");
+                    }
+                    assert_eq!(answer["removes"], Value::Null, "{place}: {key}");
+                    draft = answer["draft"].clone();
+                }
+                // The same rows typed as rows, box by box as the drawer does.
+                let mut as_rows = start.clone();
+                for (key, value) in line(true).as_object().unwrap() {
+                    as_rows = fill(code, &as_rows["draft"], json!({ key.clone(): value }));
+                    assert_eq!(as_rows["removes"], Value::Null, "{place}: {key}");
+                }
+                let as_rows = fill(code, &as_rows["draft"], Value::Object(row_2.clone()));
+                assert_eq!(plain(&draft), plain(&as_rows["draft"]), "{place}: two rows");
+
+                let remove = |draft: &Value, keys: Vec<String>| {
+                    call(
+                        "screen_form_remove_row",
+                        vec![code.into(), json(draft.clone()), json(json!(keys))],
+                    )
+                    .unwrap_or_else(|error| panic!("{place}: {error}"))
+                };
+                let one = remove(&draft, row_2.keys().cloned().collect());
+                if *one_is_the_line {
+                    assert_eq!(
+                        plain(&one["draft"]),
+                        plain(&on_line["draft"]),
+                        "{place}: one row"
+                    );
+                }
+                for (printed, row) in &taken {
+                    assert_eq!(
+                        shown(&one, printed),
+                        shown(&on_line, printed),
+                        "{place}: {printed}"
+                    );
+                    assert_eq!(reads(&one, row), reads(&on_line, printed), "{place}: {row}");
+                }
+                let none = remove(
+                    &one["draft"],
+                    boxes.iter().map(|(_, row)| row.clone()).collect(),
+                );
+                for (printed, _) in &taken {
+                    let left = none["values"][printed].as_str().unwrap_or_default();
+                    assert!(
+                        crate::screen_form_module::added_rows::empty_cell(left, "money"),
+                        "{place}: {printed} reads {left}"
+                    );
+                }
+                proven.insert(place);
+            }
+        }
+    }
+    let every: BTreeSet<String> = AgentFormKind::all()
+        .into_iter()
+        .flat_map(|kind| {
+            crate::screen_form_module::added_rows::printed_lines(kind, 0)
+                .into_iter()
+                .map(move |(item, ..)| format!("{} item {item}", kind.form_code()))
         })
-    };
-    let blank = fill("2550Q", &start["draft"], added(0));
-    assert_eq!(blank["rejected"], json!({}));
-    assert_eq!(blank["removes"], Value::Null);
-    let typed = fill(
-        "2550Q",
-        &start["draft"],
-        json!({"frm2550qv2024:addSpecifyNo19": "Typed on the item"}),
+        .collect();
+    assert_eq!(every.len(), 13);
+    assert_eq!(proven, every);
+    assert_eq!(whole, every);
+}
+
+/// 1701A: an entry under item 42 is asked about when the ATC closes Part
+/// IV.A, whether it is on the item's line or a row stored on its own.
+#[test]
+fn a_1701a_single_added_row_is_asked_about_when_the_atc_closes_its_part() {
+    setup();
+    // One filer on the graduated rates: no spouse keeps the part open.
+    let mut draft = open_any("1701A")["draft"].clone();
+    draft["filer_type"] = json!("single_proprietor");
+    draft["atc"] = json!("i_i012");
+    let start = fill(
+        "1701A",
+        &draft,
+        json!({
+            "frm1701A:txtmodalPartIVADesc_1C1": "Rent",
+            "frm1701A:txtmodalPartIVA_1C2": "500",
+        }),
     );
-    let one = fill("2550Q", &typed["draft"], added(0));
+    assert_eq!(start["rejected"], json!({}));
     assert_eq!(
-        one["removes"]["message"],
-        "The added rows replace what you typed on item 19. Continue?"
+        start["draft"]["taxpayer"]["other_income_42"].as_f64(),
+        Some(500.0)
     );
-    let two = fill("2550Q", &one["draft"], added(1));
-    assert_eq!(two["rejected"], json!({}));
-    assert_eq!(two["removes"], Value::Null);
+    let asks = |draft: &Value| {
+        schema_keys("1701A")
+            .iter()
+            .filter(|key| key.to_lowercase().contains("atc"))
+            .map(|key| fill("1701A", draft, json!({ key.clone(): "true" })))
+            .filter(|answer| {
+                answer["draft"]["other_income_more"] == json!([])
+                    && answer["draft"]["other_income_42_description"] == json!("")
+            })
+            .map(|answer| answer["removes"]["message"].clone())
+            .collect::<Vec<_>>()
+    };
+    let on_the_line = asks(&start["draft"]);
+    assert!(!on_the_line.is_empty(), "an ATC closes Part IV.A");
+    assert!(on_the_line.iter().all(Value::is_string), "{on_the_line:?}");
+    // As returns saved before hold it: one row, the line empty.
+    let mut stored = start["draft"].clone();
+    stored["other_income_more"] =
+        json!([{"description": "Rent", "taxpayer": 500.0, "spouse": 0.0}]);
+    stored["other_income_42_description"] = json!("");
+    stored["taxpayer"]["other_income_42"] = json!(0.0);
+    let on_its_own = asks(&stored);
+    assert!(!on_its_own.is_empty());
+    assert!(on_its_own.iter().all(Value::is_string), "{on_its_own:?}");
 }
 
 /// Two employers that read the same are two entries: when one goes, the
@@ -1101,7 +1390,469 @@ fn a_row_that_reads_the_same_never_stands_in_for_one_that_went() {
         kind,
         &with(&["Same", "Same", "Other"]),
         &with(&["Other", "Same"]),
+        &Map::new(),
     );
     assert!(moved.contains(&name(3)));
     assert!(!moved.contains(&name(1)) && !moved.contains(&name(2)));
+}
+
+/// A row the same fill typed never stands in for one that went, even when
+/// it reads the same.
+#[test]
+fn a_row_the_same_fill_typed_never_stands_in_for_one_that_went() {
+    setup();
+    let kind = kind_of("1700").unwrap();
+    let name = |n: usize| format!("frm1700:txtPg2I{n}PartVIEmployerName1");
+    let opened = open("1700", 0);
+    let with = |names: &[&str]| {
+        let edits: Map<String, Value> = names
+            .iter()
+            .enumerate()
+            .map(|(n, text)| (name(n + 1), json!(text)))
+            .collect();
+        fill("1700", &opened["draft"], Value::Object(edits))["draft"].clone()
+    };
+    let (was, now) = (with(&["Gone", "Kept"]), with(&["Kept", "Gone"]));
+    // Row 2 of the return after was typed by this fill; row 1 moved there.
+    let typed = Map::from_iter([(name(2), json!("Gone"))]);
+    let there = moved(kind, &was, &now, &typed);
+    assert!(there.contains(&name(2)), "Kept is in row 1");
+    assert!(!there.contains(&name(1)), "Gone was typed anew");
+}
+
+/// 1702RT: with eight added rows, an amount typed in one of them changes the
+/// item's own total, which the form fills, so nothing is asked.
+#[test]
+fn an_added_row_s_new_amount_asks_nothing_about_its_item_s_total() {
+    setup();
+    let opened = open("1702RT", 0);
+    for (item, amount) in [
+        ("txtPg2Pt4I54", 2),
+        ("txtPg3Sc1I17i", 2),
+        ("txtPg3Sc2I4", 3),
+        ("txtPg4Sc5I3", 2),
+        ("txtPg4Sc5I6", 2),
+        ("txtPg4Sc5I8", 2),
+    ] {
+        let row = |n: usize, column: usize| format!("frm1702RT:{item}.{n}C{column}");
+        let mut edits = Map::new();
+        for n in 1..=8 {
+            for column in 1..amount {
+                edits.insert(row(n, column), json!(format!("Added {n}")));
+            }
+            if n < 7 {
+                edits.insert(row(n, amount), json!((n * 100).to_string()));
+            }
+        }
+        let filled = fill("1702RT", &opened["draft"], Value::Object(edits));
+        assert_eq!(filled["rejected"], json!({}), "{item}");
+        let total = format!("frm1702RT:{item}C{amount}");
+        let answer = fill(
+            "1702RT",
+            &filled["draft"],
+            json!({ row(7, amount): "3875" }),
+        );
+        assert_eq!(answer["rejected"], json!({}), "{item}");
+        assert_eq!(answer["removes"], Value::Null, "{item}");
+        assert_ne!(answer["values"][&total], filled["values"][&total], "{item}");
+    }
+}
+
+/// An item whose single added row is its line, with an entry on the line.
+struct Lined {
+    kind: AgentFormKind,
+    place: String,
+    /// The line's boxes, each with row 1's that shows the same.
+    boxes: Vec<(String, String)>,
+    /// Row 2 as the test types it.
+    row_2: Map<String, Value>,
+    /// The return the item is empty in.
+    start: Value,
+    on_line: Value,
+    /// Both rows of the return that holds them, and the draft array.
+    rows: Vec<Value>,
+    path: String,
+}
+
+impl Lined {
+    fn code(&self) -> &'static str {
+        self.kind.form_code()
+    }
+
+    /// What the line's boxes read.
+    fn line(&self, answer: &Value) -> Vec<Value> {
+        self.boxes
+            .iter()
+            .map(|(printed, _)| answer["values"][printed].clone())
+            .collect()
+    }
+
+    /// `draft` as a return saved before holds it: `row` stored on its own.
+    fn with_stored(&self, draft: &Value, row: &Value) -> Value {
+        let mut draft = draft.clone();
+        *draft.pointer_mut(&self.path).unwrap() = json!([row]);
+        draft
+    }
+
+    /// The boxes that take an amount.
+    fn amounts(&self) -> Vec<&(String, String)> {
+        self.boxes
+            .iter()
+            .filter(|(printed, _)| entry(self.kind, printed, "words", "1") == json!("1"))
+            .collect()
+    }
+}
+
+fn lined_items() -> Vec<Lined> {
+    let mut found = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let lines = crate::screen_form_module::added_rows::printed_lines(kind, 0);
+        let second = crate::screen_form_module::added_rows::printed_lines(kind, 1);
+        for ((item, boxes, one_is_the_line), (_, more, _)) in lines.into_iter().zip(second) {
+            if !one_is_the_line {
+                continue;
+            }
+            let typed: Map<String, Value> = boxes
+                .iter()
+                .map(|(printed, _)| (printed.clone(), entry(kind, printed, "First", "900")))
+                .collect();
+            let row_2: Map<String, Value> = more
+                .iter()
+                .map(|(printed, row)| (row.clone(), entry(kind, printed, "Second", "100")))
+                .collect();
+            let place = format!("{code} item {item}");
+            let (start, on_line) = starts(code)
+                .into_iter()
+                .find_map(|start| {
+                    let on_line = fill(code, &start["draft"], Value::Object(typed.clone()));
+                    (on_line["rejected"] == json!({})).then_some((start, on_line))
+                })
+                .unwrap_or_else(|| panic!("{place}: a start takes the whole line"));
+            let two = fill(code, &on_line["draft"], Value::Object(row_2.clone()));
+            let path = array_of(&two["draft"], "Second").unwrap();
+            let rows = two["draft"].pointer(&path).unwrap().as_array().unwrap();
+            assert_eq!(rows.len(), 2, "{place}");
+            found.push(Lined {
+                kind,
+                place,
+                boxes,
+                row_2,
+                start,
+                on_line,
+                rows: rows.clone(),
+                path,
+            });
+        }
+    }
+    assert_eq!(found.len(), 9);
+    found
+}
+
+/// A return saved before can hold an entry on the line and one row beside
+/// it. Deleting that row leaves the line as the filer typed it.
+#[test]
+fn deleting_a_row_stored_beside_a_typed_line_keeps_the_line() {
+    setup();
+    for item in lined_items() {
+        let place = &item.place;
+        let draft = item.with_stored(&item.on_line["draft"], &item.rows[1]);
+        let row_1: Vec<&String> = item.boxes.iter().map(|(_, row)| row).collect();
+        let left = call(
+            "screen_form_remove_row",
+            vec![item.code().into(), json(draft), json(json!(row_1))],
+        )
+        .unwrap_or_else(|error| panic!("{place}: {error}"));
+        assert_eq!(item.line(&left), item.line(&item.on_line), "{place}");
+        assert_eq!(
+            left["draft"].pointer(&item.path),
+            Some(&json!([])),
+            "{place}"
+        );
+    }
+}
+
+/// Row 1 is the line: a new amount in either is a correction, and taking
+/// row 2 away box by box puts row 1 back on the line. Nothing is asked.
+#[test]
+fn correcting_row_1_and_emptying_row_2_ask_nothing() {
+    setup();
+    for item in lined_items() {
+        let (code, place) = (item.code(), &item.place);
+        for (printed, row) in &item.boxes {
+            let typed = entry(item.kind, printed, "Renamed", "950");
+            let reads = |answer: &Value, key: &str| {
+                let shown = answer["values"][key].as_str().unwrap_or_default();
+                shown.to_uppercase()
+            };
+            for key in [printed, row] {
+                let now = fill(code, &item.on_line["draft"], json!({ key.clone(): typed }));
+                assert_eq!(now["rejected"], json!({}), "{place}: {key}");
+                assert_eq!(now["removes"], Value::Null, "{place}: {key}");
+                assert_eq!(reads(&now, printed), reads(&now, row), "{place}: {key}");
+                assert_ne!(
+                    reads(&now, printed),
+                    reads(&item.on_line, printed),
+                    "{place}: {key}"
+                );
+            }
+        }
+        let mut now = fill(
+            code,
+            &item.on_line["draft"],
+            Value::Object(item.row_2.clone()),
+        );
+        for (_, row) in item.amounts() {
+            let edited = fill(code, &now["draft"], json!({ row.clone(): "950" }));
+            assert_eq!(edited["removes"], Value::Null, "{place}: {row} of two");
+        }
+        for (key, typed) in &item.row_2 {
+            let empty = if typed == &json!("100") { "0" } else { "" };
+            now = fill(code, &now["draft"], json!({ key.clone(): empty }));
+            assert_eq!(now["rejected"], json!({}), "{place}: {key}");
+            assert_eq!(now["removes"], Value::Null, "{place}: {key}");
+        }
+        assert_eq!(
+            plain(&now["draft"]),
+            plain(&item.on_line["draft"]),
+            "{place}"
+        );
+    }
+}
+
+/// A return saved before can hold a single row with the line empty. The
+/// first edit anywhere puts it on the line, where it counts; nothing went,
+/// so nothing is asked.
+#[test]
+fn an_edit_elsewhere_puts_a_single_stored_row_on_the_line_unasked() {
+    setup();
+    for item in lined_items() {
+        let (code, place) = (item.code(), &item.place);
+        let draft = item.with_stored(&item.start["draft"], &item.rows[0]);
+        let form = schema_entry(code).unwrap();
+        let elsewhere = form["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(loose_boxes)
+            .filter(|(key, kind)| {
+                kind == "money" && !item.boxes.iter().any(|(printed, _)| printed == key)
+            })
+            .find_map(|(key, _)| {
+                let answer = fill(code, &draft, json!({ key.clone(): "120" }));
+                (answer["rejected"] == json!({})).then_some((key, answer))
+            });
+        let (key, answer) = elsewhere.unwrap_or_else(|| panic!("{place}: another box"));
+        assert_eq!(answer["removes"], Value::Null, "{place}: {key}");
+        assert_eq!(item.line(&answer), item.line(&item.on_line), "{place}");
+        assert_eq!(
+            answer["draft"].pointer(&item.path),
+            Some(&json!([])),
+            "{place}"
+        );
+    }
+}
+
+/// 1702RT: an amount typed in row 2 before its description counts at once
+/// with the line's, and Check asks for the description.
+#[test]
+fn a_1702rt_amount_counts_before_its_description() {
+    setup();
+    let items: Vec<Lined> = lined_items()
+        .into_iter()
+        .filter(|item| item.code() == "1702RT")
+        .collect();
+    assert_eq!(items.len(), 6);
+    for item in items {
+        let place = &item.place;
+        let [(printed, _)] = item.amounts()[..] else {
+            panic!("{place}: one amount");
+        };
+        let is_amount = |value: &Value| value == &json!("100");
+        let (amount, words): (Vec<_>, Vec<_>) = item
+            .row_2
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .partition(|(_, value)| is_amount(value));
+        let first = fill(
+            "1702RT",
+            &item.on_line["draft"],
+            Value::Object(amount.into_iter().collect()),
+        );
+        assert_eq!(first["removes"], Value::Null, "{place}");
+        let total = |answer: &Value| {
+            answer["values"][printed]
+                .as_str()
+                .and_then(bir_core::forms::agent::parse_amount)
+        };
+        assert_eq!(total(&first), Some(1000.0), "{place}");
+        let mut draft = first["draft"].clone();
+        let errors = bir_core::forms::agent::validate(item.kind, &mut draft).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|(_, message)| message.contains("Description should not be blank.")),
+            "{place}: {errors:?}"
+        );
+        let both = fill(
+            "1702RT",
+            &first["draft"],
+            Value::Object(words.into_iter().collect()),
+        );
+        assert_eq!(total(&both), Some(1000.0), "{place}");
+        assert_eq!(
+            both["draft"].pointer(&item.path),
+            Some(&json!(item.rows)),
+            "{place}"
+        );
+    }
+}
+
+/// Every item with a printed line, the line's boxes (each with row 1's), row
+/// 2's, and the return the line was typed in with what it was before.
+type TypedLine = (
+    &'static str,
+    String,
+    Vec<(String, String)>,
+    Vec<String>,
+    Value,
+    Value,
+);
+
+fn typed_lines() -> Vec<TypedLine> {
+    let mut found = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let lines = crate::screen_form_module::added_rows::printed_lines(kind, 0);
+        let second = crate::screen_form_module::added_rows::printed_lines(kind, 1);
+        for ((item, boxes, _), (_, more, _)) in lines.into_iter().zip(second) {
+            let typed: Map<String, Value> = boxes
+                .iter()
+                .map(|(printed, _)| (printed.clone(), entry(kind, printed, "First", "900")))
+                .collect();
+            let place = format!("{code} item {item}");
+            let (start, on_line) = starts(code)
+                .into_iter()
+                .find_map(|start| {
+                    let on_line = fill(code, &start["draft"], Value::Object(typed.clone()));
+                    (on_line["rejected"] == json!({})).then_some((start, on_line))
+                })
+                .unwrap_or_else(|| panic!("{place}: a start takes the whole line"));
+            let row_2 = more.into_iter().map(|(_, row)| row).collect();
+            found.push((code, place, boxes, row_2, start, on_line));
+        }
+    }
+    assert_eq!(found.len(), 13);
+    found
+}
+
+/// One call that writes two different entries on the line and in row 1 keeps
+/// row 1 as sent and refuses the whole line: no cell of one joins the other,
+/// also where row 1 leaves that cell out.
+#[test]
+fn two_entries_in_one_call_never_mix() {
+    setup();
+    for (code, place, boxes, _, start, _) in typed_lines() {
+        let kind = kind_of(code).unwrap();
+        for (printed, row) in &boxes {
+            let other = entry(kind, printed, "Other", "100");
+            let row_1 = json!({ row.clone(): other });
+            let alone = fill(code, &start["draft"], row_1.clone());
+            assert_eq!(alone["rejected"], json!({}), "{place}: {row}");
+            let mut both = row_1.as_object().unwrap().clone();
+            for (printed, _) in &boxes {
+                both.insert(printed.clone(), entry(kind, printed, "First", "900"));
+            }
+            let now = fill(code, &start["draft"], Value::Object(both));
+            let mut refused: Vec<&String> = now["rejected"].as_object().unwrap().keys().collect();
+            let mut line: Vec<&String> = boxes.iter().map(|(printed, _)| printed).collect();
+            refused.sort();
+            line.sort();
+            assert_eq!(refused, line, "{place}: {row}");
+            assert_eq!(
+                plain(&now["draft"]),
+                plain(&alone["draft"]),
+                "{place}: {row}"
+            );
+        }
+    }
+}
+
+/// A blank written to a row that is not there makes no row and leaves the
+/// line whole, whatever else the call writes on it.
+#[test]
+fn a_blank_row_never_splits_the_line() {
+    setup();
+    for (code, place, boxes, row_2, _, on_line) in typed_lines() {
+        let kind = kind_of(code).unwrap();
+        let mut edits: Map<String, Value> = boxes
+            .iter()
+            .filter(|(printed, _)| entry(kind, printed, "words", "1") == json!("1"))
+            .map(|(printed, _)| (printed.clone(), json!("950")))
+            .collect();
+        // Some lines take words only, as 1702MX's: the form has the amounts.
+        if edits.is_empty() {
+            let (printed, _) = boxes.last().unwrap();
+            edits.insert(printed.clone(), json!("Changed"));
+        }
+        let alone = fill(code, &on_line["draft"], Value::Object(edits.clone()));
+        assert_eq!(alone["rejected"], json!({}), "{place}");
+        for key in &row_2 {
+            edits.insert(key.clone(), json!(""));
+        }
+        let now = fill(code, &on_line["draft"], Value::Object(edits));
+        assert_eq!(now["rejected"], json!({}), "{place}");
+        assert_eq!(now["removes"], Value::Null, "{place}");
+        assert_eq!(plain(&now["draft"]), plain(&alone["draft"]), "{place}");
+    }
+}
+
+/// A return saved before with one row stored: beside an empty line the row
+/// is the line's entry, written in both once; beside a typed line it is its
+/// own, and a further row in the same call refuses the line's boxes, each
+/// with the row to fill instead.
+#[test]
+fn an_older_return_s_stored_row_is_counted_once() {
+    setup();
+    for item in lined_items() {
+        let (code, place) = (item.code(), &item.place);
+        let older = item.with_stored(&item.start["draft"], &item.rows[0]);
+        let mut twice = Map::new();
+        for (printed, row) in &item.boxes {
+            let value = entry(item.kind, printed, "First", "900");
+            twice.insert(printed.clone(), value.clone());
+            twice.insert(row.clone(), value);
+        }
+        let now = fill(code, &older, Value::Object(twice));
+        assert_eq!(now["rejected"], json!({}), "{place}");
+        assert_eq!(
+            plain(&now["draft"]),
+            plain(&item.on_line["draft"]),
+            "{place}"
+        );
+
+        let beside = item.with_stored(&item.on_line["draft"], &item.rows[1]);
+        let further: Map<String, Value> =
+            crate::screen_form_module::added_rows::printed_lines(item.kind, 1)
+                .into_iter()
+                .flat_map(|(_, boxes, _)| boxes)
+                .filter(|(_, row)| item.row_2.contains_key(row))
+                .map(|(printed, row)| (row, entry(item.kind, &printed, "Third", "50")))
+                .chain(item.boxes.iter().map(|(printed, _)| {
+                    (printed.clone(), entry(item.kind, printed, "Changed", "1"))
+                }))
+                .collect();
+        let now = fill(code, &beside, Value::Object(further));
+        for (printed, row) in &item.boxes {
+            let why = now["rejected"][printed].as_str().unwrap_or_default();
+            assert!(why.contains(row.as_str()), "{place}: {printed}: {why}");
+        }
+        let rows = now["draft"]
+            .pointer(&item.path)
+            .unwrap()
+            .as_array()
+            .unwrap();
+        assert_eq!(rows.len(), 3, "{place}");
+        assert_eq!(rows[..2], item.rows[..], "{place}");
+    }
 }
