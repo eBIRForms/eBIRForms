@@ -1,5 +1,5 @@
 import { describe, expect, test } from "nsh/test";
-import { addRecent, bumpRecent, loadRecent, recentEntry, recentKey, recentOpenOptions, sameReturn } from "./recent";
+import { addRecent, bumpRecent, loadRecent, moveRecent, recentEntry, recentKey, recentOpenOptions, sameReturn } from "./recent";
 import type { RecentEntry, RecentOpenOptions } from "./recent";
 
 // Translated from tools/test_recent_order.mjs: opening keeps the order, saving moves to the top, a doubled list reads
@@ -140,5 +140,26 @@ describe("bumpRecent (saving a return)", () => {
   });
   test("two exact keys are two returns", () => {
     expect(keys(bumpRecent(entries(withKey(C, 7)), withKey(C, 8)))).toEqual([`${TIN}|2551Q|2026|1|8`, `${TIN}|2551Q|2026|1|7`]);
+  });
+});
+
+describe("moveRecent", () => {
+  const march = withKey(ret("2552", 3), 315);
+  const may = withKey(ret("2552", 5), 502);
+  test("a return given another date keeps its place under its new key, and its old one is gone", () => {
+    const list = entries(A, march, C);
+    expect(keys(moveRecent(list, march, may))).toEqual([recentKey(A), recentKey(may), recentKey(C)]);
+  });
+  test("an entry listed without the exact key moves too", () => {
+    expect(keys(moveRecent(entries(ret("2552", 3), A), march, may))).toEqual([recentKey(may), recentKey(A)]);
+  });
+  test("another return of the same month stays, and the new day is listed once", () => {
+    const other = withKey(ret("2552", 3), 320);
+    expect(keys(moveRecent(entries(other, march), march, may))).toEqual([recentKey(other), recentKey(may)]);
+    expect(keys(moveRecent(entries(may, march), march, may))).toEqual([recentKey(may)]);
+  });
+  test("a return Recent does not list changes nothing", () => {
+    const list = entries(A);
+    expect(moveRecent(list, march, may)).toBe(list);
   });
 });
