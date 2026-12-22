@@ -391,9 +391,12 @@ fn unnamed_value(key: &str, table: usize, n: usize, column: usize) -> String {
 
 /// Whether a cell prints `value`: in one run, or one character per slot of
 /// a comb.
+/// Whether `cell` prints `value`, on one line or on several.
 fn prints(cell: &crate::model::FilledCell, value: &str) -> bool {
-    let joined: String = cell.runs.iter().map(|run| run.text.text.trim()).collect();
-    joined == value || cell.runs.iter().any(|run| run.text.text.trim() == value)
+    let whole = |text: &str| text.replace(char::is_whitespace, "");
+    let value = whole(value);
+    let joined: String = cell.runs.iter().map(|run| whole(&run.text.text)).collect();
+    joined == value || cell.runs.iter().any(|run| whole(&run.text.text) == value)
 }
 
 /// Where each page cell run prints `value`: (paper, page, y).
@@ -2981,4 +2984,31 @@ fn rows_carried_on_show_the_label_of_their_group() {
         "samples whose rows carry a group's label on"
     );
     assert!(faults.is_empty(), "labels:\n{}", faults.join("\n"));
+}
+
+/// The lines between added rows are as thick as the form draws them: no row's
+/// ground covers the line over it.
+#[test]
+fn an_added_row_keeps_the_line_over_it_whole() {
+    use crate::long_text_tests::covered_lines;
+    let (mut faults, mut pages) = (Vec::new(), 0);
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let own = data.papers.iter().flat_map(|paper| &paper.pages);
+        let known: BTreeSet<String> = own.flat_map(covered_lines).collect();
+        for extra in [1, 3, 14] {
+            let (fields, _) = added_fields(&data, extra, &mut BTreeSet::new());
+            let Some(grown) = crate::grow::grow_sheet(&data, &fields) else {
+                continue;
+            };
+            for page in grown.data.papers.iter().flat_map(|paper| &paper.pages) {
+                pages += 1;
+                for line in covered_lines(page).difference(&known) {
+                    faults.push(format!("{slug} {extra}: the line {line} is covered"));
+                }
+            }
+        }
+    }
+    assert!(pages > 150, "{pages} pages");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

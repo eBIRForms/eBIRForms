@@ -410,38 +410,43 @@ fn a_taller_row_keeps_its_shade_from_top_to_bottom() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// The lines across `page` that a lighter ground drawn after them covers in
+/// part: from where to where, and how thick.
+pub(crate) fn covered_lines(page: &crate::model::FormPageData) -> BTreeSet<String> {
+    use crate::grow::{is_across, is_dark, rect_across, rule_extent};
+    use crate::model::RuleData;
+    let mut lines = BTreeSet::new();
+    for (at, line) in page.rules.iter().enumerate() {
+        if !is_across(line, page.width) {
+            continue;
+        }
+        let RuleData::Rect(rect) = line else {
+            continue;
+        };
+        let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(line));
+        let over = page.rules[at + 1..].iter().any(|rule| {
+            let RuleData::Rect(other) = rule else {
+                return false;
+            };
+            let ((a, b), (c, d)) = (rect_across(other), rule_extent(rule));
+            !is_dark(&other.fill)
+                && b.min(x1) - a.max(x0) > 3.0
+                && d.min(y1) - c.max(y0) > 0.4 * (y1 - y0)
+        });
+        if over {
+            lines.insert(format!("{x0:.1}..{x1:.1} by {:.2}", y1 - y0));
+        }
+    }
+    lines
+}
+
 /// A page cut keeps a page whole to read: the line at the top of its frame is
 /// not under the shade of the row it carries on, and an item's number stays
 /// with the line it numbers.
 #[test]
 fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
-    use crate::grow::{is_across, is_dark, rect_across, rule_extent, text_across, text_extent};
+    use crate::grow::{is_dark, rect_across, rule_extent, text_across, text_extent};
     use crate::model::{FormPageData, RuleData};
-    fn covered(page: &FormPageData) -> BTreeSet<String> {
-        let mut lines = BTreeSet::new();
-        for (at, line) in page.rules.iter().enumerate() {
-            if !is_across(line, page.width) {
-                continue;
-            }
-            let RuleData::Rect(rect) = line else {
-                continue;
-            };
-            let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(line));
-            let over = page.rules[at + 1..].iter().any(|rule| {
-                let RuleData::Rect(other) = rule else {
-                    return false;
-                };
-                let ((a, b), (c, d)) = (rect_across(other), rule_extent(rule));
-                !is_dark(&other.fill)
-                    && b.min(x1) - a.max(x0) > 3.0
-                    && d.min(y1) - c.max(y0) > 0.4 * (y1 - y0)
-            });
-            if over {
-                lines.insert(format!("{x0:.1}..{x1:.1} by {:.2}", y1 - y0));
-            }
-        }
-        lines
-    }
     /// The lines that start right of an item's number, at its foot: how far.
     fn numbered(page: &FormPageData) -> BTreeMap<String, (f64, f64)> {
         let mut found = BTreeMap::new();
@@ -476,11 +481,11 @@ fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
     for letters in [200, 1000, 3000] {
         samples_with_a_long_text(letters, |name, data, _, grown| {
             let own: Vec<_> = data.papers.iter().flat_map(|paper| &paper.pages).collect();
-            let known: BTreeSet<String> = own.iter().flat_map(|page| covered(page)).collect();
+            let known: BTreeSet<String> = own.iter().flat_map(|page| covered_lines(page)).collect();
             let lines: BTreeMap<_, _> = own.iter().flat_map(|page| numbered(page)).collect();
             for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
                 pages += 1;
-                for line in covered(page).difference(&known) {
+                for line in covered_lines(page).difference(&known) {
                     faults.push(format!("{name} {letters}: the line {line} is covered"));
                 }
                 let is = numbered(page);

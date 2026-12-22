@@ -1595,6 +1595,7 @@ fn grow_slice(
         .as_ref()
         .and_then(|id| row_texts.iter().find(|text| text.id == *id))
         .map(|anchor| CountedFit::of(anchor, table.rows, &row_cells, &row_rules));
+    let mut copies: Vec<(usize, RuleData)> = Vec::new();
     for n in 1..=table.rows {
         let dy = lead + pitch * n as f64;
         let suffix = format!("{prefix}{n}");
@@ -1606,7 +1607,7 @@ fn grow_slice(
         for rule in lines {
             let mut copy = rule.clone();
             shift_rule(&mut copy, dy);
-            page.rules.push(copy);
+            copies.push((n, copy));
         }
         for text in &row_texts {
             if label_words.contains(&text.id) {
@@ -1669,6 +1670,41 @@ fn grow_slice(
         }
         renamed.push((ids, n));
     }
+    push_rows(&mut page.rules, copies);
+}
+
+/// Adds the rules of added rows, each with its row's number, to a page's. A
+/// line between two rows prints over the ground of the row under it, so that
+/// it keeps its thickness.
+fn push_rows(rules: &mut Vec<RuleData>, copies: Vec<(usize, RuleData)>) {
+    let grounds: Vec<(usize, RectRule)> = copies
+        .iter()
+        .filter_map(|(row, rule)| match rule {
+            RuleData::Rect(rect) if !is_dark(&rect.fill) => Some((*row, rect.clone())),
+            _ => None,
+        })
+        .collect();
+    let under_a_ground = |row: usize, rule: &RuleData| {
+        let RuleData::Rect(line) = rule else {
+            return false;
+        };
+        let ((x0, x1), (y0, y1)) = (rect_across(line), rule_extent(rule));
+        is_dark(&line.fill)
+            && y1 - y0 <= LINE_MAX
+            && x1 - x0 > y1 - y0
+            && grounds.iter().any(|(of, ground)| {
+                let (left, right) = rect_across(ground);
+                *of != row
+                    && right.min(x1) > left.max(x0)
+                    && (ground.y + ground.h).min(y1) - ground.y.max(y0) > 0.05
+            })
+    };
+    // Row 0 is the page's own.
+    let own = std::mem::take(rules).into_iter().map(|rule| (0, rule));
+    let (lines, rest): (Vec<_>, Vec<_>) = own
+        .chain(copies)
+        .partition(|(row, rule)| under_a_ground(*row, rule));
+    rules.extend(rest.into_iter().chain(lines).map(|(_, rule)| rule));
 }
 
 /// The rules of a table's anchor row and added rows but the last, and those
@@ -2369,10 +2405,9 @@ fn section_top(page: &FormPageData, y: f64) -> f64 {
         .unwrap_or(y)
 }
 
-/// The height of the middle of `text`'s ink.
-fn ink_middle(text: &TextData) -> f64 {
-    let (y0, y1) = ink_extent(text);
-    f64::midpoint(y0, y1)
+/// Whether `cell` carries on the text of a box of the page before.
+fn is_continued(cell: &CellData) -> bool {
+    cell.id.contains('~')
 }
 
 /// Whether a cut at `y` would leave a heading at the foot of the page
@@ -2382,25 +2417,17 @@ fn leaves_heading(page: &FormPageData, y: f64) -> bool {
     let last_field = page
         .cells
         .iter()
-        .filter(|cell| cell.field_kind.is_some() && cell.y + cell.h <= y + 0.5)
+        .filter(|cell| {
+            (cell.field_kind.is_some() || is_continued(cell)) && cell.y + cell.h <= y + 0.5
+        })
         .map(|cell| cell.y + cell.h)
         .fold(0.0, f64::max);
     let at_section = page.captions.iter().any(|text| {
         section_start(&text.text) && (section_top(page, text_extent(text).0) - y).abs() < 0.5
     });
-    // A total without a value of its own closes the rows over it.
-    let of_a_total = |text: &TextData| {
-        let middle = ink_middle(text);
-        page.captions.iter().any(|other| {
-            let word = other.text.trim_start().get(..5);
-            word.is_some_and(|word| word.eq_ignore_ascii_case("total"))
-                && (ink_middle(other) - middle).abs() < 2.0
-        })
-    };
     page.captions.iter().any(|text| {
         let (y0, y1) = text_extent(text);
         y0 >= last_field - 0.5
-            && !of_a_total(text)
             && y1 <= y + 0.5
             && !text.text.trim().is_empty()
             && (!at_section || section_start(&text.text))
@@ -2413,7 +2440,7 @@ fn starts_with_total(page: &FormPageData, y: f64) -> bool {
     let row_over = page
         .cells
         .iter()
-        .any(|cell| cell.fillable() && (cell.y + cell.h - y).abs() < 1.6);
+        .any(|cell| (cell.fillable() || is_continued(cell)) && (cell.y + cell.h - y).abs() < 1.6);
     row_over && is_total_row(page, y)
 }
 
@@ -2795,12 +2822,23 @@ fn paginate(
                 let tolerated = !cfg!(test);
                 assert!(
                     tolerated,
-                    "{} page {page_number}: no place to cut from {floor} to {limit}, over {:?}",
+                    "{} page {page_number}: no place to cut from {floor} to {limit}: {:?}",
                     data.slug,
-                    unsplit
+                    page.cells
                         .iter()
-                        .filter(|(y0, y1)| y1 - y0 > (limit - floor) / 2.0)
-                        .collect::<Vec<_>>()
+                        .map(|cell| cell.y)
+                        .filter(|y| *y > floor && *y <= limit)
+                        .map(|y| {
+                            let over = unsplit
+                                .iter()
+                                .filter(|(y0, y1)| *y0 < y - 0.3 && *y1 > y + 0.3)
+                                .map(|(y0, y1)| format!("{y0:.1}..{y1:.1}"))
+                                .collect::<BTreeSet<_>>();
+                            let heading = leaves_heading(page, y);
+                            let total = starts_with_total(page, y);
+                            format!("{y:.1} over {over:?}, heading {heading}, total {total}")
+                        })
+                        .collect::<BTreeSet<_>>()
                 );
                 limit
             }
