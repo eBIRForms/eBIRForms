@@ -19,7 +19,8 @@
 //! Mirrors: a continuation table whose first row is the printed table's
 //! last row (1700's row 4_1 is employer 4; the continuation row 1 of 1707's
 //! Schedules 2 and 3 and 1707A's Schedules 1 and 2 is the schedule's fourth
-//! row) shows that row with its values as soon as the printed table is
+//! row; the added rows' row 1 of 2552's three schedules is its fifth) shows
+//! that row with its values as soon as the printed table is
 //! full, so its Add row opens the row after it. The upload writes the
 //! continuation rows only once there are more rows than the printed table
 //! holds; until then the printed row's boxes are what the mirror shows.
@@ -33,8 +34,17 @@ use serde_json::{Map, Value, json};
 
 use super::{schema_entry, values_json};
 
-/// The printed rows of each schedule a continuation table goes on from.
-const PRINTED_ROWS: usize = 4;
+/// 2552's Schedule 1 to 3 row boxes, each with its column in the "(add
+/// more...)" table. Schedule 1's rate is the form's own.
+const FORM_2552_BOXES: [(&str, u8); 7] = [
+    ("Date", 1),
+    ("Seller", 2),
+    ("Buyer", 3),
+    ("Corp", 4),
+    ("NumShares", 5),
+    ("TaxBase", 6),
+    ("TaxRate", 7),
+];
 
 /// 1700 Schedule 1's row boxes (`{n}` the row: 4, or 4_k in the "(add
 /// more...)" table).
@@ -87,6 +97,8 @@ const FORM_1707_EXPENSES: [(&str, &str); 2] = [
 /// which hold the same draft row (`rows` its array).
 struct Mirror {
     rows: &'static str,
+    /// How many rows the schedule prints.
+    printed_rows: usize,
     /// Whether the page locks the printed row: the filer writes rows 4 on in
     /// the continuation table, so the printed row only ever shows them.
     printed_locked: bool,
@@ -94,7 +106,7 @@ struct Mirror {
     boxes: Vec<(String, String)>,
 }
 
-fn mirror_pairs(kind: AgentFormKind) -> Vec<Mirror> {
+fn mirror_pairs(kind: AgentFormKind, draft: &Value) -> Vec<Mirror> {
     let templated =
         |prefix: &str, fields: &[&str], printed: &str, more: &str| -> Vec<(String, String)> {
             fields
@@ -116,17 +128,20 @@ fn mirror_pairs(kind: AgentFormKind) -> Vec<Mirror> {
     match kind.form_code() {
         "1700" => vec![Mirror {
             rows: "employers",
+            printed_rows: 4,
             printed_locked: false,
             boxes: templated("frm1700:", &FORM_1700_BOXES, "4", "4_1"),
         }],
         "1707" => vec![
             Mirror {
                 rows: "shares",
+                printed_rows: 4,
                 printed_locked: false,
                 boxes: listed("frm1707:", &FORM_1707_SHARES),
             },
             Mirror {
                 rows: "expenses",
+                printed_rows: 4,
                 printed_locked: false,
                 boxes: listed("frm1707:", &FORM_1707_EXPENSES),
             },
@@ -134,15 +149,41 @@ fn mirror_pairs(kind: AgentFormKind) -> Vec<Mirror> {
         "1707A" => vec![
             Mirror {
                 rows: "gains",
+                printed_rows: 4,
                 printed_locked: true,
                 boxes: templated("frm1707Av2021:", &FORM_1707A_GAINS, "I4", "_1"),
             },
             Mirror {
                 rows: "losses",
+                printed_rows: 4,
                 printed_locked: true,
                 boxes: templated("frm1707Av2021:", &FORM_1707A_LOSSES, "I4", "_1"),
             },
         ],
+        // The three schedules share one list: the kind of transaction says
+        // which of them it is.
+        "2552" => (1..=3)
+            .filter(|schedule| {
+                let boxes = format!("frm2552:txtPg2Pt5Sch{schedule}");
+                !super::catalogs::inactive_schedule(kind, &boxes, draft)
+            })
+            .map(|schedule| Mirror {
+                rows: "schedule",
+                printed_rows: 5,
+                printed_locked: false,
+                boxes: FORM_2552_BOXES
+                    .iter()
+                    .filter(|(field, _)| schedule != 1 || *field != "TaxRate")
+                    .map(|(field, column)| {
+                        let schedule = format!("frm2552:txtPg2Pt5Sch{schedule}");
+                        (
+                            format!("{schedule}{field}5"),
+                            format!("{schedule}_1Col{column}"),
+                        )
+                    })
+                    .collect(),
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -157,8 +198,8 @@ fn rows_in(draft: &Value, field: &str) -> usize {
 /// The screen's values with the continuation table's first row showing the
 /// printed last row, while the printed table is exactly full.
 pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
-    for mirror in mirror_pairs(kind) {
-        if rows_in(draft, mirror.rows) != PRINTED_ROWS {
+    for mirror in mirror_pairs(kind, draft) {
+        if rows_in(draft, mirror.rows) != mirror.printed_rows {
             continue;
         }
         for (printed, more) in mirror.boxes {
@@ -183,12 +224,12 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
 /// folds (OTHERS with the continuation's subtotal).
 fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
     let mut filled = BTreeSet::new();
-    for mirror in mirror_pairs(kind) {
+    for mirror in mirror_pairs(kind, draft) {
         let rows = rows_in(draft, mirror.rows);
         for (printed, more) in mirror.boxes {
-            if mirror.printed_locked || rows > PRINTED_ROWS {
+            if mirror.printed_locked || rows > mirror.printed_rows {
                 filled.insert(printed);
-            } else if rows == PRINTED_ROWS {
+            } else if rows == mirror.printed_rows {
                 filled.insert(more);
             }
         }
@@ -203,6 +244,11 @@ fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
 pub(super) const REFUSAL: &str = "This row was not saved: writing it would have changed another \
      row of the table. Close the row and open it again from its table.";
 
+/// A column's label without the date format after it.
+pub(super) fn column_name(label: &str) -> &str {
+    label.strip_suffix(" (MM/DD/YYYY)").unwrap_or(label)
+}
+
 struct Column {
     label: String,
     kind: String,
@@ -216,12 +262,12 @@ struct Table {
 
 impl Table {
     /// The drawn columns' labels and types: tables that share them hold the
-    /// same rows.
+    /// same rows. 2552's added rows head their date column with its format.
     fn shape(&self) -> Vec<(&str, &str)> {
         self.columns
             .iter()
             .filter(|c| c.kind != "hidden")
-            .map(|c| (c.label.as_str(), c.kind.as_str()))
+            .map(|c| (column_name(&c.label), c.kind.as_str()))
             .collect()
     }
 

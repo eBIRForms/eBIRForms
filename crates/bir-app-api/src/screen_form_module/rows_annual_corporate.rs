@@ -697,8 +697,34 @@ fn asked_place(code: &str, key: &str) -> Option<(String, String)> {
     match heading_item(&heading) {
         Some(("", no)) => Some((part, no.to_string())),
         Some((schedule, no)) => Some((schedule.to_string(), no.to_string())),
+        None if heading.is_empty() || heading.contains("(more...)") => {
+            Some((part, item_above(code, key).unwrap_or_default()))
+        }
         None => Some((part, String::new())),
     }
+}
+
+/// The number of the item a "(more...)" table whose heading has none goes
+/// on from: the one drawn above it (1702EX's added rows).
+fn item_above(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"].as_array()?.iter().find_map(|part| {
+        let items = part["items"].as_array()?;
+        let at = items.iter().position(|item| {
+            item["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|row| row.as_array().into_iter().flatten())
+                .any(|k| k == key)
+        })?;
+        items[..at]
+            .iter()
+            .rev()
+            .filter_map(|item| item["no"].as_str())
+            .find(|no| !no.is_empty())
+            .map(str::to_string)
+    })
 }
 
 /// Items as a question names them: "item 54", "items 1 and 2 of Schedule
@@ -1306,9 +1332,37 @@ mod tests {
         assert_eq!(named_items("Part II", &[]), "Part II");
     }
 
-    /// Every entry box of the forms that ask this way has an item to name.
+    /// Boxes the forms print outside their items: a page's own copy of the
+    /// name (item 8 of Part I), the signatories, the line of business, and
+    /// 1702MX's instructions A and B above Schedule 2.
+    const OUTSIDE_THE_ITEMS: &[&str] = &[
+        "1702EX frm1702EX:txtLOB",
+        "1702EX frm1702EX:txtPg2RegisteredName",
+        "1702EX frm1702EX:txtPg3RegisteredName",
+        "1702MX frm1702MX:InstAPg2Part4",
+        "1702MX frm1702MX:InstBPg2Part4",
+        "1702MX frm1702MX:txtPg2RegisteredName",
+        "1702MX frm1702MX:txtPg3RegisteredName",
+        "1702MX frm1702MX:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtPg1Pt2Signatory1",
+        "1702RT frm1702RT:txtPg1Pt2Signatory2",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin1",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin2",
+        "1702RT frm1702RT:txtPg2RegisteredName",
+        "1702RT frm1702RT:txtPg3RegisteredName",
+        "1702RT frm1702RT:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtSignaturePresident",
+        "1702RT frm1702RT:txtSignatureTreasurer",
+    ];
+
+    /// Every entry box of the forms that ask this way has an item to name,
+    /// but those the forms print outside their items.
     #[test]
     fn every_entry_box_these_forms_ask_about_names_its_item() {
+        assert_eq!(
+            asked_place("1702EX", "frm1702EX:txtPg3Pt6S2I4_1Col1"),
+            Some(("Schedule 2".to_string(), "4".to_string()))
+        );
         let mut unnamed: Vec<String> = Vec::new();
         for code in ASKS_FIRST {
             let kind = AgentFormKind::from_code(code).expect(code);
@@ -1321,6 +1375,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(unnamed, Vec::<String>::new());
+        unnamed.sort();
+        assert_eq!(unnamed, OUTSIDE_THE_ITEMS);
     }
 }

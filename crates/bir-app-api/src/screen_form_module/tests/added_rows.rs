@@ -12,7 +12,9 @@
 
 use super::row_moves::{OPENS_ROWS, open_any};
 use super::*;
-use crate::screen_form_module::added_rows::{REFUSAL, empty_cell, moved, same_reading};
+use crate::screen_form_module::added_rows::{
+    REFUSAL, column_name, empty_cell, moved, same_reading,
+};
 
 /// The pairs the sweep drives, as "<form> <first table's first box> ->
 /// <second table's first box>": the second table's rows land in the same
@@ -32,6 +34,9 @@ const DRIVEN: &[&str] = &[
     "2200P frm2200P:txtSched1ATC26 -> frm2200P:txtSched1ATC28",
     "2200P frm2200P:txtSched1PlaceOfRemoval1 -> frm2200P:txtSched1ATC26",
     "2200P frm2200P:txtSched1PlaceOfRemoval1 -> frm2200P:txtSched1ATC28",
+    "2552 frm2552:txtPg2Pt5Sch1Date1 -> frm2552:txtPg2Pt5Sch1_1Col1",
+    "2552 frm2552:txtPg2Pt5Sch2Date1 -> frm2552:txtPg2Pt5Sch2_1Col1",
+    "2552 frm2552:txtPg2Pt5Sch3Date1 -> frm2552:txtPg2Pt5Sch3_1Col1",
 ];
 
 /// The most rows the sweep types into a first table.
@@ -73,7 +78,7 @@ fn grids(code: &str) -> Vec<Grid> {
                 .flatten()
                 .map(|col| {
                     (
-                        col["l"].as_str().unwrap_or_default().to_string(),
+                        column_name(col["l"].as_str().unwrap_or_default()).to_string(),
                         col["t"].as_str().unwrap_or_default().to_string(),
                         col["c"].as_bool() == Some(true) || col["c"].as_u64() == Some(1),
                     )
@@ -108,6 +113,24 @@ fn add_row(grid: &Grid, values: &Value) -> Option<usize> {
             .zip(&grid.rows[r])
             .filter(|((_, kind, _), _)| kind != "hidden")
             .all(|((_, kind, _), key)| empty_cell(shown(values, key), kind))
+    })
+}
+
+/// The row the sweep fills in next: the one Add row opens or, in a table
+/// whose rows come with something in them (a rate, a code the form names),
+/// the first not yet `done` with a typed box left blank.
+fn next_row(grid: &Grid, values: &Value, done: &BTreeSet<usize>) -> Option<usize> {
+    add_row(grid, values).or_else(|| {
+        (0..grid.rows.len()).find(|r| {
+            !done.contains(r)
+                && grid
+                    .columns
+                    .iter()
+                    .zip(&grid.rows[*r])
+                    .any(|((_, kind, computed), key)| {
+                        !computed && kind != "hidden" && empty_cell(shown(values, key), kind)
+                    })
+        })
     })
 }
 
@@ -166,7 +189,7 @@ struct Screen {
 impl Screen {
     /// One row through the table's Add row: its name, and its amount in the
     /// same fill (the name alone when the amount is refused). `None` when
-    /// the table shows no blank row; the refusal when the row is refused.
+    /// every row of the table has a name; the refusal when the row is refused.
     fn add(
         &mut self,
         code: &str,
@@ -174,9 +197,15 @@ impl Screen {
         text: &str,
         amount: &str,
     ) -> Option<Result<(), String>> {
-        let r = add_row(grid, &self.values)?;
+        let named = name_column(grid)?;
+        // 2552's Schedule 1 prints its rate on every row, blank or not.
+        let r = add_row(grid, &self.values).or_else(|| {
+            grid.rows
+                .iter()
+                .position(|row| shown(&self.values, &row[named]).trim().is_empty())
+        })?;
         let row = &grid.rows[r];
-        let name = row[name_column(grid)?].clone();
+        let name = row[named].clone();
         let mut tries = vec![json!({ name.clone(): text })];
         if let Some(column) = amount_column(grid) {
             tries.insert(
@@ -219,24 +248,18 @@ fn an_added_row_never_changes_an_earlier_row() {
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let grids = grids(code);
-        for (a, first) in grids.iter().enumerate() {
+        let starts = starts(code);
+        for (start, (a, first)) in starts
+            .iter()
+            .flat_map(|start| grids.iter().enumerate().map(move |table| (start, table)))
+        {
             if name_column(first).is_none() {
                 continue;
             }
-            let opened = open_any(code);
             let mut screen = Screen {
-                draft: opened["draft"].clone(),
-                values: opened["values"].clone(),
+                draft: start["draft"].clone(),
+                values: start["values"].clone(),
             };
-            if let Some((_, answers)) = OPENS_ROWS.iter().find(|(form, _)| *form == code) {
-                let edits: Map<String, Value> = answers
-                    .iter()
-                    .map(|(k, v)| ((*k).to_string(), json!(v)))
-                    .collect();
-                let answer = fill(code, &screen.draft, Value::Object(edits));
-                screen.draft = answer["draft"].clone();
-                screen.values = answer["values"].clone();
-            }
             // The first table, one row at a time, until it is full or a row
             // is refused (a printed row the continuation fills, a row shut).
             let mut typed: Vec<String> = Vec::new();
@@ -656,7 +679,8 @@ fn type_into(
 
 /// Fills every table of `part` through its Add row, one box at a time as
 /// the row's drawer does, and says after each box what the page asked and
-/// which earlier entries the return no longer reads.
+/// which earlier entries the return no longer reads. Returns the tables a
+/// row was typed in and the boxes outside them that took an entry.
 fn fill_tables(
     code: &str,
     parts: &[Value],
@@ -695,6 +719,7 @@ fn fill_tables(
                 screen.draft = answer["draft"].clone();
                 screen.values = answer["values"].clone();
                 options = answer["options"].clone();
+                filled.insert(format!("{code} {key}"));
                 typed.push(Typed {
                     boxes: key,
                     cells: vec![(kind.clone(), same_reading(&text, &kind))],
@@ -717,10 +742,12 @@ fn fill_tables(
         }
         let name = &grid.rows[0][0];
         let most = if goes_on { MOST_ROWS } else { 4 };
+        let mut done = BTreeSet::new();
         for _ in 0..grid.rows.len().min(most) {
-            let Some(r) = add_row(grid, &screen.values) else {
+            let Some(r) = next_row(grid, &screen.values, &done) else {
                 break;
             };
+            done.insert(r);
             let mut keys = grid.rows[r].clone();
             let mut took_one = false;
             let mut current = Typed {
@@ -812,12 +839,9 @@ fn starts(code: &str) -> Vec<Value> {
     }
     let mut found = vec![fill(code, &opened["draft"], Value::Object(edits.clone()))];
     let mut openings = super::minus_entry::openings(code);
-    // Each kind of transaction opens its own schedule.
-    if code == "2552" {
-        openings.extend(
-            ["primary_offering", "secondary_offering"]
-                .map(|kind| vec![("/transaction", json!(kind))]),
-        );
+    // Schedule 8 opens with an amount in item 13A.
+    if code == "2550M" {
+        openings.push(vec![("/sales_to_government", json!(50_000.0))]);
     }
     for answers in openings {
         let mut draft = opened["draft"].clone();
@@ -827,6 +851,19 @@ fn starts(code: &str) -> Vec<Value> {
             }
         }
         found.push(fill(code, &draft, Value::Object(edits.clone())));
+    }
+    // Schedule 2 of 1602Q opens with Yes to item 13; each kind of
+    // transaction opens its own schedule of 2552.
+    let answers: &[&str] = match code {
+        "1602Q" => &["frm1602Q:OptSpecialTax1"],
+        "2552" => &[
+            "frm2552:rdoPg1I11TransactionPrimary",
+            "frm2552:rdoPg1I11TransactionSecondary",
+        ],
+        _ => &[],
+    };
+    for key in answers {
+        found.push(fill(code, &opened["draft"], json!({ *key: "true" })));
     }
     // The Form library's sample answers what these leave open.
     let mut draft = sample(code)["draft"].clone();
@@ -848,18 +885,7 @@ const REPLACED: &[&str] = &[
 /// Tables no box of which takes an entry in any return the sweep starts
 /// from: their rows are shut behind an answer it does not give. One that
 /// opens fails the sweep until it leaves the list.
-const SHUT: &[&str] = &[
-    "1601FQ drpTreatyCode0",
-    "1602Q frm1602Q:txtSched2TreatyCode1",
-    "1603Q frm1603Q:Sched1:txtATC1",
-    "1701 frm1701:txtPg3IShed6_4Year",
-    "1701 frm1701:txtPg4IShed6_9Year",
-    "2000 drpATCCode0",
-    "2550M txtPeriodCoveredSch80",
-    "2551Q drpATC1",
-    "2552 frm2552:txtPg2Pt5Sch1Date1",
-    "2552 frm2552:txtPg2Pt5Sch2_1Col1",
-];
+const SHUT: &[&str] = &[];
 
 /// How many tests share the forms, so they run beside each other.
 const SHARES: usize = 4;
@@ -921,6 +947,18 @@ fn asks_only_when_a_typed_entry_goes(share: usize) {
                 .iter()
                 .map(|grid| format!("{code} {}", grid.rows[0][0]))
                 .filter(|table| !filled.contains(table)),
+        );
+        // The items' own lines the sweep never typed in, by their boxes.
+        shut.extend(
+            crate::screen_form_module::added_rows::printed_lines(kind, 0)
+                .into_iter()
+                .flat_map(|(item, boxes, _)| {
+                    boxes
+                        .into_iter()
+                        .map(move |(line, _)| (format!("{code} {line}"), item))
+                })
+                .filter(|(line, _)| !filled.contains(line))
+                .map(|(line, item)| format!("{line} (item {item})")),
         );
         for asked in out {
             if asked.gone.is_empty() {
@@ -1000,6 +1038,53 @@ fn a_fifth_1700_employer_asks_nothing_and_keeps_the_fourth() {
     assert_eq!(now.as_array().unwrap().len(), 5);
 }
 
+/// 2552: a sixth and seventh transaction join the five printed ones in each
+/// schedule, box by box as the row's drawer types them. Row 5 reads OTHERS,
+/// its entry stays as the added rows' first, and nothing is asked.
+#[test]
+fn a_sixth_and_seventh_2552_transaction_are_added_after_the_fifth() {
+    setup();
+    for (schedule, kind) in [(1, "LSE"), (2, "Primary"), (3, "Secondary")] {
+        let answer = format!("frm2552:rdoPg1I11Transaction{kind}");
+        let mut now = fill(
+            "2552",
+            &open_any("2552")["draft"],
+            json!({ answer: "true" }),
+        );
+        let key = |n: usize, field: &str, column: u8| {
+            let boxes = format!("frm2552:txtPg2Pt5Sch{schedule}");
+            if n <= 5 {
+                format!("{boxes}{field}{n}")
+            } else {
+                format!("{boxes}_{}Col{column}", n - 4)
+            }
+        };
+        for n in 1..=7 {
+            for (field, column, value) in [
+                ("Date", 1, format!("03/{n:02}/2026")),
+                ("Seller", 2, format!("Seller {n}")),
+                ("TaxBase", 6, format!("{n}000")),
+            ] {
+                let key = key(n, field, column);
+                now = fill("2552", &now["draft"], json!({ key.clone(): value }));
+                assert_eq!(now["rejected"], json!({}), "{key}");
+                assert_eq!(now["removes"], Value::Null, "{key}");
+            }
+        }
+        let sellers: Vec<&str> = now["draft"]["schedule"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["seller"].as_str().unwrap())
+            .collect();
+        let expected: Vec<String> = (1..=7).map(|n| format!("Seller {n}")).collect();
+        assert_eq!(sellers, expected, "Schedule {schedule}");
+        assert_eq!(now["values"][key(5, "Seller", 2)], "OTHERS");
+        let first = format!("frm2552:txtPg2Pt5Sch{schedule}_1Col2");
+        assert_eq!(now["values"][first], "SELLER 5");
+    }
+}
+
 /// What a test types in a box of an item that takes added rows: words in a
 /// description or legal basis, else an amount.
 fn entry(kind: AgentFormKind, key: &str, words: &str, amount: &str) -> Value {
@@ -1014,6 +1099,7 @@ fn entry(kind: AgentFormKind, key: &str, words: &str, amount: &str) -> Value {
 }
 
 /// The draft without what no two fills share: its times and its rows' IDs.
+/// An amount whose text is blank is blank, whether it counts as none or zero.
 fn plain(draft: &Value) -> Value {
     let mut draft = draft.clone();
     fn strip(value: &mut Value) {
@@ -1021,6 +1107,13 @@ fn plain(draft: &Value) -> Value {
             Value::Object(fields) => {
                 for name in ["created_at", "updated_at", "instance_id"] {
                     fields.remove(name);
+                }
+                if fields.get("raw") == Some(&json!(""))
+                    && fields
+                        .get("amount")
+                        .is_some_and(|amount| amount.as_f64().is_none_or(|n| n == 0.0))
+                {
+                    fields.insert("amount".to_string(), Value::Null);
                 }
                 fields.values_mut().for_each(strip);
             }
@@ -1041,6 +1134,8 @@ fn plain(draft: &Value) -> Value {
 fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
     setup();
     let mut proven = BTreeSet::new();
+    // Items with a start that takes every box of the line.
+    let mut whole = BTreeSet::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let lines = crate::screen_form_module::added_rows::printed_lines(kind, 0);
@@ -1066,10 +1161,13 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
                     .filter(|(printed, _)| on_line["rejected"][printed].is_null())
                     .collect();
                 // Shut in this start: an answer keeps the item closed.
-                if taken.len() < 2 {
+                if taken.len() < boxes.len().min(2) {
                     continue;
                 }
                 let place = format!("{code} item {item}");
+                if taken.len() == boxes.len() {
+                    whole.insert(place.clone());
+                }
                 for (printed, row) in &taken {
                     assert_eq!(
                         shown(&on_line, row),
@@ -1141,6 +1239,7 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
         .collect();
     assert_eq!(every.len(), 13);
     assert_eq!(proven, every);
+    assert_eq!(whole, every);
 }
 
 /// 1701A: an entry under item 42 is asked about when the ATC closes Part
@@ -1148,26 +1247,23 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
 #[test]
 fn a_1701a_single_added_row_is_asked_about_when_the_atc_closes_its_part() {
     setup();
-    let (start, eight) = starts("1701A")
-        .into_iter()
-        .find_map(|start| {
-            let typed = fill(
-                "1701A",
-                &start["draft"],
-                json!({
-                    "frm1701A:txtmodalPartIVADesc_1C1": "Rent",
-                    "frm1701A:txtmodalPartIVA_1C2": "500",
-                }),
-            );
-            let eight = schema_keys("1701A").iter().find(|key| {
-                fill("1701A", &typed["draft"], json!({ (*key).clone(): "true" }))["draft"]["atc"]
-                    .as_str()
-                    .is_some_and(|atc| atc != typed["draft"]["atc"])
-                    && key.to_lowercase().contains("atc")
-            })?;
-            (typed["rejected"] == json!({})).then(|| (typed, eight.clone()))
-        })
-        .expect("a graduated 1701A with an ATC to change");
+    // One filer on the graduated rates: no spouse keeps the part open.
+    let mut draft = open_any("1701A")["draft"].clone();
+    draft["filer_type"] = json!("single_proprietor");
+    draft["atc"] = json!("i_i012");
+    let start = fill(
+        "1701A",
+        &draft,
+        json!({
+            "frm1701A:txtmodalPartIVADesc_1C1": "Rent",
+            "frm1701A:txtmodalPartIVA_1C2": "500",
+        }),
+    );
+    assert_eq!(start["rejected"], json!({}));
+    assert_eq!(
+        start["draft"]["taxpayer"]["other_income_42"].as_f64(),
+        Some(500.0)
+    );
     let asks = |draft: &Value| {
         schema_keys("1701A")
             .iter()
@@ -1181,7 +1277,7 @@ fn a_1701a_single_added_row_is_asked_about_when_the_atc_closes_its_part() {
             .collect::<Vec<_>>()
     };
     let on_the_line = asks(&start["draft"]);
-    assert!(!on_the_line.is_empty(), "{eight} closes Part IV.A");
+    assert!(!on_the_line.is_empty(), "an ATC closes Part IV.A");
     assert!(on_the_line.iter().all(Value::is_string), "{on_the_line:?}");
     // As returns saved before hold it: one row, the line empty.
     let mut stored = start["draft"].clone();
