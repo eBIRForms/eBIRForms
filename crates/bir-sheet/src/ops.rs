@@ -4887,18 +4887,24 @@ mod raster_invariance_tests {
             )
         })
         .collect();
-        // Injected branch digits paint white backing boxes over the
-        // preprinted branch comb (1701 page 2, spouse branch code).
+        // The branch digits stand in a comb of their own (1701 page 2, the
+        // spouse's branch code).
         let sheet = crate::embedded_sheet("1701-2018").expect("embedded sheet");
-        let fields =
-            BTreeMap::from([("frm1701:txtPg2I1BranchCode".to_owned(), "00001".to_owned())]);
+        let fields = BTreeMap::from([
+            ("frm1701:txtPg2I1TIN3".to_owned(), "453".to_owned()),
+            ("frm1701:txtPg2I1BranchCode".to_owned(), "00001".to_owned()),
+        ]);
         let filled = crate::fill_sheet(&sheet, &fields).expect("branch fill");
         let index = filled
             .papers
             .iter()
             .flat_map(|paper| paper.pages.iter())
-            .position(|page| backings_of(&page.cells).len() == 5)
-            .expect("the page with the five branch-digit backings");
+            .position(|page| {
+                page.cells
+                    .iter()
+                    .any(|cell| cell.cell.id == "p2c15" && cell.runs.len() == 5)
+            })
+            .expect("the page with the five branch digits");
         cases.push(("1701-2018 branch digits".to_owned(), filled, index));
         let mut wide_areas = Vec::new();
         let mut whole_lines = 0usize;

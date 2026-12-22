@@ -667,6 +667,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
         }
     }
     hide_repeated_occurrences(form);
+    added_rows::number_rows(form, code);
     retype_by_binding(form, code);
     official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
@@ -9589,6 +9590,8 @@ mod tests {
     mod extra_pages;
     // Every value filed for an added row is on the paper, on every form.
     mod added_rows_on_paper;
+    // Every TIN and branch is the same in the draft, on paper and in the upload.
+    mod tins_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;

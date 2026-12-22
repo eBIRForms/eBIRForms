@@ -6,6 +6,7 @@ import { signal, untracked, windowSize } from "nsh";
 import { formatLongDate, formatMoney, parseTypedDate, TOUCH } from "../../../ui";
 import { BREAK } from "../../../theme/tokens";
 import type { BoxState, ChoiceOption, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "../contract";
+import { rowNumber } from "./model";
 import type { FieldInput } from "./types";
 
 /** What a box was told, per key: the last text it reported, how many blurs, focuses and picks (a press or a typed key) it reported. */
@@ -129,7 +130,7 @@ export function mockSchedule(log: Reports, item: SchemaItem, init: Record<string
   for (const row of keys) for (const k of row) boxes[k] = mockBox({ value: init[k] ?? "" });
   const openRow = signal<number | null>(null);
   const cleared = signal<number[]>([]);
-  const rowName = (r: number) => String((item.start ?? 1) + r);
+  const rowName = (r: number) => rowNumber(item, r);
   const summary = (r: number) => () =>
     columns
       .map((c) => {

@@ -102,6 +102,8 @@ export interface SchemaItem {
   /** A schedule's preprinted row captions. */
   row_labels?: { caption: string; rows: string[] };
   numbered?: boolean;
+  /** An added rows' table: each row's number as the paper prints it ("4.1", "D.1"). */
+  row_numbers?: string[];
   start?: number;
   calendar?: boolean | 1;
   typed_tin?: boolean | 1;

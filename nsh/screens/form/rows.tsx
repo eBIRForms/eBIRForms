@@ -8,7 +8,7 @@ import { AppButton, CalendarButton, Chip, Code, DateField, DateTouchField, Dropd
 import type { FieldControlProps, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "./contract";
 import { FieldControl, RadioGroupControl, ScheduleControl } from "./controls";
 import { choiceLabel, controlGroups, controlWidth, dateParts, dateRanges, emptyCell, isTinItem, needsText, oneDates, onePeriods, radioGroups, tinWeights, tinWidths, type ControlGroup, type DateRange, type OneDate } from "./schema";
-import { rowHead, tinSegment } from "./controls/model";
+import { rowHead, rowNumber, tinSegment } from "./controls/model";
 import { PeriodField, RangeField } from "./periodField";
 import type { AskCard, ElectionCard, FormSession, RowFill, RowInfo } from "./session";
 import { dateRange, periodDay, splitDay } from "./dateRules";
@@ -95,7 +95,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
   const cols = it.cols || [];
   const columns = cols.map((col, index) => ({ index, col })).filter((c) => c.col.t !== "hidden");
   const numbered = !it.row_labels || it.numbered !== false;
-  const rowName = (r: number) => (numbered ? String((it.start ?? 1) + r) : it.row_labels?.rows[r] || String((it.start ?? 1) + r));
+  const rowName = (r: number) => (numbered ? rowNumber(it, r) : it.row_labels?.rows[r] || rowNumber(it, r));
   const openRow = signal<number | null>(null);
   // A close that forced the open row's amount box to leave waits for the write's answer; a way out asked while it waits
   // is the close the answer judges (otherwise the first close's own target would swallow it).

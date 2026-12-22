@@ -312,6 +312,13 @@ export function profileChangedNote(dryRun: boolean): string {
   return dryRun ? PROFILE_CHANGED_DRY_RUN_NOTE : PROFILE_CHANGED_NOTE;
 }
 
+/** `said` with one more sentence after it, parted by a stop where `said` ends without one. */
+export function addSentence(said: string | undefined, sentence: string): string {
+  const before = (said ?? "").trimEnd();
+  if (!before) return sentence;
+  return `${before}${/[.!?…]$/.test(before) ? "" : "."} ${sentence}`;
+}
+
 export function profileUpdatesNote(updates: string[]): string {
   return `Updated from your tax profile: ${updates.join("; ")}`;
 }
