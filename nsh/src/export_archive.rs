@@ -56,7 +56,7 @@ pub(crate) fn download_path(name: &str) -> Result<String, String> {
     if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
         return Err("Android Downloads returned an invalid archive name.".into());
     }
-    Ok(format!("Downloads/eBIRForms/{name}"))
+    Ok(format!("Downloads/Buwiz Forms/{name}"))
 }
 
 #[cfg(test)]
@@ -105,7 +105,7 @@ mod tests {
     fn download_path_uses_the_provider_name_including_collision_suffixes() {
         assert_eq!(
             download_path("BIR_Profile (1).zip").unwrap(),
-            "Downloads/eBIRForms/BIR_Profile (1).zip"
+            "Downloads/Buwiz Forms/BIR_Profile (1).zip"
         );
         for invalid in [
             "",

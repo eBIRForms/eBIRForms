@@ -1,10 +1,12 @@
-// Settings > General: Theme, Show recent returns, Compact form sections, Download updates automatically (old generalCards).
-import { effect, signal, untracked } from "nsh";
+// Settings > General: Theme, Show recent returns, Compact form sections, Download updates automatically (old generalCards), and the
+// privacy policy, which opens in the browser.
+import { effect, openUrl, signal, untracked } from "nsh";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { THEME_OPTIONS, type ThemeOption } from "../../lib/settings_model";
 import { app, store, toast } from "../../shell";
-import { Card, deviceCopy, Dropdown, SettingRow, Switch, TOUCH } from "../../ui";
+import { AppButton, Card, deviceCopy, Dropdown, SettingRow, Switch, TOUCH } from "../../ui";
+import { PRIVACY_POLICY_URL } from "./logic";
 import { Labeled } from "./parts";
 
 /** What the person chose for automatic updates until the poll reports the host's own answer. */
@@ -25,6 +27,23 @@ function setAutoDownload(on: boolean): void {
 }
 
 export function GeneralSection(props: { rows: string[] }) {
+  return (
+    <>
+      <AppearanceCard rows={props.rows.filter((id) => id !== "privacy")} />
+      <If when={props.rows.includes("privacy")}>
+        <Labeled label="About">
+          <Card testID="settings-about">
+            <SettingRow testID="settings-privacy" title="Privacy policy" hint="Opens in your browser">
+              <AppButton testID="settings-privacy-open" label="Open" variant="ghost" size="sm" onPress={() => void openUrl(PRIVACY_POLICY_URL)} />
+            </SettingRow>
+          </Card>
+        </Labeled>
+      </If>
+    </>
+  );
+}
+
+function AppearanceCard(props: { rows: string[] }) {
   const has = (id: string) => props.rows.includes(id);
   // The poll's word on the setting replaces the choice made here (the old app wrote its choice into the polled status).
   effect(() => {

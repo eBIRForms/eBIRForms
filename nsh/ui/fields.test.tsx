@@ -894,6 +894,31 @@ for (const size of SIZES) {
     expect(readout(app, "Digits:")).toBe("Digits: 1234");
   });
 
+  test(`${size.name}: an amount that takes no minus: a typed one does nothing, a pasted negative is named, a saved one shows and stays`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    expect(app.value("id:m-no-minus")).toBe("-500.00");
+    await app.type("id:m-no-minus", "");
+    await app.type("id:m-other", " ");
+    expect(readout(app, "NoMinus:")).toBe("NoMinus: -500");
+    for (const [id, name, kept] of [["id:m-no-minus", "NoMinus:", "1,234.50"], ["id:m-whole-no-minus", "WholeNoMinus:", "1,234"]] as const) {
+      await app.clear(id);
+      for (const key of "-1234") await app.type(id, key);
+      expect(app.value(id)).toBe("1234");
+      expect(app.texts().some((t) => t.includes("negative amount"))).toBe(false);
+      for (const text of ["-500", "(500.00)"]) {
+        await app.clear(id);
+        await app.paste(id, { text });
+        expect(app.value(id)).toBe("");
+        expect(app.texts()).toContain(`This box takes no negative amount. ${text} was not pasted.`);
+      }
+      await app.paste(id, { text: id === "id:m-no-minus" ? "1,234.50" : "1,234.00" });
+      expect(app.texts().some((t) => t.includes("was not pasted"))).toBe(false);
+      await app.type("id:m-other", " ");
+      expect(app.value(id)).toBe(kept);
+      expect(readout(app, name)).toBe(`${name} ${id === "id:m-no-minus" ? "1234.50" : "1234"}`);
+    }
+  });
+
   test(`${size.name}: a digits-only amount: a comma does nothing, and one typed before centavos is named on leaving`, async () => {
     const app = await open("./wholeBoxes.fixture.tsx", size.options);
     await app.clear("id:m-digits");

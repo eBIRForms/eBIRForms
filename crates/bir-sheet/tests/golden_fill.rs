@@ -466,7 +466,9 @@ fn html_oracle_goldens_are_current() {
                 "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
                 sample.slug, sample.sample
             );
-        } else if native_pages != capture.page_count {
+        } else if native_pages != capture.page_count && !grows_rows(&filled) {
+            // A sample whose rows grow inside the form prints no extra
+            // sheet: its own pages, with the lettered pages its rows fill.
             page_count_failures.push(format!(
                 "{} {}: native {native_pages}, oracle {}",
                 sample.slug, sample.sample, capture.page_count
@@ -485,6 +487,17 @@ fn html_oracle_goldens_are_current() {
         page_count_failures.len(),
         page_count_failures.join("\n")
     );
+}
+
+/// Whether a filled sheet prints rows added inside a table of the form (their
+/// cells' ids carry the table's `+`).
+fn grows_rows(filled: &bir_sheet::FilledSheet) -> bool {
+    filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .any(|cell| cell.cell.id.contains('+'))
 }
 
 fn comparable_sheet_cell_id(id: &str) -> Option<String> {
@@ -591,70 +604,29 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
 /// text and size native prints: (sample, cell, native text, size pt, why).
 /// Samples whose native print has a different page count from the oracle's:
 /// form, sample, native pages, reason.
-const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[(
-    "2200an-2018",
-    "2200AN-06302025",
-    2,
-    "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
-)];
+const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[
+    (
+        "2200an-2018",
+        "2200AN-06302025",
+        2,
+        "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
+    ),
+    (
+        "1602q-2019",
+        "1602Q-2025Q3",
+        2,
+        "the third page carries only its header, so it is not printed",
+    ),
+];
+
+/// The boxes of the last pages that carry only their header, which are not
+/// printed: the TIN and the name, which print on the form's other pages.
+const HEADER_ONLY_PAGE_CELLS: &[(&str, &[&str])] = &[
+    ("1601eq-2019", &["p2c5", "p2c6"]),
+    ("1602q-2019", &["p3c5", "p3c6"]),
+];
 
 const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
-    (
-        "1801-09162025",
-        "cont_tot_s5_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09152025",
-        "cont_tot_s0_p2c125",
-        "1,750,000.51",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09152025",
-        "cont_tot_s1_p2c197",
-        "25,000.13",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s0_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s1_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s2_p2c197",
-        "25,000.13",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s3_p2c197",
-        "25,000.13",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
-    (
-        "1801-09162025",
-        "cont_tot_s4_p2c125",
-        "0.00",
-        8.55,
-        "the TOTAL row of an additional sheet prints every total of its row, as the form's own page does",
-    ),
     (
         "2200M-03132025",
         "p2c197",
@@ -1166,7 +1138,7 @@ const TYPED_AMOUNT_CELLS: &[(&str, bool, &[&str])] = &[
         true,
         &[
             "p2c179", "p2c180", "p2c184", "p2c185", "p2c189", "p2c190", "p2c194", "p2c195",
-            "p2c199", "p2c200",
+            "p2c199", "p2c200", "p2c204", "p2c205", "p2c209", "p2c210",
         ],
     ),
     (
@@ -1301,70 +1273,6 @@ const ROW_SIBLING_TEXT_CELLS: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Extra-sheet cells where the oracle prints nothing and native prints the
-/// row's zero as its form page prints a zero in that column: a table that
-/// prints as text leaves only a row nobody filled in blank (`uniform_text_columns`
-/// pins it on every extra sheet). Each entry names a sample and the cells.
-const EXTRA_SHEET_ZERO_CELLS: &[(&str, &[&str])] = &[
-    (
-        "1701A-122025-joint-many",
-        &[
-            "cont_s0_p0_b0_r0_p2c32",
-            "cont_s0_p0_b0_r10_p2c32",
-            "cont_s0_p0_b0_r11_p2c32",
-            "cont_s0_p0_b0_r1_p2c32",
-            "cont_s0_p0_b0_r2_p2c32",
-            "cont_s0_p0_b0_r3_p2c32",
-            "cont_s0_p0_b0_r4_p2c32",
-            "cont_s0_p0_b0_r5_p2c32",
-            "cont_s0_p0_b0_r6_p2c32",
-            "cont_s0_p0_b0_r7_p2c32",
-            "cont_s0_p0_b0_r8_p2c32",
-            "cont_s0_p0_b0_r9_p2c32",
-        ],
-    ),
-    (
-        "1701A-122025-joint-more",
-        &[
-            "cont_s0_p0_b0_r0_p2c32",
-            "cont_s0_p0_b0_r1_p2c32",
-            "cont_s0_p0_b0_r2_p2c32",
-        ],
-    ),
-    (
-        "1701A-122025-more",
-        &["cont_s0_p0_b0_r0_p2c65", "cont_s0_p0_b0_r1_p2c65"],
-    ),
-];
-
-fn with_extra_sheet_zeros(
-    sample: &str,
-    mut expected: BTreeMap<String, GoldenCell>,
-    actual: &BTreeMap<String, GoldenCell>,
-    matched: &mut BTreeSet<(&'static str, &'static str)>,
-) -> BTreeMap<String, GoldenCell> {
-    for (name, cells) in EXTRA_SHEET_ZERO_CELLS
-        .iter()
-        .filter(|(name, _)| *name == sample)
-    {
-        for cell in *cells {
-            let Some(native) = actual.get(*cell) else {
-                continue;
-            };
-            let digits = figures(&native.text);
-            if !expected.contains_key(*cell)
-                && native.slots.is_none()
-                && digits.contains('0')
-                && digits.chars().all(|ch| matches!(ch, '0' | '.'))
-            {
-                matched.insert((*name, *cell));
-                expected.insert((*cell).to_string(), native.clone());
-            }
-        }
-    }
-    expected
-}
-
 /// The figures of an amount, whatever its spacing and grouping.
 fn figures(text: &str) -> String {
     text.chars()
@@ -1450,6 +1358,145 @@ fn diff_cells(
     out
 }
 
+/// Keys a grown sample fills that no cell prints under that key: the sheet,
+/// the key with its numbers left open, and what prints the value instead (or
+/// why it is no value of the paper).
+const GROWN_UNPRINTED: &[(&str, &str, &str)] = &[
+    ("1600-pt-2018", "AtcCode{n}", "a tick of the ATC popup"),
+    ("1600-vt-2018", "AtcCode{n}", "a tick of the ATC popup"),
+    ("1600wp-2010", "AtcCd{n}", "a tick of the ATC popup"),
+    ("1600wp-2010", "SchedIIAtcCde{n}", "a tick of the ATC popup"),
+    ("1601eq-2019", "AtcCode{n}", "a tick of the ATC popup"),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}ISched{n}c_{n}_{n}REG",
+        "derived:amount_sched1_4_{n}c",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}ISched{n}d_{n}_{n}CIFR",
+        "derived:amount_sched1_4_{n}d",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}ISched{n}e_{n}_{n}TW",
+        "derived:amount_sched1_4_{n}e",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}PartVIEmployerBranchCode",
+        "the derived employer TIN",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}PartVIEmployerTIN{n}",
+        "the derived employer TIN",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}_{n}PartVIEmployerBranchCode",
+        "derived:employer4_{n}_tin",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}_{n}PartVIEmployerTIN{n}",
+        "derived:employer4_{n}_tin",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}Pt{n}I{n}SubtotalC",
+        "the popup's subtotal: row 4's own amount",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}Pt{n}I{n}SubtotalD",
+        "the popup's subtotal: row 4's own amount",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}Pt{n}I{n}SubtotalE",
+        "the popup's subtotal: row 4's own amount",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtCtrmodalPartIVA",
+        "how many rows the popup holds",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtCtrmodalPartIVB",
+        "how many rows the popup holds",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtDisabledInputs",
+        "the state of the page",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtEnabledLinks",
+        "the state of the page",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVA_C{n}",
+        "the popup's subtotal: item 42's own amount",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVA_{n}C{n}",
+        "derived:amount:txtmodalPartIVA_{n}C{n}",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVB_C{n}",
+        "the popup's subtotal: item 51's own amount",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVB_{n}C{n}",
+        "derived:amount:txtmodalPartIVB_{n}C{n}",
+    ),
+    (
+        "2000-ot-2018",
+        "frm{n}OT:txtTransactionDate",
+        "the date's own parts",
+    ),
+    (
+        "2200s-2018",
+        "frm{n}S:sched{n}Chk{n}",
+        "the box that marks a row for removal",
+    ),
+    ("2550q-2024", "dateFiled", "when the return was filed"),
+    (
+        "2552-2018",
+        "Pg{n}Pt{n}Sch{n}PopLength",
+        "how many rows the popup holds",
+    ),
+    (
+        "2552-2018",
+        "Pg{n}Pt{n}Sch{n}SubTotal",
+        "the popup's subtotal: row 5's own tax due",
+    ),
+];
+
+/// `key` with each of its numbers left open: `txtAtcCd6` is `txtAtcCd{n}`.
+fn with_row_open(key: &str) -> String {
+    let mut open = String::new();
+    let mut in_number = false;
+    for c in key.chars() {
+        if c.is_ascii_digit() {
+            if !in_number {
+                open.push_str("{n}");
+            }
+        } else {
+            open.push(c);
+        }
+        in_number = c.is_ascii_digit();
+    }
+    open
+}
+
 #[test]
 fn sheet_fill_matches_html_oracle_goldens() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
@@ -1462,7 +1509,8 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_typed_amounts = BTreeSet::new();
     let mut matched_row_sizes = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
-    let mut matched_extra_zeros = BTreeSet::new();
+    let mut matched_unprinted = BTreeSet::new();
+    let mut unnamed_unprinted = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1498,8 +1546,27 @@ fn sheet_fill_matches_html_oracle_goldens() {
             "{} {}: filled_for must consume exactly the HTML fill input",
             sample.slug, sample.sample
         );
-        let actual = sheet_cells(&filled);
-        let oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
+        let mut actual = sheet_cells(&filled);
+        let mut oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
+        // Rows added to a table print inside it (the grow tests place each
+        // of their values), where the oracle continues them on an extra
+        // sheet: such a sample compares the form's own cells, leaving out
+        // the oracle's extra sheet and native's added rows and the header
+        // copies of the lettered pages they fill.
+        let grown = actual.keys().any(|id| id.contains('+'));
+        if grown {
+            oracle_cells
+                .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
+            actual.retain(|id, _| !id.contains('+') && !id.contains('@'));
+        }
+        for (slug, cells) in HEADER_ONLY_PAGE_CELLS {
+            for cell in cells.iter().filter(|_| *slug == sample.slug) {
+                assert!(
+                    oracle_cells.remove(*cell).is_some(),
+                    "{slug}: the oracle prints no {cell}"
+                );
+            }
+        }
         let expected_cells = with_native_departures(
             &sample.sample,
             &oracle_cells,
@@ -1524,16 +1591,34 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &actual,
             &mut matched_row_siblings,
         );
-        let expected_cells = with_extra_sheet_zeros(
-            &sample.sample,
-            expected_cells,
-            &actual,
-            &mut matched_extra_zeros,
-        );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
-        let coverage_diff = unprinted != expected.unprinted_keys;
+        // A grown sample prints its added rows' keys, which the oracle left
+        // to its extra sheet: it leaves no key unprinted that the oracle
+        // printed, and one the oracle left out as well is no reason to: each
+        // is named in GROWN_UNPRINTED with what prints its value.
+        let coverage_diff = if grown {
+            let unnamed: Vec<&String> = unprinted
+                .iter()
+                .filter(|key| {
+                    let row_left_open = with_row_open(key);
+                    let named = GROWN_UNPRINTED.iter().find(|(slug, template, _)| {
+                        *slug == sample.slug && *template == row_left_open
+                    });
+                    if let Some((slug, template, _)) = named {
+                        matched_unprinted.insert((*slug, *template));
+                    }
+                    named.is_none()
+                })
+                .collect();
+            for key in &unnamed {
+                unnamed_unprinted.insert(format!("{} {}", sample.slug, with_row_open(key)));
+            }
+            !unnamed.is_empty()
+        } else {
+            unprinted != expected.unprinted_keys
+        };
         if !cell_diff.is_empty() || coverage_diff {
             failed_forms.insert(sample.slug);
             let mut detail = format!("{} {}", sample.slug, sample.sample);
@@ -1574,6 +1659,23 @@ fn sheet_fill_matches_html_oracle_goldens() {
         unmatched_departures.is_empty(),
         "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
     );
+    assert!(
+        unnamed_unprinted.is_empty(),
+        "keys of grown samples print nowhere:\n{}",
+        unnamed_unprinted
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let stale_unprinted: Vec<_> = GROWN_UNPRINTED
+        .iter()
+        .filter(|(slug, template, _)| !matched_unprinted.contains(&(*slug, *template)))
+        .collect();
+    assert!(
+        stale_unprinted.is_empty(),
+        "stale GROWN_UNPRINTED entries matched no sample: {stale_unprinted:?}"
+    );
     let unmatched_typed_amounts: Vec<_> = TYPED_AMOUNT_CELLS
         .iter()
         .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
@@ -1612,15 +1714,5 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_row_siblings.is_empty(),
         "stale ROW_SIBLING_TEXT_CELLS entries matched no cell: {unmatched_row_siblings:?}"
-    );
-    let unmatched_extra_zeros: Vec<_> = EXTRA_SHEET_ZERO_CELLS
-        .iter()
-        .flat_map(|(sample, cells)| cells.iter().map(move |cell| (*sample, *cell)))
-        .filter(|entry| !matched_extra_zeros.contains(entry))
-        .map(|(sample, cell)| format!("{sample} {cell}"))
-        .collect();
-    assert!(
-        unmatched_extra_zeros.is_empty(),
-        "stale EXTRA_SHEET_ZERO_CELLS entries matched no cell: {unmatched_extra_zeros:?}"
     );
 }

@@ -554,9 +554,9 @@ impl Form1600WpDraft {
         put("att_tin2", b);
         put("att_tin3", c);
         put("att_branch", d);
-        // Schedule 1.1 prints 6 rows with a Seq. No. column not carried in the
-        // upload XML.
-        for index in 0..6 {
+        // Schedule 1.1 prints 6 rows, and its added rows under them, with a
+        // Seq. No. column not carried in the upload XML.
+        for index in 0..self.schedule.len().max(6) {
             let n = index + 1;
             let has_row = self.schedule.get(index).is_some_and(|row| !row.is_blank());
             put(
@@ -768,7 +768,12 @@ impl FormValidator for Form1600WpDraft {
                     "Each ATC is selected once.",
                 );
             }
-            if !has_cent_precision(row.tax_base) || row.tax_base >= 1e14 {
+            if row.tax_base < 0.0 {
+                err(
+                    &format!("atc_rows[{index}].tax_base"),
+                    &format!("Enter a non-negative tax base for {}.", row.atc_code),
+                );
+            } else if !has_cent_precision(row.tax_base) || row.tax_base >= 1e14 {
                 err(
                     &format!("atc_rows[{index}].tax_base"),
                     "Item 12 tax bases hold at most 14 digits before the decimal point.",
@@ -802,7 +807,12 @@ impl FormValidator for Form1600WpDraft {
                     ),
                 }
             }
-            if row.amount < 0.0 || row.amount >= 1e14 {
+            if row.amount < 0.0 {
+                err(
+                    &format!("schedule[{index}].amount"),
+                    &format!("Enter a non-negative amount for Sequence {n}."),
+                );
+            } else if row.amount >= 1e14 {
                 err(
                     &format!("schedule[{index}].amount"),
                     "Schedule II amounts hold at most 14 digits before the decimal point.",

@@ -263,7 +263,7 @@ mod tests {
             failures.join("\n")
         );
         assert_eq!(forms.len(), 44, "forms with marked combs: {forms:?}");
-        assert_eq!(marked, 3973, "combs the form marks at every boundary");
+        assert_eq!(marked, 3969, "combs the form marks at every boundary");
     }
 
     /// A box that takes one character (no comb divisions, one input of
@@ -395,6 +395,6 @@ mod tests {
             ["contact number", "e-mail"],
             "the 2200T combs a sample fills"
         );
-        assert_eq!(characters, 31690, "comb characters measured");
+        assert_eq!(characters, 33534, "comb characters measured");
     }
 }

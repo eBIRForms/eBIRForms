@@ -581,7 +581,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     }
     hide_repeated_occurrences(form);
     retype_by_binding(form, code);
-    official_entry::mark_whole_entries(form, code);
+    official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
     }
@@ -3184,7 +3184,12 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
                 | Binding::Amount { path, .. }
                 | Binding::Whole { path, .. },
             ) => path,
-            _ => continue,
+            _ => {
+                if let Some(shown) = catalogs::shown_1701a_more_spouse(kind, &entry.key, draft) {
+                    map.insert(entry.key.clone(), shown);
+                }
+                continue;
+            }
         };
         let shown = match draft.pointer(path) {
             Some(Value::String(text)) => text.clone(),
@@ -5958,6 +5963,7 @@ pub(crate) fn removes(
         .or_else(|| rows_as_needed::removes(kind, before, after, edits))
         .or_else(|| rows_donor_estate::removes(kind, before, after, edits))
         .or_else(|| rows_excise::removes(kind, before, after, edits))
+        .or_else(|| added_rows::removes(kind, before, after))
 }
 
 /// The reviewed reason a person sees on the form page when `key` is gated
@@ -9225,6 +9231,9 @@ mod tests {
     // The decimal-drop fault: count-labelled decimal amounts are never the
     // digits-only box, and a whole box refuses a decimal part.
     mod input_decimal;
+    // An amount the official page takes no minus in: none is typed on the
+    // page, and Check refuses one that is in the draft.
+    mod minus_entry;
     // Form fields PR 1 handoff 2: a code off a select's list is refused
     // on every form (bug B17).
     mod sel_lists;
@@ -9244,6 +9253,8 @@ mod tests {
     // A table's Add row only ever adds a row: every earlier row keeps
     // what it holds, on every form.
     mod added_rows;
+    // Every value filed for an added row is on the paper, on every form.
+    mod added_rows_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;

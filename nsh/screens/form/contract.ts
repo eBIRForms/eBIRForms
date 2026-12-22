@@ -51,6 +51,8 @@ export interface SchemaField {
   w?: 1;
   /** How the official box takes a decimal point: its keys take digits only, or leaving it rounds to whole pesos or cuts the centavos. */
   e?: "digits" | "round" | "cut";
+  /** An amount the official page takes no minus in (its keys let none in, or leaving the box makes it 0): none is typed or pasted. */
+  n?: 1;
   /** A radio's one-answer group (host). */
   grp?: string;
   /** How many boxes the radio's group has (host). */
@@ -66,6 +68,7 @@ export interface SchemaColumn {
   c?: 1;
   w?: 1;
   e?: SchemaField["e"];
+  n?: 1;
   o?: string[];
 }
 
@@ -200,6 +203,8 @@ export interface FieldControlProps {
   onEdit(text: string): void;
   /** The box gained focus (the session tracks the focused box for the profile Edit look). */
   onFocus(): void;
+  /** The filer pressed the box or edited its text, whether or not it had the keyboard already (it reports no new focus then). */
+  onPicked?(): void;
   /** The box lost focus: the session marks it touched (its error may show now) and flushes. */
   onBlur(): void;
   /** Register the focusable view so a pill step can put the keyboard in this box. Call with the Input's ref. */

@@ -85,8 +85,7 @@
   },
   "1601EQ": {
     "derived:address_line1": "frm1601EQ:txtAddress",
-    "derived:line:address_line2": "frm1601EQ:txtAddress",
-    "derived:tin_digits": "frm1601EQ:txtTIN1"
+    "derived:line:address_line2": "frm1601EQ:txtAddress"
   },
   "1601FQ": {
     "derived:address_line1": "frm1601FQ:txtAddress",
@@ -117,8 +116,7 @@
     "derived:line:address_line2": "frm1602Q:txtAddress",
     "derived:line:tax_relief_specify": "frm1602Q:lstSpecialTax",
     "derived:tin_digits": "frm1602Q:txtTIN1",
-    "frm1602Q:txtPage2Agent": "frm1602Q:txtTaxpayerName",
-    "frm1602Q:txtPage3Agent": "frm1602Q:txtTaxpayerName"
+    "frm1602Q:txtPage2Agent": "frm1602Q:txtTaxpayerName"
   },
   "1706": {
     "derived:buyer_tin": "frm1706:txtTINB1",

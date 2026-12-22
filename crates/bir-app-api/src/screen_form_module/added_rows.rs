@@ -27,64 +27,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bir_core::forms::agent::{self, AgentFormKind};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-use super::schema_entry;
-
-/// The printed rows of each schedule a continuation table goes on from.
-const PRINTED_ROWS: usize = 4;
-
-/// 1700 Schedule 1's row boxes (`{n}` the row: 4, or 4_k in the "(add
-/// more...)" table).
-const FORM_1700_BOXES: [&str; 11] = [
-    "rdoPg2I{n}PartVIEmployeeT",
-    "rdoPg2I{n}PartVIEmployeeS",
-    "txtPg2I{n}PartVIEmployerName1",
-    "txtPg2I{n}PartVIEmployerName2",
-    "txtPg2I{n}PartVIEmployerTIN1",
-    "txtPg2I{n}PartVIEmployerTIN2",
-    "txtPg2I{n}PartVIEmployerTIN3",
-    "txtPg2I{n}PartVIEmployerBranchCode",
-    "txtPg2ISched1c_{n}REG",
-    "txtPg2ISched1d_{n}CIFR",
-    "txtPg2ISched1e_{n}TW",
-];
-
-/// 1707A's Schedule 1 and 2 row boxes (`{n}` is `I4` printed, `_k` in the
-/// continuation table).
-const FORM_1707A_GAINS: [&str; 6] = [
-    "txtS1C1DateOfTransaction{n}",
-    "txtS1C2NameOfCorporateStock{n}",
-    "txtS1C3SellingPrice{n}",
-    "txtS1C4Cost{n}",
-    "txtS1C5CapitalGains{n}",
-    "txtS1C6TaxPaid{n}",
-];
-const FORM_1707A_LOSSES: [&str; 5] = [
-    "txtS2C1DateOfTransaction{n}",
-    "txtS2C2NameOfCorporateStock{n}",
-    "txtS2C3SellingPrice{n}",
-    "txtS2C4Cost{n}",
-    "txtS2C5CapitalLoss{n}",
-];
-
-/// 1707's Schedule 2 and 3 printed row 4 boxes, each with the box of the
-/// continuation table's row 1 that shows the same.
-const FORM_1707_SHARES: [(&str, &str); 4] = [
-    ("txtPg2P4Sch2NameOfCorpStock4", "txtPg2Pt4S2_1Col1"),
-    ("txtPg2P4Sch2NoOfShares4", "txtPg2Pt4S2_1Col2"),
-    ("txtPg2P4Sch2StockCertNo4", "txtPg2Pt4S2_1Col3"),
-    ("txtPg2P4Sch2TaxBaseSellPrice4", "txtPg2Pt4S2_1Col4"),
-];
-const FORM_1707_EXPENSES: [(&str, &str); 2] = [
-    ("txtPg2P4Sch3Particulars4", "txtPg2Pt4S3_1Col1"),
-    ("txtPg2P4Sch3Amount4", "txtPg2Pt4S3_1Col2"),
-];
+use super::{schema_entry, values_json};
 
 /// A printed schedule's last row and the continuation table's first row,
-/// which hold the same draft row (`rows` its array).
+/// which hold the same draft row (`rows` its array), from the table the
+/// print reads too (`bir_sheet::added_rows`).
 struct Mirror {
     rows: &'static str,
+    /// The rows the form prints, the last of them mirrored.
+    printed_rows: usize,
     /// Whether the page locks the printed row: the filer writes rows 4 on in
     /// the continuation table, so the printed row only ever shows them.
     printed_locked: bool,
@@ -93,56 +46,23 @@ struct Mirror {
 }
 
 fn mirror_pairs(kind: AgentFormKind) -> Vec<Mirror> {
-    let templated =
-        |prefix: &str, fields: &[&str], printed: &str, more: &str| -> Vec<(String, String)> {
-            fields
+    bir_sheet::added_rows::added_rows(kind.form_code())
+        .map(|rows| Mirror {
+            rows: rows.rows,
+            printed_rows: rows.printed_rows,
+            printed_locked: rows.anchor_locked,
+            boxes: rows
+                .boxes
                 .iter()
-                .map(|field| {
+                .map(|(printed, added)| {
                     (
-                        format!("{prefix}{}", field.replace("{n}", printed)),
-                        format!("{prefix}{}", field.replace("{n}", more)),
+                        (*printed).to_string(),
+                        bir_sheet::added_rows::added_key(added, 1),
                     )
                 })
-                .collect()
-        };
-    let listed = |prefix: &str, pairs: &[(&str, &str)]| -> Vec<(String, String)> {
-        pairs
-            .iter()
-            .map(|(printed, more)| (format!("{prefix}{printed}"), format!("{prefix}{more}")))
-            .collect()
-    };
-    match kind.form_code() {
-        "1700" => vec![Mirror {
-            rows: "employers",
-            printed_locked: false,
-            boxes: templated("frm1700:", &FORM_1700_BOXES, "4", "4_1"),
-        }],
-        "1707" => vec![
-            Mirror {
-                rows: "shares",
-                printed_locked: false,
-                boxes: listed("frm1707:", &FORM_1707_SHARES),
-            },
-            Mirror {
-                rows: "expenses",
-                printed_locked: false,
-                boxes: listed("frm1707:", &FORM_1707_EXPENSES),
-            },
-        ],
-        "1707A" => vec![
-            Mirror {
-                rows: "gains",
-                printed_locked: true,
-                boxes: templated("frm1707Av2021:", &FORM_1707A_GAINS, "I4", "_1"),
-            },
-            Mirror {
-                rows: "losses",
-                printed_locked: true,
-                boxes: templated("frm1707Av2021:", &FORM_1707A_LOSSES, "I4", "_1"),
-            },
-        ],
-        _ => Vec::new(),
-    }
+                .collect(),
+        })
+        .collect()
 }
 
 fn rows_in(draft: &Value, field: &str) -> usize {
@@ -156,7 +76,7 @@ fn rows_in(draft: &Value, field: &str) -> usize {
 /// printed last row, while the printed table is exactly full.
 pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
     for mirror in mirror_pairs(kind) {
-        if rows_in(draft, mirror.rows) != PRINTED_ROWS {
+        if rows_in(draft, mirror.rows) != mirror.printed_rows {
             continue;
         }
         for (printed, more) in mirror.boxes {
@@ -177,9 +97,9 @@ fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
     for mirror in mirror_pairs(kind) {
         let rows = rows_in(draft, mirror.rows);
         for (printed, more) in mirror.boxes {
-            if mirror.printed_locked || rows > PRINTED_ROWS {
+            if mirror.printed_locked || rows > mirror.printed_rows {
                 filled.insert(printed);
-            } else if rows == PRINTED_ROWS {
+            } else if rows == mirror.printed_rows {
                 filled.insert(more);
             }
         }
@@ -246,7 +166,7 @@ impl Table {
 /// A box's value as two readings of one entry compare: an amount by its
 /// value (`100` and `100.00`), text whatever its case and spacing (a row
 /// the upload writes is in capitals, the draft keeps what was typed).
-fn same_reading(value: &str, kind: &str) -> String {
+pub(super) fn same_reading(value: &str, kind: &str) -> String {
     if matches!(kind, "money" | "num" | "pct" | "int")
         && let Some(amount) = amount_of(value)
     {
@@ -439,11 +359,175 @@ pub(super) fn refused(
     }
 }
 
+/// The table boxes of `before` whose row is still in `after`, in whichever
+/// row it reads there now: every typed box of the row reads the same, and as
+/// many rows read so as did before. A row the form fills itself (a mirror, a
+/// printed row reading OTHERS) counts on neither side, so a row shown twice
+/// never stands in for one that went.
+pub(super) fn moved(kind: AgentFormKind, before: &Value, after: &Value) -> BTreeSet<String> {
+    let (Ok(was), Ok(now)) = (values_json(kind, before), values_json(kind, after)) else {
+        return BTreeSet::new();
+    };
+    let tables = tables(kind);
+    let filled = (form_filled(kind, before), form_filled(kind, after));
+    let mut held: BTreeMap<Reading, Vec<&Vec<String>>> = BTreeMap::new();
+    let mut kept: BTreeMap<Reading, usize> = BTreeMap::new();
+    for table in &tables {
+        for (r, keys) in table.rows.iter().enumerate() {
+            if !keys.iter().any(|key| filled.0.contains(key))
+                && let Some(cells) = table.holds(r, &was)
+            {
+                held.entry((table.shape(), cells)).or_default().push(keys);
+            }
+            if !keys.iter().any(|key| filled.1.contains(key))
+                && let Some(cells) = table.holds(r, &now)
+            {
+                *kept.entry((table.shape(), cells)).or_default() += 1;
+            }
+        }
+    }
+    held.into_iter()
+        .filter(|(row, rows)| kept.get(row).copied().unwrap_or_default() >= rows.len())
+        .flat_map(|(_, rows)| rows.into_iter().flatten().cloned())
+        .collect()
+}
+
+/// The boxes the page keeps shut on both drafts that still hold something
+/// on `after`: the form fills them (an item reading OTHERS with the total of
+/// its added rows), so a new amount there replaces nothing the filer typed.
+pub(super) fn refilled(kind: AgentFormKind, before: &Value, after: &Value) -> BTreeSet<String> {
+    let Ok(now) = values_json(kind, after) else {
+        return BTreeSet::new();
+    };
+    let (mut was_shut, mut now_shut) = (Map::new(), Map::new());
+    agent::draft_locks(kind, before, &mut was_shut);
+    agent::draft_locks(kind, after, &mut now_shut);
+    was_shut
+        .into_iter()
+        .map(|(key, _)| key)
+        .filter(|key| now_shut.contains_key(key) && !empty_cell(text(&now, key), "money"))
+        .collect()
+}
+
+/// An item's printed line that takes added rows and then reads them: a
+/// description and amounts the filer can type while it has none.
+struct PrintedLine {
+    form: &'static str,
+    item: &'static str,
+    /// The draft array of its added rows.
+    rows: &'static str,
+    /// How many added rows it takes for the line to read them.
+    reads_from: usize,
+    description: &'static str,
+    amounts: &'static [&'static str],
+}
+
+const PRINTED_LINES: [PrintedLine; 6] = [
+    PrintedLine {
+        form: "1701A",
+        item: "42",
+        rows: "other_income_more",
+        reads_from: 2,
+        description: "/other_income_42_description",
+        amounts: &[
+            "/taxpayer/other_income_42",
+            "/spouse_column/other_income_42",
+        ],
+    },
+    PrintedLine {
+        form: "1701A",
+        item: "51",
+        rows: "eight_other_income_more",
+        reads_from: 2,
+        description: "/eight_other_income_51_description",
+        amounts: &[
+            "/taxpayer/eight_other_income_51",
+            "/spouse_column/eight_other_income_51",
+        ],
+    },
+    PrintedLine {
+        form: "2550Q",
+        item: "19",
+        rows: "item_19_additional_rows",
+        reads_from: 1,
+        description: "/part_ii/item_19_description",
+        amounts: &["/part_ii/item_19_other_credit_or_payment"],
+    },
+    PrintedLine {
+        form: "2550Q",
+        item: "42",
+        rows: "item_42_additional_rows",
+        reads_from: 1,
+        description: "/part_iv/item_42_description",
+        amounts: &["/part_iv/item_42b_other_input_tax"],
+    },
+    PrintedLine {
+        form: "2550Q",
+        item: "47",
+        rows: "item_47_additional_rows",
+        reads_from: 1,
+        description: "/part_iv/item_47_description",
+        amounts: &["/part_iv/item_47a_other_purchases"],
+    },
+    PrintedLine {
+        form: "2550Q",
+        item: "56",
+        rows: "item_56_additional_rows",
+        reads_from: 1,
+        description: "/part_iv/item_56_description",
+        amounts: &["/part_iv/item_56b_other_deduction"],
+    },
+];
+
+impl PrintedLine {
+    /// Whether the line holds something typed on `before` that it no longer
+    /// reads on `after`, because its added rows fill it now.
+    fn gave_way(&self, before: &Value, after: &Value) -> bool {
+        let words = |draft: &Value| {
+            let typed = draft.pointer(self.description).and_then(Value::as_str);
+            typed.unwrap_or_default().trim().to_string()
+        };
+        let amount = |draft: &Value, at: &str| {
+            let typed = draft.pointer(at).and_then(Value::as_f64);
+            typed.unwrap_or_default()
+        };
+        rows_in(before, self.rows) < self.reads_from
+            && rows_in(after, self.rows) >= self.reads_from
+            && ((!words(before).is_empty() && words(before) != words(after))
+                || self
+                    .amounts
+                    .iter()
+                    .any(|at| amount(before, at) != 0.0 && amount(before, at) != amount(after, at)))
+    }
+}
+
+/// What the page asks before an added row takes the place of what the filer
+/// typed on the item's printed line; `None` when nothing typed goes.
+pub(super) fn removes(kind: AgentFormKind, before: &Value, after: &Value) -> Option<Value> {
+    let items: Vec<&str> = PRINTED_LINES
+        .iter()
+        .filter(|line| line.form == kind.form_code() && line.gave_way(before, after))
+        .map(|line| line.item)
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    let named = format!(
+        "item{} {}",
+        if items.len() == 1 { "" } else { "s" },
+        items.join(" and ")
+    );
+    Some(json!({
+        "message": format!("The added rows replace what you typed on {named}. Continue?"),
+        "done": format!("Replaced {named}"),
+        "rows": 0,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use bir_core::forms::queueable::QueueableKind;
-    use serde_json::json;
 
     const KIND: AgentFormKind = AgentFormKind::Queueable(QueueableKind::Form1700);
 

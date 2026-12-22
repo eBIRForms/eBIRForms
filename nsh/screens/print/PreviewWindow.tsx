@@ -8,7 +8,7 @@ import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
 import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
 import { guideFocusFor } from "./focusBridge";
-import { SHEET_PT, SheetCanvas, guidedRects, sheetOpsProblem, windowScale } from "./SheetCanvas";
+import { SHEET_PT, SheetCanvas, focusFromPress, guidedRects, sheetOpsProblem, windowScale } from "./SheetCanvas";
 import { previews } from "./store";
 import { baseName, pageSummary } from "./titles";
 
@@ -116,7 +116,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   const shownSheet = (sheet: { width: number; height: number }) => shown({ width: sheet.width * SHEET_PT, height: sheet.height * SHEET_PT });
 
   // Form guide, page to preview: a field focused on the form page brings its first printed box into view (once per
-  // focus; a zoom or a new revision of the sheet does not move the view again).
+  // focus; a zoom or a new revision of the sheet does not move the view again). A focus a click on this preview caused
+  // leaves the view where the click was.
   let scroller: ScrollRef | undefined;
   let guidedSeq = -1;
   effect(() => {
@@ -125,6 +126,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     if (!focus || !doc || focus.seq === guidedSeq || !height()) return;
     guidedSeq = focus.seq;
     untracked(() => {
+      if (focusFromPress(props.previewKey, focus)) return;
       let top = DESK_PAD;
       for (const page of doc.pages) {
         const size = shownSheet(page);

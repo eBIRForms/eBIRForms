@@ -1,0 +1,693 @@
+{
+ "v": 1,
+ "name": "e2e-form-guide-1701a-current-box",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-part1",
+   "op": "click",
+   "target": "fp-part-1-toggle",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "taxpayer-type-ready",
+   "op": "wait_until",
+   "target": "fp-frm1701A:optTaxType_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-part1"
+   ]
+  },
+  {
+   "id": "taxpayer-type-single",
+   "op": "click",
+   "target": "fp-frm1701A:optTaxType_1",
+   "needs": [
+    "taxpayer-type-ready"
+   ]
+  },
+  {
+   "id": "atc-graduated",
+   "op": "click",
+   "target": "fp-frm1701A:optATC_1",
+   "needs": [
+    "taxpayer-type-single"
+   ]
+  },
+  {
+   "id": "open-part4a",
+   "op": "click",
+   "target": "fp-part-3-toggle",
+   "needs": [
+    "atc-graduated"
+   ]
+  },
+  {
+   "id": "amounts-editable",
+   "op": "wait_until",
+   "target": "fp-frm1701A:txt36A",
+   "role": "textbox",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-part4a"
+   ]
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "amounts-editable"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "front-01",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "front-01-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-01"
+   ]
+  },
+  {
+   "id": "scroll-p1",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 500,
+   "needs": [
+    "front-01-loaded"
+   ]
+  },
+  {
+   "id": "press-01-p1-item31",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 715,
+    "y": 853
+   },
+   "needs": [
+    "scroll-p1"
+   ]
+  },
+  {
+   "id": "box-01-p1-item31",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-01-p1-item31"
+   ]
+  },
+  {
+   "id": "shot-01-p1-item31",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "box-01-p1-item31"
+   ]
+  },
+  {
+   "id": "front-02",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-01-p1-item31"
+   ]
+  },
+  {
+   "id": "front-02-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-02"
+   ]
+  },
+  {
+   "id": "scroll-p2",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 800,
+   "needs": [
+    "front-02-loaded"
+   ]
+  },
+  {
+   "id": "press-02-p2-item43",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 526,
+    "y": 345
+   },
+   "needs": [
+    "scroll-p2"
+   ]
+  },
+  {
+   "id": "box-02-p2-item43",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-02-p2-item43"
+   ]
+  },
+  {
+   "id": "shot-02-p2-item43",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "box-02-p2-item43"
+   ]
+  },
+  {
+   "id": "shot-02-p2-item43-page",
+   "op": "assert",
+   "target": "form-page",
+   "screenshot": true,
+   "needs": [
+    "shot-02-p2-item43"
+   ]
+  },
+  {
+   "id": "front-03",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-02-p2-item43-page"
+   ]
+  },
+  {
+   "id": "front-03-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-03"
+   ]
+  },
+  {
+   "id": "press-03-p2-item45",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 526,
+    "y": 383
+   },
+   "needs": [
+    "front-03-loaded"
+   ]
+  },
+  {
+   "id": "box-03-p2-item45",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-03-p2-item45"
+   ]
+  },
+  {
+   "id": "item43-not-outlined",
+   "op": "wait_until",
+   "target": "print-guide-p2c39",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "box-03-p2-item45"
+   ]
+  },
+  {
+   "id": "no-fill-after-item45",
+   "op": "wait_until",
+   "target": "print-hover-fill",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "item43-not-outlined"
+   ]
+  },
+  {
+   "id": "shot-03-p2-item45",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-fill-after-item45"
+   ]
+  },
+  {
+   "id": "form-press-item43-again",
+   "op": "press",
+   "target": "fp-frm1701A:txt43A",
+   "needs": [
+    "shot-03-p2-item45"
+   ]
+  },
+  {
+   "id": "front-07",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "form-press-item43-again"
+   ]
+  },
+  {
+   "id": "front-07-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-07"
+   ]
+  },
+  {
+   "id": "form-outline-item43-again",
+   "op": "wait_until",
+   "target": "print-guide-p2c39",
+   "timeout_ms": 5000,
+   "needs": [
+    "front-07-loaded"
+   ]
+  },
+  {
+   "id": "no-box-after-item43-again",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "form-outline-item43-again"
+   ]
+  },
+  {
+   "id": "no-fill-after-item43-again",
+   "op": "wait_until",
+   "target": "print-hover-fill",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "no-box-after-item43-again"
+   ]
+  },
+  {
+   "id": "shot-03a-p2-form-item43-again",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-fill-after-item43-again"
+   ]
+  },
+  {
+   "id": "press-03c-p2-item45-again",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 526,
+    "y": 383
+   },
+   "needs": [
+    "shot-03a-p2-form-item43-again"
+   ]
+  },
+  {
+   "id": "box-03c-p2-item45-again",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-03c-p2-item45-again"
+   ]
+  },
+  {
+   "id": "item43-not-outlined-again",
+   "op": "wait_until",
+   "target": "print-guide-p2c39",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "box-03c-p2-item45-again"
+   ]
+  },
+  {
+   "id": "form-pick-item41",
+   "op": "click",
+   "target": "fp-frm1701A:txt41A",
+   "needs": [
+    "item43-not-outlined-again"
+   ]
+  },
+  {
+   "id": "front-06",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "form-pick-item41"
+   ]
+  },
+  {
+   "id": "front-06-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-06"
+   ]
+  },
+  {
+   "id": "form-outline-item41",
+   "op": "wait_until",
+   "target": "print-guide-p2c31",
+   "timeout_ms": 5000,
+   "needs": [
+    "front-06-loaded"
+   ]
+  },
+  {
+   "id": "no-box-after-form-pick",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "form-outline-item41"
+   ]
+  },
+  {
+   "id": "item43-stays-clear",
+   "op": "wait_until",
+   "target": "print-guide-p2c39",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "no-box-after-form-pick"
+   ]
+  },
+  {
+   "id": "no-fill-after-item41",
+   "op": "wait_until",
+   "target": "print-hover-fill",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "item43-stays-clear"
+   ]
+  },
+  {
+   "id": "shot-03b-p2-form-picks-item41",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-fill-after-item41"
+   ]
+  },
+  {
+   "id": "front-04",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-03b-p2-form-picks-item41"
+   ]
+  },
+  {
+   "id": "front-04-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-04"
+   ]
+  },
+  {
+   "id": "scroll-back-p1",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -800,
+   "needs": [
+    "front-04-loaded"
+   ]
+  },
+  {
+   "id": "item31-not-outlined",
+   "op": "wait_until",
+   "target": "print-guide-p1c114",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "scroll-back-p1"
+   ]
+  },
+  {
+   "id": "item31-no-fill",
+   "op": "wait_until",
+   "target": "print-hover-fill",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "item31-not-outlined"
+   ]
+  },
+  {
+   "id": "shot-04-p1-no-outline",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "item31-no-fill"
+   ]
+  },
+  {
+   "id": "front-05",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-04-p1-no-outline"
+   ]
+  },
+  {
+   "id": "front-05-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-05"
+   ]
+  },
+  {
+   "id": "scroll-p2-again",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 800,
+   "needs": [
+    "front-05-loaded"
+   ]
+  },
+  {
+   "id": "press-05-paper",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 20,
+    "y": 380
+   },
+   "needs": [
+    "scroll-p2-again"
+   ]
+  },
+  {
+   "id": "no-box-after-paper",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "press-05-paper"
+   ]
+  },
+  {
+   "id": "no-guide-after-paper",
+   "op": "wait_until",
+   "target": "print-guide-p2c45",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "no-box-after-paper"
+   ]
+  },
+  {
+   "id": "shot-05-paper",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-guide-after-paper"
+   ]
+  },
+  {
+   "id": "scroll-p1-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -3000,
+   "needs": [
+    "shot-05-paper"
+   ]
+  },
+  {
+   "id": "press-06-p1-item6",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 506,
+    "y": 202
+   },
+   "needs": [
+    "scroll-p1-top"
+   ]
+  },
+  {
+   "id": "box-06-p1-item6",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-06-p1-item6"
+   ]
+  },
+  {
+   "id": "item6-on-form",
+   "op": "wait_until",
+   "target": "fp-frm1701A:optTaxType_2",
+   "timeout_ms": 6000,
+   "needs": [
+    "box-06-p1-item6"
+   ]
+  },
+  {
+   "id": "form-pick-taxpayer-type",
+   "op": "click",
+   "target": "fp-frm1701A:optTaxType_2",
+   "needs": [
+    "item6-on-form"
+   ]
+  },
+  {
+   "id": "front-08",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "form-pick-taxpayer-type"
+   ]
+  },
+  {
+   "id": "front-08-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 15000,
+   "needs": [
+    "front-08"
+   ]
+  },
+  {
+   "id": "form-outline-taxpayer-type",
+   "op": "wait_until",
+   "target": "print-guide-p1c25",
+   "timeout_ms": 5000,
+   "needs": [
+    "front-08-loaded"
+   ]
+  },
+  {
+   "id": "no-box-after-taxpayer-type",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "exists": false,
+   "timeout_ms": 3000,
+   "needs": [
+    "form-outline-taxpayer-type"
+   ]
+  },
+  {
+   "id": "shot-06-p1-form-picks-taxpayer-type",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "no-box-after-taxpayer-type"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-06-p1-form-picks-taxpayer-type"
+   ]
+  },
+  {
+   "id": "no-box-guide-off",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "guide-off"
+   ]
+  }
+ ]
+}

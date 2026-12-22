@@ -3,9 +3,99 @@
   "slug": "2550q-2024",
   "sample": "2550Q-122025Q1-schedules",
   "unprinted_keys": [
-    "dateFiled"
+    "dateFiled",
+    "derived:sched3_period2",
+    "derived:sched4_period2",
+    "txtAllowedInputTax12",
+    "txtAmountPaid42",
+    "txtAmountPurchase12",
+    "txtBalanceInputTax12",
+    "txtDatePurchase12",
+    "txtDescription12",
+    "txtEstimatedLife12",
+    "txtIncomePayment32",
+    "txtInputTax12",
+    "txtNameOfMiller42",
+    "txtNameOfTaxpayer42",
+    "txtNameWithHoldingAgent32",
+    "txtOfficialReceiptNumber42",
+    "txtRecognizedLife12",
+    "txtSourceCode12",
+    "txtTotalTaxWithHeld32"
   ],
   "cells": {
+    "cont_s0_p0_b0_r0_p2c184": {
+      "text": "11/02/2019",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c185": {
+      "text": "D",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c186": {
+      "text": "GENERATOR...",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c187": {
+      "text": "250,000.50",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c188": {
+      "text": "30,000.06",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c189": {
+      "text": "36",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c190": {
+      "text": "40",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c191": {
+      "text": "2,250.00",
+      "font_size_pt": 9.2
+    },
+    "cont_s0_p0_b0_r0_p2c192": {
+      "text": "27,750.06",
+      "font_size_pt": 9.2
+    },
+    "cont_s1_p0_b0_r0_p2c218": {
+      "text": "DEPARTMENT OF EDUCATION",
+      "font_size_pt": 9.2
+    },
+    "cont_s1_p0_b0_r0_p2c219": {
+      "text": "50,000.25",
+      "font_size_pt": 9.2
+    },
+    "cont_s1_p0_b0_r0_p2c220": {
+      "text": "2,500.01",
+      "font_size_pt": 9.2
+    },
+    "cont_s2_p0_b0_r0_p2c235": {
+      "text": "NORTH SUGAR MILL",
+      "font_size_pt": 9.2
+    },
+    "cont_s2_p0_b0_r0_p2c236": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.2
+    },
+    "cont_s2_p0_b0_r0_p2c237": {
+      "text": "A1B2C3",
+      "font_size_pt": 9.2
+    },
+    "cont_s2_p0_b0_r0_p2c238": {
+      "text": "1,200.75",
+      "font_size_pt": 9.2
+    },
+    "cont_tot_s0_p2c203": {
+      "text": "210,000.06",
+      "font_size_pt": 9.2
+    },
+    "cont_tot_s1_p2c226": {
+      "text": "350,000.25",
+      "font_size_pt": 9.2
+    },
     "p1c10": {
       "text": "X",
       "font_size_pt": 9.2
@@ -1128,7 +1218,7 @@
       "font_size_pt": 9.2
     },
     "p2c189": {
-      "text": "60.00",
+      "text": "60",
       "font_size_pt": 9.2
     },
     "p2c19": {
@@ -1150,7 +1240,7 @@
       ]
     },
     "p2c190": {
-      "text": "60.00",
+      "text": "60",
       "font_size_pt": 9.2
     },
     "p2c191": {
@@ -1182,11 +1272,11 @@
       "font_size_pt": 9.2
     },
     "p2c198": {
-      "text": "48.00",
+      "text": "48",
       "font_size_pt": 9.2
     },
     "p2c199": {
-      "text": "48.00",
+      "text": "48",
       "font_size_pt": 9.2
     },
     "p2c200": {
@@ -1848,6 +1938,147 @@
       "slots": [
         "0",
         "0"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c5": {
+      "text": "123456788",
+      "font_size_pt": 9.2,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.2,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "page-continuation-s1-p0-band-header-p2c5": {
+      "text": "123456788",
+      "font_size_pt": 9.2,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "page-continuation-s1-p0-band-header-p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.2,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "page-continuation-s2-p0-band-header-p2c5": {
+      "text": "123456788",
+      "font_size_pt": 9.2,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "page-continuation-s2-p0-band-header-p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.2,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
       ]
     }
   }

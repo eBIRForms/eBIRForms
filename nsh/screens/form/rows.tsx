@@ -38,6 +38,7 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
     onEdit: (text) => s.edit(f.k, text),
     onEditedChange: (edited) => s.setBoxEdited(f.k, edited),
     onFocus: () => s.focus(f.k),
+    onPicked: () => s.picked(f.k),
     onBlur: () => s.blur(f.k),
     focusRef: (focus) => s.registerFocus(f.k, focus),
     blurRef: (blur) => s.registerBlur(f.k, blur),
@@ -200,7 +201,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       // A table's radio column (1700 Schedule 1's Taxpayer / Spouse) is a tick box in the row's drawer; ticking one
       // unticks the row's other radio columns, as a radio does.
       const radio = col.t === "radio";
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, e: col.e, o: col.o };
+      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o };
       const base = fieldProps(s, f, narrow, `${col.l}, row ${rowName(r)}`, controlWidth(f, 320));
       if (!radio) return { ...base, amountStored: () => filled(r) };
       return {
@@ -301,6 +302,7 @@ function OneDateBox(props: { s: FormSession; date: OneDate; label: string; narro
                 onChange={(text) => s.edit(key, text)}
                 commitOnBlur
                 onFocus={() => s.focus(key)}
+                onPicked={() => s.picked(key)}
                 onBlur={() => s.blur(key)}
                 onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
                 inputRef={(ref) => s.registerFocus(key, () => ref.focus())}

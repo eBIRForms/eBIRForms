@@ -39,20 +39,20 @@ describe("settingsView", () => {
     const view = settingsView("", true, true);
     expect(view.map((section) => section.id)).toEqual(["general", "account", "transfer", "jobs", "logs", "computer"]);
     // Recent returns show on Home on a phone or tablet (no sidebar), so its switch is there too.
-    expect(rowsOf(view, "general")).toEqual(["theme", "recent"]);
+    expect(rowsOf(view, "general")).toEqual(["theme", "recent", "privacy"]);
     expect(rowsOf(view, "computer")).toEqual(["data", "logs", "setup", "version"]);
     expect(rowsOf(view, "account")).toEqual(["buwiz", "identity", "security"]);
     for (const query of ["gmail", "oauth", "keyboard", "hotkey", "shortcut", "compact", "download", "tray", "menu bar", "close window", "launch at login", "file associations"]) {
       expect(settingsView(query, true, true)).toEqual([]);
     }
-    expect(rowsOf(settingsView("general", true, true), "general")).toEqual(["theme", "recent"]);
+    expect(rowsOf(settingsView("general", true, true), "general")).toEqual(["theme", "recent", "privacy"]);
     expect(settingsView("device", true, true).find((section) => section.id === "computer")?.label).toBe("Device");
   });
   test("an admin sees every section and every row", () => {
     const view = settingsView("", true);
     expect(view.map((section) => section.id)).toEqual(["general", "account", "transfer", "jobs", "logs", "keyboard", "computer"]);
     expect(rowsOf(view, "keyboard")).toEqual(["quit", "hide", "close"]);
-    expect(rowsOf(view, "general")).toEqual(["theme", "recent", "compact", "updates"]);
+    expect(rowsOf(view, "general")).toEqual(["theme", "recent", "compact", "updates", "privacy"]);
     expect(rowsOf(view, "transfer")).toContain("import");
   });
   test("a non-admin sees no admin-only section and no admin-only row", () => {
@@ -69,6 +69,11 @@ describe("settingsView", () => {
     expect(settingsView("theme", true).map((s) => [s.id, s.rows])).toEqual([["general", ["theme"]]]);
     expect(settingsView("buwiz", true).map((s) => [s.id, s.rows])).toEqual([["account", ["buwiz"]], ["computer", ["version"]]]);
     expect(settingsView("Buwiz Forms", true).map((s) => [s.id, s.rows])).toEqual([["computer", ["version"]]]);
+    for (const isAdmin of [true, false]) {
+      for (const touch of [true, false]) {
+        expect(settingsView("privacy policy", isAdmin, touch).map((s) => [s.id, s.rows])).toEqual([["general", ["privacy"]]]);
+      }
+    }
     expect(settingsView("HOTKEY", true).map((s) => [s.id, s.rows])).toEqual([["computer", ["hotkey"]]]);
     expect(settingsView("tray", false).map((s) => [s.id, s.rows])).toEqual([["keyboard", ["hide", "close"]]]);
     expect(settingsView("keyboard", true).map((s) => [s.id, s.rows])).toEqual([["keyboard", ["quit", "hide", "close"]], ["computer", ["hotkey"]]]);
@@ -79,7 +84,7 @@ describe("settingsView", () => {
   test("a section word keeps every row of that section", () => {
     const view = settingsView("personal", true);
     expect(view.map((s) => s.id)).toEqual(["general", "account"]);
-    expect(rowsOf(view, "general")).toEqual(["theme", "recent", "compact", "updates"]);
+    expect(rowsOf(view, "general")).toEqual(["theme", "recent", "compact", "updates", "privacy"]);
   });
   test("a section named by the query keeps all its rows, even ones whose own words do not match", () => {
     expect(rowsOf(settingsView("account", true), "account")).toEqual(["buwiz", "identity", "google", "security"]);

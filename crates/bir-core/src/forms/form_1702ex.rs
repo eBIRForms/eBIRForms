@@ -1308,6 +1308,17 @@ impl Form1702ExDraft {
             };
             put(&format!("amount:{amount_key}"), text);
         }
+        // Each popup row's amount, printed under its line in the same
+        // whole-peso comb (`txtPg3Pt6<id>_<n>Col2`, Schedule 2's `Col3`).
+        for popup in Self::POPUPS {
+            let column = if popup.id == "S2I4" { 3 } else { 2 };
+            for n in 1..=self.popup_len(popup) {
+                let control = format!("txtPg3Pt6{}_{n}Col{column}", popup.id);
+                if let Some(value) = fields.get(&format!("frm1702EX:{control}")) {
+                    put(&format!("amount:{control}"), print_whole_pesos(value));
+                }
+            }
+        }
         fields.extend(derived);
         super::print_map::match_upload_case("1702ex-v2018c", &mut fields, None);
         fields
@@ -1684,7 +1695,7 @@ impl Form1702ExDraft {
                     &format!("special_rows[{index}]"),
                     &format!("You have an empty data on Page 3 Part VI Schedule 2 Item {n}."),
                 );
-            } else if desc && basis && !positive {
+            } else if desc && basis && (0.0..=0.01).contains(&row.amount) {
                 err(
                     &format!("special_rows[{index}]"),
                     &format!(
@@ -1710,7 +1721,7 @@ impl Form1702ExDraft {
                             "You have an empty data on Page 3 Part VI Schedule 3 Item {item}."
                         ),
                     );
-                } else if !row.description.is_empty() && row.amount < 0.01 {
+                } else if !row.description.is_empty() && (0.0..0.01).contains(&row.amount) {
                     err(
                         &format!("{field}[{index}]"),
                         &format!(
@@ -1718,6 +1729,53 @@ impl Form1702ExDraft {
                         ),
                     );
                 }
+            }
+        }
+        // The page's amount boxes take no minus.
+        let mut negative = |field: String, label: String, amount: f64| {
+            if amount < 0.0 {
+                err(&field, &format!("Enter a non-negative amount on {label}."));
+            }
+        };
+        for (index, row) in self.other_credits.iter().enumerate() {
+            negative(
+                format!("other_credits[{index}].amount"),
+                format!("Page 2 Part 4 Item {}", 48 + index),
+                row.amount,
+            );
+        }
+        for (index, row) in self.special_rows.iter().enumerate() {
+            negative(
+                format!("special_rows[{index}].amount"),
+                format!(
+                    "Page 3 Part VI Schedule 2 Item {}",
+                    (index + 1).min(FORM_1702EX_SPECIAL_DEDUCTION_ROWS)
+                ),
+                row.amount,
+            );
+        }
+        for (rows, items, field) in [
+            (
+                &self.other_deductions,
+                ["17D", "17E", "17F", "17G", "17H", "17I"].as_slice(),
+                "other_deductions",
+            ),
+            (&self.non_deductible, &["2", "3"], "non_deductible"),
+            (&self.non_taxable_income, &["5", "6"], "non_taxable_income"),
+            (
+                &self.special_deductions_s3,
+                &["7", "8"],
+                "special_deductions_s3",
+            ),
+        ] {
+            let schedule = if field == "other_deductions" { 1 } else { 3 };
+            for (index, row) in rows.iter().enumerate() {
+                let item = items[index.min(items.len() - 1)];
+                negative(
+                    format!("{field}[{index}].amount"),
+                    format!("Page 3 Part VI Schedule {schedule} Item {item}"),
+                    row.amount,
+                );
             }
         }
         self.validate_popups(&mut err);
@@ -2159,6 +2217,9 @@ mod tests {
             print["derived:amount:txtPg3Pt6I17OthersIAmt"],
             "        5500"
         );
+        // Each popup row prints its own amount under the line.
+        assert_eq!(print["derived:amount:txtPg3Pt6S1I17_1Col2"], "        3000");
+        assert_eq!(print["derived:amount:txtPg3Pt6S3I3_2Col2"], "     1234567");
     }
 
     #[test]

@@ -233,15 +233,45 @@ pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
-    let output = fill_pages(data, fields)?;
+    let original = fields;
+    // Added rows print inside their own table: the sheet grows by them
+    // before it is filled.
+    let grown = crate::grow::grow_sheet(data, fields);
+    let (sheet, grown_headings) = match &grown {
+        Some(grown) => (&grown.data, &grown.headings),
+        None => (data, &BTreeSet::new()),
+    };
+    // The grown sheet's own values (each "Other Selected ATC" total) print
+    // with the return's; the extra sheet reads the return's alone.
+    let with_totals;
+    let printed = match &grown {
+        Some(grown) if !grown.fields.is_empty() => {
+            with_totals = fields
+                .iter()
+                .chain(&grown.fields)
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect::<BTreeMap<_, _>>();
+            &with_totals
+        }
+        _ => fields,
+    };
+    let fields = printed;
+    let output = fill_pages(sheet, fields)?;
     let mut filled = output.sheet;
     let mut truncated_entries = output.truncated_entries;
-    crate::rule6::apply_rule6_specify_bands(data, &mut filled, fields, &mut truncated_entries);
-    centre_x_marks(data, &mut filled);
+    crate::rule6::apply_rule6_specify_bands(sheet, &mut filled, fields, &mut truncated_entries);
+    centre_x_marks(sheet, &mut filled);
     let entries = truncated_entries.clone();
-    append_continuation_strips(data, fields, &mut filled, truncated_entries)?;
+    append_continuation_strips(
+        data,
+        original,
+        &mut filled,
+        truncated_entries,
+        grown_headings,
+        sheet,
+    )?;
     filled.validate()?;
-    validate_joined_values_reached(data, fields, &filled, &entries)?;
+    validate_joined_values_reached(sheet, fields, &filled, &entries)?;
     Ok(filled)
 }
 
@@ -368,9 +398,15 @@ fn append_continuation_strips(
     fields: &BTreeMap<String, String>,
     filled: &mut FilledSheet,
     fit_entries: Vec<crate::continuation::TruncatedEntry>,
+    grown_headings: &BTreeSet<String>,
+    printed: &SheetData,
 ) -> Result<(), SheetDataError> {
-    let report =
+    let mut report =
         crate::continuation::detect_overflow(data, fields).map_err(SheetDataError::Validation)?;
+    // A schedule whose added rows print in its own table prints nowhere else.
+    report
+        .schedules
+        .retain(|schedule| !grown_headings.contains(&schedule.heading));
     let Some(first_page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
         return Ok(());
     };
@@ -397,9 +433,9 @@ fn append_continuation_strips(
             fields,
             &fallback_report,
             &truncated_entries,
-            first_page.width,
-            first_page.height,
+            (first_page.width, first_page.height),
             &page_sides,
+            printed,
         )
         .map_err(SheetDataError::Validation)?,
     );
@@ -486,12 +522,15 @@ pub(crate) fn fill_pages(
 }
 
 /// The coverage gate: non-empty writer values that reach neither a stamped
-/// input nor a join, and have no reviewed not_joined reason.
+/// input nor a join, and have no reviewed not_joined reason. A table's added
+/// rows reach the cells they grow.
 pub fn unprinted_keys(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, SheetDataError> {
     data.validate()?;
+    let grown = crate::grow::grow_sheet(data, fields);
+    let data = grown.as_ref().map_or(data, |grown| &grown.data);
     let stamped: BTreeSet<&str> = data
         .papers
         .iter()
@@ -2748,6 +2787,13 @@ impl<'a> FillPass<'a> {
         }
     }
 
+    /// The key of the printed cell that an added row's cell copies.
+    fn copied_cell_key(&self, cell_id: &str) -> Option<String> {
+        let (source, _) = cell_id.rsplit_once('+')?;
+        let key = &self.cell(source)?.cell.writer_key;
+        (!key.is_empty()).then(|| key.clone())
+    }
+
     fn fill_plain_cell(
         &mut self,
         key: &str,
@@ -2763,6 +2809,12 @@ impl<'a> FillPass<'a> {
         let Some(input) = cell.inputs.first().cloned() else {
             return;
         };
+        // What the value is (an amount, a count, a rate) follows its column:
+        // an added row's is that of the row it was added under, whatever its
+        // own key is named.
+        let own_key = key;
+        let column_key = self.copied_cell_key(cell_id);
+        let key = column_key.as_deref().unwrap_or(key);
         let is_rate = via_cell && is_rate_cell(key, caption);
         let is_pct_rate = is_rate && is_percentage_rate_cell(key, caption);
         // A market value typed without separators prints like the amounts
@@ -2830,7 +2882,7 @@ impl<'a> FillPass<'a> {
                 self.fit_plain_text(peso_width, 12.0, &fitting_input, &peso_text, false, true);
             if let Some(fit) = &peso_fit {
                 self.record_fit(
-                    key,
+                    own_key,
                     cell_id,
                     print,
                     print,
@@ -2918,7 +2970,7 @@ impl<'a> FillPass<'a> {
             self.row_amounts.insert(
                 cell_id.to_string(),
                 RowAmount {
-                    key: key.to_string(),
+                    key: own_key.to_string(),
                     print: typed.to_string(),
                     caption: caption.map(str::to_string),
                     right: right_align_numeric,
@@ -2960,7 +3012,7 @@ impl<'a> FillPass<'a> {
                 self.shortened.insert(
                     cell_id.to_string(),
                     ShortenedText {
-                        key: key.to_string(),
+                        key: own_key.to_string(),
                         text: display.to_string(),
                         caption: caption.map(str::to_string),
                         input: fit_input.clone(),
@@ -2980,7 +3032,7 @@ impl<'a> FillPass<'a> {
                 crate::continuation::TruncationKind::Shrunk
             };
             self.record_fit(
-                key,
+                own_key,
                 cell_id,
                 display,
                 &fit.text,
@@ -6894,7 +6946,7 @@ mod check_box_tests {
             let marks = x_mark_boxes(&sheet);
             let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
             for (paper, filled_paper) in sheet.papers.iter().zip(&filled.papers) {
-                for (page, filled_page) in paper.pages.iter().zip(&filled_paper.pages) {
+                for page in &paper.pages {
                     for cell in &page.cells {
                         let ids = std::iter::once(cell.id.as_str())
                             .chain(cell.inputs.iter().map(|input| input.id.as_str()))
@@ -6908,8 +6960,16 @@ mod check_box_tests {
                                 continue;
                             };
                             let drawn = parts(&around_it, edges);
-                            let Some(printed) =
-                                filled_page.cells.iter().find(|c| c.cell.id == cell.id)
+                            // The page that prints the cell: its own, or the
+                            // lettered page added rows moved it onto.
+                            let Some((filled_page, printed)) =
+                                filled_paper.pages.iter().find_map(|filled_page| {
+                                    filled_page
+                                        .cells
+                                        .iter()
+                                        .find(|c| c.cell.id == cell.id)
+                                        .map(|printed| (filled_page, printed))
+                                })
                             else {
                                 continue;
                             };
@@ -7909,6 +7969,10 @@ mod writing_line_row_tests {
             }
         }
         let printed = baselines(&fill_sheet(&sheet, &fields).expect("fill"));
+        // The rows the sample adds to a table move the rows below them.
+        let grown =
+            crate::grow::grow_sheet(&sheet, &fields).map_or(sheet.clone(), |grown| grown.data);
+        let pages = || grown.papers.iter().flat_map(|paper| &paper.pages);
         let mut rows = 0_usize;
         for page in pages() {
             for cell in page
@@ -8247,14 +8311,25 @@ mod typed_number_side_tests {
     const RATES: &[(&str, &str, &str, &str)] = &[
         ("2200A-03142025", "p3c99", "5.5", "Center"),
         ("2200M-03132025", "p2c106", "4.00", "Center"),
+        ("2200M-03132025", "p2c114+1-3", "4.00", "Center"),
+        ("2200M-03132025", "p2c114+1-4", "4.00", "Center"),
+        ("2200M-03132025", "p2c114+1-5", "4.00", "Center"),
+        ("2200M-03132025", "p2c114+1-6", "4.00", "Center"),
         ("2200M-03132025", "p2c200", "2.50", "Center"),
         ("2200M-03142025", "p2c106", "4.00", "Center"),
         ("2200M-03142025", "p2c200", "2.50", "Center"),
         ("2200P-03132025", "p2c379", "2.50", "Center"),
         ("2200P-03132025", "p2c393", "3.00", "Center"),
+        ("2200P-03132025", "p2c393+0-1", "2.80", "Center"),
+        ("2200P-03132025", "p2c393+0-2", "2.90", "Center"),
+        ("2200P-03132025", "p2c393+0-3", "3.00", "Center"),
+        ("2200P-03132025", "p2c393+0-4", "3.10", "Center"),
         ("2200P-03142025", "p2c379", "2.50", "Center"),
         ("2200S-06292025", "p2c103", "3.50", "Center"),
         ("2200S-06292025", "p2c110", "1.25", "Center"),
+        ("2200S-06292025", "p2c110+0-1", "2.25", "Center"),
+        ("2200S-06292025", "p2c110+0-2", "3.25", "Center"),
+        ("2200S-06292025", "p2c110+0-3", "4.25", "Center"),
         ("2200S-06302025", "p2c103", "3.50", "Center"),
         ("2200T-03142025", "p3c135", "5.00", "Center"),
     ];

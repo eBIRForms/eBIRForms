@@ -2999,7 +2999,7 @@ pub(crate) struct Form2550QModalSchedule {
     pub rows: Vec<Vec<String>>,
 }
 
-fn money_text(value: Option<f64>) -> String {
+pub(super) fn money_text(value: Option<f64>) -> String {
     value.map(format_money).unwrap_or_default()
 }
 
