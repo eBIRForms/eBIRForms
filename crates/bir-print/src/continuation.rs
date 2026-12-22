@@ -3808,19 +3808,19 @@ mod tests {
         assert_eq!(report.schedules.len(), 1);
         let sched = &report.schedules[0];
         assert_eq!(sched.heading, "Schedule A");
-        assert_eq!(sched.printed_capacity, 5);
-        assert_eq!(sched.rows.len(), 13);
-        assert_eq!(sched.rows[0].row_number, 6);
-        assert_eq!(sched.rows[12].row_number, 18);
+        assert_eq!(sched.printed_capacity, 10);
+        assert_eq!(sched.rows.len(), 8);
+        assert_eq!(sched.rows[0].row_number, 11);
+        assert_eq!(sched.rows[7].row_number, 18);
         assert_eq!(sched.columns.len(), 2);
         assert_eq!(sched.columns[0].heading, "Particulars");
         assert_eq!(sched.columns[1].heading, "Fair Market Value");
         assert!(sched.has_total);
-        // Sum of 600k + 700k + ... + 1.8M = 15,600,000.00
-        assert_eq!(sched.columns[1].subtotal.as_deref(), Some("15,600,000.00"));
+        // Sum of 1.1M + 1.2M + ... + 1.8M = 11,600,000.00
+        assert_eq!(sched.columns[1].subtotal.as_deref(), Some("11,600,000.00"));
         assert_eq!(
             report.warning_lines(),
-            vec!["Schedule A: 13 rows are on an additional sheet"]
+            vec!["Schedule A: 8 rows are on an additional sheet"]
         );
     }
 

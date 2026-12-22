@@ -436,7 +436,7 @@ impl Form1702MXDraft {
         // `1702mx-2018c/writer-cells.json` does not yet join or list in `not_joined`.
         let untouched_amount_keys = self.untouched_amount_print_keys();
         for (k, v) in self.to_official_field_map() {
-            if k == "frm1702MX:drpPg3Sc1I11CB" || k.starts_with("frm1702MX:txtPg6Sc6_") {
+            if k == "frm1702MX:drpPg3Sc1I11CB" || k.starts_with("frm1702MX:txtPg6Sc6_SubTotal") {
                 continue;
             }
             // form-review/RULES.md section 7: an untouched amount box stays

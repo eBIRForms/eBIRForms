@@ -3,6 +3,8 @@
   "slug": "1701a-2018",
   "sample": "1701A-122025-more",
   "unprinted_keys": [
+    "derived:amount:txtmodalPartIVB_1C2",
+    "derived:amount:txtmodalPartIVB_2C2",
     "frm1701A:txtCtrmodalPartIVB",
     "frm1701A:txtDisabledInputs",
     "frm1701A:txtEnabledLinks",

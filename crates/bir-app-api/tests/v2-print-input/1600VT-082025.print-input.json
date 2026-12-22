@@ -124,7 +124,10 @@
     "frm1600VT:txtPg2TinC2": "456",
     "frm1600VT:txtPg2TinC3": "788",
     "frm1600VT:txtPg2TinC4": "00000",
-    "frm1600VT:txtTotalOtherTax": "6,412.03"
+    "frm1600VT:txtTotalOtherTax": "6,412.03",
+    "derived:rate6": "12",
+    "derived:rate7": "12",
+    "derived:rate8": "12"
   },
   "receipt_page": false,
   "test_send": false,

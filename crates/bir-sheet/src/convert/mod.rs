@@ -210,7 +210,7 @@ pub fn convert(
 ) -> Result<SheetData, SheetDataError> {
     let writer_map = cell_writer_map(writers);
     let doc = sheetdoc::parse_with_writers(html, &writer_map);
-    let writer_cells = writer_cells_data(slug, writers)?;
+    let mut writer_cells = writer_cells_data(slug, writers)?;
     let rule6_layouts = scan_rule6_layouts(input_html)?;
     let input_html = promote_empty_joined_cells(input_html, &writer_cells);
     let source_order = scan_source_order(&input_html)?;
@@ -363,6 +363,7 @@ pub fn convert(
                 .map(|text| text_data(text, &source_order))
                 .collect::<Result<_, _>>()?;
             crate::ops::place_peso_strikes(&mut rules, &captions);
+            crate::page_shape::close_frames(&mut rules);
             // A continuation-row template repeats its static row's slots.
             for id in
                 crate::comb_marks::put_combs_on_drawn_marks(&mut cells, &rules, page.transform[0])
@@ -424,6 +425,7 @@ pub fn convert(
             pages,
         });
     }
+    drop_header_only_pages(&mut papers, &mut writer_cells);
     Ok(SheetData {
         schema_version: SHEET_DATA_SCHEMA_VERSION,
         slug: slug.to_string(),
@@ -436,6 +438,49 @@ pub fn convert(
         papers,
         writer_cells,
     })
+}
+
+/// Takes out every page that carries nothing but its header, so it is neither
+/// shown, printed nor counted, with the joins of its cells. A value that
+/// printed nowhere else is named as not printed.
+fn drop_header_only_pages(papers: &mut Vec<SheetPaperData>, cells: &mut WriterCellsData) {
+    let mut dropped = BTreeSet::new();
+    for paper in papers.iter_mut() {
+        paper.pages.retain(|page| {
+            let only_header = crate::page_shape::holds_only_its_header(page);
+            if only_header {
+                dropped.extend(page.cells.iter().map(|cell| cell.id.clone()));
+            }
+            !only_header
+        });
+    }
+    if dropped.is_empty() {
+        return;
+    }
+    papers.retain(|paper| !paper.pages.is_empty());
+    let count = papers.len();
+    for (index, paper) in papers.iter_mut().enumerate() {
+        paper.label = format!("Page {} of {count}", index + 1);
+    }
+    let mut unprinted = Vec::new();
+    cells.joins.retain_mut(|join| {
+        join.html_ids.retain(|id| !dropped.contains(id));
+        let prints = !join.html_ids.is_empty();
+        if !prints {
+            unprinted.push(join.writer_key.clone());
+        }
+        prints
+    });
+    cells
+        .not_joined_cells
+        .retain(|cell| !dropped.contains(&cell.html_id));
+    if !unprinted.is_empty() {
+        cells.not_joined.push(NotJoined {
+            writer_keys: unprinted,
+            reason: "the header of a page that carries nothing else, which is not printed"
+                .to_string(),
+        });
+    }
 }
 
 /// Re-parse committed data into the oracle [`SheetDoc`] shape for parity tests.

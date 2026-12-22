@@ -144,7 +144,7 @@ class StoreTextTests(unittest.TestCase):
             "sharing invitations, requests and grants",
             "when the account service turns that",
             "This section applies only when the account service turns the Buwiz confirmation address",
-            "Queue is simulated for a practice account",
+            "Queue does not send for a\npractice account",
             "ever sent to the BIR",
             "last three root digits",
         ):

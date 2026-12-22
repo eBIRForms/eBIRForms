@@ -59,6 +59,7 @@ export const SETTINGS_ROWS: Readonly<Record<string, readonly SettingsRow[]>> = {
     { id: "recent", search: "recent returns sidebar home" },
     { id: "compact", search: "compact form sections", desktopOnly: true },
     { id: "updates", search: "download updates automatically release install", desktopOnly: true },
+    { id: "privacy", search: "privacy policy" },
   ],
   account: [
     { id: "buwiz", search: "buwiz server cloud sign in sign out device" },

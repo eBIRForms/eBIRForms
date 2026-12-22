@@ -11,6 +11,10 @@ use bir_sheet::convert::{convert, sheetdoc, sheetdoc_from_data};
 use bir_sheet::derived::DerivedJoinOp;
 use sha2::{Digest, Sha256};
 
+/// The forms whose last page carries only its header in the HTML: what it
+/// listed is in the form guide.
+const HEADER_ONLY_LAST_PAGE: [&str; 2] = ["1601eq-2019", "1602q-2019"];
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -496,7 +500,7 @@ fn every_join_target_is_keyed_or_routes_by_html_input_id() {
             }
         }
     }
-    assert_eq!(keyed, 7023, "join target cells keyed on their hit boxes");
+    assert_eq!(keyed, 7074, "join target cells keyed on their hit boxes");
     assert_eq!(promoted, 2, "1600WP promoted html_id-input targets");
     assert_eq!(
         input_targets, 22,
@@ -871,8 +875,8 @@ fn repeated_writer_target_inventory_is_committed() {
         forms += usize::from(!repeated.is_empty());
         keys += repeated.len();
     }
-    assert_eq!(forms, 10, "forms with repeated writer targets");
-    assert_eq!(keys, 14, "writer keys with repeated targets");
+    assert_eq!(forms, 8, "forms with repeated writer targets");
+    assert_eq!(keys, 12, "writer keys with repeated targets");
 }
 
 #[test]
@@ -1021,6 +1025,7 @@ fn one_form_structurally_matches_the_html_oracle() {
 fn every_form_structurally_matches_the_html_oracle() {
     let mut failures = Vec::new();
     let mut peso_strikes: BTreeMap<String, usize> = BTreeMap::new();
+    let mut thicker_frames: BTreeMap<String, usize> = BTreeMap::new();
     for slug in slugs() {
         let (data, oracle) = converted(&slug);
         let rebuilt = sheetdoc_from_data(&data);
@@ -1028,7 +1033,9 @@ fn every_form_structurally_matches_the_html_oracle() {
             failures.push(format!("{slug}: unread {:?}", oracle.unread));
             continue;
         }
-        if rebuilt.sheets.len() != oracle.sheets.len() {
+        // A last page that carries only its header is not in the sheet.
+        let header_only = usize::from(HEADER_ONLY_LAST_PAGE.contains(&slug.as_str()));
+        if rebuilt.sheets.len() + header_only != oracle.sheets.len() {
             failures.push(format!(
                 "{slug}: sheets {}/{}",
                 rebuilt.sheets.len(),
@@ -1037,7 +1044,11 @@ fn every_form_structurally_matches_the_html_oracle() {
             continue;
         }
         for (sheet_index, (left, right)) in rebuilt.sheets.iter().zip(&oracle.sheets).enumerate() {
-            if left.label != right.label
+            let label = right.label.replace(
+                &format!(" of {}", oracle.sheets.len()),
+                &format!(" of {}", rebuilt.sheets.len()),
+            );
+            if left.label != label
                 || left.flow != right.flow
                 || left.width != right.width
                 || left.height != right.height
@@ -1142,6 +1153,26 @@ fn every_form_structurally_matches_the_html_oracle() {
                         *peso_strikes.entry(slug.clone()).or_default() += 1;
                         continue;
                     }
+                    // A frame closes as thick as its sides
+                    // (`page_shape::close_frames`): its closing line and the
+                    // ends of its sides reach further, nothing else.
+                    let closes_frame = same_kind
+                        && !same_paint
+                        && !left_rule.image
+                        && left_rule.path.is_empty()
+                        && left_rule.x == right_rule.x
+                        && (0.0..=1.0).contains(&(right_rule.y - left_rule.y))
+                        && left_rule.w == right_rule.w
+                        && (0.0..=1.5).contains(&(left_rule.h - right_rule.h))
+                        && left_rule.w.min(left_rule.h) <= 1.5
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.stroke == right_rule.stroke
+                        && left_rule.stroke_width == right_rule.stroke_width
+                        && left_rule.matrix == right_rule.matrix;
+                    if closes_frame {
+                        *thicker_frames.entry(slug.clone()).or_default() += 1;
+                        continue;
+                    }
                     if !same_kind || (!same_paint && !same_path) {
                         failures.push(format!(
                             "{slug}: sheet {sheet_index} page {page_index} rule {rule_index}"
@@ -1173,6 +1204,21 @@ fn every_form_structurally_matches_the_html_oracle() {
             ("1701q-2018".to_string(), 4),
         ]),
         "peso-sign strikes placed on their P"
+    );
+    assert_eq!(
+        thicker_frames
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        [
+            "1601c-2018",
+            "1603q-2018",
+            "2200a-2020",
+            "2200c-2018",
+            "2200t-2020",
+            "2551q-2018",
+        ],
+        "forms with a frame closed as thick as its sides: {thicker_frames:?}"
     );
 }
 
@@ -1233,6 +1279,10 @@ fn raw_input_names(slug: &str) -> BTreeSet<String> {
 
 fn expected_input_ids(slug: &str, data: &SheetData) -> BTreeSet<String> {
     let mut out = raw_input_ids(slug);
+    if HEADER_ONLY_LAST_PAGE.contains(&slug) {
+        let page = format!("p{}c", data.papers.len() + 1);
+        out.retain(|id| !id.starts_with(&page));
+    }
     let mut targets = BTreeSet::new();
     for join in &data.writer_cells.joins {
         targets.extend(join.html_ids.iter().cloned());

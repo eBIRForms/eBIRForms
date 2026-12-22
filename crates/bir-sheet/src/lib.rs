@@ -10,6 +10,7 @@
 //! it consumes `PageOps`; canvas-like targets normally use the contract's
 //! coordinates unchanged.
 
+pub mod added_rows;
 pub mod band_continuation;
 pub mod bands;
 #[cfg(any(feature = "convert", test))]
@@ -19,10 +20,13 @@ pub mod derived;
 mod error;
 pub mod fill;
 pub mod flow;
+mod grow;
 mod json_validate;
 mod metrics;
 mod model;
 mod ops;
+#[cfg(any(feature = "convert", test))]
+mod page_shape;
 pub mod pdf;
 mod print_keys;
 mod print_state;
@@ -30,6 +34,8 @@ pub mod raster;
 mod rule6;
 pub mod validate;
 
+#[cfg(test)]
+mod grow_tests;
 #[cfg(test)]
 mod p2b_safety_tests;
 
@@ -41,6 +47,7 @@ pub use continuation::*;
 pub use error::SheetDataError;
 pub use fill::fill as fill_sheet;
 pub use flow::*;
+pub use grow::overflow_page_labels;
 pub use model::*;
 pub use ops::*;
 pub use print_keys::*;

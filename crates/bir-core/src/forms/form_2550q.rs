@@ -2130,8 +2130,11 @@ impl Form2550QDraft {
     ///   comb (its branch slots are preprinted).
     /// - `derived:address_line1` / `derived:line:address_line2`: Item 9 over
     ///   its 40-slot first line, broken at a space, and the 31-slot second.
-    /// - `derived:sched3_period{0,1}` / `derived:sched4_period{0,1}`: the
-    ///   Schedule 3 and 4 "Period Covered" cell, `MM/DD/YY-MM/DD/YY`.
+    /// - `derived:sched3_period{n}` / `derived:sched4_period{n}`: the
+    ///   Schedule 3 and 4 "Period Covered" cell of row `n` (from 0),
+    ///   `MM/DD/YY-MM/DD/YY`.
+    /// - `derived:item{i}_{n}_description` / `derived:item{i}_{n}_amount`:
+    ///   row `n` (from 1) of the popup of item `i` (19, 42, 47 or 56).
     ///
     /// Schedule 4 rows past the draft's print blank (the upload writes
     /// `0.00` into an empty official receipt number).
@@ -2162,14 +2165,40 @@ impl Form2550QDraft {
             ("address_line1".to_string(), line1),
             ("line:address_line2".to_string(), line2),
         ];
-        for offset in 0..2 {
-            let row3 = self.schedule_3.get(offset);
+        // Schedules 1, 3 and 4 past their two printed rows: the rows the
+        // upload lists from the schedule's own popup, blank ones left out.
+        for schedule in self.official_modal_schedules() {
+            if schedule.rows.len() <= 2 {
+                continue;
+            }
+            for (index, row) in schedule.rows.iter().enumerate() {
+                for (member, value) in schedule.members.iter().zip(row) {
+                    // The covered period prints as one value, below.
+                    if !member.starts_with("txtDateCovered3") && !member.starts_with("txtDate4") {
+                        fields.insert(format!("{member}{index}"), value.clone());
+                    }
+                }
+            }
+        }
+        let mut schedule_3: Vec<_> = self.schedule_3.iter().collect();
+        if schedule_3.iter().filter(|row| !row.is_empty()).count() > 2 {
+            schedule_3.retain(|row| !row.is_empty());
+        }
+        let mut schedule_4: Vec<_> = self.schedule_4.iter().collect();
+        if schedule_4.iter().filter(|row| !row.is_empty()).count() > 2 {
+            schedule_4.retain(|row| !row.is_empty());
+        }
+        for offset in 0..schedule_3.len().max(schedule_4.len()).max(2) {
+            let row3 = schedule_3.get(offset);
             derived.push((
                 format!("sched3_period{offset}"),
                 row3.map(|row| period(row.period_from, row.period_to))
                     .unwrap_or_default(),
             ));
-            let Some(row4) = self.schedule_4.get(offset) else {
+            let Some(row4) = schedule_4.get(offset) else {
+                if offset >= 2 {
+                    continue;
+                }
                 for key in ["txtOfficialReceiptNumber4", "txtAmountPaid4"] {
                     fields.insert(format!("{key}{offset}"), String::new());
                 }
@@ -2180,6 +2209,16 @@ impl Form2550QDraft {
                 format!("sched4_period{offset}"),
                 period(row4.period_from, row4.period_to),
             ));
+        }
+        for popup in self.official_specify_popups() {
+            for (index, row) in popup.rows.iter().enumerate() {
+                let name = format!("item{}_{}", popup.item, index + 1);
+                derived.push((format!("{name}_description"), row.description.clone()));
+                derived.push((
+                    format!("{name}_amount"),
+                    super::form_2550q_xml::money_text(row.amount),
+                ));
+            }
         }
         for (key, value) in derived {
             fields.insert(format!("derived:{key}"), value);
