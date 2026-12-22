@@ -868,11 +868,11 @@ function PartCard(props: PartCardProps) {
       onLayout={(e) => props.onTop(e.bounds.origin.y, e.bounds.size.height)}
     >
       <View class="sticky top-0 z-10 rounded-t-(--radius-card) bg-card" classList={{ "rounded-b-(--radius-card)": !info().open, "border-b border-border": info().open }}>
-        {/* The hover fill keeps the card's corners: all four while the part is closed, the upper two while it is open. */}
+        {/* The hover fill keeps the card's corners inside its border (radius 12 less 1): all four while the part is closed, the upper two while it is open. */}
         <ListRow
           testID={`fp-part-${pi}-toggle`}
           accessibilityLabel={partName(p, pi)}
-          class={info().open ? "rounded-t-(--radius-card)" : "rounded-(--radius-card)"}
+          class={info().open ? "rounded-t-[11px]" : "rounded-[11px]"}
           onPress={() => s.togglePart(pi)}
         >
           <Icon name={info().open ? "chevron-down" : "chevron-right"} tone="fg3" />
