@@ -663,13 +663,9 @@ fn grow_failures(
                     page_index + 1
                 ));
             }
-            if page
-                .rules
-                .iter()
-                .any(|rule| matches!(rule, RuleData::Image(_)))
-            {
+            if page.rules.iter().any(crate::grow::is_barcode) {
                 failures.push(format!(
-                    "{slug} +{extra}: added page {} of paper {paper_index} prints an image",
+                    "{slug} +{extra}: added page {} of paper {paper_index} prints a barcode",
                     page_index + 1
                 ));
             }
