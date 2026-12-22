@@ -6576,6 +6576,14 @@ fn apply_screen_edits_here(
         let result = match step {
             // A pooled address (rule 5) comes as one text on its first line.
             ChoiceStep::Fill(value) if pools.contains_key(&key) => {
+                // Recorded first: the lines are written one by one, and an
+                // edited address keeps every line (bir-core `profile_lines`).
+                if def
+                    .box_def(&key)
+                    .is_some_and(|entry| agent::is_profile_box(def, entry))
+                {
+                    mark_profile_edit(&mut next, &key);
+                }
                 combs::write_pool(kind, &pools[&key], &mut next, &value, |line: &str| {
                     lift(line)
                 })
@@ -9248,6 +9256,8 @@ mod tests {
     mod printed_rows;
     // Which editor field each printed box shows (the form guide's map).
     mod print_key_sources;
+    // A registered name or address is one box on the page, on every form.
+    mod profile_lines;
     // A one-digit month or day prints in two digits, on every form.
     mod printed_dates;
     // Inline clearings shown by a fill are acknowledged by its save.
@@ -21218,6 +21228,17 @@ mod tests {
                 ),
             ),
             (
+                "1702MX",
+                (
+                    vec![
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+                    ],
+                    vec![38, 38, 30],
+                ),
+            ),
+            (
                 "2200C",
                 (
                     vec![
@@ -21275,6 +21296,10 @@ mod tests {
                 }
             }
             for (head, pool) in combs::pools(code) {
+                // The registered names: tests::profile_lines.
+                if !head.contains("Address") {
+                    continue;
+                }
                 let keys = pool.keys.clone();
                 // The later lines are part of the pool, not boxes of their own.
                 for key in &keys[1..] {
@@ -22174,6 +22199,38 @@ mod tests {
                 "the pooled address, typed in frm1701:txtPg1I9Address",
             ),
             (
+                "frm1702MX:txtPg1Pt1I9RegisteredName2",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I9RegisteredName3",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I8Name2",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I8Name3",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I9Address2",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I9Address3",
+                "the pooled address, typed in its first line",
+            ),
+            (
                 "frm2200C:txtPg1Pt1I8RegisteredAddress2",
                 "the pooled address, typed in its first line",
             ),
@@ -22453,8 +22510,8 @@ mod tests {
             // Plus 1701A (PR 7): its item 9 address is one pool over both
             // combs.
             [
-                "0619E", "0619F", "1600PT", "1600VT", "1701", "1701A", "1702RT", "2200C", "2200M",
-                "2200P", "2552"
+                "0619E", "0619F", "1600PT", "1600VT", "1701", "1701A", "1702MX", "1702MX",
+                "1702RT", "1702RT", "2200C", "2200M", "2200P", "2552"
             ],
             "every pooled form"
         );

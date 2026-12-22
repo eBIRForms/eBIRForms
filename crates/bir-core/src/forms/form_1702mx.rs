@@ -555,8 +555,16 @@ impl Form1702MXDraft {
         self.lifecycle.is_editable()
     }
 
-    /// The official compute chain (see `form_1702mx_official`).
+    /// The official compute chain (see `form_1702mx_official`). Items 8 and 9
+    /// are one name and one address from the tax profile: a Draft keeps
+    /// nothing else on their second and third lines.
     pub fn recompute(&mut self) {
+        if self.is_editable() {
+            let [_, later @ ..] = &mut self.registered_name_lines;
+            super::profile_lines::keep_one(&mut self.taxpayer_name, later);
+            let [_, later @ ..] = &mut self.registered_address_lines;
+            super::profile_lines::keep_one(&mut self.registered_address, later);
+        }
         self.official_recompute();
     }
 }

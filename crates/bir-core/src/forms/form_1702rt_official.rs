@@ -658,7 +658,8 @@ impl Form1702RTDraft {
                 100,
             ),
         ] {
-            if lines.iter().any(|line| line.chars().count() > max) {
+            let filed = super::profile_lines::filed(lines.each_ref().map(|line| &**line));
+            if filed.iter().any(|line| line.chars().count() > max) {
                 err(field, "Each line holds at most 100 characters.");
             }
         }

@@ -35,8 +35,10 @@
 //!     2026-10-17, in bir-print's fill): within the boxes the lines fill
 //!     them; past them the whole text prints as plain type across the
 //!     lines, shrunk until it fits. The print maps are not changed.
-//!   - Any other mix (1702MX: its first line is the whole address, the
-//!     others list entries, and its print reads the list) is not pooled.
+//!   - `write` is the first line where it is the whole address and the later
+//!     lines are entries of a list (1702MX), and for every registered name
+//!     (1702RT, 1702MX): bir-core's `profile_lines` keeps the later lines
+//!     blank and cuts the text for the file.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -166,10 +168,11 @@ fn list_entry(path: &str) -> Option<(&str, usize)> {
 
 /// Which lines of a run the page writes, or `None` when the run cannot be
 /// one pool (see the module docs).
-fn pool_write(def: &AgentFormDef, lines: &[String]) -> Option<Vec<String>> {
+fn pool_write(def: &AgentFormDef, stem: &str, lines: &[String]) -> Option<Vec<String>> {
     let paths: Vec<Option<&str>> = lines.iter().map(|key| text_path(def, key)).collect();
     let first = paths[0]?;
-    if paths[1..].iter().all(Option::is_none) {
+    // A name keeps its whole text on line 1 (bir-core `profile_lines`).
+    if paths[1..].iter().all(Option::is_none) || !stem.contains("address") {
         return Some(vec![lines[0].clone()]);
     }
     // Two lines the draft keeps as two fields of their own (1601C's
@@ -182,7 +185,10 @@ fn pool_write(def: &AgentFormDef, lines: &[String]) -> Option<Vec<String>> {
     }
     let entries: Option<Vec<(&str, usize)>> =
         paths.iter().map(|path| path.and_then(list_entry)).collect();
-    let entries = entries?;
+    // A whole field and the later entries of a list beside it (1702MX).
+    let Some(entries) = entries else {
+        return Some(vec![lines[0].clone()]);
+    };
     let list = entries[0].0;
     entries
         .iter()
@@ -219,14 +225,18 @@ pub(super) fn apply_combs(form: &mut Value, code: &str) {
                 field["slots"] = json!(n);
             }
         }
-        // Runs of text lines printed under one address caption.
+        // Runs of text lines printed under one address or registered name.
         let mut start = 0;
         while start < fields.len() {
             let head = &fields[start];
             let stem = slot(head)
                 .filter(|_| head["t"] == "text")
                 .map(|(_, caption)| caption_stem(&caption))
-                .filter(|stem| stem.contains("address"));
+                .filter(|stem| {
+                    stem.contains("address")
+                        || (stem.starts_with(|c: char| c.is_ascii_digit())
+                            && stem.contains("registered name"))
+                });
             let Some(stem) = stem else {
                 start += 1;
                 continue;
@@ -245,7 +255,7 @@ pub(super) fn apply_combs(form: &mut Value, code: &str) {
             let keys: Vec<String> = lines.iter().map(|line| line.0.clone()).collect();
             let write = def
                 .filter(|_| keys.len() >= 2)
-                .and_then(|def| pool_write(def, &keys));
+                .and_then(|def| pool_write(def, &stem, &keys));
             if let Some(write) = write {
                 let head_key = keys[0].clone();
                 let mut pool = Map::new();
@@ -358,7 +368,18 @@ pub(super) fn pool_text(kind: AgentFormKind, pool: &Pool, draft: &Value) -> Stri
         let second = second_line(draft, path)
             .map(|p| read(draft, &p))
             .unwrap_or_default();
-        return format!("{}{second}", read(draft, path)).trim().to_string();
+        let mut text = format!("{}{second}", read(draft, path)).trim().to_string();
+        // A filed return keeps what its later lines were filed with.
+        for key in pool.keys.iter().filter(|key| !pool.write.contains(key)) {
+            let line = text_path(def, key).map(|path| read(draft, path));
+            if let Some(line) = line.as_deref().map(str::trim)
+                && !line.is_empty()
+                && !text.contains(line)
+            {
+                text = format!("{text} {line}").trim().to_string();
+            }
+        }
+        return text;
     }
     let lines: Vec<String> = paths.iter().map(|p| read(draft, p)).collect();
     if two_fields(def, pool).is_some() {

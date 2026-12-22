@@ -1,0 +1,304 @@
+//! A registered name or address of the tax profile is one box on the page,
+//! whatever number of lines the paper prints it on (the owner's finding of
+//! 2026-12-20 on 1702RT and 1702MX item 8).
+
+use super::*;
+
+const RT_NAME: [&str; 3] = [
+    "frm1702RT:txtPg1Pt1I8Name1",
+    "frm1702RT:txtPg1Pt1I8Name2",
+    "frm1702RT:txtPg1Pt1I8Name3",
+];
+const RT_ADDRESS: [&str; 3] = [
+    "frm1702RT:txtPg1Pt1I9Address1",
+    "frm1702RT:txtPg1Pt1I9Address2",
+    "frm1702RT:txtPg1Pt1I9Address3",
+];
+const MX_NAME: [&str; 3] = [
+    "frm1702MX:txtPg1Pt1I9RegisteredName",
+    "frm1702MX:txtPg1Pt1I9RegisteredName2",
+    "frm1702MX:txtPg1Pt1I9RegisteredName3",
+];
+const MX_ADDRESS: [&str; 3] = [
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+];
+
+/// The text boxes one item of the page draws for a registered name or an
+/// address, by key.
+fn name_and_address_boxes(code: &str) -> Vec<(String, Vec<String>)> {
+    schema_entry(code).unwrap()["parts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array().into_iter().flatten())
+        .flat_map(|item| {
+            let of = |words: &[&str]| -> Vec<String> {
+                item["f"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|field| field["t"] == "text")
+                    .filter_map(|field| field["k"].as_str())
+                    .filter(|key| {
+                        let key = key.to_ascii_lowercase();
+                        !key.contains("mail") && words.iter().any(|word| key.contains(word))
+                    })
+                    .map(str::to_string)
+                    .collect()
+            };
+            let item_name = format!("{} {}", item["no"], item["l"]);
+            [
+                (
+                    format!("{item_name}: name"),
+                    of(&["registeredname", "taxpayername", "i8name", "regname"]),
+                ),
+                (format!("{item_name}: address"), of(&["address"])),
+            ]
+        })
+        .filter(|(_, keys)| !keys.is_empty())
+        .collect()
+}
+
+/// On every form, an item asks for a registered name or an address in one
+/// box: no second box of the same item takes text.
+#[test]
+fn every_form_takes_a_registered_name_or_address_in_one_box() {
+    setup();
+    let mut twice = Vec::new();
+    let mut without = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let boxes = name_and_address_boxes(code);
+        if boxes.is_empty() {
+            without.push(code);
+        }
+        let opened = open(code, page_period_of(code));
+        for (item, keys) in boxes {
+            let taken: Vec<&String> = keys
+                .iter()
+                .filter(|key| {
+                    let typed =
+                        fill_unlocked(code, &opened["draft"], json!({ *key: "ZQXJ 12" }), &[key]);
+                    typed["rejected"] == json!({})
+                })
+                .collect();
+            if taken.len() > 1 {
+                twice.push(format!("{code} {item}: {taken:?}"));
+            }
+        }
+    }
+    assert!(twice.is_empty(), "{twice:#?}");
+    assert!(
+        without.is_empty(),
+        "no name or address box found: {without:?}"
+    );
+}
+
+/// Items 8 and 9 of 1702RT and 1702MX: one box, filled from the tax profile
+/// and locked; the later lines are not on the page and take no text.
+#[test]
+fn the_corporate_returns_name_and_address_are_one_locked_box() {
+    setup();
+    for (code, lines) in [
+        ("1702RT", RT_NAME),
+        ("1702RT", RT_ADDRESS),
+        ("1702MX", MX_NAME),
+        ("1702MX", MX_ADDRESS),
+    ] {
+        let opened = open(code, 0);
+        let pools = combs::pools(code);
+        assert_eq!(pools[lines[0]].keys, lines, "{code}");
+        assert!(opened["locks"][lines[0]].is_string(), "{code} {}", lines[0]);
+        for line in &lines[1..] {
+            let refused = fill_unlocked(code, &opened["draft"], json!({ *line: "OTHER" }), &[line]);
+            assert!(refused["rejected"][line].is_string(), "{code} {line}");
+        }
+    }
+}
+
+/// A name of 99 letters prints over the three lines, whole, and is filed on
+/// line 1; one of 230 is filed 100 letters a line on 1702RT, as BIR's page
+/// loads it, and whole on line 1 of 1702MX.
+#[test]
+fn a_long_registered_name_fills_the_papers_lines_and_the_filed_keys() {
+    setup();
+    for (code, lines) in [("1702RT", RT_NAME), ("1702MX", MX_NAME)] {
+        let kind = kind_of(code).unwrap();
+        let slug = crate::bir_module::print_slug_for(code).unwrap();
+        let opened = open(code, 0);
+        let keys = lines.map(str::to_string);
+        for length in [99, 230] {
+            let name = address_of(length);
+            let filled = fill_unlocked(
+                code,
+                &opened["draft"],
+                json!({ lines[0]: name }),
+                &[lines[0]],
+            );
+            assert_eq!(filled["rejected"], json!({}), "{code} {length}");
+            assert_eq!(filled["pools"][lines[0]], name, "{code} {length}");
+            let draft = &filled["draft"];
+            let map = agent::field_map(kind, draft).unwrap();
+            let filed = lines.map(|key| map[key].clone());
+            if code == "1702RT" && length > 100 {
+                assert_eq!(
+                    filed,
+                    [&name[..100], &name[100..200], &name[200..]].map(str::to_string)
+                );
+            } else {
+                assert_eq!(
+                    filed,
+                    [name.clone(), String::new(), String::new()],
+                    "{code}"
+                );
+            }
+            let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).unwrap();
+            let document = bir_print::frozen_html::filled_document(slug, &fields).unwrap();
+            let printed: Vec<String> = print_cells_of(slug, &keys)
+                .iter()
+                .map(|cell| bir_print::frozen_html::printed_cell(&document, cell).0)
+                .collect();
+            assert_eq!(
+                squeezed(&printed.concat()),
+                squeezed(&name),
+                "{code} {length}"
+            );
+            assert!(
+                printed.iter().all(|line| !line.trim().is_empty()),
+                "{code} {length}: every line prints {printed:?}"
+            );
+        }
+    }
+}
+
+/// A stored draft with other text on a later line keeps the profile's name
+/// and address, and says once that the other text went.
+#[test]
+fn other_text_on_a_later_line_goes_and_is_said_once() {
+    setup();
+    for (period, code, path, said) in [
+        (
+            0,
+            "1702RT",
+            "/registered_name_lines/1",
+            "Item 8 held other text",
+        ),
+        (
+            0,
+            "1702MX",
+            "/registered_name_lines/2",
+            "Item 8 held other text",
+        ),
+        (
+            0,
+            "1702MX",
+            "/registered_address_lines/1",
+            "Item 9 held other text",
+        ),
+        (
+            4,
+            "1601C",
+            "/registered_address_2",
+            "Item 9 held other text",
+        ),
+    ] {
+        let opened = open(code, period);
+        let saved = save(code, &opened["draft"]);
+        let id = saved["id"].as_i64().expect("saved draft id");
+        let mut stored = saved["draft"].clone();
+        set_draft_path(&mut stored, path, json!("OTHER TEXT"));
+        let bytes = serde_json::to_string(&stored).unwrap();
+        raw_exec(
+            "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+            &[&bytes, &id.to_string()],
+        );
+        let says = |opened: &Value| {
+            opened["notes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|note| {
+                    note["text"]
+                        .as_str()
+                        .is_some_and(|text| text.contains(said))
+                })
+                .filter_map(|note| note["key"].as_str().map(str::to_string))
+                .collect::<Vec<_>>()
+        };
+        let first = open(code, period);
+        assert_eq!(
+            first["draft"].pointer(path),
+            Some(&json!("")),
+            "{code} {path}"
+        );
+        let shown = says(&first);
+        assert_eq!(shown.len(), 1, "{code} {path}: {}", first["notes"]);
+        call("screen_form_notes_seen", vec![json(json!(shown))]).expect("notes seen");
+        assert!(
+            says(&open(code, period)).is_empty(),
+            "{code} {path}: said once"
+        );
+    }
+}
+
+/// A return that left Draft keeps, shows and files what it was filed with.
+#[test]
+fn a_filed_return_keeps_its_later_lines() {
+    setup();
+    for (code, period, lines, path) in [
+        ("1702RT", 0, &RT_NAME[..], "/registered_name_lines/1"),
+        ("1702MX", 0, &MX_NAME[..], "/registered_name_lines/1"),
+        ("1702MX", 0, &MX_ADDRESS[..], "/registered_address_lines/1"),
+        (
+            "1601C",
+            5,
+            &["frm1601c:txtAddress", "frm1601c:txtAddress2"][..],
+            "/registered_address_2",
+        ),
+    ] {
+        let kind = kind_of(code).unwrap();
+        let mut filed = open(code, period)["draft"].clone();
+        set_draft_path(&mut filed, path, json!("OTHER TEXT"));
+        filed["status"] = json!("Submitted");
+        agent::compute(kind, &mut filed).unwrap();
+        assert_eq!(filed.pointer(path), Some(&json!("OTHER TEXT")), "{code}");
+        assert_eq!(
+            agent::field_map(kind, &filed).unwrap()[lines[1]],
+            "OTHER TEXT",
+            "{code}"
+        );
+        let shown = combs::pool_texts(kind, &filed)[lines[0]].to_string();
+        assert!(shown.contains("OTHER TEXT"), "{code}: {shown}");
+    }
+}
+
+/// An address the filer edited on this return is kept whole, the profile's
+/// own words at its start included, and shortening it says nothing.
+#[test]
+fn an_address_edited_on_the_return_keeps_every_line() {
+    setup();
+    for (code, period, head) in [
+        ("1702RT", 0, RT_ADDRESS[0]),
+        ("1601C", 6, "frm1601c:txtAddress"),
+    ] {
+        let opened = open(code, period);
+        let profile = opened["pools"][head].as_str().unwrap().to_string();
+        assert!(!profile.is_empty(), "{code}");
+        for more in ["X".repeat(39), "ANNEX BUILDING".to_string()] {
+            let typed = format!("{profile} {more}");
+            let edited = fill_unlocked(code, &opened["draft"], json!({ head: typed }), &[head]);
+            assert_eq!(edited["rejected"], json!({}), "{code}");
+            assert_eq!(edited["pools"][head], typed, "{code}");
+            let shorter = fill_unlocked(
+                code,
+                &edited["draft"],
+                json!({ head: "1 SHORT ST" }),
+                &[head],
+            );
+            assert_eq!(shorter["pools"][head], "1 SHORT ST", "{code}");
+            assert_eq!(shorter["relock_notes"], json!({}), "{code}");
+        }
+    }
+}

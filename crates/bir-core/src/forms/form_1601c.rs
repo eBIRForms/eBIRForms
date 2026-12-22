@@ -1022,6 +1022,22 @@ impl Form1601CDraft {
 
     /// Recalculate computed fields based on user inputs.
     pub fn compute(&mut self) {
+        // Item 9 is one address from the tax profile: a Draft that holds it
+        // whole on line 1 keeps nothing else on line 2.
+        if self.is_editable()
+            && super::profile_lines::is_the_profiles(
+                &self.profile_baseline,
+                &self.profile_edits,
+                "frm1601c:txtAddress",
+                "/registered_address",
+                &self.registered_address,
+            )
+        {
+            super::profile_lines::keep_one(
+                &mut self.registered_address,
+                [&mut self.registered_address_2],
+            );
+        }
         // Official Schedule I Item 7 = Item 6 less Item 5. The Schedule I
         // total feeds Part II Item 26.
         for row in &mut self.schedule_1 {
@@ -1178,18 +1194,20 @@ impl FormValidator for Form1601CDraft {
             ));
         }
 
+        let [line_1, line_2] =
+            super::profile_lines::filed([&self.registered_address, &self.registered_address_2]);
         if self.registered_address.trim().is_empty() {
             errors.push((
                 "registered_address".to_string(),
                 "Address is required".to_string(),
             ));
-        } else if !fits_official_maxlength(&self.registered_address, 100) {
+        } else if !fits_official_maxlength(&line_1, 100) {
             errors.push((
                 "registered_address".to_string(),
                 "Address exceeds the official 100-character field".to_string(),
             ));
         }
-        if !fits_official_maxlength(&self.registered_address_2, 50) {
+        if !fits_official_maxlength(&line_2, 50) {
             errors.push((
                 "registered_address_2".to_string(),
                 "Address (line 2) exceeds the official 50-character field".to_string(),

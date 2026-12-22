@@ -687,6 +687,20 @@ impl Form1702RTDraft {
         }
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1702rt-v2018c", &mut fields, Some(&official));
+        // The paper lays each whole text over its three lines itself.
+        for (stem, lines) in [
+            ("I8Name", &self.registered_name_lines),
+            ("I9Address", &self.registered_address_lines),
+        ] {
+            if lines[1..].iter().all(|line| line.trim().is_empty()) {
+                let keys = [1, 2, 3].map(|n| format!("frm1702RT:txtPg1Pt1{stem}{n}"));
+                let whole: String = keys
+                    .iter()
+                    .filter_map(|key| fields.insert(key.clone(), String::new()))
+                    .collect();
+                fields.insert(keys[0].clone(), whole);
+            }
+        }
         fields
     }
 
@@ -731,9 +745,30 @@ impl Form1702RTDraft {
         self.lifecycle.is_editable()
     }
 
+    /// Items 8 and 9 are one name and one address from the tax profile: a
+    /// Draft keeps nothing else on their second and third lines.
+    fn keep_profile_lines(&mut self) {
+        if !self.is_editable() {
+            return;
+        }
+        let [name, later @ ..] = &mut self.registered_name_lines;
+        super::profile_lines::keep_one(name, later);
+        let [address, later @ ..] = &mut self.registered_address_lines;
+        if super::profile_lines::is_the_profiles(
+            &self.lifecycle.profile_baseline,
+            &self.lifecycle.profile_edits,
+            "frm1702RT:txtPg1Pt1I9Address1",
+            "/registered_address_lines/0",
+            address,
+        ) {
+            super::profile_lines::keep_one(address, later);
+        }
+    }
+
     /// The official compute chain (see `form_1702rt_official`).
     pub fn recompute(&mut self) {
         self.calculation_issues.clear();
+        self.keep_profile_lines();
         self.official_recompute();
     }
 }
