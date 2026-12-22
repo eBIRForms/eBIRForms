@@ -942,6 +942,8 @@ export interface ScreenFormOpened {
     penalties: ScreenFormPenalties[];
     /** Each pooled address (by its first line) as the draft holds it: the page shows this, never the field map's cut lines. */
     pools: Record<string, string>;
+    /** The lettered pages this Draft's added rows print on ("Page 2-A"), and the box where the filer counts attachments; null when there are none. For the line under that box only. */
+    extra_pages?: ScreenFormExtraPages | null;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -1063,8 +1065,16 @@ export interface ScreenFormValidated {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
+    /** The lettered pages the added rows print on (see `ScreenFormOpened.extra_pages`). */
+    extra_pages?: ScreenFormExtraPages | null;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
+}
+export interface ScreenFormExtraPages {
+    /** The box where the filer types how many sheets are attached. */
+    key: string;
+    /** Each extra page as it prints, in order: "Page 2-A", "Page 2-B". */
+    labels: string[];
 }
 export interface ScreenFormOption {
     value: string;
