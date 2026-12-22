@@ -1036,7 +1036,11 @@ impl Form1601CDraft {
             ) {
                 super::profile_lines::clear(later);
             } else {
-                super::profile_lines::keep_one(&mut self.registered_address, later);
+                let typed = super::profile_lines::typed(
+                    &self.profile_edits,
+                    super::profile_lines::ADDRESS_1601C,
+                );
+                super::profile_lines::keep_one(&mut self.registered_address, typed, later);
             }
         }
         // Official Schedule I Item 7 = Item 6 less Item 5. The Schedule I

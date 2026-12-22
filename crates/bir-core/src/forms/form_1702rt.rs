@@ -767,7 +767,11 @@ impl Form1702RTDraft {
         ) {
             super::profile_lines::clear(later);
         } else {
-            super::profile_lines::keep_one(name, later);
+            let typed = super::profile_lines::typed(
+                &self.lifecycle.profile_edits,
+                super::profile_lines::NAME_1702RT,
+            );
+            super::profile_lines::keep_one(name, typed, later);
         }
         let [address, later @ ..] = &mut self.registered_address_lines;
         if super::profile_lines::is_the_profiles(
@@ -779,7 +783,11 @@ impl Form1702RTDraft {
         ) {
             super::profile_lines::clear(later);
         } else {
-            super::profile_lines::keep_one(address, later);
+            let typed = super::profile_lines::typed(
+                &self.lifecycle.profile_edits,
+                super::profile_lines::ADDRESS_1702RT,
+            );
+            super::profile_lines::keep_one(address, typed, later);
         }
     }
 

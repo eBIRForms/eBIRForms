@@ -491,6 +491,45 @@ fn a_stored_text_typed_over_its_lines_opens_as_one() {
     }
 }
 
+/// A stored 1601C address whose first line is exactly 100 letters, the last of
+/// a word: typed on the return it takes a space before line 2, and a file's
+/// own cut takes none. On a draft with its profile baseline and on one without.
+#[test]
+fn a_typed_1601c_line_of_a_hundred_letters_keeps_its_space() {
+    let line = format!("{} STREET", "A".repeat(93));
+    assert_eq!(line.chars().count(), 100);
+    for (typed, between) in [(true, " "), (false, "")] {
+        for baseline in [true, false] {
+            setup();
+            let id = save("1601C", &open("1601C", 4)["draft"])["id"]
+                .as_i64()
+                .unwrap();
+            rewrite(id, |stored| {
+                set_draft_path(stored, "/registered_address", json!(line));
+                set_draft_path(stored, "/registered_address_2", json!("MAKATI CITY"));
+                stored["profile_edits"] = if typed {
+                    json!(["frm1601c:txtAddress"])
+                } else {
+                    json!([])
+                };
+                if !baseline {
+                    stored["profile_baseline"] = json!({});
+                }
+            });
+            let whole = format!("{line}{between}MAKATI CITY");
+            let opened = open("1601C", 4);
+            let saved = save("1601C", &opened["draft"]);
+            for draft in [&opened["draft"], &saved["draft"]] {
+                assert_eq!(
+                    draft["registered_address"], whole,
+                    "typed {typed}, baseline {baseline}"
+                );
+                assert_eq!(draft["registered_address_2"], "");
+            }
+        }
+    }
+}
+
 /// On 1702MX a later line that repeats the first line's last words stays, and
 /// text typed after a file's joined lines does not bring them back: on a draft
 /// with its profile baseline and on one without.

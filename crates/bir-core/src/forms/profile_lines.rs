@@ -43,12 +43,24 @@ pub(crate) fn join<'a>(
     first.push_str(&rest);
 }
 
+/// Whether the filer typed one of the boxes `keys` on this return
+/// (`profile_edits`).
+pub(crate) fn typed(edits: &[String], keys: &[&str]) -> bool {
+    edits.iter().any(|edit| keys.contains(&edit.as_str()))
+}
+
 /// Put the later lines on `first` as the one text they were cut from: a space
-/// between two lines unless there is one, and nothing after a line of [`LINE`]
-/// characters, which BIR's program cuts wherever it falls. Only for a first
+/// between two lines unless there is one. A line of [`LINE`] characters is
+/// BIR's program's own cut, wherever it falls, and takes no space; lines the
+/// filer `typed` end between two words and always take one. Only for a first
 /// line that is not already the profile's whole text.
-pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &'a mut String>) {
-    let mut cut = first.chars().count() == LINE;
+pub(crate) fn keep_one<'a>(
+    first: &mut String,
+    typed: bool,
+    later: impl IntoIterator<Item = &'a mut String>,
+) {
+    let cut_at = |line: &str| !typed && line.chars().count() == LINE;
+    let mut cut = cut_at(first);
     for line in later {
         let line = std::mem::take(line);
         if line.trim().is_empty() {
@@ -58,7 +70,7 @@ pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &
             first.push(' ');
         }
         first.push_str(&line);
-        cut = line.chars().count() == LINE;
+        cut = cut_at(&line);
     }
 }
 
@@ -69,19 +81,22 @@ pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &
 /// keeps its lines as they are.
 pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
     use serde_json::Value;
-    type Join = fn(&mut String, &str, &mut [String]);
-    let cut: Join = |first, _, later| keep_one(first, later);
-    let whole: Join = |first, stored, later| join(first, stored, later);
-    // The box, the line list's first entry, the later lines.
-    let texts: &[(&str, &str, &[&str], Join)] = match form_code {
+    type Join = fn(&mut String, &str, bool, &mut [String]);
+    let cut: Join = |first, _, typed, later| keep_one(first, typed, later);
+    let whole: Join = |first, stored, _, later| join(first, stored, later);
+    // The page's boxes, the text's field, the line list's first entry, the
+    // later lines.
+    let texts: &[(&[&str], &str, &str, &[&str], Join)] = match form_code {
         "1702RT" => &[
             (
+                NAME_1702RT,
                 "/registered_name_lines/0",
                 "/registered_name_lines/0",
                 &["/registered_name_lines/1", "/registered_name_lines/2"],
                 cut,
             ),
             (
+                ADDRESS_1702RT,
                 "/registered_address_lines/0",
                 "/registered_address_lines/0",
                 &["/registered_address_lines/1", "/registered_address_lines/2"],
@@ -90,12 +105,14 @@ pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
         ],
         "1702MX" => &[
             (
+                NAME_1702MX,
                 "/taxpayer_name",
                 "/registered_name_lines/0",
                 &["/registered_name_lines/1", "/registered_name_lines/2"],
                 whole,
             ),
             (
+                ADDRESS_1702MX,
                 "/registered_address",
                 "/registered_address_lines/0",
                 &["/registered_address_lines/1", "/registered_address_lines/2"],
@@ -103,6 +120,7 @@ pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
             ),
         ],
         "1601C" => &[(
+            ADDRESS_1601C,
             "/registered_address",
             "/registered_address",
             &["/registered_address_2"],
@@ -117,13 +135,24 @@ pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
             .unwrap_or_default()
             .to_string()
     };
-    for (first, stored, later, join) in texts {
+    let edits: Vec<String> = ["/profile_edits", "/lifecycle/profile_edits"]
+        .iter()
+        .filter_map(|path| draft.pointer(path)?.as_array())
+        .flatten()
+        .filter_map(|edit| edit.as_str().map(str::to_string))
+        .collect();
+    for (keys, first, stored, later, join) in texts {
         let mut lines: Vec<String> = later.iter().map(|path| read(draft, path)).collect();
         if lines.iter().all(|line| line.trim().is_empty()) {
             continue;
         }
         let mut text = read(draft, first);
-        join(&mut text, &read(draft, stored), &mut lines);
+        join(
+            &mut text,
+            &read(draft, stored),
+            typed(&edits, keys),
+            &mut lines,
+        );
         for (path, value) in std::iter::once((first, text)).chain(later.iter().zip(lines)) {
             if let Some(slot) = draft.pointer_mut(path) {
                 *slot = Value::String(value);
@@ -167,7 +196,7 @@ pub(crate) fn is_the_profiles(
     text: &str,
 ) -> bool {
     !text.trim().is_empty()
-        && !edits.iter().any(|edit| keys.contains(&edit.as_str()))
+        && !typed(edits, keys)
         && baseline.get(path).and_then(serde_json::Value::as_str) == Some(text)
 }
 
@@ -197,8 +226,23 @@ mod tests {
 
     fn kept(lines: [&str; 3]) -> [String; 3] {
         let [mut first, mut second, mut third] = lines.map(str::to_string);
-        keep_one(&mut first, [&mut second, &mut third]);
+        keep_one(&mut first, false, [&mut second, &mut third]);
         [first, second, third]
+    }
+
+    /// A line of a hundred letters that ends a word: BIR's own cut goes on in
+    /// the next line, a typed one takes a space.
+    #[test]
+    fn a_typed_line_of_a_hundred_letters_takes_a_space() {
+        let line = format!("{} STREET", "A".repeat(93));
+        assert_eq!(line.chars().count(), 100);
+        for (typed, between) in [(false, ""), (true, " ")] {
+            let mut first = line.clone();
+            let mut later = "MAKATI CITY".to_string();
+            keep_one(&mut first, typed, [&mut later]);
+            assert_eq!(first, format!("{line}{between}MAKATI CITY"));
+            assert_eq!(later, "");
+        }
     }
 
     #[test]
