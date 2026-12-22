@@ -34,6 +34,8 @@ test("the forms: 44, and each reads its pesos in the one shape it files", async 
     for (const f of boxes) {
       if (!("k" in f)) continue;
       const shown = s.shownOf(f.k);
+      // 1602Q prints a rate ("20%") in two boxes of an amount column.
+      if (/^\d+%$/.test(shown)) continue;
       if (shown !== "" && !(WHOLE.includes(formCode) ? /^-?[\d,]+(\.\d\d)?$/ : /^-?[\d,]+\.\d\d$/).test(shown)) wrong.push(`${formCode} ${f.k} ${shown}`);
     }
     if (boxes.some((f) => !!f.w !== !!f.wp)) mixed.push(formCode);
