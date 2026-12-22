@@ -1160,11 +1160,10 @@ impl Form1702qDraft {
             super::print_map::split_print_line(value("txtAddress").trim(), 38);
         derived.insert("address_line1".to_string(), address1);
         derived.insert("address_line2".to_string(), address2);
-        // Page 2's TIN comb preprints the 00000 branch; only nine digits fill.
-        derived.insert("tin_digits".to_string(), {
-            let (a, b, c, _) = split_tin(&self.tin);
-            format!("{a}{b}{c}")
-        });
+        derived.insert(
+            "tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
+        );
 
         let mut amount_keys: Vec<String> = (14..=25).map(|n| format!("txtTax{n}")).collect();
         for n in (1..=9).chain([11]) {
@@ -1979,7 +1978,7 @@ mod tests {
         assert_eq!(get("name_line2"), "");
         assert_eq!(get("address_line1"), "123 SAMPLE STREET, BARANGAY EXAMPLE,");
         assert_eq!(get("address_line2"), "QUEZON CITY");
-        assert_eq!(get("tin_digits"), "123456788");
+        assert_eq!(get("tin_digits"), "12345678800000");
         assert_eq!(get("txtTax25"), "      739265");
         assert_eq!(get("Sched2:txtTax1"), "     5000001");
         assert_eq!(get("Sched1:txtTax1B"), "      800001");

@@ -251,10 +251,13 @@ fn preprinted_branch_comb_copies_the_adjacent_tin_input_style() {
         .and_then(|cell| cell.comb_slots.iter().find_map(|slot| slot.input.as_ref()))
         .expect("spouse TIN3 donor input");
 
-    let fields = BTreeMap::from([(
-        "frm1701:txtPg2I1BranchCode".to_string(),
-        "00001".to_string(),
-    )]);
+    let fields = BTreeMap::from([
+        ("frm1701:txtPg2I1TIN3".to_string(), "453".to_string()),
+        (
+            "frm1701:txtPg2I1BranchCode".to_string(),
+            "00001".to_string(),
+        ),
+    ]);
     let filled = fill_sheet("1701-2018", &fields).expect("fill spouse branch");
     assert_eq!(printed_cell(&filled, "p2c15").0, "00001");
     let cell = filled_cell(&filled, "p2c15").expect("spouse branch comb");
@@ -271,69 +274,10 @@ fn preprinted_branch_comb_copies_the_adjacent_tin_input_style() {
         assert_eq!(run.text.align, donor.style.align);
     }
 
-    let final_slot = &cell.cell.comb_slots[4];
-    let final_run = runs
-        .iter()
-        .find(|run| run.slot_index == Some(4) && run.text.text == "1")
-        .expect("the final injected branch digit");
-    let backing = final_run
-        .backing
-        .as_ref()
-        .expect("the writer's white replacement-input backing");
-    assert_eq!(backing.fill, "#fff");
-    assert_eq!(backing.x, final_slot.x);
-    assert_eq!(backing.y, final_slot.y);
-    assert_eq!(backing.w, final_slot.w);
-    assert_eq!(backing.h, final_slot.h);
-
-    let pages = bir_sheet::layout(&filled).expect("layout branch backing");
-    let mut preprinted_zeros = Vec::new();
-    let mut backing_op = None;
-    for (page_index, page) in pages.iter().enumerate() {
-        for (op_index, op) in page.ops.iter().enumerate() {
-            match op {
-                bir_sheet::Op::Text(text) if text.text == "0 0 0 0 0 " => {
-                    preprinted_zeros.push((page_index, op_index));
-                }
-                bir_sheet::Op::Rect(rect)
-                    if rect.fill == "#fff"
-                        && rect.x == final_slot.x
-                        && rect.y == final_slot.y
-                        && rect.w == final_slot.w
-                        && rect.h == final_slot.h =>
-                {
-                    backing_op = Some((page_index, op_index));
-                }
-                _ => {}
-            }
-        }
-    }
-    let (backing_page, backing_index) = backing_op.expect("white backing operation");
-    let zero_index = preprinted_zeros
-        .iter()
-        .find_map(|(page, index)| (*page == backing_page).then_some(*index))
-        .expect("preprinted branch zeros on the backing page");
     assert!(
-        backing_index > zero_index,
-        "the backing paints after the preprinted zeros and covers them"
+        runs.iter().all(|run| run.backing.is_none()),
+        "no box paints behind a digit"
     );
-    // The comb line ink beside the backing repaints right after it, so the
-    // box never wipes it; the final digit run follows those lines.
-    let after = &pages[backing_page].ops[backing_index + 1..];
-    let repainted = after
-        .iter()
-        .take_while(|op| matches!(op, bir_sheet::Op::Rect(rect) if rect.w.min(rect.h) <= 2.0))
-        .count();
-    assert!(
-        after[..repainted]
-            .iter()
-            .any(|op| matches!(op, bir_sheet::Op::Rect(rect) if rect.fill == "#000000")),
-        "the comb lines the backing borders repaint after it"
-    );
-    match &after[repainted] {
-        bir_sheet::Op::Text(text) => assert_eq!(text.text, "1"),
-        op => panic!("the final digit run follows the backing and its repainted lines: {op:?}"),
-    }
 }
 
 #[test]

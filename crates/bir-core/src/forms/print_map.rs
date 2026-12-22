@@ -82,6 +82,13 @@ pub fn tin_digits(tin: &str) -> String {
     format!("{tin1}{tin2}{tin3}{branch}")
 }
 
+/// A stored TIN as a header comb with BIR's printed zeros in its last five
+/// boxes takes it: nine digits then the five of the branch; the digits of a
+/// partial TIN alone, so that the printed zeros stay.
+pub fn header_tin(tin: &str) -> String {
+    tin_digits(tin).trim_end().to_string()
+}
+
 /// Formats a compact 12–14 digit TIN with standard BIR dashes
 /// (`000-123-453-00000` / `000-123-453-000`) for plain text print cells
 /// that have no comb ticks or preprinted dashes. Leaves blank, already-dashed,
@@ -389,6 +396,15 @@ mod tests {
     #[test]
     fn partial_tin_prints_existing_digits_then_blank_cells() {
         assert_eq!(tin_digits("12345678"), format!("12345678{}", " ".repeat(6)));
+    }
+
+    #[test]
+    fn a_header_tin_holds_its_branch_and_a_partial_tin_only_its_digits() {
+        assert_eq!(header_tin("246-813-579-00012"), "24681357900012");
+        assert_eq!(header_tin("246813579012"), "24681357900012");
+        assert_eq!(header_tin("246813579"), "24681357900000");
+        assert_eq!(header_tin("24681357"), "24681357");
+        assert_eq!(header_tin(""), "");
     }
 
     #[test]

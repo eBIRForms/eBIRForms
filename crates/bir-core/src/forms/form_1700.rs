@@ -998,8 +998,8 @@ impl Form1700Draft {
     ///   controls are the other way round).
     /// - `derived:address_line1/2`: the address over the 40- and 32-slot
     ///   combs, split at a word break.
-    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's nine
-    ///   TIN slots),
+    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's TIN
+    ///   and branch),
     ///   `derived:employer<n>_tin` (`n` a row 1–4 or a popup row `4_k`,
     ///   as `derived:amount_sched1_<row>` is), `derived:attachments`,
     ///   `derived:spouse_rdo` (joint only).
@@ -1130,8 +1130,10 @@ impl Form1700Draft {
             derived.insert("birth_dd".to_string(), dd.to_string());
             derived.insert("birth_yyyy".to_string(), yyyy.to_string());
         }
-        let (t1, t2, t3, _) = split_tin(&self.tin);
-        derived.insert("tin_digits".to_string(), format!("{t1}{t2}{t3}"));
+        derived.insert(
+            "tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
+        );
         if self.number_of_attachments > 0 {
             derived.insert(
                 "attachments".to_string(),
@@ -2071,7 +2073,7 @@ mod tests {
             );
         }
         assert!(!d.popup_rows().is_empty());
-        assert_eq!(p["derived:tin_digits"], "123456788");
+        assert_eq!(p["derived:tin_digits"], "12345678800000");
         assert_eq!(p["derived:birth_yyyy"], "1980");
         assert_eq!(p["frm1700:txtPg2I4PartVIEmployerName1"], "OTHERS");
         assert!(!p.contains_key("derived:spouse_rdo"));
