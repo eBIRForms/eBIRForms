@@ -164,9 +164,12 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
         "dates printed short:\n{}",
         short.join("\n")
     );
+    // These four print no typed date: BIR's pages keep the tax agent's and the
+    // payments' date boxes closed, and their period is a year and a quarter.
+    undated.sort();
     assert_eq!(
         undated,
-        Vec::<&str>::new(),
+        ["1601EQ", "1601FQ", "1602Q", "1603Q"],
         "forms with no date box printed"
     );
 }

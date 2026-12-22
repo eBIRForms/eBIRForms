@@ -234,7 +234,11 @@ fn a_long_name_or_address_is_filed_and_printed_whole() {
             let on_added = added.matches(&whole).count();
             println!(
                 "{case}: over the lines {}, repeated on later pages {}, in full on the added pages {on_added}",
-                if printed == whole { "whole" } else { "shortened" },
+                if printed == whole {
+                    "whole"
+                } else {
+                    "shortened"
+                },
                 repeats.len(),
             );
             assert_eq!(
