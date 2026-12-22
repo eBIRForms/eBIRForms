@@ -751,7 +751,7 @@ function Notes(props: { s: FormSession }) {
               {(c) => (
                 <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 py-1">
                   <AppButton testID={`fp-receipt-for-${c().id}`} size="sm" label={c().label} onPress={() => s.answerReceipt(c().id)} />
-                  <Text variant="meta">{c().says}</Text>
+                  <Text testID={`fp-receipt-says-${c().id}`} variant="meta" class="max-w-full">{c().says}</Text>
                 </View>
               )}
             </Each>
