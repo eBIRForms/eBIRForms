@@ -59,6 +59,21 @@ test("1701A item 36: a whole-peso box; centavos saved in it load and stay as sav
   s.dispose();
 }, 120_000);
 
+test("a note under a whole-peso box writes its amounts as the box does", async () => {
+  const s = await opened(at("1701A", 2024, 1));
+  const k = "frm1701A:txt36A";
+  s.choose({ "frm1701A:optTaxType_1": "true" });
+  s.choose({ "frm1701A:optATC_1": "true" });
+  await s.idle();
+  s.outsideKept(k, "7000", "5,000");
+  expect(s.boxMessageOf(k)).toBe("Item 36: you typed 7,000.00; the return now holds 5,000.00.");
+  s.leftUnreadable(k, "12a", "5,000");
+  expect(s.boxMessageOf(k)).toBe("Item 36: 12a is not an amount. The box kept 5,000.00.");
+  s.leftUnreadable(k, "12a", "");
+  expect(s.boxMessageOf(k)).toBe("Item 36: 12a is not an amount. The box was left blank.");
+  s.dispose();
+}, 120_000);
+
 test("a box the official page takes centavos in keeps taking them (2551Q item 15)", async () => {
   const s = await opened(at("2551Q", 2024, 1));
   expect(entryOf(s.schema, "frm2551Qv2018:txt15")).toEqual({ whole: false, entry: undefined });
