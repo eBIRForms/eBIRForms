@@ -202,6 +202,7 @@ export function FormPage(props: FormPageProps) {
     afterWrite: (name) => store.bump(name),
     onSaved: (t) => props.onSaved?.(t),
     onRetarget: (t, moved) => props.onOpenReturn?.(t, moved),
+    onOpen: (t) => app.openReturn({ tin: t.tin, code: t.formCode, year: t.year, period: t.period, returnKey: t.key }),
     onOpenProfile: (section, year) => props.onOpenProfile ? props.onOpenProfile(section, year) : app.go("profile", { edit: section, year, fromForm: true }),
     // A queue or a cancel-queue needs no hook of its own: the session tells afterWrite its host function's name and store.bump(name) starts the
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
@@ -740,6 +741,25 @@ function Notes(props: { s: FormSession }) {
       </If>
       <If when={h().submittedLine}>
         <Text testID="fp-send-line" variant="meta" tone="fg2">{h().submittedLine}</Text>
+      </If>
+      <If when={h().receiptQuestion}>
+        {(ask) => (
+          <View testID="fp-receipt-question" class="gap-1 rounded-(--radius-ctl) border border-border p-3">
+            <Text variant="control">Which return did the BIR confirm?</Text>
+            <Text variant="meta" tone="fg2">{ask().text}</Text>
+            <Each of={ask().choices} key={(c: { id: number; label: string; says: string }) => c.id}>
+              {(c) => (
+                <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                  <AppButton testID={`fp-receipt-for-${c().id}`} size="sm" label={c().label} onPress={() => s.answerReceipt(c().id)} />
+                  <Text variant="meta">{c().says}</Text>
+                </View>
+              )}
+            </Each>
+            <View class="flex-row pt-1">
+              <AppButton testID="fp-receipt-unknown" size="sm" variant="ghost" label="I don't know" onPress={() => s.answerReceipt(null)} />
+            </View>
+          </View>
+        )}
       </If>
       <If when={h().queueDropNote}>
         <Text testID="fp-queue-drop" variant="meta" tone="fg2">{h().queueDropNote}</Text>

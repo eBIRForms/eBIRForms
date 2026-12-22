@@ -954,6 +954,13 @@ export function ItemRow(props: RowProps) {
             </View>
           )}
         </Each>
+        <Each of={info().others}>
+          {(other) => (
+            <View class="mt-1 flex-row">
+              <AppButton size="sm" variant="ghost" label={other().label} testID={`fp-other-${other().target.year}-${other().target.period}`} onPress={() => s.openOther(other().target)} />
+            </View>
+          )}
+        </Each>
       </View>
     </View>
     </If>

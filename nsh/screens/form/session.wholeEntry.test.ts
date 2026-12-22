@@ -59,6 +59,22 @@ test("1701A item 36: a whole-peso box; centavos saved in it load and stay as sav
   s.dispose();
 }, 120_000);
 
+test("1701 Part VIII item 6: the hint and Use it write the amount as the box does", async () => {
+  const s = await opened(at("1701", 2025, 0));
+  const [from, to] = ["frm1701:txtPg4IPart7_8A", "frm1701:txtPg4IPart8_6A"];
+  s.choose({ "frm1701:rdoPg1I7ATC_II012": "true" });
+  await s.idle();
+  s.edit(from, "300000");
+  s.flush();
+  await s.idle();
+  const row = (s as unknown as { keyIndex: Map<string, string> }).keyIndex.get(to)!;
+  expect(s.row(row)().from).toBe("From Part VII item 8: ₱300,000.00");
+  s.useFrom(row);
+  await s.idle();
+  expect(s.shownOf(to)).toBe("300,000.00");
+  s.dispose();
+}, 120_000);
+
 test("a note under a whole-peso box writes its amounts as the box does", async () => {
   const s = await opened(at("1701A", 2024, 1));
   const k = "frm1701A:txt36A";

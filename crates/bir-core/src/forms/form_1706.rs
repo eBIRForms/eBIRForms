@@ -24,7 +24,7 @@ use super::official_inputs::{
     letters_and_digits, numbers_only, split_tin, tin_is_well_formed, to_fixed_2,
     within_round_limit,
 };
-use super::queueable::{QueueableForm, SubmissionLifecycle};
+use super::queueable::{QueueableForm, Sale, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::official_amount;
 use crate::profile::TaxpayerProfile;
@@ -1373,6 +1373,21 @@ impl QueueableForm for Form1706Draft {
     fn amended_return_answer(&self) -> Option<bool> {
         Some(self.is_amended)
     }
+    fn sale(&self) -> Option<Sale> {
+        Some(Sale {
+            date: (
+                self.transaction_month,
+                self.transaction_day,
+                self.transaction_year,
+            ),
+            title: self.tct_number.clone(),
+            tax_declaration: self.tax_declaration_number.clone(),
+            party: "buyer",
+            party_tin: format!("{}{}", self.buyer_tin, self.buyer_branch_code),
+            party_name: self.buyer_name.clone(),
+            amended: self.is_amended,
+        })
+    }
     fn draft_id(&self) -> Option<i64> {
         self.id
     }
@@ -1415,7 +1430,7 @@ impl QueueableForm for Form1706Draft {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn sample() -> Form1706Draft {
