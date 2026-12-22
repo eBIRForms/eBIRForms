@@ -472,8 +472,7 @@ pub(super) const RT_MCIT_NO_NET_NOTE: &str =
     "Shut while net taxable income is zero or less: MCIT is then zero.";
 
 /// What 1707A's printed row 4 waits for while it is blank.
-pub(super) const A_ROW4_WAITS: &str =
-    "Shows row 4 of the continuation below, or OTHERS once that has more rows.";
+pub(super) const A_ROW4_WAITS: &str = "Shows row 4.1 below, or OTHERS once there are more rows.";
 /// What 1702RT's Schedule IIIA item 4 year waits for.
 pub(super) const RT_NOLCO_YEAR_WAITS: &str =
     "Shows this year once Schedule III item 3 is a net operating loss.";
@@ -974,11 +973,33 @@ pub(super) fn popup_row_keys(
         .collect()
 }
 
+/// A 1707A alert about a row of the "(add more...)" pop-up, which counts the
+/// rows from 1 ("on row 2 Schedule 1 Additional Items"), with the row's
+/// number on the page and the paper: "on row 4.2 Schedule 1". The schedule's
+/// printed rows keep theirs; only the pop-up's alerts say "Additional Items".
+fn capital_gains_added_row(field: &str, message: &str) -> Option<String> {
+    let (schedule, index) = field.strip_suffix(']')?.split_once('[')?;
+    let rows = bir_sheet::added_rows::added_rows("1707A").find(|rows| rows.rows == schedule)?;
+    let n = (index.parse::<usize>().ok()? + 2).checked_sub(rows.printed_rows)?;
+    let said = message.replace(" Additional Items", "");
+    (n > 0 && said != message).then(|| {
+        let number = rows.number(n);
+        said.replace(&format!("row {n}"), &format!("row {number}"))
+            .replace(&format!("Row {n}"), &format!("Row {number}"))
+    })
+}
+
 /// Each message the form's validation gives, with an item number the
 /// printed sheet does not give that item reworded to the printed one.
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
     let code = kind.form_code();
     for (field, message) in errors.iter_mut() {
+        if code == "1707A"
+            && let Some(named) = capital_gains_added_row(field, message)
+        {
+            *message = named;
+            continue;
+        }
         if let Some((_, _, official, printed)) =
             PRINTED_ITEM_NUMBERS
                 .iter()

@@ -1947,3 +1947,159 @@ fn an_older_return_s_stored_row_is_counted_once() {
         assert_eq!(rows[..2], item.rows[..], "{place}");
     }
 }
+
+/// The tables with an alert that names an added row, as "<form> <row 2>".
+const ALERTS_NAME: &[&str] = &[
+    "1700 4.2",
+    "1702RT 3.2",
+    "1702RT 4.2",
+    "1702RT 54.2",
+    "1702RT 6.2",
+    "1702RT 8.2",
+    "1702RT i.2",
+    "1707 D.2",
+    "1707A 4.2",
+];
+
+/// The tables a half-filled added row 2 gives no alert with a row number in:
+/// this sweep says nothing about their wording. 1702EX's ("on item 17.2")
+/// is read in `annual_corporate`, 2552's ("Item #5.2") comes from its form.
+const ALERTS_SILENT: &[&str] = &[
+    "1701A 42.2",
+    "1701A 51.2",
+    "1702EX 17.2",
+    "1702EX 3.2",
+    "1702EX 4.2",
+    "1702EX 6.2",
+    "1702EX 8.2",
+    "1702MX 4.2",
+    "2550Q 19.2",
+    "2550Q 42.2",
+    "2550Q 47.2",
+    "2550Q 56.2",
+    "2552 5.2",
+];
+
+/// A new alert about added row 2 names that row as the page and the paper
+/// do (4.2, D.2, 54.2), never by its place among the added rows.
+#[test]
+fn an_alert_names_an_added_row_as_the_paper_prints_it() {
+    setup();
+    let said = |draft: &Value, code: &str| -> BTreeSet<String> {
+        validated(code, draft)["errors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|error| error["message"].as_str().map(str::to_string))
+            .collect()
+    };
+    let names = |message: &str, name: &str| {
+        message
+            .match_indices(name)
+            .any(|(at, _)| !message[at + name.len()..].starts_with(|c: char| c.is_ascii_digit()))
+    };
+    let (mut named, mut silent) = (BTreeSet::new(), BTreeSet::new());
+    let mut wrong = Vec::new();
+    for code in bir_sheet::added_rows::ADDED_ROWS
+        .iter()
+        .map(|rows| rows.form_code)
+        .collect::<BTreeSet<_>>()
+    {
+        let kind = kind_of(code).unwrap();
+        let grids = grids(code);
+        let mut tables = Vec::new();
+        items(schema_entry(code).unwrap(), &mut tables);
+        for (at, table) in grids.iter().enumerate() {
+            let Some(second) = tables
+                .iter()
+                .find(|item| item["keys"][0][0] == table.rows[0][0].as_str())
+                .and_then(|item| item["row_numbers"][1].as_str())
+            else {
+                continue;
+            };
+            silent.insert(format!("{code} {second}"));
+            for start in starts(code) {
+                let mut screen = Screen {
+                    draft: start["draft"].clone(),
+                    values: start["values"].clone(),
+                };
+                // The printed rows first, where the added ones follow them.
+                if at > 0 && name_column(&grids[at - 1]).is_some() {
+                    for n in 1..=3 {
+                        screen.add(code, &grids[at - 1], &format!("PRINTED {n}"), "100");
+                    }
+                }
+                let row = |r: usize, whole: bool| -> Value {
+                    let cells = table.columns.iter().zip(&table.rows[r]);
+                    Value::Object(
+                        cells
+                            .filter(|((_, kind, computed), _)| {
+                                !computed && (kind == "text" || whole && kind == "money")
+                            })
+                            .take(if whole { usize::MAX } else { 1 })
+                            .map(|(_, key)| (key.clone(), entry(kind, key, "ADDED", "900")))
+                            .collect(),
+                    )
+                };
+                let one = fill(code, &screen.draft, row(0, true));
+                let two = fill(code, &one["draft"], row(1, false));
+                for message in said(&two["draft"], code).difference(&said(&one["draft"], code)) {
+                    if names(message, second) {
+                        named.insert(format!("{code} {second}"));
+                    }
+                    if names(&message.to_lowercase(), "row 2") || message.contains("Additional") {
+                        wrong.push(format!("{code} {second}: {message}"));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+    let listed = |tables: &[&str]| -> BTreeSet<String> {
+        tables.iter().map(|table| (*table).to_string()).collect()
+    };
+    silent.retain(|table| !named.contains(table));
+    assert_eq!(named, listed(ALERTS_NAME));
+    assert_eq!(silent, listed(ALERTS_SILENT));
+}
+
+/// 1707A: a fault in the fifth gain is in row 4.2, one in printed row 2 is
+/// in row 2.
+#[test]
+fn a_1707a_message_tells_added_row_2_from_printed_row_2() {
+    setup();
+    let opened = open("1707A", 0);
+    for (schedule, name) in [("gains", "Schedule 1"), ("losses", "Schedule 2")] {
+        let whole = json!({
+            "date": "01/15/2024", "corporation": "SAMPLE CORP",
+            "selling_price": 300.0, "cost": 100.0,
+        });
+        let faulty = json!({
+            "date": "", "corporation": "SAMPLE CORP", "selling_price": 300.0, "cost": 100.0,
+        });
+        for (at, row) in [(1, "row 2"), (3, "row 4.1"), (4, "row 4.2")] {
+            let mut rows = vec![whole.clone(); 5];
+            rows[at] = faulty.clone();
+            let mut draft = opened["draft"].clone();
+            for (field, value) in draft[schedule][0].as_object().cloned().unwrap_or_default() {
+                for row in &mut rows {
+                    if row[&field].is_null() {
+                        row[&field] = value.clone();
+                    }
+                }
+            }
+            draft[schedule] = json!(rows);
+            let checked = validated("1707A", &draft);
+            let said =
+                format!("There is an empty item on  {name}. Please fill in all items in {row}");
+            let found: Vec<&str> = checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|error| error["message"].as_str())
+                .filter(|message| message.contains("Please fill in all items"))
+                .collect();
+            assert_eq!(found, [said.as_str()], "{schedule} {at}");
+        }
+    }
+}

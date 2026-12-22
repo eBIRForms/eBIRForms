@@ -2934,7 +2934,9 @@ export class FormSession {
     const s = this.st;
     const id = this.keyIndex.get(k);
     const it = id ? this.items.get(id) : undefined;
-    const item = refusalItem(it?.no);
+    // A box of an added row is named by the row's own number, as the list and the paper name it.
+    const row = it?.row_numbers ? (it.keys ?? []).findIndex((keys) => keys.includes(k)) : -1;
+    const item = refusalItem(it?.row_numbers?.[row] ?? it?.no);
     const f = this.fieldOf.get(k);
     const label = refusalLabel(f?.l, it?.l, k);
     return {
