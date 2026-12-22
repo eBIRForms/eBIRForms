@@ -867,6 +867,27 @@ for (const size of SIZES) {
     expect(app.texts()).not.toContain("Whole pesos only.");
   });
 
+  test(`${size.name}: a whole-peso box of a form that files centavos shows .00 once it is left, and reports whole pesos`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    expect(app.value("id:m-filed")).toBe("300,000");
+    expect(app.texts()).toContain(".00");
+    // The .00 is behind the digits, so a digit typed at the end is a peso.
+    await app.type("id:m-filed", "5");
+    expect(app.value("id:m-filed")).toBe("300,0005");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-filed")).toBe("3,000,005");
+    expect(app.texts()).toContain(".00");
+    expect(readout(app, "Filed:")).toBe("Filed: 3000005");
+    // An emptied box stays empty, and shows no .00 while the next amount is typed.
+    await app.clear("id:m-filed");
+    expect(app.texts()).not.toContain(".00");
+    await app.type("id:m-filed", "12");
+    expect(app.texts()).not.toContain(".00");
+    await app.type("id:m-other", " ");
+    expect(app.texts()).toContain(".00");
+    expect(readout(app, "Filed:")).toBe("Filed: 12");
+  });
+
   test(`${size.name}: a digits-only amount: a point or a comma typed over the selected amount changes nothing`, async () => {
     const app = await open("./wholeBoxes.fixture.tsx", size.options);
     for (const key of [".", ",", "-"]) {

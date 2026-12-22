@@ -1,5 +1,5 @@
 // Whole-number entry: where the official page's key filter takes digits only (wholenumber), the box is drawn whole: it
-// shows no centavos, and a value saved with centavos loads and stays as it was saved. Where the official filter takes a
+// takes no centavos, and a value saved with centavos loads and stays as it was saved. Where the official filter takes a
 // decimal point, the box takes one: it keeps the centavos, or makes whole pesos when left where the official box does.
 import { expect, test } from "nsh/test";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
@@ -46,14 +46,15 @@ test("1701A item 36: a whole-peso box; centavos saved in it load and stay as sav
   await s.idle();
   s.blur(k);
   await s.idle();
-  expect(s.shownOf(k)).toBe("5,000");
+  expect(s.shownOf(k)).toBe("5,000.00");
+  expect(JSON.stringify(s.draft())).not.toContain("5000.00");
   // A value with centavos (saved before the box took whole pesos only) is not rounded or refused.
   s.edit(k, "1234567.89");
   s.flush();
   await s.idle();
   s.blur(k);
   await s.idle();
-  expect(s.shownOf(k)).toBe("1234567.89");
+  expect(s.shownOf(k)).toBe("1,234,567.89");
   expect(JSON.stringify(s.draft())).toContain("1234567.89");
   s.dispose();
 }, 120_000);
@@ -97,6 +98,6 @@ test("1701A item 36 takes no minus and 1701Q item 42A does; a negative saved in 
   await s.idle();
   s.blur(k);
   await s.idle();
-  expect(s.shownOf(k)).toBe("-5,000");
+  expect(s.shownOf(k)).toBe("-5,000.00");
   s.dispose();
 }, 120_000);

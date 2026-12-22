@@ -11,6 +11,7 @@ function App() {
   const cut = signal("");
   const noMinus = signal("-500");
   const wholeNoMinus = signal("12345");
+  const filed = signal("300000");
   const pct = signal("4");
   const other = signal("");
   return (
@@ -21,6 +22,7 @@ function App() {
         <Text variant="cap">{`Cut: ${cut() || "empty"}`}</Text>
         <Text variant="cap">{`NoMinus: ${noMinus() || "empty"}`}</Text>
         <Text variant="cap">{`WholeNoMinus: ${wholeNoMinus() || "empty"}`}</Text>
+        <Text variant="cap">{`Filed: ${filed() || "empty"}`}</Text>
         <Text variant="cap">{`Pct: ${pct() || "empty"}`}</Text>
       </View>
       <View class="flex-row flex-wrap gap-2">
@@ -30,6 +32,7 @@ function App() {
         <MoneyInput width={100} label="Cut" whole entry="cut" negative value={cut()} onChange={(v) => cut.set(v)} testID="m-cut" />
         <MoneyInput width={100} label="NoMinus" noMinus value={noMinus()} onChange={(v) => noMinus.set(v)} testID="m-no-minus" />
         <MoneyInput width={100} label="WholeNoMinus" whole entry="digits" noMinus value={wholeNoMinus()} onChange={(v) => wholeNoMinus.set(v)} testID="m-whole-no-minus" />
+        <MoneyInput width={120} label="Filed" whole reads="centavos" entry="digits" value={filed()} onChange={(v) => filed.set(v)} testID="m-filed" />
         <PercentInput width={100} label="Pct" whole value={pct()} onChange={(v) => pct.set(v)} testID="m-pct" />
       </View>
     </View>

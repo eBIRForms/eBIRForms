@@ -336,6 +336,33 @@ pub(super) fn mark_whole_pesos(form: &mut Value, code: &str) {
     }
 }
 
+/// The forms that file whole pesos. Every other form files two decimals in
+/// every peso box, a whole-peso one's as `.00`.
+const FILES_WHOLE_PESOS: [&str; 3] = ["1701MS", "1702MX", "1702RT"];
+
+/// How the page writes the form's peso amounts (`wp`: without centavos): one
+/// shape on the whole form, the one it files. What a box takes (`w`, `e`)
+/// stays its own.
+pub(super) fn mark_shown_pesos(form: &mut Value, code: &str) {
+    if !FILES_WHOLE_PESOS.contains(&code) {
+        return;
+    }
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for item in items {
+        for list in ["f", "cols"] {
+            for shown in item[list].as_array_mut().into_iter().flatten() {
+                if shown["t"] == "money" {
+                    shown["wp"] = Value::Bool(true);
+                }
+            }
+        }
+    }
+}
+
 /// What a 1702EX pop-up's last fixed line waits for while it is blank.
 pub(super) const EX_FOLDED_WAITS: &str =
     "Shows the first (more...) row below, or OTHERS once they hold two or more.";

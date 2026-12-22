@@ -50,6 +50,7 @@ import { extraPagesText } from "./extraPages";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
 import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { shownPesos } from "./controls/model";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -760,7 +761,7 @@ export class FormSession {
               const col = (it.cols || [])[c];
               if (!col || col.t === "hidden") return;
               this.kindOf.set(k, col.t);
-              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o });
+              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, wp: col.wp, e: col.e, n: col.n, o: col.o });
               if (col.c) this.computedKeys.add(k);
               if (col.w) this.wholeKeys.add(k);
               this.allKeys.push(k);
@@ -2131,8 +2132,12 @@ export class FormSession {
     const kind = one || period ? "date" : this.kindOf.get(k);
     const v = this.sValue.get(k);
     const raw = untracked(() => v());
-    if ((kind === "money" || kind === "num") && !this.isShut(k)) v.set(formatMoney(raw, this.wholeKeys.has(k)));
-    else if (kind === "date" && !this.isShut(k)) {
+    if ((kind === "money" || kind === "num") && !this.isShut(k)) {
+      // A fraction typed in a whole box the host judges stays as typed, for its own message.
+      const f = this.fieldOf.get(k);
+      const typedFraction = f?.w && !f.e && /\.\d*[1-9]/.test(raw);
+      v.set(kind === "num" || typedFraction ? formatMoney(raw, this.wholeKeys.has(k)) : shownPesos(raw, f));
+    } else if (kind === "date" && !this.isShut(k)) {
       const date = parseTypedDate(raw);
       if (date && !(baseKey in s.rejected)) {
         v.set(formatLongDate(date));
@@ -3045,7 +3050,8 @@ export class FormSession {
     if (kind === "money" || kind === "num") {
       const zero = kind === "money" && this.isShut(k) && (this.isComputedBox(k) || this.penaltyGroupOf(k) !== null);
       const v = raw || (zero && !this.reasonFor(k) ? "0" : "");
-      return v === "" ? "" : formatMoney(v, this.wholeKeys.has(k));
+      if (v === "") return "";
+      return kind === "num" ? formatMoney(v, this.wholeKeys.has(k)) : shownPesos(v, this.fieldOf.get(k));
     }
     if (kind === "date") return shownDate(raw);
     if (kind === "sel") return this.selShown(k).value;
