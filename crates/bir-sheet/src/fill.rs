@@ -3035,14 +3035,20 @@ impl<'a> FillPass<'a> {
         // A value written on the field's own line stays on that line: two
         // lines would run over the line and out of the cell.
         let allow_wrap = !right_align_numeric && !self.writes_on_a_line(&cell);
-        // A number that hyphens part (a TIN) and that its box cannot hold on
-        // one line at a readable size prints on more lines, each ending after
-        // a hyphen.
-        let parted = is_identifier_cell(key, caption) && display.contains('-') && {
+        // A TIN that its box cannot hold on one line at a readable size prints
+        // on more lines, each ending after a hyphen; one filed without hyphens
+        // ends its first line before the branch.
+        let bare_tin = is_identifier_cell(key, caption)
+            && (12..=14).contains(&display.len())
+            && display.bytes().all(|byte| byte.is_ascii_digit());
+        let parted = (bare_tin || is_identifier_cell(key, caption) && display.contains('-')) && {
             let room = shrunk_room(cell.w - fit_input.inset[1] - fit_input.inset[3]);
             let size = self.default_size(fit_input);
             self.measure(fit_input).fit(room, display, size) < self.one_line_floor()
         };
+        let before_branch =
+            (bare_tin && parted).then(|| format!("{} {}", &display[..9], &display[9..]));
+        let display = before_branch.as_deref().unwrap_or(display);
         let fit = if figure && !parted {
             self.fit_plain_text(cell.w, cell.h, fit_input, display, allow_wrap, true)
         } else {
