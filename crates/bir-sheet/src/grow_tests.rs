@@ -1585,6 +1585,100 @@ fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
     );
 }
 
+/// The mark in a check box, or the letter in a box for one, stands in an
+/// added row where it stands in the table's own row, however long the added
+/// row's number is.
+#[test]
+fn an_added_rows_mark_stands_where_its_tables_own_row_has_it() {
+    let (mut places, mut failures) = (BTreeSet::new(), Vec::new());
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("sheet");
+        for rows in [2, 12] {
+            let (mut fields, _) = added_fields(&sheet, rows, &mut BTreeSet::new());
+            let Some(grown) = crate::grow::grow_sheet(&sheet, &fields) else {
+                continue;
+            };
+            for join in &grown.data.writer_cells.xbox_joins {
+                fields.insert(join.writer_key.clone(), "true".to_owned());
+            }
+            for join in &grown.data.writer_cells.derived_joins {
+                if let crate::derived::DerivedJoinOp::Tick { source } = &join.op {
+                    fields.insert(source.clone(), "true".to_owned());
+                }
+            }
+            let one_letter: BTreeSet<&str> = grown
+                .data
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter().flat_map(|page| &page.cells))
+                .filter(|cell| cell.inputs.iter().any(|input| input.max_length == Some(1)))
+                .map(|cell| cell.id.as_str())
+                .collect();
+            for (id, key) in every_cell_key(&grown.data) {
+                if one_letter.contains(id.as_str()) {
+                    fields.insert(key, "X".to_owned());
+                }
+            }
+            let filled = crate::fill_sheet(&sheet, &fields)
+                .unwrap_or_else(|error| panic!("{slug}: {error:?}"));
+            // The letters of each such cell: which, how far from the cell's
+            // left and top edges, and their size, in 0.01 pt.
+            let hundredths = |value: f64| (value * 100.0).round() as i64;
+            let shown: BTreeMap<&str, BTreeSet<(&str, i64, i64, i64)>> = filled
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter().flat_map(|page| &page.cells))
+                .filter(|cell| one_letter.contains(cell.cell.id.as_str()))
+                .map(|cell| {
+                    let letters = cell.runs.iter().filter(|run| !run.text.text.is_empty());
+                    let letters = letters.map(|run| {
+                        let text = &run.text;
+                        (
+                            text.text.as_str(),
+                            hundredths(text.x + text.w / 2.0 + text.transform[4] - cell.cell.x),
+                            hundredths(text.anchor_y + text.transform[5] - cell.cell.y),
+                            hundredths(text.size),
+                        )
+                    });
+                    (cell.cell.id.as_str(), letters.collect())
+                })
+                .collect();
+            for (copy, letters) in &shown {
+                let Some((source, ..)) = copied_from(copy) else {
+                    continue;
+                };
+                let own = shown.get(source);
+                // A box that no value of the return prints in.
+                if letters.is_empty() && own.is_some_and(BTreeSet::is_empty) {
+                    continue;
+                }
+                if own != Some(letters) {
+                    failures.push(format!(
+                        "{slug}, {rows} rows: {copy} prints {letters:?}, its table's row {own:?}"
+                    ));
+                }
+                places.insert((slug, source.to_owned()));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} marks of added rows stand in another place:\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
+    let place = |slug, cell: &str| (slug, cell.to_owned());
+    assert_eq!(
+        places,
+        BTreeSet::from([
+            place("1601-fq-2020", "p1c127"),
+            place("1700-2018", "p2c87"),
+            place("2200p-2020", "p2c390"),
+        ]),
+        "the marks compared"
+    );
+}
+
 #[test]
 fn an_added_rows_number_fits_its_column_at_one_size_per_table() {
     let mut checked = BTreeSet::new();

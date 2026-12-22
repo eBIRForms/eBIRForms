@@ -5,8 +5,8 @@
   "writer": "screen_form_module::print_map + bir_module::preview_document",
   "print_map_fields": {
     "derived:crediting_month": "02",
-    "derived:line:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUE",
-    "derived:line:address2": "ZON CITY",
+    "derived:line:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+    "derived:line:address2": "QUEZON CITY",
     "derived:overremittance": "4,321.56",
     "derived:refund_dd": "15",
     "derived:refund_mm": "03",

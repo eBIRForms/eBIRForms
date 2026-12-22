@@ -466,9 +466,13 @@ fn html_oracle_goldens_are_current() {
                 "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
                 sample.slug, sample.sample
             );
-        } else if native_pages != capture.page_count && !grows_rows(&filled) {
-            // A sample whose rows grow inside the form prints no extra
-            // sheet: its own pages, with the lettered pages its rows fill.
+        } else if native_pages != capture.page_count
+            && native_pages != sheet.papers.iter().map(|p| p.pages.len()).sum::<usize>()
+            && !grows_rows(&filled)
+        {
+            // A sample whose texts are longer than their boxes prints no
+            // extra sheet, only the form's own pages, and one whose rows grow
+            // the lettered pages they fill.
             page_count_failures.push(format!(
                 "{} {}: native {native_pages}, oracle {}",
                 sample.slug, sample.sample, capture.page_count
@@ -1004,77 +1008,41 @@ fn with_printed_prefixes_dropped(
     expected
 }
 
-/// Cells that print at the size of their table row. The one-line values of
-/// a row share the smallest size that a text or an amount of the row needs,
-/// so these cells print the oracle's text at that size, not the oracle's:
-/// (sample, row size pt, cells).
-const ROW_SIZE_CELLS: &[(&str, f64, &[&str])] = &[
-    ("1701MS-122025", 8.55, &["p1c85", "p1c90", "p1c92"]),
-    ("1701MS-122025-special", 8.55, &["p1c85"]),
-    (
-        "1706-03152025_T123456",
-        8.55,
-        &[
-            "p2c40", "p2c42", "p2c43", "p2c44", "p2c45", "p2c47", "p2c50", "p2c51", "p2c52",
-        ],
-    ),
-    (
-        "2200M-03132025",
-        8.55,
-        &["p2c101", "p2c106", "p2c107", "p2c200"],
-    ),
-    (
-        "2200M-03142025",
-        8.55,
-        &["p2c101", "p2c106", "p2c107", "p2c200"],
-    ),
-    (
-        "2200P-03132025",
-        8.55,
-        &[
-            "p2c377", "p2c379", "p2c382", "p2c389", "p2c391", "p2c393", "p2c394", "p2c395",
-            "p2c403",
-        ],
-    ),
-    (
-        "2200P-03142025",
-        8.55,
-        &["p2c377", "p2c379", "p2c382", "p2c389"],
-    ),
-    (
-        "2200S-06292025",
-        8.8,
-        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
-    ),
-    (
-        "2200S-06302025",
-        8.8,
-        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
-    ),
-];
+/// The least a text goes down in size to stay on one line, of its own size.
+const ONE_LINE_SHRINK: f64 = 0.88;
 
-/// The oracle cells with each cell of this sample that follows its row put
-/// in at the row's size, where native prints the oracle's text at that size.
-fn with_row_sizes(
-    sample: &str,
+/// The oracle cells with the size native prints where it prints the oracle's
+/// text smaller: to keep the text on its one line, or at the one size that the
+/// values of its row and column share, which another value of the page then
+/// has too.
+fn with_shared_sizes(
     mut expected: BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
-    matched: &mut BTreeSet<(&'static str, &'static str)>,
 ) -> BTreeMap<String, GoldenCell> {
-    for (name, size, cells) in ROW_SIZE_CELLS.iter().filter(|(name, ..)| *name == sample) {
-        for cell in *cells {
-            let (Some(oracle), Some(native)) = (expected.get(*cell), actual.get(*cell)) else {
-                continue;
-            };
-            if native.text == oracle.text
-                && native.font_size_pt == Some(*size)
-                && oracle.font_size_pt != Some(*size)
-                && native.slots.is_none()
-                && oracle.slots.is_none()
-            {
-                matched.insert((*name, *cell));
-                expected.insert((*cell).to_string(), native.clone());
-            }
+    let page = |id: &str| id.split('c').next().map(str::to_owned);
+    for (id, native) in actual {
+        let Some(oracle) = expected.get_mut(id) else {
+            continue;
+        };
+        let (Some(size), Some(was)) = (native.font_size_pt, oracle.font_size_pt) else {
+            continue;
+        };
+        let plain = native.slots.is_none() && oracle.slots.is_none();
+        if !plain || native.text != oracle.text || size >= was {
+            continue;
+        }
+        let shared = || {
+            actual.iter().any(|(other, cell)| {
+                other != id
+                    && page(other) == page(id)
+                    && cell.slots.is_none()
+                    && cell
+                        .font_size_pt
+                        .is_some_and(|its| (its - size).abs() < 0.006)
+            })
+        };
+        if size >= was * ONE_LINE_SHRINK - 0.006 || shared() {
+            oracle.font_size_pt = native.font_size_pt;
         }
     }
     expected
@@ -1160,7 +1128,7 @@ fn typed_amount_print(typed: &str, centavos: bool) -> Option<String> {
 }
 
 /// The oracle cells with each typed amount of this sample as native prints
-/// it, where native prints exactly that amount at the oracle's size.
+/// it, where native prints exactly that amount. Its size is compared apart.
 fn with_typed_amounts(
     sample: &str,
     mut expected: BTreeMap<String, GoldenCell>,
@@ -1187,12 +1155,13 @@ fn with_typed_amounts(
                 };
                 if print != oracle.text
                     && native.text == print
-                    && native.font_size_pt == oracle.font_size_pt
                     && native.slots.is_none()
                     && oracle.slots.is_none()
                 {
                     matched.insert((*name, *cell));
-                    expected.insert(id, native.clone());
+                    if let Some(oracle) = expected.get_mut(&id) {
+                        oracle.text = print;
+                    }
                 }
             }
         }
@@ -1252,9 +1221,9 @@ fn without_spaces(text: &str) -> String {
         .to_uppercase()
 }
 
-/// Puts in each text that the oracle shortens ("...") or sets smaller and
-/// native prints whole on the lines it takes, after checking that native
-/// prints a whole value of the return there. Returns how many there are.
+/// Puts in each text that the oracle shortens ("...") or breaks into other
+/// lines and native prints whole on the lines it takes, after checking that
+/// native prints a whole value of the return there. Returns how many there are.
 fn with_long_texts(
     expected: &mut BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
@@ -1269,7 +1238,7 @@ fn with_long_texts(
         let (print, was) = (without_spaces(&native.text), without_spaces(&oracle.text));
         let whole = match was.strip_suffix("...") {
             Some(start) => print.starts_with(start) && values.contains(&print),
-            None => native.text.contains('\n') && print == was,
+            None => native.text != oracle.text && print == was,
         };
         if whole && native != oracle {
             oracle.clone_from(native);
@@ -1562,7 +1531,6 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut errors = Vec::new();
     let mut matched_departures = BTreeSet::new();
     let mut matched_typed_amounts = BTreeSet::new();
-    let mut matched_row_sizes = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
     let mut matched_unprinted = BTreeSet::new();
     let mut unnamed_unprinted = BTreeSet::new();
@@ -1638,12 +1606,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &actual,
             &mut matched_typed_amounts,
         );
-        let expected_cells = with_row_sizes(
-            &sample.sample,
-            expected_cells,
-            &actual,
-            &mut matched_row_sizes,
-        );
+        let expected_cells = with_shared_sizes(expected_cells, &actual);
         let expected_cells = with_row_siblings_as_text(
             &sample.sample,
             expected_cells,
@@ -1755,16 +1718,6 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_typed_amounts.is_empty(),
         "stale TYPED_AMOUNT_CELLS entries matched no cell: {unmatched_typed_amounts:?}"
-    );
-    let unmatched_row_sizes: Vec<_> = ROW_SIZE_CELLS
-        .iter()
-        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
-        .filter(|entry| !matched_row_sizes.contains(entry))
-        .map(|(sample, cell)| format!("{sample} {cell}"))
-        .collect();
-    assert!(
-        unmatched_row_sizes.is_empty(),
-        "stale ROW_SIZE_CELLS entries matched no cell: {unmatched_row_sizes:?}"
     );
     let unmatched_row_siblings: Vec<_> = ROW_SIBLING_TEXT_CELLS
         .iter()

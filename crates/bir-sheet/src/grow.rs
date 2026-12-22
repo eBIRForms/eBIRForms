@@ -1647,8 +1647,9 @@ fn grow_slice(
         for cell in &row_cells {
             let mut copy = renamed_cell(cell, &suffix, &mut ids);
             if let Some((_, start)) = value_start.as_ref().filter(|(id, _)| *id == cell.id) {
+                // A check mark or a single letter stays in its own drawn box.
                 for input in &mut copy.inputs {
-                    if input.style.align == crate::TextAlign::Left {
+                    if input.style.align == crate::TextAlign::Left && input.max_length != Some(1) {
                         input.inset[3] = input.inset[3].max(*start);
                     }
                 }
