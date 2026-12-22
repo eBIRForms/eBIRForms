@@ -1298,8 +1298,8 @@ impl Form1701ADraft {
     ///   Item 61B, and the sheet's Item 30 includes the spouse result.
     /// - `derived:address_line1/2`: the address over the 40- and 31-slot
     ///   combs, split at a word break.
-    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2, nine
-    ///   digits),
+    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's TIN
+    ///   and branch),
     ///   `derived:attachments_tens/units`, `derived:spouse_rdo` (joint only).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         const AMOUNT_SLOTS: usize = 8;
@@ -1361,9 +1361,10 @@ impl Form1701ADraft {
             derived.insert("birth_yyyy".to_string(), yyyy.to_string());
         }
 
-        // Page 2's TIN comb takes nine digits; its branch slots are preprinted.
-        let (tin1, tin2, tin3, _) = split_tin(&self.tin);
-        derived.insert("tin_digits".to_string(), format!("{tin1}{tin2}{tin3}"));
+        derived.insert(
+            "tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
+        );
         let attachments = self.number_of_attachments;
         derived.insert(
             "attachments_tens".to_string(),
@@ -2289,7 +2290,7 @@ mod tests {
             !p.contains_key("derived:amount_20B"),
             "column B only when joint"
         );
-        assert_eq!(p["derived:tin_digits"], "123456788");
+        assert_eq!(p["derived:tin_digits"], "12345678800000");
         assert_eq!(p["derived:birth_mm"], "01");
         assert_eq!(p["derived:birth_dd"], "15");
         assert_eq!(p["derived:birth_yyyy"], "1980");

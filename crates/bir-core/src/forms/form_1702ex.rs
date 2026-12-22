@@ -1246,8 +1246,7 @@ impl Form1702ExDraft {
     /// right-aligned in its 12-slot comb (`derived:amount:<control>`; rows
     /// nobody filled stay blank), the Item 2 and date digits, the name and
     /// address over the sheet's 38-slot lines, the attachment count and the
-    /// nine TIN digits for the page 2 and 3 headers (the sheet preprints the
-    /// branch code as 00000).
+    /// TIN with its branch for the page 2 and 3 headers.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         let mut derived = BTreeMap::new();
@@ -1287,10 +1286,8 @@ impl Form1702ExDraft {
             put(&format!("{stem}_yyyy"), yyyy.to_string());
         }
         put("attachments", format!("{:>3}", self.number_of_attachments));
-        // Pages 2 and 3 have nine TIN boxes; the branch prints as 00000.
-        let (a, b, c, _) = split_tin(&self.tin);
-        put("tin_digits", format!("{a}{b}{c}"));
-        put("tin_digits_p3", format!("{a}{b}{c}"));
+        put("tin_digits", super::print_map::header_tin(&self.tin));
+        put("tin_digits_p3", super::print_map::header_tin(&self.tin));
         for (amount_key, description_key) in print_amount_keys() {
             let key = format!("frm1702EX:{amount_key}");
             let value = fields.get(&key).cloned().unwrap_or_default();
@@ -2131,7 +2128,7 @@ mod tests {
         assert_eq!(get("year_end_yy2"), "5");
         assert_eq!(get("incorporation_yyyy"), "2010");
         assert_eq!(get("effectivity_to_mm"), "12");
-        assert_eq!(get("tin_digits"), "123456788");
+        assert_eq!(get("tin_digits"), "12345678800000");
         assert_eq!(get("attachments"), "  0");
         assert_eq!(get("name_line1"), "SAMPLE DUMMY FOUNDATION INC");
         assert_eq!(get("name_line2"), "");
