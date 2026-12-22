@@ -1,11 +1,13 @@
 // The TIN row of every form shows every digit of its boxes, the branch code's five first of all: each form opens as a
 // Form library sample for the demo taxpayer, and each box's room (the width the row gives it, less its padding and
-// border) holds the digits the tax profile fills in, on the desktop row and on a 320 pt phone.
-import { expect, test } from "nsh/test";
+// border) holds the digits the tax profile fills in, on the desktop row and on a 320 pt phone. The filer's own branch
+// code box is also measured as the page draws it, on every form at both widths.
+import { expect, open, test } from "nsh/test";
 import { bir } from "../../bir";
 import { createDemoTaxpayer, DEMO } from "../../bir/testing";
 import { readBoxPad, tinCellRoom } from "./controls/model";
-import { isTinItem, tinWeights, tinWidths } from "./schema";
+import type { FormSchema, SchemaItem } from "./contract";
+import { isTinItem, tinWeights, tinWidths, withoutHidden } from "./schema";
 import { FormSession } from "./session";
 
 const FORMS = bir.screen_forms_index();
@@ -102,4 +104,23 @@ FORMS.forEach((form) => {
       s.dispose();
     }
   }, 60_000);
+
+  for (const width of [320, 1440]) {
+    test(`${form.c}: the drawn branch code box holds five digits at ${width} pt`, async () => {
+      const own = BRANCH[form.c].find((name) => !OTHER_PARTY.test(name)) as string;
+      const parts = withoutHidden(bir.screen_form_schema(form.c) as FormSchema).parts;
+      const isOwn = (it: SchemaItem) => isTinItem(it) && (it.f || []).some((f) => f.k.split(":").pop() === own);
+      const part = parts.findIndex((p) => p.items.some(isOwn));
+      const row = parts[part].items.findIndex(isOwn);
+      const key = (parts[part].items[row].f || [])[3].k;
+      const app = await open("./FormPageAny.tsx", {
+        width, height: 900, platform: width < 600 ? "ios" : "macos",
+        host: { params: { formCode: form.c, year: 0, period: 0, mode: "sample" } },
+      });
+      if (part !== 0) await app.press(`id:fp-part-${part}-toggle`).catch(() => {});
+      for (let i = 0; i < 40 && !app.shows(`id:fp-item-${part}:${row}`); i++) await app.scroll("id:form-scroll", 600).catch(() => {});
+      const box = app.layout(`id:fp-${key}`);
+      expect((box?.width ?? 0) - 2 - 2 * readBoxPad(width < 600)).toBeGreaterThanOrEqual(5 * DIGIT);
+    }, 60_000);
+  }
 });

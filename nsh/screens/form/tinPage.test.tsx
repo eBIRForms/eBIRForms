@@ -91,7 +91,7 @@ for (const width of [390, 1440]) {
 
 test("P8: 1601C's TIN draws as the same grid of four", async () => {
   // 1601C Part I Item 6's own branch box names 3 digits and holds the profile's five: the 1.4 column as on every form
-  // (tinShapes.test.ts and tinBranch.test.ts check the widths; here the row draws its four cells and no dashes).
+  // (tinShapes.test.ts and tinBranch.test.tsx check the widths; here the row draws its four cells and no dashes).
   const app = await open(ENTRY, {
     width: 390, height: 900, platform: "ios",
     host: { params: { formCode: "1601C", year: 2025, period: 3, mode: "return" } },

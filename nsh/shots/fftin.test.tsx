@@ -25,10 +25,13 @@ async function showRow(app: App, part: number, row: string) {
 }
 
 async function openForm(code: string, width: number, height: number, scheme: "light" | "dark", params: Record<string, unknown> = {}) {
-  return open(ENTRY, {
+  const app = await open(ENTRY, {
     width, height, platform: "macos", colorScheme: scheme,
     host: { params: { formCode: code, year: 0, period: 0, mode: "sample", ...params } },
   });
+  // A real window opens at the size nsh.json names, so it is sized once it is open.
+  await app.setViewport(width, height);
+  return app;
 }
 
 // The locked profile TIN (0605 Item 9) at the three widths the brief names, light and dark.
@@ -46,6 +49,22 @@ for (const look of [
     await app.wait(400);
     await shoot(app, `tin-0605-${look.name}`);
   }, 120_000);
+}
+
+// 1601C Item 6 and 2550Q Item 7: the forms' own branch boxes name 3 digits, the tax profile's five all show.
+for (const [code, year, period] of [["1601C", 2025, 3], ["2550Q", 2025, 1]] as const) {
+  for (const look of [
+    // 420 pt is the narrowest the window goes (nsh.json minSize).
+    { name: "420-light", width: 420, height: 900 },
+    { name: "1280-light", width: 1280, height: 900 },
+  ]) {
+    test(`fftin branch ${code} locked TIN ${look.name}`, async () => {
+      const app = await openForm(code, look.width, look.height, "light", { year, period, mode: "return" });
+      await showRow(app, 1, "1:0");
+      await app.wait(400);
+      await shoot(app, `tin-${code}-branch-${look.name}`);
+    }, 120_000);
+  }
 }
 
 // Row-height evidence (the brief's 420 and 640 pt): 0605 Item 9 (row 1:0) settled inside the viewport so its
