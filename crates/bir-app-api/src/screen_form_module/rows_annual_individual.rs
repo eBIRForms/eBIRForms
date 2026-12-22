@@ -2459,6 +2459,12 @@ pub(super) fn removes(
             Some(_) => {}
         }
     }
+    if !(cleared.is_empty() && replaced.is_empty()) {
+        // A row that moved (1700's Item 4 to row 4_1) is still in the return.
+        let moved = super::added_rows::moved(kind, before, after);
+        cleared.retain(|key| !moved.contains(key));
+        replaced.retain(|key| !moved.contains(key));
+    }
     let lost: Vec<&String> = had
         .keys()
         .filter(|key| cleared.contains(key) || replaced.contains(key))
