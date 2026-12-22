@@ -72,8 +72,8 @@
   "old_own_key": 109
  },
  "1601EQ": {
-  "printed": 103,
-  "field": 47,
+  "printed": 101,
+  "field": 45,
   "gate": 5,
   "add_row": 36,
   "note": {
@@ -81,7 +81,7 @@
    "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 12
   },
   "none": 0,
-  "old_own_key": 85
+  "old_own_key": 84
  },
  "1601FQ": {
   "printed": 146,
@@ -96,8 +96,8 @@
   "old_own_key": 100
  },
  "1602Q": {
-  "printed": 155,
-  "field": 125,
+  "printed": 153,
+  "field": 123,
   "gate": 4,
   "add_row": 26,
   "note": {},

@@ -2417,6 +2417,62 @@ fn an_added_rows_label_counts_on_from_its_anchors() {
     assert!(faults.is_empty(), "labels:\n{}", faults.join("\n"));
 }
 
+/// Every page of every form, blank, filled as its samples are and with added
+/// rows, lettered pages included, carries more than its header.
+#[test]
+fn no_page_holds_only_its_header() {
+    let (mut faults, mut pages) = (Vec::new(), 0);
+    let mut check = |name: &str, sheet: &SheetData| {
+        let count = sheet.papers.len();
+        for (index, paper) in sheet.papers.iter().enumerate() {
+            if !paper.label.ends_with(&format!(" of {count}")) && paper.label.contains(" of ") {
+                faults.push(format!("{name}: {:?} of {count} papers", paper.label));
+            }
+            for page in &paper.pages {
+                pages += 1;
+                if crate::page_shape::holds_only_its_header(page) {
+                    faults.push(format!("{name}: paper {} holds only a header", index + 1));
+                }
+            }
+        }
+    };
+    for slug in crate::embedded_slugs() {
+        check(slug, &crate::embedded_sheet(slug).expect("embedded sheet"));
+    }
+    for (slug, _, grown) in every_grown_sheet() {
+        check(&format!("{slug} with added rows"), &grown);
+    }
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+        if let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) {
+            check(&sample.sample, &grown.data);
+        }
+    }
+    eprintln!("{pages} pages");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Every frame of every form closes with a line as thick as its sides, on the
+/// form's own pages and on the ones its added rows are carried on to.
+#[test]
+fn every_frame_closes_as_thick_as_its_sides() {
+    let mut faults = Vec::new();
+    let mut check = |name: &str, sheet: &SheetData| {
+        for (index, page) in sheet.papers.iter().flat_map(|p| &p.pages).enumerate() {
+            for frame in crate::page_shape::thin_closings(&page.rules) {
+                faults.push(format!("{name} page {}: {frame}", index + 1));
+            }
+        }
+    };
+    for slug in crate::embedded_slugs() {
+        check(slug, &crate::embedded_sheet(slug).expect("embedded sheet"));
+    }
+    for (slug, _, grown) in every_grown_sheet() {
+        check(&format!("{slug} with added rows"), &grown);
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// The page a lettered page follows ends as the form's own pages do: its
 /// frame's sides meet a line as heavy as they are, and no heading stands at
 /// its foot without the rows it heads.

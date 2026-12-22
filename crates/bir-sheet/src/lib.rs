@@ -25,6 +25,8 @@ mod json_validate;
 mod metrics;
 mod model;
 mod ops;
+#[cfg(any(feature = "convert", test))]
+mod page_shape;
 pub mod pdf;
 mod print_keys;
 mod print_state;

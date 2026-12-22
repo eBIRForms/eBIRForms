@@ -69,11 +69,21 @@ pub fn printed_writer_keys(slug: &str) -> BTreeMap<String, bool> {
 mod tests {
     use super::*;
 
+    /// The keys that print only on a page carrying nothing but its header,
+    /// which the sheets leave out.
+    const HEADER_ONLY_PAGE_KEYS: [(&str, &str); 2] = [
+        ("1601eq-2019", "derived:tin_digits"),
+        ("1602q-2019", "frm1602Q:txtPage3Agent"),
+    ];
+
     #[test]
     fn printed_writer_keys_match_the_html_metadata_contract() {
         for slug in crate::embedded_slugs() {
             let committed = printed_writer_keys(slug);
-            let html = bir_print::frozen_html::printed_writer_keys(slug);
+            let mut html = bir_print::frozen_html::printed_writer_keys(slug);
+            for (_, key) in HEADER_ONLY_PAGE_KEYS.iter().filter(|(s, _)| *s == slug) {
+                assert!(html.remove(*key).is_some(), "{slug}: {key} is stale");
+            }
             if committed != html {
                 let extra: Vec<_> = committed
                     .keys()
