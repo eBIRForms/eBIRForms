@@ -28,6 +28,8 @@ pub struct SameSale {
     /// The two are one sale, so Check refuses. Otherwise the app cannot know
     /// it, and the filer answers at Queue.
     pub certain: bool,
+    /// The other return's year and entry, which open it.
+    pub at: (u16, u32),
 }
 
 /// Result of claiming one exact queued generation before PUT.
@@ -285,14 +287,19 @@ impl Database {
             return Ok(None);
         };
         let mut stmt = self.conn.prepare(
-            "SELECT id, data_json FROM form_drafts WHERE tin = ?1 AND form_code = ?2 ORDER BY id",
+            "SELECT id, quarter, data_json FROM form_drafts
+             WHERE tin = ?1 AND form_code = ?2 ORDER BY id",
         )?;
         let rows = stmt.query_map(params![draft.tin(), F::FORM_CODE], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, Option<u32>>(1)?,
+                row.get::<_, String>(2)?,
+            ))
         })?;
-        let mut found: Option<(bool, Sale, F)> = None;
+        let mut found: Option<(bool, Sale, F, u32)> = None;
         for row in rows {
-            let (id, json) = row?;
+            let (id, entry, json) = row?;
             let Ok(stored) = serde_json::from_str::<F>(&json) else {
                 continue;
             };
@@ -315,10 +322,10 @@ impl Database {
                 sale.is_surely(&other) && stored.lifecycle().status != FilingStatus::Submitted;
             // The one that is surely this sale is the one to name.
             if found.as_ref().is_none_or(|(sure, ..)| certain && !sure) {
-                found = Some((certain, other, stored));
+                found = Some((certain, other, stored, entry.unwrap_or(0)));
             }
         }
-        let Some((certain, other, stored)) = found else {
+        let Some((certain, other, stored, entry)) = found else {
             return Ok(None);
         };
         let (month, day, year) = sale.date;
@@ -350,6 +357,7 @@ impl Database {
             field: "tct_number",
             message,
             certain,
+            at: (stored.taxable_year(), entry),
         }))
     }
 

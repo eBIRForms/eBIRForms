@@ -872,6 +872,8 @@ export interface ScreenFormError {
     /** A notice the filer may mark checked without changing anything: the token `screen_form_check_notice` takes, and its button's label. */
     dismiss?: string;
     dismiss_label?: string;
+    /** The stored return the message is about (`screen_form_open`'s year, period and key), and its button's label. */
+    open?: { year: number; period: number; key: number; label: string };
 }
 export type ScreenFormStatus = "Draft" | "Queued" | "Submitted" | "Confirmed" | "Paid";
 export interface ScreenFormProfilePrerequisite {
@@ -999,8 +1001,8 @@ export interface ScreenFormExisting {
     status: ScreenFormStatus;
     updated_at: string;
     total_payable: number | null;
-    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `keep`. */
-    actions: ("load" | "view" | "amend" | "keep")[];
+    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `another` (one more return for the same day: 1606 and 1706), `keep`. */
+    actions: ("load" | "view" | "amend" | "another" | "keep")[];
     submitted_at: string | null;
     /** The send `submitted_at` names was only simulated (a dry run): nothing reached BIR. */
     submitted_dry_run: boolean;
@@ -1094,7 +1096,8 @@ export function screen_form_sample(tin: string, form_code: string, started?: boo
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>, started?: boolean): Promise<ScreenFormSamplePeriod>;
+/** `parts.another: true`: one more return for a day that has one, where `existing` offers `another`. */
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number | boolean>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */

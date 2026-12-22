@@ -482,7 +482,7 @@ fn own_period(code: &str, month: i64) -> Value {
 /// The dates item 1 refuses, each with its reason, and nothing written.
 #[test]
 fn item_1_refuses_no_day_another_year_and_a_day_already_saved() {
-    for code in ["2552", "2000OT"] {
+    for code in ["2552", "2000OT", "2200C"] {
         setup();
         let taken = sample_period(TIN, code, json!({"date": "03/15/2026"}));
         save(code, &taken["sample"]["draft"]);
@@ -573,5 +573,64 @@ fn an_amended_return_keeps_its_filed_date() {
         let again = open_from(code, &json!({"year": YEAR, "period": 3, "key": 315}));
         assert!(again["filed_original"].is_object(), "{code}");
         shut(&again, "once saved");
+    }
+}
+
+/// 1606 and 1706: a day that has a return offers it and one more. The second
+/// is stored beside the first, whose day it has. The other forms with one
+/// return per date offer only the stored one.
+#[test]
+fn a_second_return_for_one_day_starts_beside_the_first() {
+    for code in ["1606", "1706"] {
+        setup();
+        let day = json!({"date": "03/15/2026"});
+        let another = json!({"date": "03/15/2026", "another": true});
+        let first = started_period(code, day.clone());
+        let first = save(code, &first["sample"]["draft"]);
+        assert_eq!(first["saved"], true, "{code}: {first}");
+
+        let asked = started_period(code, day.clone());
+        assert!(asked["sample"].is_null(), "{code}: {asked}");
+        let actions = asked["existing"]["actions"].as_array().unwrap();
+        assert!(actions.contains(&json!("another")), "{code}: {asked}");
+        assert_eq!(asked["opens"]["key"], first["stored_period"], "{code}");
+
+        let second = started_period(code, another);
+        assert!(second["existing"].is_null(), "{code}: {second}");
+        let draft = &second["sample"]["draft"];
+        // What the page does between the start and the save keeps the answer.
+        let filled = fill(
+            code,
+            draft,
+            json!({ key_bound_to(code, "/tct_number"): "T-67890" }),
+        );
+        let second = save(code, &filled["draft"]);
+        assert_eq!(second["saved"], true, "{code}: {second}");
+        assert_ne!(second["id"], first["id"], "{code}");
+        assert_ne!(second["stored_period"], first["stored_period"], "{code}");
+        let opened = open_from(code, &second["opens"]);
+        assert_eq!(opened["draft"]["tct_number"], "T-67890", "{code}");
+        assert_eq!(
+            period_boxes(code, &opened),
+            period_boxes(code, &open_from(code, &first["opens"])),
+            "{code}: one day"
+        );
+
+        // A sample that was not started as another one is never stored beside
+        // the day's return.
+        let library = sample_period(TIN, code, json!({"date": "04/20/2026"}));
+        let mut moved = library["sample"]["draft"].clone();
+        moved["transaction_month"] = json!(3);
+        moved["transaction_day"] = json!(15);
+        let refused = save(code, &moved);
+        assert_eq!(refused["saved"], false, "{code}: {refused}");
+    }
+    for code in ["1800", "1801", "1707", "2552"] {
+        setup();
+        let started = started_period(code, json!({"date": "03/15/2026"}));
+        save(code, &started["sample"]["draft"]);
+        let asked = started_period(code, json!({"date": "03/15/2026", "another": true}));
+        let actions = asked["existing"]["actions"].as_array().unwrap();
+        assert!(!actions.contains(&json!("another")), "{code}: {asked}");
     }
 }

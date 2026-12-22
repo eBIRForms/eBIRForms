@@ -3958,6 +3958,13 @@ fn two_returns_for_one_day_and_title_are_refused_or_asked() {
         let why = errors[0]["message"].as_str().unwrap();
         assert!(why.contains("09/18/2026"), "{code}: {why}");
         assert!(!asked(&same), "{code}: Check has told it");
+        // The message carries what opens the other return.
+        let at = &errors[0]["open"];
+        assert_eq!(at["label"], "Open that return", "{code}");
+        let parts = ["year", "period", "key"].map(|part| json(at[part].clone()));
+        let args = [vec![TIN.into(), code.into()], parts.to_vec()].concat();
+        let other = call_async("screen_form_open", args).unwrap();
+        assert_eq!(other["draft"]["id"], first["id"], "{code}");
         let shared = sale(2, "T-12345", "Ben Cruz");
         assert!(told(&shared).is_empty() && asked(&shared), "{code}: shared");
         let own = sale(2, "T-67890", "Ana Reyes");

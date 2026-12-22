@@ -217,8 +217,8 @@ export interface ScreenFormExisting {
     status: ScreenFormStatus;
     updated_at: string;
     total_payable: number | null;
-    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `keep`. */
-    actions: ("load" | "view" | "amend" | "keep")[];
+    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `another` (one more return for the same day: 1606 and 1706), `keep`. */
+    actions: ("load" | "view" | "amend" | "another" | "keep")[];
     submitted_at: string | null;
     /** The send `submitted_at` names was only simulated (a dry run): nothing reached BIR. */
     submitted_dry_run: boolean;
@@ -312,7 +312,8 @@ export function screen_form_sample(tin: string, form_code: string, started?: boo
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>, started?: boolean): Promise<ScreenFormSamplePeriod>;
+/** `parts.another: true`: one more return for a day that has one, where `existing` offers `another`. */
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number | boolean>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */
@@ -3516,6 +3517,14 @@ struct SampleMark {
     blank: Vec<String>,
     /// Rebuilt for a complete period: Save makes it that period's return.
     set: bool,
+    /// Started beside the return already saved for its day ([`many_a_day`]).
+    another: bool,
+}
+
+/// The forms a filer may have two of for one day: BIR's program names their
+/// files by the title number too.
+fn many_a_day(code: &str) -> bool {
+    matches!(code, "1606" | "1706")
 }
 
 /// The sample's mark, or `None` for a return.
@@ -3533,6 +3542,7 @@ fn take_sample_mark(draft: &mut Value) -> Option<SampleMark> {
                 .filter_map(|key| key.as_str().map(str::to_string))
                 .collect(),
             set: mark["set"] == true,
+            another: mark["another"] == true,
         }),
     }
 }
@@ -3541,7 +3551,7 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
     if let (Some(mark), Value::Object(object)) = (mark, draft) {
         object.insert(
             SAMPLE_MARK.into(),
-            json!({ "blank": mark.blank, "set": mark.set }),
+            json!({ "blank": mark.blank, "set": mark.set, "another": mark.another }),
         );
     }
 }
@@ -3926,7 +3936,10 @@ fn open_screen_form(
                 if started {
                     carry_into_started(db, kind, &tin, year, period, &mut other);
                 }
-                Some(SampleBuild { other: Some(other) })
+                Some(SampleBuild {
+                    other: Some(other),
+                    another: false,
+                })
             } else {
                 None
             };
@@ -4097,6 +4110,8 @@ fn open_screen_form(
 /// complete period).
 struct SampleBuild {
     other: Option<Value>,
+    /// [`SampleMark::another`].
+    another: bool,
 }
 
 /// Under a locked box the page shows blank (`lock_notes`), why it is shut,
@@ -4454,6 +4469,7 @@ fn opened_json(
     let mark = sample.as_ref().map(|build| SampleMark {
         blank: blank.clone(),
         set: build.other.is_none(),
+        another: build.another,
     });
     put_sample_mark(&mut draft, mark.as_ref());
     let period_parts: Vec<Value> = parts
@@ -4554,6 +4570,8 @@ fn carry_into_started(
 /// or `sample`, a fresh sample built from the profile for exactly that
 /// period, with nothing held and no trace of the placeholder period. Both
 /// carry `opens`, the year and period `screen_form_open` takes for it.
+/// `another: true` among the parts starts one more return for a day that has
+/// one, on the forms whose `existing` offers `another`.
 fn screen_form_sample_period(
     arguments: &HostArguments,
 ) -> Result<impl Future<Output = HostResult> + Send + use<>, HostError> {
@@ -4564,12 +4582,13 @@ fn screen_form_sample_period(
         .collect();
     let kind = kind_of(arguments.string(1)?)?;
     let code = kind.form_code();
-    let typed: Map<String, Value> = match to_json(arguments.value(2)?) {
+    let mut typed: Map<String, Value> = match to_json(arguments.value(2)?) {
         Value::Object(map) => map,
         _ => return Err(host_error("parts must be an object of key -> value")),
     };
     let parts = sample_period_parts(kind);
     let started = started_argument(arguments, 3);
+    let another = typed.remove("another") == Some(Value::Bool(true)) && many_a_day(code);
     let asked_a_date = typed.contains_key("date");
     let typed = start_date::period_parts(code, &parts, &typed).unwrap_or(typed);
     let raw_parts = typed.clone();
@@ -4612,7 +4631,7 @@ fn screen_form_sample_period(
             // the period is data the certificates share, never which one
             // the filer means. Each typed period starts a fresh sample;
             // the library lists the year's certificates by their entries.
-            let stored = if bir_core::forms::never_filed(code) {
+            let stored = if bir_core::forms::never_filed(code) || another {
                 None
             } else if numbered {
                 stored_for_date(db, kind, &draft).map_err(host_error)?
@@ -4691,7 +4710,10 @@ fn screen_form_sample_period(
                 "opens": opens,
             }),
             Answer::Fresh(draft, year, period, opens, carried) => {
-                let build = SampleBuild { other: None };
+                let build = SampleBuild {
+                    other: None,
+                    another,
+                };
                 let from_profile = draft.clone();
                 let mut sample = on_large_stack(move || {
                     opened_json(
@@ -5381,6 +5403,9 @@ fn existing_return(db: &Database, kind: AgentFormKind, stored: &Value) -> Result
     };
     if amend {
         actions.push("amend");
+    }
+    if many_a_day(kind.form_code()) {
+        actions.push("another");
     }
     actions.push("keep");
     let stamp = |name: &str| lifecycle_text(stored, name).map(str::to_string);
@@ -7388,20 +7413,21 @@ fn screen_form_validate(
         }
         let same_sale = agent::same_sale(kind, db, &entered)
             .map_err(host_error)?
-            .filter(|same| same.certain)
-            .map(|same| (same.field.to_string(), same.message));
+            .filter(|same| same.certain);
         Ok((rows_1604::checked_rows(db, kind, &draft), facts, same_sale))
     })?;
     Ok(async move {
         let checked = on_large_stack(move || -> Result<Value, String> {
             let mut draft = draft;
             let (mut values, mut errors, status) = evaluate_here(kind, &mut draft, &rows_checked)?;
-            if let (FilingStatus::Draft, Value::Array(errors), Value::Array(same)) = (
-                &status,
-                &mut errors,
-                errors_json(kind, same_sale.as_slice()),
-            ) {
-                errors.extend(same);
+            if let (FilingStatus::Draft, Value::Array(errors), Some(same)) =
+                (&status, &mut errors, same_sale)
+            {
+                let told = [(same.field.to_string(), same.message)];
+                let mut error = errors_json(kind, &told)[0].take();
+                let (year, entry) = same.at;
+                error["open"] = json!({"year": year, "period": entry, "key": entry, "label": "Open that return"});
+                errors.push(error);
             }
             if let Some(mark) = &sample {
                 blank_sample(&mark.blank, &mut values, &mut errors);
@@ -7645,7 +7671,7 @@ fn save_sample(kind: AgentFormKind, mut draft: Value, mark: &SampleMark) -> Host
         // A certificate (2307) never matches by its period: every
         // certificate of a quarter shares it, so a second certificate for
         // the same quarter is a new entry, never the first one again.
-        let stored = if bir_core::forms::never_filed(code) {
+        let stored = if bir_core::forms::never_filed(code) || mark.another {
             None
         } else if numbered {
             stored_for_date(db, kind, &draft).map_err(host_error)?
