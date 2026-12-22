@@ -3184,7 +3184,12 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
                 | Binding::Amount { path, .. }
                 | Binding::Whole { path, .. },
             ) => path,
-            _ => continue,
+            _ => {
+                if let Some(shown) = catalogs::shown_1701a_more_spouse(kind, &entry.key, draft) {
+                    map.insert(entry.key.clone(), shown);
+                }
+                continue;
+            }
         };
         let shown = match draft.pointer(path) {
             Some(Value::String(text)) => text.clone(),
@@ -5958,6 +5963,7 @@ pub(crate) fn removes(
         .or_else(|| rows_as_needed::removes(kind, before, after, edits))
         .or_else(|| rows_donor_estate::removes(kind, before, after, edits))
         .or_else(|| rows_excise::removes(kind, before, after, edits))
+        .or_else(|| added_rows::removes(kind, before, after))
 }
 
 /// The reviewed reason a person sees on the form page when `key` is gated

@@ -429,6 +429,25 @@ fn spouse_1701a_more_row(kind: AgentFormKind, key: &str) -> Option<(bool, usize)
     n.checked_sub(1).map(|row| (part_b, row))
 }
 
+/// What a "(add more...)" spouse cell shows: the draft's amount, as the
+/// row's other cells show theirs while the upload leaves a single row out.
+pub(super) fn shown_1701a_more_spouse(
+    kind: AgentFormKind,
+    key: &str,
+    draft: &Value,
+) -> Option<String> {
+    let (part_b, row) = spouse_1701a_more_row(kind, key)?;
+    let rows = if part_b {
+        "eight_other_income_more"
+    } else {
+        "other_income_more"
+    };
+    match &draft[rows][row]["spouse"] {
+        Value::Number(amount) => Some(amount.to_string()),
+        _ => None,
+    }
+}
+
 /// A "(add more...)" row's spouse amount. Like the row's other cells it
 /// starts the row (and any before it).
 fn fill_1701a_more_spouse(

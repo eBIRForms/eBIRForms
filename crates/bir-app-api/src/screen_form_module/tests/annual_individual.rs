@@ -4066,3 +4066,48 @@ fn form_1701_schedule_boxes_match_the_official_table_in_every_state() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// 1701A: a joint return's first "(add more...)" row shows its spouse
+/// amount, and the rows after it are added, one box at a time.
+#[test]
+fn a_joint_1701a_adds_rows_after_one_with_a_spouse_amount() {
+    setup();
+    let opened = open("1701A", 0);
+    for (answers, part, rows) in super::minus_entry::openings("1701A")
+        .into_iter()
+        .zip([
+            ("IVA", "other_income_more"),
+            ("IVB", "eight_other_income_more"),
+        ])
+        .map(|(answers, (part, rows))| (answers, part, rows))
+    {
+        let mut draft = opened["draft"].clone();
+        for (path, value) in answers {
+            *draft.pointer_mut(path).unwrap() = value;
+        }
+        for n in 1..=3 {
+            let spouse = format!("frm1701A:txtmodalPart{part}_{n}C3");
+            for (key, value) in [
+                (
+                    format!("frm1701A:txtmodalPart{part}Desc_{n}C1"),
+                    format!("Income {n}"),
+                ),
+                (
+                    format!("frm1701A:txtmodalPart{part}_{n}C2"),
+                    format!("{n}000"),
+                ),
+                (spouse.clone(), format!("{n}00")),
+            ] {
+                let answer = fill("1701A", &draft, json!({ key.clone(): value }));
+                assert_eq!(answer["rejected"], json!({}), "{key}");
+                if key == spouse {
+                    let shown = amount(&answer["values"], &key);
+                    assert_eq!(shown, 100.0 * f64::from(n), "{key}");
+                }
+                draft = answer["draft"].clone();
+            }
+        }
+        assert_eq!(draft[rows].as_array().unwrap().len(), 3, "{part}");
+        assert_eq!(draft[rows][0]["spouse"].as_f64(), Some(100.0), "{part}");
+    }
+}

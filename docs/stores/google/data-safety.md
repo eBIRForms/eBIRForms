@@ -1,6 +1,6 @@
 # Google Play Data safety answers
 
-> **When to apply these answers.** Only with the first 1.0.2 store build that contains account sync, verification, sharing and the Buwiz confirmation address, and only once the live policy at `https://ebirforms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
+> **When to apply these answers.** Only with the first Google Play build that contains account sync, verification, sharing and the Buwiz confirmation address, and only once the live policy at `https://ebirforms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
 
 Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google asks per data type whether data is collected, shared, processed ephemerally, required or optional, and why; server-side retention details are owner-confirmed service facts, not claims this app repository can prove.
 
@@ -8,10 +8,10 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 
 | Question | Answer |
 |---|---|
-| Does the app collect or share user data? | Yes, it collects data; it does not share data for advertising or sale |
+| Does the app collect or share user data? | Yes, it collects data, and it shares the email address, registered name and TIN with another Buwiz account in the cases below. It does not share data for advertising or sale |
 | Encrypted in transit? | Yes for Buwiz account and relay connections; the filing protocol's possible BIR plain-HTTP first lookup is disclosed in the privacy policy |
 | Can users request deletion? | Yes: `https://ebirforms.buwiz.com/delete-account` |
-| Data shared with third parties? | No advertising/analytics sharing or sale. Operational processors named in the privacy policy are service providers. Separately, a TIN owner can let another Buwiz account see the shared TIN and registered name by invite or by approving Ask to file; answer the live form's sharing questions with that fact |
+| Data shared with third parties? | No advertising/analytics sharing or sale. Operational processors named in the privacy policy are service providers. Separately, a TIN owner can let another Buwiz account see the shared TIN and registered name by invite or by approving Ask to file; the owner sees the email address of an account that asks, and an invited person sees the inviter's. Answer the live form's sharing questions with those facts: email address, name and TIN are shared |
 | Security practices | Follow the policy exactly; do not claim encrypted local storage. The local database is a standard unencrypted SQLite file |
 
 ## Data types
@@ -19,7 +19,7 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 | Play data type | Collected? | Shared? | Why | Required/optional | Evidence in app |
 |---|---:|---:|---|---|---|
 | Name | Yes | Yes, only the registered name inside an owner-approved TIN share | Taxpayer registration data, account sync, sharing and filing | Required to file the forms that carry it | `crates/bir-core/src/profile.rs`; `crates/bir-core/src/forms/form_1601c_xml.rs` |
-| Email address | Yes | No user-to-user sharing | Buwiz sign-in, profile sync, BIR confirmation address and optional confirmation copy | Required for sign-in/filing; the copy address is optional | `crates/bir-core/src/email_sign_in.rs`; `crates/bir-submit/src/client.rs` (the send's ticket request carries the confirmation address) |
+| Email address | Yes | Yes: the TIN's owner sees the email address of the account that asks to file, and an invited person sees the inviter's | Buwiz sign-in, sharing, profile sync, BIR confirmation address and optional confirmation copy | Required for sign-in/filing; the copy address is optional | `crates/bir-core/src/email_sign_in.rs`; `crates/bir-submit/src/client.rs` (the send's ticket request carries the confirmation address); `nsh/screens/home/AccessRequests.tsx` (the asking account's email address on Home); `PRIVACY_POLICY.md` section 1, "Sharing a TIN" |
 | Address | Yes | No user-to-user sharing | Taxpayer registration data, account sync and filing | Required where the form carries it | `crates/bir-core/src/forms/form_1601c_xml.rs` |
 | Phone number | Yes | No user-to-user sharing | Taxpayer contact data, account sync and filing | Required where the form carries it | `crates/bir-core/src/forms/form_1601c_xml.rs` |
 | User IDs | Yes | No user-to-user sharing | Buwiz account session | Required | `crates/bir-core/src/cloud_account.rs` `/me` handling |
@@ -33,7 +33,7 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 
 Account management is declared for photos and files because the papers verify a TIN on the person's own Buwiz account, which Google's definition (the setup or management of a user's account with the developer) covers. Declaring a purpose that applies is safe; leaving one out is not.
 
-Account sync does not add a data type: the same name, email, phone, physical address and birth-date fields of a tax profile are synced so they come back on the person's devices. The server stores synced detail fields encrypted; the registered and trade names are also held with the TIN verification record. PINs, authenticator secrets, device keys, mailbox passwords and sign-in tokens are not in the sync. Sharing is never public: only the owner can invite another account or approve its Ask to file request, and the receiving account can see the shared TIN and registered name while the share is live. BIR confirmation mail received at a TIN's Buwiz address is account data/content used to show filing state; the optional copy address is covered by Email address.
+Account sync does not add a data type: the same name, email, phone, physical address and birth-date fields of a tax profile are synced so they come back on the person's devices. The server stores synced detail fields encrypted; the registered and trade names are also held with the TIN verification record. PINs, authenticator secrets, device keys, mailbox passwords and sign-in tokens are not in the sync. Sharing is never public: only the owner can invite another account or approve its Ask to file request, and the receiving account can see the shared TIN and registered name while the share is live. An ask shows the asking account's email address to the TIN's owner, and an invitation shows the inviter's to the invited person; the person asking does not learn the owner's. BIR confirmation mail received at a TIN's Buwiz address is account data/content used to show filing state; the optional copy address is covered by Email address.
 
 ## Declared Android permissions
 
