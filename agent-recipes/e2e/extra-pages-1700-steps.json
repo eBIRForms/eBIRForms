@@ -32,7 +32,6 @@
    "op": "wait_until",
    "target": "fp-extra-pages-frm1700:txtPg1I37NumberOfAttachments",
    "timeout_ms": 6000,
-   "screenshot": true,
    "needs": [
     "count-box"
    ]
@@ -111,12 +110,21 @@
    ]
   },
   {
+   "id": "page-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -700,
+   "needs": [
+    "page-2-a"
+   ]
+  },
+  {
    "id": "settled",
    "op": "wait_until",
    "target": "print-sheet-loaded",
    "timeout_ms": 15000,
    "needs": [
-    "page-2-a"
+    "page-top"
    ]
   },
   {
