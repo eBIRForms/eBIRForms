@@ -118,56 +118,91 @@ fn the_corporate_returns_name_and_address_are_one_locked_box() {
     }
 }
 
-/// A name of 99 letters prints over the three lines, whole, and is filed on
-/// line 1; one of 230 is filed 100 letters a line on 1702RT, as BIR's page
-/// loads it, and whole on line 1 of 1702MX.
+/// What the native print puts in `cells`, in their order, and what its added
+/// pages print, spaces aside.
+fn on_paper(slug: &str, fields: &BTreeMap<String, String>, cells: &[String]) -> (String, String) {
+    let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+    let filled = bir_sheet::fill_sheet(&sheet, fields).expect("prints");
+    let runs = |cell: &bir_sheet::FilledCell| -> String {
+        cell.runs.iter().map(|run| run.text.text.as_str()).collect()
+    };
+    let lines: String = cells
+        .iter()
+        .flat_map(|id| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(move |cell| cell.cell.id == *id)
+        })
+        .map(runs)
+        .collect();
+    let added: String = filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .flat_map(|strip| {
+            let captions = strip.captions.iter().map(|caption| caption.text.clone());
+            captions.chain(strip.cells.iter().map(runs))
+        })
+        .collect();
+    (squeezed(&lines), squeezed(&added))
+}
+
+/// A name or address of the profile longer than the paper's lines is filed
+/// under BIR's keys, 100 letters a line on 1702RT and whole on line 1 of
+/// 1702MX as BIR's page loads it, and the check takes it. The paper prints
+/// every letter once: in the lines, or whole on the additional sheet.
 #[test]
-fn a_long_registered_name_fills_the_papers_lines_and_the_filed_keys() {
+fn a_long_name_or_address_is_filed_and_printed_whole() {
     setup();
-    for (code, lines) in [("1702RT", RT_NAME), ("1702MX", MX_NAME)] {
+    for (code, lines, path, lengths) in [
+        (
+            "1702RT",
+            RT_NAME,
+            "/registered_name_lines/0",
+            &[81, 99, 300][..],
+        ),
+        (
+            "1702RT",
+            RT_ADDRESS,
+            "/registered_address_lines/0",
+            &[63, 300][..],
+        ),
+        ("1702MX", MX_NAME, "/taxpayer_name", &[81, 99, 300][..]),
+        ("1702MX", MX_ADDRESS, "/registered_address", &[63, 300][..]),
+    ] {
         let kind = kind_of(code).unwrap();
         let slug = crate::bir_module::print_slug_for(code).unwrap();
         let opened = open(code, 0);
-        let keys = lines.map(str::to_string);
-        for length in [99, 230] {
-            let name = address_of(length);
-            let filled = fill_unlocked(
-                code,
-                &opened["draft"],
-                json!({ lines[0]: name }),
-                &[lines[0]],
-            );
-            assert_eq!(filled["rejected"], json!({}), "{code} {length}");
-            assert_eq!(filled["pools"][lines[0]], name, "{code} {length}");
-            let draft = &filled["draft"];
-            let map = agent::field_map(kind, draft).unwrap();
-            let filed = lines.map(|key| map[key].clone());
-            if code == "1702RT" && length > 100 {
-                assert_eq!(
-                    filed,
-                    [&name[..100], &name[100..200], &name[200..]].map(str::to_string)
-                );
-            } else {
-                assert_eq!(
-                    filed,
-                    [name.clone(), String::new(), String::new()],
-                    "{code}"
-                );
-            }
-            let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).unwrap();
-            let document = bir_print::frozen_html::filled_document(slug, &fields).unwrap();
-            let printed: Vec<String> = print_cells_of(slug, &keys)
-                .iter()
-                .map(|cell| bir_print::frozen_html::printed_cell(&document, cell).0)
-                .collect();
+        let cells = print_cells_of(slug, &lines.map(str::to_string));
+        for &length in lengths {
+            let case = format!("{code} {path} {length}");
+            let text = address_of(length);
+            let mut draft = opened["draft"].clone();
+            set_draft_path(&mut draft, path, json!(text));
+            agent::compute(kind, &mut draft).unwrap();
             assert_eq!(
-                squeezed(&printed.concat()),
-                squeezed(&name),
-                "{code} {length}"
+                validated(code, &draft)["errors"],
+                validated(code, &opened["draft"])["errors"],
+                "{case}"
             );
+            let map = agent::field_map(kind, &draft).unwrap();
+            let filed = lines.map(|key| map[key].clone());
+            let expected = if code == "1702RT" && length > 100 {
+                [&text[..100], &text[100..200], &text[200..]].map(str::to_string)
+            } else {
+                [text.clone(), String::new(), String::new()]
+            };
+            assert_eq!(filed, expected, "{case}");
+            let (fields, _, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
+            let (printed, added) = on_paper(slug, &fields, &cells);
+            let whole = squeezed(&text);
+            let on_added = added.matches(&whole).count();
             assert!(
-                printed.iter().all(|line| !line.trim().is_empty()),
-                "{code} {length}: every line prints {printed:?}"
+                (printed == whole && on_added == 0) || (printed != whole && on_added == 1),
+                "{case}: the lines print {printed}, the added pages {added}"
             );
         }
     }
