@@ -8,6 +8,20 @@
 
 /// The characters `loadBGData` puts on a line (`substring(0, 100)`).
 const LINE: usize = 100;
+/// The boxes of the shortest line an address stands on. The page breaks a
+/// typed text at a space, and inside a word only when the word is longer than
+/// its line.
+const SHORTEST_LINE: usize = 30;
+
+/// Whether the page or BIR's program cut `line` inside a word, so the next line
+/// goes on with nothing between them.
+fn cut_inside_a_word(line: &str) -> bool {
+    line.chars().count() == LINE
+        || line
+            .rsplit(char::is_whitespace)
+            .next()
+            .is_some_and(|word| word.chars().count() >= SHORTEST_LINE)
+}
 
 /// Empty the later lines of a text `first` already holds whole.
 pub(crate) fn clear<'a>(later: impl IntoIterator<Item = &'a mut String>) {
@@ -38,13 +52,12 @@ pub(crate) fn join<'a>(first: &mut String, later: impl IntoIterator<Item = &'a m
     first.push_str(&rest);
 }
 
-/// Put the later lines on `first` where BIR's program cuts the text itself: a
-/// line of [`LINE`] characters goes on in the next with nothing between them,
-/// as in a file it saved; any other line was typed and gets a space unless it
-/// ends in one. Only for a first line that is not already the profile's whole
-/// text.
+/// Put the later lines on `first` as the one text they were cut from: a space
+/// between two lines unless there is one, and nothing where the cut is inside
+/// a word ([`cut_inside_a_word`]). Only for a first line that is not already
+/// the profile's whole text.
 pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &'a mut String>) {
-    let mut cut = first.chars().count() == LINE;
+    let mut cut = cut_inside_a_word(first);
     for line in later {
         let line = std::mem::take(line);
         if line.trim().is_empty() {
@@ -54,7 +67,7 @@ pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &
             first.push(' ');
         }
         first.push_str(&line);
-        cut = line.chars().count() == LINE;
+        cut = cut_inside_a_word(&line);
     }
 }
 
@@ -184,6 +197,16 @@ mod tests {
 
     #[test]
     fn typed_lines_are_joined_and_a_return_that_holds_them_files_them() {
+        // A word longer than its line, cut at the line's last box.
+        let word = "X".repeat(38);
+        assert_eq!(
+            kept(["1 EXAMPLE ST ", &word, "X"]),
+            [
+                format!("1 EXAMPLE ST {word}X"),
+                String::new(),
+                String::new()
+            ]
+        );
         assert_eq!(
             kept(["12 MABINI ST ", "BARANGAY UNO ", "MAKATI"]),
             ["12 MABINI ST BARANGAY UNO MAKATI", "", ""]

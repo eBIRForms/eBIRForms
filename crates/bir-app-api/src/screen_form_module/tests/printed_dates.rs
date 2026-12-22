@@ -42,7 +42,7 @@ const NOT_REACHED: &[(&str, usize)] = &[
 ];
 
 /// A key with each number in it as `#`.
-fn family(code: &str, key: &str) -> String {
+pub(super) fn family(code: &str, key: &str) -> String {
     let mut out = format!("{code} ");
     let mut in_number = false;
     for c in key.chars() {

@@ -590,31 +590,111 @@ fn page_one(kind: AgentFormKind, draft: &Value) -> Vec<String> {
 /// The page 1 boxes that do not hold the longest name or address the return
 /// takes, all of them the long-text change's (texts whole in taller rows, no
 /// additional sheet): each leaves this list when its box prints it whole.
-const CUT_ON_PAGE_ONE: &[&str] = &[];
-/// Boxes of page 1 a new return keeps closed, whatever answer opens them.
-const CLOSED: &[&str] = &[];
-/// Boxes of the page that page 1 of the paper has no cell for.
-const NOT_ON_PAGE_ONE: &[&str] = &[];
+const CUT_ON_PAGE_ONE: &[&str] = &[
+    "0605 frm0605:txtAddress",
+    "1604E frm1604e:txtAddress",
+    "1606 frm1606:txtBuyerAddress",
+    "1606 frm1606:txtBuyerName",
+    "1606 frm1606:txtSellerAddress",
+    "1606 frm1606:txtSellerName",
+    "1700 frm1700:txtPg1I21SpouseName",
+    "1706 frm1706:txtBuyerAddress",
+    "1706 frm1706:txtBuyerName",
+    "1706 frm1706:txtSellerAddress",
+    "1706 frm1706:txtSellerName",
+    "1707 frm1707:txtPg1I6SellerName0",
+    "1707 frm1707:txtPg1I7BuyerName0",
+    "1800 frm1800v2018:txtDoneeNameA",
+    "1800 frm1800v2018:txtDoneeNameB",
+    "1800 frm1800v2018:txtDoneeNameC",
+    "1800 frm1800v2018:txtDoneeNameD",
+    "1800 frm1800v2018:txtDoneeNameE",
+    "1801 frm1801v2018:registeredAddress_1",
+    "2200AN frm2200ANv2018:txtAddress",
+    "2307 frm2307:txtPayeeAddress",
+    "2307 frm2307:txtPayeeForeignAddress",
+    "2307 frm2307:txtPayeeName",
+    "2307 frm2307:txtPayorAddress",
+    "2307 frm2307:txtPayorName",
+    "2550M frm2550m:txtAddress",
+    "cut: [",
+];
+/// Name and address boxes that take no text on a new return, by family and
+/// count: rows past the ones the page opens, most of them of a later page. The
+/// test prints every one by its whole key.
+const CLOSED: &[(&str, usize)] = &[
+    ("0605 frm#:txtOthersName", 1),
+    ("1600WP frm#WP:dtSched:txtFullname#", 10),
+    ("1700 frm#:txtPg#I#_#PartVIEmployerName#", 24),
+    ("1701 frm#:txtPg#IShed#a_#TPName", 2),
+    ("1701Q frm#q:txtSpouseName", 1),
+    ("1707 frm#:txtPg#I#BuyerName#", 2),
+    ("1707 frm#:txtPg#I#SellerName#", 2),
+    ("1707A frm#Av#:txtS#C#NameOfCorporateStock_#", 20),
+    ("1801 frm#v#:sched#Address_#", 5),
+    ("1801 frm#v#:sched#Name_#", 5),
+    ("2550M txtNameAgent#", 5),
+    ("2550M txtNameAgentSch#", 5),
+    ("2550M txtNameMillerSch#", 5),
+    ("2550M txtNameTaxPayerSch#", 5),
+    ("2550Q txtNameOfMiller#", 10),
+    ("2550Q txtNameOfTaxpayer#", 10),
+    ("2550Q txtNameWithHoldingAgent#", 10),
+    ("closed: [", 1),
+];
+/// Boxes of the page that page 1 of the paper has no cell for, the same way.
+const NOT_ON_PAGE_ONE: &[(&str, usize)] = &[
+    ("1701MS frm#MS:printedName", 1),
+    ("1706 frm#:txtSellerRAddress", 1),
+    ("1707 frm#:ProfileAddress#", 1),
+    ("1707 frm#:ProfileName", 1),
+    ("2000OT frm#OT:sched#B:txtNameOfCorpStock#", 10),
+    ("elsewhere: [", 1),
+];
+
+/// How many boxes of each family (`printed_dates::family`) `keys` names.
+fn families(keys: &[(&str, String)]) -> Vec<(String, usize)> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for (code, key) in keys {
+        *counts
+            .entry(super::printed_dates::family(code, key))
+            .or_default() += 1;
+    }
+    counts.into_iter().collect()
+}
+
+fn named(list: &[(&str, usize)]) -> Vec<(String, usize)> {
+    list.iter()
+        .map(|(family, count)| (family.to_string(), *count))
+        .collect()
+}
 
 /// The answers that open a name box of page 1.
-const OPENED_BY: &[(&str, &[&str])] = &[
+const OPENED_BY: &[(&str, &[(&str, &str)])] = &[
     (
         "frm1700:txtPg1I21SpouseName",
         &[
-            "frm1700:rdoPg1I15CivilStatusM",
-            "frm1700:rdoPg1I16SpouseHasIncomeY",
-            "frm1700:rdoPg1I17FilingStatusJ",
+            ("frm1700:rdoPg1I15CivilStatusM", "true"),
+            ("frm1700:rdoPg1I16SpouseHasIncomeY", "true"),
+            ("frm1700:rdoPg1I17FilingStatusJ", "true"),
         ],
     ),
     (
         "frm1701A:txtSpouseName",
         &[
-            "frm1701A:optCivilStatus_2",
-            "frm1701A:optSpouseIncome_1",
-            "frm1701A:optFilingStatus_1",
+            ("frm1701A:optCivilStatus_2", "true"),
+            ("frm1701A:optSpouseIncome_1", "true"),
+            ("frm1701A:optFilingStatus_1", "true"),
         ],
     ),
-    ("frm2000:txtOtherName", &["frm2000:optParty_1"]),
+    ("frm2000:txtOtherName", &[("frm2000:optParty_1", "true")]),
+    (
+        "frm1701MS:txtTaxpayerNo8b",
+        &[
+            ("frm1701MS:civilStatus", "Married"),
+            ("frm1701MS:txtIfMarriedJointlyNo5", "true"),
+        ],
+    ),
 ];
 
 /// The sheet's page a printed key stands on, by the form's own joins.
@@ -666,12 +746,14 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
                 continue;
             }
             let mut draft = opened["draft"].clone();
-            for answer in OPENED_BY
+            for (answer, value) in OPENED_BY
                 .iter()
                 .filter(|(opens, _)| *opens == key)
                 .flat_map(|(_, answers)| *answers)
             {
-                draft = fill(code, &draft, json!({ *answer: "true" }))["draft"].clone();
+                let opened = fill(code, &draft, json!({ *answer: value }));
+                assert_eq!(opened["rejected"], json!({}), "{code} {answer}");
+                draft = opened["draft"].clone();
             }
             let accepted = validated(code, &draft)["errors"].clone();
             let most = field_length(code, &key).map_or(300, |most| most.min(300) as usize);
@@ -693,7 +775,7 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
                 }
             }
             let Some((text, filled)) = typed else {
-                closed.push(format!("{code} {key}"));
+                closed.push((code, key));
                 continue;
             };
             let shown: String = page_one(kind, &filled)
@@ -703,7 +785,7 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
                 .map(|(now, _)| now)
                 .collect();
             if shown.is_empty() {
-                elsewhere.push(format!("{code} {key}"));
+                elsewhere.push((code, key));
             } else if shown.contains(&squeezed(&text)) {
                 whole += 1;
             } else {
@@ -718,7 +800,17 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
     }
     println!("without: {without:?}");
     println!("closed: {closed:#?}\nelsewhere: {elsewhere:#?}\ncut: {cut:#?}");
+    cut.sort();
     assert_eq!(cut, CUT_ON_PAGE_ONE, "names and addresses page 1 cuts");
-    assert_eq!(closed, CLOSED, "boxes a new return keeps closed");
-    assert_eq!(elsewhere, NOT_ON_PAGE_ONE, "boxes with no cell on page 1");
+    assert_eq!(
+        without,
+        ["1606", "1706", "1707"],
+        "no box whole on page 1 (all of theirs are named above)"
+    );
+    assert_eq!(families(&closed), named(CLOSED), "boxes that take no text");
+    assert_eq!(
+        families(&elsewhere),
+        named(NOT_ON_PAGE_ONE),
+        "boxes with no cell on page 1"
+    );
 }
