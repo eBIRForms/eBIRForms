@@ -2126,8 +2126,8 @@ impl Form2550QDraft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
-    /// - `derived:tin_digits`: the nine TIN digits of the page 2 header
-    ///   comb (its branch slots are preprinted).
+    /// - `derived:tin_digits`: the TIN and branch of the page 2 header
+    ///   comb.
     /// - `derived:address_line1` / `derived:line:address_line2`: Item 9 over
     ///   its 40-slot first line, broken at a space, and the 31-slot second.
     /// - `derived:sched3_period{n}` / `derived:sched4_period{n}`: the
@@ -2140,14 +2140,7 @@ impl Form2550QDraft {
     /// `0.00` into an empty official receipt number).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm2550qv2024:txtPg2TIN1",
-                "frm2550qv2024:txtPg2TIN2",
-                "frm2550qv2024:txtPg2TIN3",
-            ],
-        );
+        let tin_digits = super::print_map::header_tin(&self.tin);
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = super::print_map::split_print_line(&address, 40);
         let period = |from: Option<Form2550QDate>, to: Option<Form2550QDate>| {

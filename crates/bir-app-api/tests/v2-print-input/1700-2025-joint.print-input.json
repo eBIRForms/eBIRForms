@@ -50,7 +50,7 @@
     "derived:employer1_tin": "12345678800000",
     "derived:employer2_tin": "12345678800000",
     "derived:spouse_rdo": "039",
-    "derived:tin_digits": "123456788",
+    "derived:tin_digits": "12345678800000",
     "frm1700:rdoPg1I12ForeignTaxCreditsNo": "true",
     "frm1700:rdoPg1I12ForeignTaxCreditsYes": "false",
     "frm1700:rdoPg1I15CivilStatusLS": "false",

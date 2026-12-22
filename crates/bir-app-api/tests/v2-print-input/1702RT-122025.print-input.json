@@ -5,7 +5,7 @@
   "writer": "screen_form_module::print_map + bir_module::preview_document",
   "print_map_fields": {
     "BranchMaskP1": "00000",
-    "derived:tin_digits": "123456788",
+    "derived:tin_digits": "12345678800000",
     "derived:year_end_mm1": "1",
     "derived:year_end_mm2": "2",
     "derived:year_end_yy1": "2",

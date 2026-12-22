@@ -678,15 +678,7 @@ impl Form1701QDraft {
             "derived:page2_name".to_string(),
             last_name.trim().to_uppercase(),
         );
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1701q:txtPg2TIN1",
-                "frm1701q:txtPg2TIN2",
-                "frm1701q:txtPg2TIN3",
-                "frm1701q:txtPg2BranchCode",
-            ],
-        );
+        let tin_digits = super::print_map::header_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), tin_digits);
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1701q-v2018", &mut fields, Some(&official));

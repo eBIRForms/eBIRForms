@@ -591,8 +591,8 @@ impl Form1701Draft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
-    /// - `derived:tin_digits`: the nine TIN digits of the page 2-4 header
-    ///   combs (the sheet preprints the branch 00000 after them).
+    /// - `derived:tin_digits`: the TIN and branch of the page 2-4 header
+    ///   combs.
     /// - `derived:attachments_tens` / `derived:attachments_units`: Item 33
     ///   over its two digit boxes.
     ///
@@ -600,15 +600,7 @@ impl Form1701Draft {
     /// ([`Self::page_header_name`]), not the upload map's full name.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1701:txtPg2TIN1",
-                "frm1701:txtPg2TIN2",
-                "frm1701:txtPg2TIN3",
-                "frm1701:txtPg2BranchCode",
-            ],
-        );
+        let tin_digits = super::print_map::header_tin(&self.tin);
         let attachments: Vec<char> = fields
             .get("frm1701:txtPg1I33NumberOfAttachments")
             .map(|count| format!("{:0>2}", count.trim()).chars().collect())

@@ -8,11 +8,11 @@
     "schema_version": 1,
     "slug": "1700-2018",
     "revision": 16,
-    "envelope_hash": "2365ab55c04cf2b7d6c9c9c0197347e561b72510369279ad276681e4a8e0c270",
+    "envelope_hash": "4815a981102c93f97e4a4b45e2b9464a2f1ce2898e3b6a5b1bc7b00f5eb4102d",
     "print_map": {
       "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
       "derived:address_line2": "QUEZON CITY",
-      "derived:tin_digits": "123456788",
+      "derived:tin_digits": "12345678800000",
       "frm1700:rdoPg1I12ForeignTaxCreditsNo": "false",
       "frm1700:rdoPg1I12ForeignTaxCreditsYes": "false",
       "frm1700:rdoPg1I15CivilStatusLS": "false",
@@ -182,7 +182,7 @@
   "print_map_fields": {
     "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
     "derived:address_line2": "QUEZON CITY",
-    "derived:tin_digits": "123456788",
+    "derived:tin_digits": "12345678800000",
     "frm1700:rdoPg1I12ForeignTaxCreditsNo": "false",
     "frm1700:rdoPg1I12ForeignTaxCreditsYes": "false",
     "frm1700:rdoPg1I15CivilStatusLS": "false",
