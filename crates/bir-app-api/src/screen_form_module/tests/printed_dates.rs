@@ -77,10 +77,9 @@ fn typed_dates(kind: AgentFormKind, date: [&str; 3]) -> Map<String, Value> {
     edits
 }
 
-/// What every box of the form's sheet prints for a draft, by the box's id.
-fn printed(kind: AgentFormKind, slug: &str, draft: &Value) -> BTreeMap<String, String> {
-    let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).expect("a print map");
-    let filled = bir_print::frozen_html::filled_document(slug, &fields).expect("prints");
+/// What every box of the form's sheet prints for a print map, by the box's id.
+fn printed(slug: &str, fields: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let filled = bir_print::frozen_html::filled_document(slug, fields).expect("prints");
     let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
     sheet
         .papers
@@ -139,9 +138,28 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
             draft
         }));
         let mut dated = BTreeSet::new();
-        for [early, late] in &pairs {
-            let early = printed(kind, slug, early);
-            for (id, late) in printed(kind, slug, late) {
+        // A return prints only when a date moves a value no return before it
+        // moved: the other samples show the same boxes again.
+        let mut moved = BTreeSet::new();
+        for pair in &pairs {
+            let [early, late] = pair.each_ref().map(|draft| {
+                let (fields, _, _) =
+                    with_database(|db| print_map(db, kind, draft)).expect("a print map");
+                fields
+            });
+            let before = moved.len();
+            moved.extend(
+                early
+                    .keys()
+                    .chain(late.keys())
+                    .filter(|key| early.get(*key) != late.get(*key))
+                    .cloned(),
+            );
+            if moved.len() == before {
+                continue;
+            }
+            let early = printed(slug, &early);
+            for (id, late) in printed(slug, &late) {
                 let early = &early[&id];
                 if *early == late || !is_date(early) || !is_date(&late) {
                     continue;
