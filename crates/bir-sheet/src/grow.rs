@@ -129,12 +129,12 @@ pub(crate) struct GrownSheet {
 }
 
 /// The labels ("Page 2-A", "Page 2-B") of the pages a return's added rows
-/// are carried on to, in print order: none when the rows all fit on the
-/// form's own pages, or none was added.
+/// and long texts are carried on to, in print order: none when it all fits on
+/// the form's own pages.
 ///
 /// `slug` names the form's sheet and `fields` is its print map, as for
-/// [`crate::fill_sheet`]. The rows are laid out as they print; no value is
-/// filled in and nothing is drawn.
+/// [`crate::fill_sheet`], which lays the return out in the same way; nothing is
+/// drawn.
 ///
 /// # Errors
 ///

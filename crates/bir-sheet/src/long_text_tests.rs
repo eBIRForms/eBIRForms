@@ -431,6 +431,13 @@ fn a_text_longer_than_a_page_goes_on_in_its_column() {
                 faults.push(format!("{slug} {key}: asks for {:?}", output.taller));
             }
             let filled = crate::fill_sheet(&data, &fields).expect("filled sheet");
+            let pages = filled.papers.iter().map(|paper| paper.pages.len());
+            let own_pages = data.papers.iter().map(|paper| paper.pages.len());
+            let labels = crate::overflow_page_labels(slug, &fields).expect("labels");
+            let extra = pages.sum::<usize>() - own_pages.sum::<usize>();
+            if labels.len() != extra {
+                faults.push(format!("{slug} {key}: {labels:?} for {extra} extra pages"));
+            }
             let mut got = String::new();
             let mut parts = 0;
             for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
