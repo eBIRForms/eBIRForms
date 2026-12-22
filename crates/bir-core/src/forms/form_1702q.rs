@@ -1354,6 +1354,12 @@ impl Form1702qDraft {
             }
         }
         for (index, row) in self.other_credits.iter().enumerate() {
+            if row.amount < 0.0 {
+                err(
+                    &format!("other_credits[{index}].amount"),
+                    "Enter a non-negative Other Tax Credits/Payments amount on Schedule 4 Item 6.",
+                );
+            }
             if row.description.is_empty() && row.amount != 0.0 {
                 err(
                     &format!("other_credits[{index}].description"),

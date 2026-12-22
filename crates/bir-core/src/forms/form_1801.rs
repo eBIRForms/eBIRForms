@@ -1238,6 +1238,21 @@ impl Form1801Draft {
         if !self.installment_year.trim().is_empty() && !digits_only(self.installment_year.trim()) {
             err("installment_year", "Item 21 year holds digits only.");
         }
+        // Items 23A-23C file zero for a negative the filer typed, and the page
+        // shows what was typed.
+        let overrides = &self.penalty.penalty_overrides;
+        for (item, name, typed) in [
+            ("23A", "surcharge", overrides.surcharge),
+            ("23B", "interest", overrides.interest),
+            ("23C", "compromise", overrides.compromise),
+        ] {
+            if typed.is_some_and(|amount| amount < 0.0) {
+                err(
+                    &format!("penalty_overrides.{name}"),
+                    &format!("Enter a non-negative amount on Item {item}."),
+                );
+            }
+        }
         let mut amounts = vec![
             self.foreign_estate_tax,
             self.tax_paid_previous,

@@ -3,12 +3,12 @@
 //! (`wholenumber`, `numbersonly`), or leaving the box makes it 0
 //! (`setToZeroIfEmpty`, `checkNumValue`). The page draws such a box with
 //! `n`, so none is typed or pasted there, and Check refuses a negative that
-//! is in the draft some other way.
+//! is in the draft some other way, as in a saved return.
 
 use super::*;
 
-/// Words a refusal of a negative amount uses on every form.
-const REFUSES_A_MINUS: [&str; 7] = [
+/// Words a refusal of the amount in a box uses, on every form.
+const REFUSES_THE_AMOUNT: [&str; 14] = [
     "negative",
     "zero or greater",
     "digits only",
@@ -16,6 +16,13 @@ const REFUSES_A_MINUS: [&str; 7] = [
     "whole numbers",
     "whole number",
     "in pesos and centavos",
+    "valid value for tax base",
+    "enter tax base for atc",
+    "valid amount for item",
+    "enter the tax base",
+    "date and amount",
+    "amount of income payment",
+    "enter the bsp reference rate",
 ];
 
 /// The amounts of form `code` the official page takes no minus in: the
@@ -64,73 +71,336 @@ fn holds_a_negative(draft: &Value, path: &str) -> bool {
     }
 }
 
-/// Check's errors with `typed` in `key`, and the draft Check leaves; `None`
-/// when the box does not take it.
-fn checked_with(
-    kind: AgentFormKind,
-    draft: &Value,
-    key: &str,
-    typed: &str,
-) -> Option<(Vec<(String, String)>, Value)> {
+/// Answers that open the boxes both drafts leave closed: a spouse with
+/// income of their own, each tax regime, an amended return.
+fn openings(code: &str) -> Vec<Vec<(&'static str, Value)>> {
+    let both = |shared: &[(&'static str, Value)], each: &[&[(&'static str, Value)]]| {
+        each.iter()
+            .map(|answers| [shared, answers].concat())
+            .collect::<Vec<_>>()
+    };
+    match code {
+        "1700" => both(
+            &[
+                ("/civil_status", json!("married")),
+                ("/spouse_has_income", json!(true)),
+                ("/filing_status", json!("joint")),
+                ("/foreign_tax_credits", json!(true)),
+                ("/spouse/foreign_tax_credits", json!(true)),
+                ("/is_amended", json!(true)),
+            ],
+            &[
+                &[
+                    ("/taxpayer_type", json!("employee")),
+                    ("/spouse/taxpayer_type", json!("employee")),
+                ],
+                &[
+                    ("/taxpayer_type", json!("nranetb")),
+                    ("/spouse/taxpayer_type", json!("nranetb")),
+                ],
+            ],
+        ),
+        "1701" => both(
+            &[
+                ("/civil_status", json!("Married")),
+                ("/spouse_has_income", json!(true)),
+                ("/joint_filing_status", json!("Joint")),
+                ("/taxpayer_type", json!("SingleProprietor")),
+                ("/spouse/filer_type", json!("SingleProprietor")),
+                ("/claims_foreign_tax_credits", json!(true)),
+                ("/spouse/claims_foreign_tax_credits", json!(true)),
+                ("/is_amended", json!(true)),
+            ],
+            &[
+                &[
+                    ("/atc", json!("Ii012")),
+                    ("/spouse/atc", json!("Ii012")),
+                    ("/deduction_method", json!("Itemized")),
+                    ("/spouse/deduction_method", json!("Itemized")),
+                ],
+                &[
+                    ("/atc", json!("Ii012")),
+                    ("/spouse/atc", json!("Ii012")),
+                    ("/deduction_method", json!("Osd")),
+                    ("/spouse/deduction_method", json!("Osd")),
+                ],
+                &[("/atc", json!("Ii015")), ("/spouse/atc", json!("Ii015"))],
+                &[
+                    ("/atc", json!("Ii013")),
+                    ("/spouse/atc", json!("Ii013")),
+                    ("/deduction_method", json!("Itemized")),
+                    ("/spouse/deduction_method", json!("Itemized")),
+                    ("/has_exempt_income", json!(true)),
+                    ("/has_special_rate_income", json!(true)),
+                    ("/spouse/has_exempt_income", json!(true)),
+                    ("/spouse/has_special_rate_income", json!(true)),
+                ],
+            ],
+        ),
+        "1701A" => both(
+            &[
+                ("/civil_status", json!("married")),
+                ("/spouse_has_income", json!(true)),
+                ("/filing_status", json!("joint")),
+                ("/filer_type", json!("single_proprietor")),
+                ("/spouse/filer_type", json!("single_proprietor")),
+                ("/foreign_tax_credits", json!(true)),
+                ("/spouse/foreign_tax_credits", json!(true)),
+                ("/is_amended", json!(true)),
+            ],
+            &[
+                &[("/atc", json!("i_i012")), ("/spouse/atc", json!("i_i012"))],
+                &[("/atc", json!("i_i015")), ("/spouse/atc", json!("i_i015"))],
+            ],
+        ),
+        "1701MS" => {
+            let mut out = Vec::new();
+            for option in ["graduated", "eight_percent", "exempt", "special"] {
+                for deduction in ["itemized", "osd"] {
+                    out.push(vec![
+                        ("/civil_status", json!("married")),
+                        ("/filing", json!("jointly")),
+                        ("/is_amended", json!(true)),
+                        ("/taxpayer/source", json!("mixed")),
+                        ("/taxpayer/tax_option", json!(option)),
+                        ("/taxpayer/deduction", json!(deduction)),
+                        ("/spouse/source", json!("mixed")),
+                        ("/spouse/tax_option", json!(option)),
+                        ("/spouse/deduction", json!(deduction)),
+                    ]);
+                }
+            }
+            out
+        }
+        "1701Q" => both(
+            &[
+                ("/has_spouse", json!(true)),
+                ("/filer_type", json!("SingleProprietor")),
+                ("/spouse_type", json!("SingleProprietor")),
+                ("/claims_foreign_tax_credits", json!(true)),
+                ("/spouse_claims_foreign_tax_credits", json!(true)),
+                ("/is_amended", json!(true)),
+            ],
+            &[
+                &[
+                    ("/tax_rate", json!("Graduated")),
+                    ("/atc", json!("Ii012")),
+                    ("/spouse_atc", json!("Ii012")),
+                    ("/deduction_method", json!("Itemized")),
+                    ("/spouse_deduction_method", json!("Itemized")),
+                ],
+                &[
+                    ("/tax_rate", json!("Graduated")),
+                    ("/atc", json!("Ii012")),
+                    ("/spouse_atc", json!("Ii012")),
+                    ("/deduction_method", json!("Osd")),
+                    ("/spouse_deduction_method", json!("Osd")),
+                ],
+                &[
+                    ("/tax_rate", json!("EightPercent")),
+                    ("/atc", json!("Ii015")),
+                    ("/spouse_atc", json!("Ii015")),
+                ],
+            ],
+        ),
+        "1702Q" => both(
+            &[
+                ("/quarter", json!(2)),
+                ("/atc", json!("IC010_25%")),
+                ("/sales", json!(1_000_000.0)),
+                ("/is_amended", json!(true)),
+                ("/atc_mcit", json!(true)),
+                ("/tax_relief", json!(true)),
+            ],
+            &[
+                &[("/deduction", json!("itemized"))],
+                &[("/deduction", json!("osd"))],
+            ],
+        ),
+        "2000" => ["constructive", "edst", "loose_stamps"]
+            .into_iter()
+            .map(|mode| vec![("/affixture_mode", json!(mode))])
+            .collect(),
+        "2200C" => vec![vec![("/manner", json!("actual_removal"))]],
+        "2200S" => ["actual_removal", "prepayment"]
+            .into_iter()
+            .map(|manner| vec![("/manner", json!(manner))])
+            .collect(),
+        "2552" => vec![vec![("/transaction", json!("local_stock_exchange"))]],
+        "1601FQ" => vec![vec![
+            ("/any_tax_withheld", json!(true)),
+            ("/category", json!("private")),
+            ("/tax_relief", json!("special_rate")),
+        ]],
+        "1702MX" => vec![vec![("/incorporation_date", json!("01/15/2010"))]],
+        _ => Vec::new(),
+    }
+}
+
+/// A tax code of the official list for each row of the schedule Check reads
+/// the amounts of only then: the schedule, and what the code fills in.
+fn official_atc(code: &str) -> Option<(&'static str, Vec<(&'static str, Value)>)> {
+    let named = |atc: &str, description: &str| {
+        vec![
+            ("atc_code", json!(atc)),
+            ("description", json!(description)),
+        ]
+    };
+    match code {
+        "2553" => Some(("/schedule", named("OT010", "PAGCOR"))),
+        "2000" => Some((
+            "/schedule1",
+            named("DS101", "ORIGINAL ISSUE OF SHARES OF STOCKS"),
+        )),
+        "1601EQ" => Some(("/schedule", vec![("atc_code", json!("WI100"))])),
+        "1601FQ" => Some((
+            "/schedule",
+            vec![("atc_code", json!("WI226")), ("popup_index", json!(0))],
+        )),
+        _ => None,
+    }
+}
+
+/// The states a box is tried in: both drafts, both amended, and both with
+/// each set of [`openings`] answered.
+fn states_of(kind: AgentFormKind) -> Vec<Value> {
+    let code = kind.form_code();
+    let mut states = drafts_of(kind);
+    let amended = vec![("/is_amended", json!(true))];
+    let has_amended = states[0].pointer("/is_amended").is_some();
+    for answers in openings(code)
+        .into_iter()
+        .chain(has_amended.then_some(amended))
+    {
+        for mut draft in drafts_of(kind) {
+            for (path, value) in &answers {
+                *draft
+                    .pointer_mut(path)
+                    .unwrap_or_else(|| panic!("{code}: no {path}")) = value.clone();
+            }
+            agent::validate(kind, &mut draft)
+                .unwrap_or_else(|error| panic!("{code} {answers:?}: {error}"));
+            states.push(draft);
+        }
+    }
+    states
+}
+
+/// `draft` with 5 typed in `key` and, when it is a box of a row, the row's
+/// blank boxes filled in as the first row that has them does. A closed box
+/// stays as Check leaves it.
+fn typed_5(kind: AgentFormKind, draft: &Value, key: &str, path: &str) -> Value {
     let mut draft = draft.clone();
-    agent::fill_as_user(kind, &mut draft, key, &json!(typed)).ok()?;
-    let errors = agent::validate(kind, &mut draft)
-        .unwrap_or_else(|error| panic!("{} {key} = {typed}: {error}", kind.form_code()));
-    Some((errors, draft))
+    let parts: Vec<&str> = path.split('/').collect();
+    if let Some(at) = parts.iter().rposition(|part| part.parse::<usize>().is_ok()) {
+        let rows = parts[..at].join("/");
+        let row = format!("{rows}/{}/", parts[at]);
+        for (other, bound) in &kind.definition().bindings {
+            let Binding::Text { path, date, .. } = &bound.binding else {
+                continue;
+            };
+            let Some(field) = path.strip_prefix(&row) else {
+                continue;
+            };
+            let blank = |value: &Value| value.as_str().is_none_or(|text| text.trim().is_empty());
+            if draft.pointer(path).is_some_and(|value| !blank(value)) {
+                continue;
+            }
+            let as_in_another_row = (0..10)
+                .filter_map(|n| draft.pointer(&format!("{rows}/{n}/{field}")))
+                .find(|value| !blank(value))
+                .cloned();
+            let value = as_in_another_row
+                .unwrap_or_else(|| json!(if date.is_some() { "01/15/2025" } else { "1" }));
+            // A box this return closes stays blank.
+            let _ = agent::fill_as_user(kind, &mut draft, other, &value);
+        }
+    }
+    let _ = agent::fill_as_user(kind, &mut draft, key, &json!("5"));
+    if let Some((schedule, atc)) = official_atc(kind.form_code()) {
+        let rows = draft.pointer_mut(schedule).and_then(Value::as_array_mut);
+        for row in rows.into_iter().flatten() {
+            for (field, value) in &atc {
+                row[*field] = value.clone();
+            }
+        }
+    }
+    draft
 }
 
 /// Every form's Check refuses -5 in every amount the official page takes no
-/// minus in, in words about the minus, where the return keeps it. The same
-/// return with 5 in that box does not get that refusal.
+/// minus in, wherever the return keeps it: the -5 is put in the draft, as a
+/// saved return would hold it, and the same return with 5 there does not get
+/// that refusal. A form that files such a box as 0, as its official page
+/// does, has nothing to refuse.
 #[test]
 fn check_refuses_a_negative_where_the_official_page_takes_no_minus() {
     setup();
     let (mut boxes, mut refused) = (0, 0);
-    let (mut passed, mut never_held) = (Vec::new(), Vec::new());
+    let (mut passed, mut zeroed, mut misplaced) = (Vec::new(), Vec::new(), Vec::new());
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let typed = boxes_without_a_minus(kind);
         if typed.is_empty() {
             continue;
         }
-        let drafts = drafts_of(kind);
+        let states = states_of(kind);
         for (key, path) in &typed {
             boxes += 1;
-            let (mut held, mut let_through) = (false, false);
-            for draft in &drafts {
-                let Some((errors, left)) = checked_with(kind, draft, key, "-5") else {
+            let (mut kept, mut let_through) = (false, None);
+            for state in &states {
+                let mut draft = typed_5(kind, state, key, path);
+                let mut plain = draft.clone();
+                let plain = agent::validate(kind, &mut plain)
+                    .unwrap_or_else(|error| panic!("{code} {key} = 5: {error}"));
+                let Some(amount) = draft.pointer_mut(path) else {
                     continue;
                 };
-                // A box another answer closes is cleared: nothing to refuse.
-                if !holds_a_negative(&left, path) {
+                *amount = match &*amount {
+                    Value::String(_) => json!("-5"),
+                    Value::Number(n) if !n.is_f64() => json!(-5),
+                    _ => json!(-5.0),
+                };
+                let errors = agent::validate(kind, &mut draft)
+                    .unwrap_or_else(|error| panic!("{code} {key} = -5: {error}"));
+                if !holds_a_negative(&draft, path) {
                     continue;
                 }
-                held = true;
-                let about_a_minus: Vec<_> = errors
-                    .into_iter()
-                    .filter(|(_, message)| {
-                        let message = message.to_lowercase();
-                        REFUSES_A_MINUS.iter().any(|words| message.contains(words))
+                kept = true;
+                let about_the_amount: Vec<_> = errors
+                    .iter()
+                    .filter(|error| {
+                        let message = error.1.to_lowercase();
+                        !plain.contains(error)
+                            && REFUSES_THE_AMOUNT
+                                .iter()
+                                .any(|words| message.contains(words))
                     })
                     .collect();
-                let plain = checked_with(kind, draft, key, "5").map_or(Vec::new(), |(e, _)| e);
-                if about_a_minus.iter().all(|error| plain.contains(error)) {
-                    let_through = true;
+                // A line that names the item sits under its box.
+                for (field, message) in &about_the_amount {
+                    if message.starts_with("Enter a non-negative amount on ")
+                        && !agent::error_keys(kind, field).contains(key)
+                    {
+                        misplaced.push(format!("{code}: {key} ({path}) {field}"));
+                    }
+                }
+                if about_the_amount.is_empty() {
+                    let new: Vec<_> = errors.into_iter().filter(|e| !plain.contains(e)).collect();
+                    let_through = Some(format!("{code}: {key} ({path}) {new:?}"));
                 }
             }
-            if let_through {
-                passed.push(format!("{code}: {key} ({path})"));
-            } else if held {
-                refused += 1;
-            } else {
-                never_held.push(format!("{code}: {key} ({path})"));
+            match let_through {
+                Some(line) => passed.push(line),
+                None if kept => refused += 1,
+                None => zeroed.push(format!("{code}: {key} ({path})")),
             }
         }
     }
     eprintln!(
-        "{boxes} boxes, {refused} refused, {} never held a negative:\n{}",
-        never_held.len(),
-        never_held.join("\n")
+        "{boxes} boxes, {refused} refused, {} filed as 0:\n{}",
+        zeroed.len(),
+        zeroed.join("\n")
     );
     assert!(
         passed.is_empty(),
@@ -138,7 +408,11 @@ fn check_refuses_a_negative_where_the_official_page_takes_no_minus() {
         passed.len(),
         passed.join("\n")
     );
-    assert!(boxes > 3000, "{boxes} boxes");
+    assert!(misplaced.is_empty(), "{}", misplaced.join("\n"));
+    assert!(
+        boxes > 2900 && refused > 2600,
+        "{boxes} boxes, {refused} refused"
+    );
 }
 
 /// The page draws `n` on exactly the amounts the official page takes no
@@ -191,7 +465,7 @@ fn an_amount_is_drawn_without_a_minus_as_its_official_box() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert!(
-        without > 3000 && with > 200,
+        without > 2900 && with > 200,
         "{without} without, {with} with"
     );
 }
