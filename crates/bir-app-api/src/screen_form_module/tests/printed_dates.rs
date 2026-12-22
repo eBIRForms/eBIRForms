@@ -36,7 +36,6 @@ const NOT_REACHED: &[(&str, usize)] = &[
     ("2550Q txtDate#To#", 10),
     ("2550Q txtDateCovered#", 10),
     ("2550Q txtDateCovered#To#", 10),
-    ("2550Q txtDatePurchase#", 10),
     ("2552 frm#:txtPg#Pt#Sch#Date#", 8),
     ("2552 frm#:txtPg#Pt#Sch#_#Col#", 24),
 ];
