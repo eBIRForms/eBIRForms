@@ -125,9 +125,13 @@ fn the_corporate_returns_name_and_address_are_one_locked_box() {
     }
 }
 
-/// What the native print puts in `cells`, in their order, and what its added
-/// pages print, spaces aside.
-fn on_paper(slug: &str, fields: &BTreeMap<String, String>, cells: &[String]) -> (String, String) {
+/// What the native print puts in `cells`, in their order, what each other box
+/// of its pages prints, and what its added pages print, spaces aside.
+fn on_paper(
+    slug: &str,
+    fields: &BTreeMap<String, String>,
+    cells: &[String],
+) -> (String, Vec<String>, String) {
     let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
     let filled = bir_sheet::fill_sheet(&sheet, fields).expect("prints");
     let runs = |cell: &bir_sheet::FilledCell| -> String {
@@ -145,6 +149,14 @@ fn on_paper(slug: &str, fields: &BTreeMap<String, String>, cells: &[String]) -> 
         })
         .map(runs)
         .collect();
+    let others = filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .filter(|cell| !cells.contains(&cell.cell.id))
+        .map(|cell| squeezed(&runs(cell)))
+        .collect();
     let added: String = filled
         .papers
         .iter()
@@ -154,13 +166,15 @@ fn on_paper(slug: &str, fields: &BTreeMap<String, String>, cells: &[String]) -> 
             captions.chain(strip.cells.iter().map(runs))
         })
         .collect();
-    (squeezed(&lines), squeezed(&added))
+    (squeezed(&lines), others, squeezed(&added))
 }
 
 /// A name or address of the profile longer than the paper's lines is filed
 /// under BIR's keys, 100 letters a line on 1702RT and whole on line 1 of
 /// 1702MX as BIR's page loads it, and the check takes it. The paper prints
-/// every letter once: in the lines, or whole on the additional sheet.
+/// every letter: whole over the lines, or on the additional sheet. A smaller
+/// box that repeats it on a later page prints it whole too, or ends in "..."
+/// with the whole text on the additional sheet; no box cuts it unsaid.
 #[test]
 fn a_long_name_or_address_is_filed_and_printed_whole() {
     setup();
@@ -204,12 +218,29 @@ fn a_long_name_or_address_is_filed_and_printed_whole() {
             };
             assert_eq!(filed, expected, "{case}");
             let (fields, _, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
-            let (printed, added) = on_paper(slug, &fields, &cells);
+            let (printed, others, added) = on_paper(slug, &fields, &cells);
             let whole = squeezed(&text);
+            let repeats: Vec<&String> = others
+                .iter()
+                .filter(|other| other.starts_with(&whole[..12]))
+                .collect();
+            for repeat in &repeats {
+                assert!(
+                    **repeat == whole || repeat.ends_with("..."),
+                    "{case}: a later page cuts it to {repeat}"
+                );
+            }
+            let shortened = printed != whole || repeats.iter().any(|repeat| **repeat != whole);
             let on_added = added.matches(&whole).count();
-            assert!(
-                (printed == whole && on_added == 0) || (printed != whole && on_added == 1),
-                "{case}: the lines print {printed}, the added pages {added}"
+            println!(
+                "{case}: over the lines {}, repeated on later pages {}, in full on the added pages {on_added}",
+                if printed == whole { "whole" } else { "shortened" },
+                repeats.len(),
+            );
+            assert_eq!(
+                on_added > 0,
+                shortened,
+                "{case}: the lines print {printed}, later pages {repeats:?}, the added pages {added}"
             );
         }
     }
@@ -239,7 +270,7 @@ fn a_long_1601c_address_is_filed_and_printed_whole() {
         slug,
         &["derived:address_line1", "derived:line:address_line2"].map(str::to_string),
     );
-    let (printed, added) = on_paper(slug, &fields, &cells);
+    let (printed, _, added) = on_paper(slug, &fields, &cells);
     let whole = squeezed(&text);
     let on_added = added.matches(&whole).count();
     assert!(
