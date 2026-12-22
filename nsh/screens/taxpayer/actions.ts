@@ -203,7 +203,7 @@ export async function exportProfile(pin: string | null): Promise<void> {
     if (r.kind === "exported") {
       const path = r.path;
       const fileName = path?.split(/[\\/]/).pop();
-      const action = path && platform.desktop && !path.startsWith("Downloads/eBIRForms/")
+      const action = path && platform.desktop && !path.startsWith("Downloads/Buwiz Forms/")
         ? {
             label: "Open folder",
             onPress: () => {
@@ -215,7 +215,7 @@ export async function exportProfile(pin: string | null): Promise<void> {
             },
           }
         : undefined;
-      toast(path?.startsWith("Downloads/eBIRForms/") ? `Saved to ${path}` : `Saved ${fileName ?? "the profile archive"}.`, "circle-check", action);
+      toast(path?.startsWith("Downloads/Buwiz Forms/") ? `Saved to ${path}` : `Saved ${fileName ?? "the profile archive"}.`, "circle-check", action);
     }
   } catch (e) {
     fail(e);

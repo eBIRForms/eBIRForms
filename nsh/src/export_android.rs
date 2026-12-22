@@ -103,7 +103,7 @@ fn publish(
         let values = java(env.new_object("android/content/ContentValues", "()V", &[]))?;
         text(env, &values, "_display_name", name)?;
         text(env, &values, "mime_type", "application/zip")?;
-        text(env, &values, "relative_path", "Download/eBIRForms")?;
+        text(env, &values, "relative_path", "Download/Buwiz Forms")?;
         pending(env, &values, 1)?;
         let collection = java(env.get_static_field(
             "android/provider/MediaStore$Downloads",
