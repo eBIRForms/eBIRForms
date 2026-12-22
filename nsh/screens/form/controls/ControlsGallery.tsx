@@ -36,7 +36,7 @@ function Row(props: { log: Reports; field: SchemaField; hint?: string; title?: s
     <FieldRow label={props.title ?? props.field.l} hint={props.hint} narrow={narrowNow}>
       {props.children}
       <Text variant="cap" tone="fg3" class="mt-1">
-        {`${props.field.k} edit: ${props.log.edits()[props.field.k] ?? ""} | blur: ${props.log.blurs()[props.field.k] ?? 0} | focus: ${props.log.focuses()[props.field.k] ?? 0}`}
+        {`${props.field.k} edit: ${props.log.edits()[props.field.k] ?? ""} | blur: ${props.log.blurs()[props.field.k] ?? 0} | focus: ${props.log.focuses()[props.field.k] ?? 0} | picked: ${props.log.picks()[props.field.k] ?? 0}`}
       </Text>
     </FieldRow>
   );

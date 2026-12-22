@@ -74,6 +74,8 @@ export interface TextFieldProps {
   returnKeyType?: "default" | "done" | "go" | "next" | "search" | "send";
   onFocus?: () => void;
   onBlur?: () => void;
+  /** The box was pressed or its text edited (a paste too), whether or not it had the keyboard already (it reports no new focus then). */
+  onPicked?: () => void;
   onSubmit?: () => void;
   /** The caret or selection moved (UTF-16 units). */
   onSelectionChange?: (e: { start: number; end: number }) => void;
@@ -96,6 +98,7 @@ export function TextField(props: TextFieldProps) {
         <Text variant={props.large ? "body" : "meta"} tone="fg2">{props.label}</Text>
       </If>
       <View
+        onTouchStart={props.onPicked ? () => props.onPicked?.() : undefined}
         class={cx(
           "flex-row items-center gap-1.5",
           props.bare
@@ -123,7 +126,11 @@ export function TextField(props: TextFieldProps) {
           ref={(r: InputRef) => props.inputRef?.(r)}
           testID={props.testID}
           value={props.value}
-          onChange={(e) => props.onChange(e.value)}
+          onChange={(e) => {
+            // A paste, a cut or an undo from the menu presses no key: the edit itself is the pick.
+            props.onPicked?.();
+            props.onChange(e.value);
+          }}
           placeholder={props.placeholder}
           readonly={props.locked}
           disabled={props.disabled}
@@ -142,7 +149,14 @@ export function TextField(props: TextFieldProps) {
           onBlur={() => props.onBlur?.()}
           onSubmit={() => props.onSubmit?.()}
           onSelectionChange={props.onSelectionChange}
-          onKeyPress={props.onKeyPress}
+          onKeyPress={
+            props.onPicked
+              ? (e) => {
+                  props.onPicked?.();
+                  props.onKeyPress?.(e);
+                }
+              : props.onKeyPress
+          }
           class={cx(
             "h-full min-w-0 flex-1 bg-transparent caret-accent-blue placeholder:text-subtle-foreground selection:bg-accent-blue-soft",
             props.bare || props.large ? "text-emph font-normal" : "text-body",
@@ -599,6 +613,7 @@ function MaskedField(props: MaskedProps) {
       autoFocus={props.field.autoFocus}
       returnKeyType={props.field.returnKeyType}
       onSubmit={props.field.onSubmit}
+      onPicked={props.field.onPicked}
       testID={props.field.testID}
       onSelectionChange={(e) => {
         if (RECOMPUTE_RESELECT && armWindowsReselect && !windowsReselectDone) {
@@ -988,6 +1003,7 @@ export function DateField(props: DateFieldProps) {
       autoFocus={props.autoFocus}
       returnKeyType={props.returnKeyType}
       onSubmit={props.onSubmit}
+      onPicked={props.onPicked}
       inputRef={(r) => {
         box = r;
         props.inputRef?.({

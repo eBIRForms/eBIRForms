@@ -1,8 +1,8 @@
 // One preview page drawn natively from bir-sheet `PageOps`: committed sheet data laid out by Rust,
 // painted with a canvas instead of a web view or an HTML-derived raster.
-import { Canvas, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, cleanup, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
-import { focusPreviewTarget, guideFocusFor, guidesCell, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
+import { focusPreviewTarget, guideFocusFor, guidesCell, notePreviewClick, resolvePreviewCell, type GuideFocus, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { Text } from "../../ui";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
@@ -613,6 +613,8 @@ export interface HoveredHighlight {
   groupId: string;
   target: PreviewTarget;
   rects: HoverRect[];
+  /** The printed cells the rectangles stand for. */
+  cells: SheetCell[];
 }
 
 /** The cell of `page` under the paper point, or null: the smallest box wins where cells overlap. */
@@ -644,18 +646,18 @@ export function computeHit(
   if (!hit) return null;
   const toDisplay = (c: SheetCell): HoverRect => ({ key: c.id, x: c.x * scale, y: c.y * scale, w: c.w * scale, h: c.h * scale });
   const target = hit.target;
-  if (target.mode === "single") return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)] };
+  if (target.mode === "single") return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)], cells: [hit.cell] };
   const group = (page.cells ?? []).filter((cell) => resolvePreviewCell(previewKey, cell.id, cell.writerKey)?.groupId === target.groupId);
   const cells = group.length > 0 ? group : [hit.cell];
   if (target.mode === "multi") {
-    return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
+    return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })), cells };
   }
   const others = (page.cells ?? []).filter((cell) => !cells.includes(cell));
   const rects = guidePlaces(cells, others).map((place, idx) => {
     const box = boundsOf(place.map(toDisplay));
     return { key: idx === 0 ? `${target.groupId}-union` : `${target.groupId}-union-${idx}`, ...box };
   });
-  return { groupId: target.groupId, target, rects };
+  return { groupId: target.groupId, target, rects, cells };
 }
 
 /** The smallest rectangle round `rects`. */
@@ -736,6 +738,101 @@ export function guidedRects(page: SheetOpsPage, size: { width: number; height: n
 }
 
 /**
+ * The box the preview's user clicked last, one per preview (by its key) across every page of it: a click on any box, a
+ * locked or computed one too, outlines it alone, and a click on empty paper outlines nothing. `owner` is the page
+ * (SheetCanvas) the box is on. `seq` is the form page's focus (GuideFocus.seq) when the click came, and `rowId` the
+ * row the click reveals on the form page (null for a box with a note, empty paper, or a page that took no reveal).
+ * The focus the reveal puts in that row (GuideFocus.reveal) is the click's own (`ownSeq`): the clicked field, or for a
+ * locked box the row's first open box. Any other focus is the filer's, a field of that row included when the reveal
+ * focused no field (an empty schedule row's Add row) or was stopped, and the form page leads from then on: the box is
+ * dropped for good and the focused field is outlined again (guidedRects), the field focused before the click included.
+ */
+interface CurrentBox {
+  owner: object;
+  hit: HoveredHighlight | null;
+  seq: number | null;
+  rowId: string | null;
+  ownSeq: number | null;
+  dropped: boolean;
+}
+
+const currentBoxes = signal<ReadonlyMap<string, CurrentBox>>(new Map());
+
+function withBox(previewKey: string, box: CurrentBox | null): void {
+  const next = new Map(currentBoxes());
+  if (box) next.set(previewKey, box);
+  else next.delete(previewKey);
+  currentBoxes.set(next);
+}
+
+/**
+ * The current box of the preview of `previewKey` while the form page has not taken the lead since the click, or null.
+ * Reading it notes what the form page's focus did since (the click's own reveal, or the filer's focus that ends it).
+ */
+function liveBox(previewKey: string): CurrentBox | null {
+  const box = currentBoxes().get(previewKey);
+  if (!box || box.dropped) return null;
+  const focus = guideFocusFor(previewKey);
+  if (focus === null || focus.seq === box.seq || focus.seq === box.ownSeq) return box;
+  if (box.ownSeq === null && box.rowId !== null && focus.reveal === true && focus.row === box.rowId) {
+    box.ownSeq = focus.seq;
+    return box;
+  }
+  box.dropped = true;
+  return null;
+}
+
+/**
+ * A press on the page `owner` draws, at `hit` (null on empty paper). The pressed box becomes the preview's one current
+ * box, and every other outline on every page goes. A box an editor field shows leads to its field; a box with a note
+ * leaves the form as it is. The box is in place before the form page hears of the click, so the focus the click
+ * causes is known as the click's own however soon it comes.
+ */
+export function pressPreviewBox(previewKey: string, owner: object, hit: HoveredHighlight | null): void {
+  const reveals = hit !== null && hit.target.note === undefined;
+  const box: CurrentBox = { owner, hit, seq: guideFocusFor(previewKey)?.seq ?? null, rowId: reveals ? hit.target.rowId : null, ownSeq: null, dropped: false };
+  withBox(previewKey, box);
+  notePreviewClick(previewKey);
+  if (reveals && !focusPreviewTarget(previewKey, hit.target)) box.rowId = null;
+}
+
+/** The current box when it is on `owner`'s page, or null: it is on another page, the paper was clicked, or the form leads. */
+export function currentPreviewBox(previewKey: string, owner: object): HoveredHighlight | null {
+  const box = liveBox(previewKey);
+  return box && box.owner === owner ? box.hit : null;
+}
+
+/** Whether the field the form page focused is outlined on the preview (guidedRects): no click on the preview leads. */
+export function formGuideShown(previewKey: string): boolean {
+  return guideFocusFor(previewKey) !== null && liveBox(previewKey) === null;
+}
+
+/**
+ * Whether `focus` is one a click on the preview of `previewKey` caused (its reveal of the clicked row): the preview
+ * stays where the click was, and does not scroll to the field's first printed box.
+ */
+export function focusFromPress(previewKey: string, focus: GuideFocus): boolean {
+  const box = liveBox(previewKey);
+  return box !== null && box.ownSeq === focus.seq;
+}
+
+/** Whether the box clicked last on the preview of `previewKey` is on another page than `owner`'s (or the paper there was clicked). */
+export function pressedElsewhere(previewKey: string, owner: object): boolean {
+  const box = liveBox(previewKey);
+  return box !== null && box.owner !== owner;
+}
+
+/** Forgets the current box of the preview of `previewKey` once the form page has taken the lead. */
+export function settlePreviewBox(previewKey: string): void {
+  if (currentBoxes().has(previewKey) && liveBox(previewKey) === null) withBox(previewKey, null);
+}
+
+/** Lets go of the current box when it is on `owner`'s page (the page is no longer interactive, or it has gone). */
+export function releasePreviewBox(owner: object): void {
+  for (const [key, box] of currentBoxes()) if (box.owner === owner) withBox(key, null);
+}
+
+/**
  * Device pixels per point for a canvas in a window of its own (the print preview): that window's scale, which follows it
  * to a screen of another density; `pixelRatio()` (the main window's screen) where the window reports none (off the
  * desktops, before it shows).
@@ -768,19 +865,38 @@ export function SheetCanvas(props: {
   interactive?: () => boolean;
 }) {
   const hovered = signal<HoveredHighlight | null>(null);
-  // The box pressed last: it stays outlined when the press moves focus to the form window (the pointer leaves this one),
-  // until the pointer is over another box.
-  const pressed = signal<HoveredHighlight | null>(null);
-  const shown = (): HoveredHighlight | null => hovered() ?? pressed();
+  // This page, as the owner of the preview's current box (pressPreviewBox): the box clicked last on any page.
+  const owner = {};
+  const current = (): HoveredHighlight | null => (props.previewKey ? currentPreviewBox(props.previewKey, owner) : null);
+  // The hovered box only adds its light fill, over any box but the current one, which shows it already.
+  const hoverFill = (): HoveredHighlight | null => {
+    const h = hovered();
+    return h && h.groupId !== current()?.groupId ? h : null;
+  };
   effect(() => {
     if (!props.interactive?.()) {
       if (hovered() !== null) hovered.set(null);
-      if (pressed() !== null) pressed.set(null);
+      releasePreviewBox(owner);
     }
   });
-  // The field the form page focused: its boxes on this page stay outlined while Form guide is on.
+  // A page that goes (the preview closes, or the pages are made again for another page count) takes its box along.
+  cleanup(() => releasePreviewBox(owner));
+  // A press on another page ends this page's hover too: the pointer may have left it with no leave event (the form
+  // window came forward, or a touch).
+  effect(() => {
+    if (props.previewKey && pressedElsewhere(props.previewKey, owner)) hovered.set(null);
+  });
+  // Once the form page leads, the clicked box is gone for good, and so is the hover: the filer is on the form page, and
+  // the pointer may have left this page with no leave event. The next move over a box shows its fill again.
+  effect(() => {
+    if (!props.previewKey) return;
+    settlePreviewBox(props.previewKey);
+    if (formGuideShown(props.previewKey)) hovered.set(null);
+  });
+  // The field the form page focused: its boxes on this page stay outlined while Form guide is on, until a click on the
+  // preview makes another box the current one.
   const guided = (): HoverRect[] => {
-    if (!props.interactive?.() || !props.previewKey || !guideFocusFor(props.previewKey)) return [];
+    if (!props.interactive?.() || !props.previewKey || !formGuideShown(props.previewKey)) return [];
     return guidedRects(props.page(), { width: props.width, height: props.height }, props.previewKey);
   };
   const hitAt = (pos: { x: number; y: number }): HoveredHighlight | null => {
@@ -794,21 +910,17 @@ export function SheetCanvas(props: {
     }
     const hit = hitAt(e.position);
     if ((hit?.groupId ?? null) !== (hovered()?.groupId ?? null)) hovered.set(hit);
-    if (hit && pressed() !== null && hit.groupId !== pressed()!.groupId) pressed.set(null);
   };
   const press = (e: PressEvent) => {
     if (!props.interactive?.() || !props.previewKey) return;
     const hit = hitAt(e.position);
-    // The pressed box stays outlined (a touch screen has no hover); a box no editor field shows keeps its note up and
-    // leaves the form as it is, any other leads to its field.
     hovered.set(hit);
-    pressed.set(hit);
-    if (hit && hit.target.note === undefined) focusPreviewTarget(props.previewKey, hit.target);
+    pressPreviewBox(props.previewKey, owner, hit);
   };
   // Where a hovered box's note sits: under its box, kept inside the page.
   const NOTE_W = 260;
   const noteAt = (): { text: string; x: number; y: number } | null => {
-    const h = shown();
+    const h = hovered() ?? current();
     const r = h?.rects[0];
     if (!h?.target.note || !r) return null;
     const x = Math.max(0, Math.min(r.x, props.width - NOTE_W));
@@ -840,26 +952,39 @@ export function SheetCanvas(props: {
           </Each>
         </View>
       </If>
-      <If when={shown() !== null}>
-        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
-          <Each of={shown()?.rects ?? []} key={(r) => r.key}>
+      <If when={current() !== null}>
+        <View testID="print-hover-box" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+          <Each of={current()?.rects ?? []} key={(r) => r.key}>
             {(r) => (
               <View
-                testID="print-hover-box"
                 class="rounded-[3px] border-2 border-accent-blue bg-accent-blue/15"
                 style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
               />
             )}
           </Each>
-          <If when={noteAt() !== null}>
-            <View
-              testID="print-hover-note"
-              class="max-w-64 rounded-(--radius-ctl) border border-border bg-raised px-2 py-1 shadow-md"
-              style={{ position: "absolute", left: noteAt()?.x ?? 0, top: noteAt()?.y ?? 0, maxWidth: NOTE_W, pointerEvents: "none" }}
-            >
-              <Text variant="meta">{noteAt()?.text ?? ""}</Text>
-            </View>
-          </If>
+        </View>
+      </If>
+      <If when={hoverFill() !== null}>
+        <View testID="print-hover-fill" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+          <Each of={hoverFill()?.rects ?? []} key={(r) => r.key}>
+            {(r) => (
+              <View
+                class="rounded-[3px] bg-accent-blue/15"
+                style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
+              />
+            )}
+          </Each>
+        </View>
+      </If>
+      <If when={noteAt() !== null}>
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+          <View
+            testID="print-hover-note"
+            class="max-w-64 rounded-(--radius-ctl) border border-border bg-raised px-2 py-1 shadow-md"
+            style={{ position: "absolute", left: noteAt()?.x ?? 0, top: noteAt()?.y ?? 0, maxWidth: NOTE_W, pointerEvents: "none" }}
+          >
+            <Text variant="meta">{noteAt()?.text ?? ""}</Text>
+          </View>
         </View>
       </If>
     </View>

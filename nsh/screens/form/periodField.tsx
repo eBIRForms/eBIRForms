@@ -117,6 +117,7 @@ export function PeriodField(props: PeriodFieldProps) {
               if (m >= 1 && m <= 12) s.pickPeriodMonth(period, m);
             }}
             onFocus={() => s.focus(key)}
+            onPicked={() => s.picked(key)}
             onBlur={() => s.blur(key)}
             testID={`fp-${key}`}
           />
@@ -156,6 +157,7 @@ export function PeriodField(props: PeriodFieldProps) {
               if (p) text.set(`${String(p.m).padStart(2, "0")}/${p.yDigits <= 2 ? 2000 + p.y : p.y}`);
               s.focus(key);
             }}
+            onPicked={() => s.picked(key)}
             onBlur={() => {
               focused.set(false);
               const l = longPeriod(text());
@@ -219,6 +221,7 @@ function RangeEndControl(props: { s: FormSession; end: RangeEnd; label: string; 
       onChange={(t) => s.edit(key, t)}
       commitOnBlur
       onFocus={() => s.focus(key)}
+      onPicked={() => s.picked(key)}
       onBlur={() => s.blur(key)}
       onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
       inputRef={(ref) => s.registerFocus(key, () => ref.focus())}
@@ -259,6 +262,7 @@ function RangeOneDate(props: { s: FormSession; date: OneDate; label: string; nar
       onChange={(t) => s.edit(key, t)}
       commitOnBlur
       onFocus={() => s.focus(key)}
+      onPicked={() => s.picked(key)}
       onBlur={() => s.blur(key)}
       onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
       inputRef={(ref) => s.registerFocus(key, () => ref.focus())}
