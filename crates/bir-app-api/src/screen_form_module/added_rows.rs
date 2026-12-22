@@ -23,10 +23,12 @@
 //! full, so its Add row opens the row after it. The upload writes the
 //! continuation rows only once there are more rows than the printed table
 //! holds; until then the printed row's boxes are what the mirror shows.
+//! An item that takes added rows ([`PrintedLine`]) is the same with one
+//! printed line: row 1 shows the line until a second row joins it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bir_core::forms::agent::{self, AgentFormKind};
+use bir_core::forms::agent::{self, AgentFormKind, Binding};
 use serde_json::{Map, Value, json};
 
 use super::{schema_entry, values_json};
@@ -165,6 +167,13 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
             }
         }
     }
+    for line in lines(kind).filter(|line| line.is_row_1(draft)) {
+        for (cell, printed) in line.printed_boxes(kind) {
+            if let Some(shown) = map.get(&printed).cloned() {
+                map.insert(line.row_box(line.cells[cell].2, 0), shown);
+            }
+        }
+    }
 }
 
 /// The boxes the form fills itself on this draft, so a write never changes
@@ -183,6 +192,9 @@ fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
                 filled.insert(more);
             }
         }
+    }
+    for line in lines(kind).filter(|line| line.is_row_1(draft)) {
+        filled.extend(line.cells.iter().map(|(_, _, key)| line.row_box(key, 0)));
     }
     filled
 }
@@ -443,8 +455,14 @@ pub(super) fn refused(
 /// row it reads there now: every typed box of the row reads the same, and as
 /// many rows read so as did before. A row the form fills itself (a mirror, a
 /// printed row reading OTHERS) counts on neither side, so a row shown twice
-/// never stands in for one that went.
-pub(super) fn moved(kind: AgentFormKind, before: &Value, after: &Value) -> BTreeSet<String> {
+/// never stands in for one that went; nor does a row `edits` typed. An item's
+/// printed line that is its row 1 now is there too.
+pub(super) fn moved(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+) -> BTreeSet<String> {
     let (Ok(was), Ok(now)) = (values_json(kind, before), values_json(kind, after)) else {
         return BTreeSet::new();
     };
@@ -466,9 +484,26 @@ pub(super) fn moved(kind: AgentFormKind, before: &Value, after: &Value) -> BTree
             }
         }
     }
+    // What the fill typed is new, wherever its table sorts it.
+    let mut typed = was.clone();
+    if let Some(boxes) = typed.as_object_mut() {
+        boxes.extend(edits.clone());
+    }
+    for table in &tables {
+        for (r, keys) in table.rows.iter().enumerate() {
+            if keys.iter().any(|key| edits.contains_key(key))
+                && let Some(cells) = table.holds(r, &typed)
+                && table.holds(r, &was).as_ref() != Some(&cells)
+                && let Some(count) = kept.get_mut(&(table.shape(), cells))
+            {
+                *count = count.saturating_sub(1);
+            }
+        }
+    }
     held.into_iter()
         .filter(|(row, rows)| kept.get(row).copied().unwrap_or_default() >= rows.len())
         .flat_map(|(_, rows)| rows.into_iter().flatten().cloned())
+        .chain(lines_kept(kind, before, after))
         .collect()
 }
 
@@ -489,104 +524,589 @@ pub(super) fn refilled(kind: AgentFormKind, before: &Value, after: &Value) -> BT
         .collect()
 }
 
-/// An item's printed line that takes added rows and then reads them: a
-/// description and amounts the filer can type while it has none.
+/// An item's printed line and its added rows, which are one list on the
+/// official page: "(Add more...)" opens with the line as row 1, two or more
+/// rows make the line read them (OTHERS or VARIOUS with their total), and a
+/// single row left is the line again.
 struct PrintedLine {
     form: &'static str,
     item: &'static str,
     /// The draft array of its added rows.
     rows: &'static str,
-    /// How many added rows it takes for the line to read them.
-    reads_from: usize,
-    description: &'static str,
-    amounts: &'static [&'static str],
+    /// Each draft field of the line, with the row's field and box (`{n}` the
+    /// row's number) that hold the same.
+    cells: &'static [(&'static str, &'static str, &'static str)],
+    /// The number the first row's boxes carry.
+    first: usize,
+    /// Whether one row is stored as the line. 2550Q keeps it as a row too:
+    /// its upload writes the pop-up's boxes from one row on.
+    one_is_the_line: bool,
 }
 
-const PRINTED_LINES: [PrintedLine; 6] = [
+const fn rt_line(
+    item: &'static str,
+    rows: &'static str,
+    cells: &'static [(&'static str, &'static str, &'static str)],
+) -> PrintedLine {
+    PrintedLine {
+        form: "1702RT",
+        item,
+        rows,
+        cells,
+        first: 1,
+        one_is_the_line: true,
+    }
+}
+
+const fn q_line(
+    item: &'static str,
+    rows: &'static str,
+    cells: &'static [(&'static str, &'static str, &'static str)],
+) -> PrintedLine {
+    PrintedLine {
+        form: "2550Q",
+        item,
+        rows,
+        cells,
+        first: 0,
+        one_is_the_line: false,
+    }
+}
+
+const PRINTED_LINES: [PrintedLine; 13] = [
     PrintedLine {
         form: "1701A",
         item: "42",
-        rows: "other_income_more",
-        reads_from: 2,
-        description: "/other_income_42_description",
-        amounts: &[
-            "/taxpayer/other_income_42",
-            "/spouse_column/other_income_42",
+        rows: "/other_income_more",
+        cells: &[
+            (
+                "/other_income_42_description",
+                "/description",
+                "frm1701A:txtmodalPartIVADesc_{n}C1",
+            ),
+            (
+                "/taxpayer/other_income_42",
+                "/taxpayer",
+                "frm1701A:txtmodalPartIVA_{n}C2",
+            ),
+            (
+                "/spouse_column/other_income_42",
+                "/spouse",
+                "frm1701A:txtmodalPartIVA_{n}C3",
+            ),
         ],
+        first: 1,
+        one_is_the_line: true,
     },
     PrintedLine {
         form: "1701A",
         item: "51",
-        rows: "eight_other_income_more",
-        reads_from: 2,
-        description: "/eight_other_income_51_description",
-        amounts: &[
-            "/taxpayer/eight_other_income_51",
-            "/spouse_column/eight_other_income_51",
+        rows: "/eight_other_income_more",
+        cells: &[
+            (
+                "/eight_other_income_51_description",
+                "/description",
+                "frm1701A:txtmodalPartIVBDesc_{n}C1",
+            ),
+            (
+                "/taxpayer/eight_other_income_51",
+                "/taxpayer",
+                "frm1701A:txtmodalPartIVB_{n}C2",
+            ),
+            (
+                "/spouse_column/eight_other_income_51",
+                "/spouse",
+                "frm1701A:txtmodalPartIVB_{n}C3",
+            ),
         ],
+        first: 1,
+        one_is_the_line: true,
     },
     PrintedLine {
-        form: "2550Q",
-        item: "19",
-        rows: "item_19_additional_rows",
-        reads_from: 1,
-        description: "/part_ii/item_19_description",
-        amounts: &["/part_ii/item_19_other_credit_or_payment"],
+        form: "1702MX",
+        item: "4",
+        rows: "/schedule_6/more_rows",
+        cells: &[
+            (
+                "/schedule_6/rows/3/description",
+                "/description",
+                "frm1702MX:txtPg6Sc6_{n}Col1",
+            ),
+            (
+                "/schedule_6/rows/3/legal_basis",
+                "/legal_basis",
+                "frm1702MX:txtPg6Sc6_{n}Col2",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/exempt",
+                "/amounts/exempt",
+                "frm1702MX:txtPg6Sc6_{n}Col3",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/special",
+                "/amounts/special",
+                "frm1702MX:txtPg6Sc6_{n}Col4",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/regular",
+                "/amounts/regular",
+                "frm1702MX:txtPg6Sc6_{n}Col5",
+            ),
+            (
+                "/schedule_6/rows/3/amounts/total",
+                "/amounts/total",
+                "frm1702MX:txtPg6Sc6_{n}Col6",
+            ),
+        ],
+        first: 1,
+        one_is_the_line: true,
     },
-    PrintedLine {
-        form: "2550Q",
-        item: "42",
-        rows: "item_42_additional_rows",
-        reads_from: 1,
-        description: "/part_iv/item_42_description",
-        amounts: &["/part_iv/item_42b_other_input_tax"],
-    },
-    PrintedLine {
-        form: "2550Q",
-        item: "47",
-        rows: "item_47_additional_rows",
-        reads_from: 1,
-        description: "/part_iv/item_47_description",
-        amounts: &["/part_iv/item_47a_other_purchases"],
-    },
-    PrintedLine {
-        form: "2550Q",
-        item: "56",
-        rows: "item_56_additional_rows",
-        reads_from: 1,
-        description: "/part_iv/item_56_description",
-        amounts: &["/part_iv/item_56b_other_deduction"],
-    },
+    rt_line(
+        "54",
+        "/more_rows/item_54",
+        &[
+            (
+                "/part_iv/tax_credits/item_54_other/description",
+                "/description",
+                "frm1702RT:txtPg2Pt4I54.{n}C1",
+            ),
+            (
+                "/part_iv/tax_credits/item_54_other/amount",
+                "/amount",
+                "frm1702RT:txtPg2Pt4I54.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "17i",
+        "/more_rows/schedule_1_item_17i",
+        &[
+            (
+                "/schedule_1/other/5/description",
+                "/description",
+                "frm1702RT:txtPg3Sc1I17i.{n}C1",
+            ),
+            (
+                "/schedule_1/other/5/amount",
+                "/amount",
+                "frm1702RT:txtPg3Sc1I17i.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "4",
+        "/more_rows/schedule_2_item_4",
+        &[
+            (
+                "/schedule_2/rows/3/description",
+                "/description",
+                "frm1702RT:txtPg3Sc2I4.{n}C1",
+            ),
+            (
+                "/schedule_2/rows/3/legal_basis",
+                "/legal_basis",
+                "frm1702RT:txtPg3Sc2I4.{n}C2",
+            ),
+            (
+                "/schedule_2/rows/3/amount",
+                "/amount",
+                "frm1702RT:txtPg3Sc2I4.{n}C3",
+            ),
+        ],
+    ),
+    rt_line(
+        "3",
+        "/more_rows/schedule_5_item_3",
+        &[
+            (
+                "/schedule_5/additions/1/description",
+                "/description",
+                "frm1702RT:txtPg4Sc5I3.{n}C1",
+            ),
+            (
+                "/schedule_5/additions/1/amount",
+                "/amount",
+                "frm1702RT:txtPg4Sc5I3.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "6",
+        "/more_rows/schedule_5_item_6",
+        &[
+            (
+                "/schedule_5/non_taxable_income/1/description",
+                "/description",
+                "frm1702RT:txtPg4Sc5I6.{n}C1",
+            ),
+            (
+                "/schedule_5/non_taxable_income/1/amount",
+                "/amount",
+                "frm1702RT:txtPg4Sc5I6.{n}C2",
+            ),
+        ],
+    ),
+    rt_line(
+        "8",
+        "/more_rows/schedule_5_item_8",
+        &[
+            (
+                "/schedule_5/special_deductions/1/description",
+                "/description",
+                "frm1702RT:txtPg4Sc5I8.{n}C1",
+            ),
+            (
+                "/schedule_5/special_deductions/1/amount",
+                "/amount",
+                "frm1702RT:txtPg4Sc5I8.{n}C2",
+            ),
+        ],
+    ),
+    q_line(
+        "19",
+        "/item_19_additional_rows",
+        &[
+            (
+                "/part_ii/item_19_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo19Description{n}",
+            ),
+            (
+                "/part_ii/item_19_other_credit_or_payment",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo19Amount{n}",
+            ),
+        ],
+    ),
+    q_line(
+        "42",
+        "/item_42_additional_rows",
+        &[
+            (
+                "/part_iv/item_42_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo42Description{n}",
+            ),
+            (
+                "/part_iv/item_42b_other_input_tax",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo42Amount{n}",
+            ),
+        ],
+    ),
+    q_line(
+        "47",
+        "/item_47_additional_rows",
+        &[
+            (
+                "/part_iv/item_47_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo47Description{n}",
+            ),
+            (
+                "/part_iv/item_47a_other_purchases",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo47Amount{n}",
+            ),
+        ],
+    ),
+    q_line(
+        "56",
+        "/item_56_additional_rows",
+        &[
+            (
+                "/part_iv/item_56_description",
+                "/description",
+                "frm2550qv2024:totalTaxPayableNo56Description{n}",
+            ),
+            (
+                "/part_iv/item_56b_other_deduction",
+                "/amount",
+                "frm2550qv2024:totalTaxPayableNo56Amount{n}",
+            ),
+        ],
+    ),
 ];
 
-impl PrintedLine {
-    /// Whether the line holds something typed on `before` that it no longer
-    /// reads on `after`, because its added rows fill it now.
-    fn gave_way(&self, before: &Value, after: &Value) -> bool {
-        let words = |draft: &Value| {
-            let typed = draft.pointer(self.description).and_then(Value::as_str);
-            typed.unwrap_or_default().trim().to_string()
-        };
-        let amount = |draft: &Value, at: &str| {
-            let typed = draft.pointer(at).and_then(Value::as_f64);
-            typed.unwrap_or_default()
-        };
-        rows_in(before, self.rows) < self.reads_from
-            && rows_in(after, self.rows) >= self.reads_from
-            && ((!words(before).is_empty() && words(before) != words(after))
-                || self
-                    .amounts
-                    .iter()
-                    .any(|at| amount(before, at) != 0.0 && amount(before, at) != amount(after, at)))
+/// Each item of `kind` that takes added rows: its number, the boxes of its
+/// line with those of row `n` that hold the same, and whether one row is the
+/// line.
+#[cfg(test)]
+pub(super) fn printed_lines(
+    kind: AgentFormKind,
+    n: usize,
+) -> Vec<(&'static str, Vec<(String, String)>, bool)> {
+    lines(kind)
+        .map(|line| {
+            let boxes = line
+                .printed_boxes(kind)
+                .into_iter()
+                .map(|(cell, key)| (key, line.row_box(line.cells[cell].2, n)))
+                .collect();
+            (line.item, boxes, line.one_is_the_line)
+        })
+        .collect()
+}
+
+/// What an item's line reads while its added rows fill it.
+const READS_ITS_ROWS: [&str; 2] = ["OTHERS", "VARIOUS"];
+
+/// A draft field that holds nothing: absent, blank or zero, whatever it is
+/// stored as.
+fn nothing(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(Value::String(text)) => empty_cell(text, "money"),
+        Some(Value::Number(number)) => number.as_f64() == Some(0.0),
+        Some(Value::Bool(flag)) => !flag,
+        Some(Value::Array(items)) => items.iter().all(|item| nothing(Some(item))),
+        Some(Value::Object(fields)) => fields.values().all(|field| nothing(Some(field))),
     }
+}
+
+/// A row that holds no entry (its stable ID aside).
+fn entry_free(row: &Value) -> bool {
+    row.as_object().is_none_or(|fields| {
+        fields
+            .iter()
+            .filter(|(name, _)| name.as_str() != "instance_id")
+            .all(|(_, field)| nothing(Some(field)))
+    })
+}
+
+fn lines(kind: AgentFormKind) -> impl Iterator<Item = &'static PrintedLine> {
+    PRINTED_LINES
+        .iter()
+        .filter(move |line| line.form == kind.form_code())
+}
+
+impl PrintedLine {
+    fn rows<'a>(&self, draft: &'a Value) -> &'a [Value] {
+        draft
+            .pointer(self.rows)
+            .and_then(Value::as_array)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether the line holds an entry of its own, not its rows' total.
+    fn typed(&self, draft: &Value) -> bool {
+        let reads_rows = self.cells.iter().any(|(at, ..)| {
+            draft
+                .pointer(at)
+                .and_then(Value::as_str)
+                .is_some_and(|text| READS_ITS_ROWS.contains(&text))
+        });
+        !reads_rows && !self.cells.iter().all(|(at, ..)| nothing(draft.pointer(at)))
+    }
+
+    /// The line's entry as the row it makes.
+    fn as_row(&self, draft: &Value) -> Value {
+        let mut row = match self.form {
+            "1702RT" => json!({"description": "", "legal_basis": "", "amount": 0}),
+            "1702MX" => json!({"description": "", "legal_basis": "", "amounts": {}}),
+            _ => json!({}),
+        };
+        for (at, field, _) in self.cells {
+            let value = draft.pointer(at).cloned().unwrap_or_default();
+            super::set_draft_path(&mut row, field, value);
+        }
+        row
+    }
+
+    /// Puts `row` on the line; an empty line where there is none.
+    fn write(&self, draft: &mut Value, row: Option<&Value>) {
+        for (at, field, _) in self.cells {
+            let value = match row {
+                Some(row) => row.pointer(field).cloned().unwrap_or_default(),
+                None => match draft.pointer(at) {
+                    Some(Value::String(_)) => json!(""),
+                    Some(Value::Number(_)) => json!(0),
+                    Some(Value::Object(_)) => blank_whole_peso(),
+                    _ => Value::Null,
+                },
+            };
+            super::set_draft_path(draft, at, value);
+        }
+    }
+
+    /// The box of row `n` (0 the first) for one cell.
+    fn row_box(&self, template: &str, n: usize) -> String {
+        template.replace("{n}", &(n + self.first).to_string())
+    }
+
+    fn has_box(&self, key: &str) -> bool {
+        self.cells.iter().any(|(_, _, template)| {
+            let (head, tail) = template.split_once("{n}").unwrap_or((template, ""));
+            key.strip_prefix(head)
+                .and_then(|rest| rest.strip_suffix(tail))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+    }
+
+    /// The printed boxes of the line, each with its cell's place.
+    fn printed_boxes(&self, kind: AgentFormKind) -> Vec<(usize, String)> {
+        let bindings = &kind.definition().bindings;
+        self.cells
+            .iter()
+            .enumerate()
+            .filter_map(|(cell, (at, ..))| {
+                bindings.iter().find_map(|(key, bound)| {
+                    let path = match &bound.binding {
+                        Binding::Text { path, .. }
+                        | Binding::Amount { path, .. }
+                        | Binding::Whole { path, .. } => path,
+                        Binding::Choice { .. } => return None,
+                    };
+                    (path == at).then(|| (cell, key.clone()))
+                })
+            })
+            .collect()
+    }
+
+    /// Whether row 1 shows the line: it holds an entry and has no row yet.
+    fn is_row_1(&self, draft: &Value) -> bool {
+        self.rows(draft).is_empty() && self.typed(draft)
+    }
+
+    /// Whether the entry typed on the line of `before` is one of the rows of
+    /// `after`.
+    fn kept_as_a_row(&self, before: &Value, after: &Value) -> bool {
+        let was = self.as_row(before);
+        self.typed(before)
+            && self.rows(after).iter().any(|row| {
+                self.cells
+                    .iter()
+                    .filter(|(_, field, _)| *field != "/amounts/total")
+                    .all(
+                        |(_, field, _)| match (was.pointer(field), row.pointer(field)) {
+                            (Some(Value::Number(a)), Some(Value::Number(b))) => {
+                                a.as_f64() == b.as_f64()
+                            }
+                            (Some(Value::String(a)), Some(Value::String(b))) => {
+                                a.trim() == b.trim()
+                            }
+                            (a, b) => a == b || nothing(a) && nothing(b),
+                        },
+                    )
+            })
+    }
+
+    /// Whether the line held an entry on `before` that neither the line nor
+    /// a row of `after` holds, because its added rows fill it now.
+    fn gave_way(&self, before: &Value, after: &Value) -> bool {
+        let reads = if self.one_is_the_line { 2 } else { 1 };
+        self.typed(before)
+            && self.rows(before).len() < reads
+            && self.rows(after).len() >= reads
+            && !self.kept_as_a_row(before, after)
+            && self.cells.iter().any(|(at, ..)| {
+                !nothing(before.pointer(at)) && before.pointer(at) != after.pointer(at)
+            })
+    }
+}
+
+fn blank_whole_peso() -> Value {
+    serde_json::to_value(bir_core::forms::form_1702mx::WholePesoInput::default())
+        .unwrap_or_default()
+}
+
+/// Before a write reaches an item's added rows (`keys` its boxes): the entry
+/// typed on the item's line becomes row 1, as "(Add more...)" opens.
+pub(super) fn line_becomes_row_1<'a>(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    keys: impl Iterator<Item = &'a String> + Clone,
+) {
+    for line in lines(kind) {
+        if !keys.clone().any(|key| line.has_box(key)) || !line.is_row_1(draft) {
+            continue;
+        }
+        let row = line.as_row(draft);
+        line.write(draft, None);
+        super::set_draft_path(draft, line.rows, json!([row]));
+    }
+}
+
+/// After a write: a single row left goes back to the item's line, and a line
+/// that read rows which are gone is empty. An entry typed on the line beside
+/// a row stored on its own is a row of its own once a second row joins.
+pub(super) fn one_row_is_the_line(kind: AgentFormKind, before: &Value, draft: &mut Value) {
+    for line in lines(kind) {
+        let rows = line.rows(draft).to_vec();
+        if line.rows(before).len() == 1 && line.typed(before) && rows.len() >= 2 {
+            let row = line.as_row(before);
+            if line.one_is_the_line && !line.kept_as_a_row(before, draft) {
+                let mut rows = rows;
+                rows.insert(0, row);
+                super::set_draft_path(draft, line.rows, Value::Array(rows));
+            }
+            continue;
+        }
+        if rows.is_empty() {
+            if !line.rows(before).is_empty() && (!line.one_is_the_line || !line.typed(draft)) {
+                line.write(draft, None);
+            }
+            continue;
+        }
+        if !line.one_is_the_line || line.typed(draft) {
+            continue;
+        }
+        let mut held = rows.iter().filter(|row| !entry_free(row));
+        let first = held.next();
+        if held.next().is_none() {
+            line.write(draft, first);
+            super::set_draft_path(draft, line.rows, json!([]));
+        }
+    }
+}
+
+/// After Delete row took the last added row of an item: its line, which read
+/// that row, is empty.
+pub(super) fn last_row_went(kind: AgentFormKind, before: &Value, draft: &mut Value) {
+    for line in lines(kind) {
+        if !line.rows(before).is_empty() && line.rows(draft).is_empty() {
+            line.write(draft, None);
+        }
+    }
+}
+
+/// Every entry in the added rows of an item that takes them, by its box: an
+/// amount by its value, so a row reads the same however many there are.
+pub(super) fn row_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String, String> {
+    let mut entries = BTreeMap::new();
+    for line in lines(kind) {
+        for (n, row) in line.rows(draft).iter().enumerate() {
+            for (_, field, template) in line.cells {
+                let shown = match row.pointer(field) {
+                    value if nothing(value) => continue,
+                    Some(Value::String(text)) => text.trim().to_string(),
+                    Some(Value::Number(amount)) => {
+                        format!("{:.2}", amount.as_f64().unwrap_or_default())
+                    }
+                    _ => continue,
+                };
+                entries.insert(line.row_box(template, n), shown);
+            }
+        }
+    }
+    entries
+}
+
+/// The printed boxes whose entry on `before` is one of the item's rows on
+/// `after`: nothing of them left the return.
+fn lines_kept(kind: AgentFormKind, before: &Value, after: &Value) -> BTreeSet<String> {
+    lines(kind)
+        .filter(|line| line.kept_as_a_row(before, after))
+        .flat_map(|line| line.printed_boxes(kind))
+        .map(|(_, key)| key)
+        .collect()
 }
 
 /// What the page asks before an added row takes the place of what the filer
 /// typed on the item's printed line; `None` when nothing typed goes.
 pub(super) fn removes(kind: AgentFormKind, before: &Value, after: &Value) -> Option<Value> {
-    let items: Vec<&str> = PRINTED_LINES
-        .iter()
-        .filter(|line| line.form == kind.form_code() && line.gave_way(before, after))
+    let items: Vec<&str> = lines(kind)
+        .filter(|line| line.gave_way(before, after))
         .map(|line| line.item)
         .collect();
     if items.is_empty() {
