@@ -1579,14 +1579,20 @@ fn correcting_row_1_and_emptying_row_2_ask_nothing() {
     setup();
     for item in lined_items() {
         let (code, place) = (item.code(), &item.place);
-        for (printed, row) in item.amounts() {
+        for (printed, row) in &item.boxes {
+            let typed = entry(item.kind, printed, "Renamed", "950");
+            let reads = |answer: &Value, key: &str| {
+                let shown = answer["values"][key].as_str().unwrap_or_default();
+                shown.to_uppercase()
+            };
             for key in [printed, row] {
-                let now = fill(code, &item.on_line["draft"], json!({ key.clone(): "950" }));
+                let now = fill(code, &item.on_line["draft"], json!({ key.clone(): typed }));
                 assert_eq!(now["rejected"], json!({}), "{place}: {key}");
                 assert_eq!(now["removes"], Value::Null, "{place}: {key}");
-                assert_eq!(now["values"][printed], now["values"][row], "{place}: {key}");
+                assert_eq!(reads(&now, printed), reads(&now, row), "{place}: {key}");
                 assert_ne!(
-                    now["values"][printed], item.on_line["values"][printed],
+                    reads(&now, printed),
+                    reads(&item.on_line, printed),
                     "{place}: {key}"
                 );
             }
@@ -1699,5 +1705,154 @@ fn a_1702rt_amount_counts_before_its_description() {
             Some(&json!(item.rows)),
             "{place}"
         );
+    }
+}
+
+/// Every item with a printed line, the line's boxes (each with row 1's), row
+/// 2's, and the return the line was typed in with what it was before.
+type TypedLine = (
+    &'static str,
+    String,
+    Vec<(String, String)>,
+    Vec<String>,
+    Value,
+    Value,
+);
+
+fn typed_lines() -> Vec<TypedLine> {
+    let mut found = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let lines = crate::screen_form_module::added_rows::printed_lines(kind, 0);
+        let second = crate::screen_form_module::added_rows::printed_lines(kind, 1);
+        for ((item, boxes, _), (_, more, _)) in lines.into_iter().zip(second) {
+            let typed: Map<String, Value> = boxes
+                .iter()
+                .map(|(printed, _)| (printed.clone(), entry(kind, printed, "First", "900")))
+                .collect();
+            let place = format!("{code} item {item}");
+            let (start, on_line) = starts(code)
+                .into_iter()
+                .find_map(|start| {
+                    let on_line = fill(code, &start["draft"], Value::Object(typed.clone()));
+                    (on_line["rejected"] == json!({})).then_some((start, on_line))
+                })
+                .unwrap_or_else(|| panic!("{place}: a start takes the whole line"));
+            let row_2 = more.into_iter().map(|(_, row)| row).collect();
+            found.push((code, place, boxes, row_2, start, on_line));
+        }
+    }
+    assert_eq!(found.len(), 13);
+    found
+}
+
+/// One call that writes two different entries on the line and in row 1 keeps
+/// row 1 as sent and refuses the whole line: no cell of one joins the other,
+/// also where row 1 leaves that cell out.
+#[test]
+fn two_entries_in_one_call_never_mix() {
+    setup();
+    for (code, place, boxes, _, start, _) in typed_lines() {
+        let kind = kind_of(code).unwrap();
+        for (printed, row) in &boxes {
+            let other = entry(kind, printed, "Other", "100");
+            let row_1 = json!({ row.clone(): other });
+            let alone = fill(code, &start["draft"], row_1.clone());
+            assert_eq!(alone["rejected"], json!({}), "{place}: {row}");
+            let mut both = row_1.as_object().unwrap().clone();
+            for (printed, _) in &boxes {
+                both.insert(printed.clone(), entry(kind, printed, "First", "900"));
+            }
+            let now = fill(code, &start["draft"], Value::Object(both));
+            let mut refused: Vec<&String> = now["rejected"].as_object().unwrap().keys().collect();
+            let mut line: Vec<&String> = boxes.iter().map(|(printed, _)| printed).collect();
+            refused.sort();
+            line.sort();
+            assert_eq!(refused, line, "{place}: {row}");
+            assert_eq!(
+                plain(&now["draft"]),
+                plain(&alone["draft"]),
+                "{place}: {row}"
+            );
+        }
+    }
+}
+
+/// A blank written to a row that is not there makes no row and leaves the
+/// line whole, whatever else the call writes on it.
+#[test]
+fn a_blank_row_never_splits_the_line() {
+    setup();
+    for (code, place, boxes, row_2, _, on_line) in typed_lines() {
+        let kind = kind_of(code).unwrap();
+        let mut edits: Map<String, Value> = boxes
+            .iter()
+            .filter(|(printed, _)| entry(kind, printed, "words", "1") == json!("1"))
+            .map(|(printed, _)| (printed.clone(), json!("950")))
+            .collect();
+        // Some lines take words only, as 1702MX's: the form has the amounts.
+        if edits.is_empty() {
+            let (printed, _) = boxes.last().unwrap();
+            edits.insert(printed.clone(), json!("Changed"));
+        }
+        let alone = fill(code, &on_line["draft"], Value::Object(edits.clone()));
+        assert_eq!(alone["rejected"], json!({}), "{place}");
+        for key in &row_2 {
+            edits.insert(key.clone(), json!(""));
+        }
+        let now = fill(code, &on_line["draft"], Value::Object(edits));
+        assert_eq!(now["rejected"], json!({}), "{place}");
+        assert_eq!(now["removes"], Value::Null, "{place}");
+        assert_eq!(plain(&now["draft"]), plain(&alone["draft"]), "{place}");
+    }
+}
+
+/// A return saved before with one row stored: beside an empty line the row
+/// is the line's entry, written in both once; beside a typed line it is its
+/// own, and a further row in the same call refuses the line's boxes, each
+/// with the row to fill instead.
+#[test]
+fn an_older_return_s_stored_row_is_counted_once() {
+    setup();
+    for item in lined_items() {
+        let (code, place) = (item.code(), &item.place);
+        let older = item.with_stored(&item.start["draft"], &item.rows[0]);
+        let mut twice = Map::new();
+        for (printed, row) in &item.boxes {
+            let value = entry(item.kind, printed, "First", "900");
+            twice.insert(printed.clone(), value.clone());
+            twice.insert(row.clone(), value);
+        }
+        let now = fill(code, &older, Value::Object(twice));
+        assert_eq!(now["rejected"], json!({}), "{place}");
+        assert_eq!(
+            plain(&now["draft"]),
+            plain(&item.on_line["draft"]),
+            "{place}"
+        );
+
+        let beside = item.with_stored(&item.on_line["draft"], &item.rows[1]);
+        let further: Map<String, Value> =
+            crate::screen_form_module::added_rows::printed_lines(item.kind, 1)
+                .into_iter()
+                .flat_map(|(_, boxes, _)| boxes)
+                .filter(|(_, row)| item.row_2.contains_key(row))
+                .map(|(printed, row)| (row, entry(item.kind, &printed, "Third", "50")))
+                .chain(item.boxes.iter().map(|(printed, _)| {
+                    (printed.clone(), entry(item.kind, printed, "Changed", "1"))
+                }))
+                .collect();
+        let now = fill(code, &beside, Value::Object(further));
+        for (printed, row) in &item.boxes {
+            let why = now["rejected"][printed].as_str().unwrap_or_default();
+            assert!(why.contains(row.as_str()), "{place}: {printed}: {why}");
+        }
+        let rows = now["draft"]
+            .pointer(&item.path)
+            .unwrap()
+            .as_array()
+            .unwrap();
+        assert_eq!(rows.len(), 3, "{place}");
+        assert_eq!(rows[..2], item.rows[..], "{place}");
     }
 }

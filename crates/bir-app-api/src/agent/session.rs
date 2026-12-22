@@ -118,6 +118,8 @@ struct OpenForm {
     /// (Cancel, or leaving the question), the next settle forgets exactly
     /// those reports; they described a clearing that never happened.
     awaiting_before: Option<Value>,
+    /// The boxes the held fill writes: an entry it changed is still that one.
+    awaiting_fields: Map<String, Value>,
     awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
 }
 
@@ -752,6 +754,7 @@ impl Session {
             dirty: false,
             awaiting: false,
             awaiting_before: None,
+            awaiting_fields: Map::new(),
             awaiting_clearances: None,
         });
         self.commands
@@ -843,7 +846,13 @@ impl Session {
             {
                 crate::screen_form_module::forget_inline_clearances(Some(id), generation, &gates);
             }
-            added_rows::carry_sources(kind, &open.draft, &draft, &Map::new(), &mut open.sources);
+            added_rows::carry_sources(
+                kind,
+                &open.draft,
+                &draft,
+                &std::mem::take(&mut open.awaiting_fields),
+                &mut open.sources,
+            );
             open.draft = draft;
         }
         Ok(())
@@ -1045,10 +1054,12 @@ impl Session {
             if asks.is_some() {
                 open.awaiting = true;
                 open.awaiting_before = Some(before.clone());
+                open.awaiting_fields = fields.clone();
                 open.awaiting_clearances = awaiting_clearances.clone();
             } else {
                 open.awaiting = false;
                 open.awaiting_before = None;
+                open.awaiting_fields = Map::new();
                 open.awaiting_clearances = None;
                 added_rows::carry_sources(kind, &before, &draft, &fields, &mut open.sources);
                 for key in &filled {
@@ -1082,7 +1093,7 @@ impl Session {
         }
         // The answer names the boxes the call named.
         let (filled, kept, not_shown) = (
-            joined.named(&asked, &filled),
+            joined.applied(&asked, &filled),
             joined.named(&asked, &kept),
             joined.named(&asked, &not_shown),
         );
@@ -1349,7 +1360,7 @@ impl Session {
         let discarded = discarded(def, &fields, &applied, &chosen, &map);
         // The answer names the boxes the call named.
         let (applied, discarded) = (
-            joined.named(&asked, &applied),
+            joined.applied(&asked, &applied),
             joined.named(&asked, &discarded),
         );
         let refused = joined.named_reasons(&asked, refused);
@@ -5493,6 +5504,36 @@ mod tests {
         assert!(filled["refused"].get(key("C2")).is_some(), "{filled}");
         let shown = call(&mut session, "form.fields", json!({})).unwrap();
         assert_eq!(agent::parse_amount(&read(&shown, &key("C2"))), Some(100.0));
+        // Row 1 with its words only: the line's amount never joins it, and a
+        // plain fill, the check and a standing send refuse the same boxes.
+        let (mut session, key) = item_54();
+        let kind = session.open.as_ref().unwrap().kind;
+        let fields = json!({key("C1"): "Rent", key("C2"): "900", key(".1C1"): "Freight"});
+        let mut standing = session.open.as_ref().unwrap().draft.clone();
+        let stopped =
+            crate::bir_module::fill_standing(kind, &mut standing, fields.as_object().unwrap());
+        assert_eq!(stopped.len(), 2, "{stopped:?}");
+        let ask = |strict: bool| {
+            json!({
+                "code": "1702RT", "year": 2026, "period": 0, "tin": TIN,
+                "fields": fields, "strict": strict,
+            })
+        };
+        let checked = call(&mut session, "form.check", ask(false)).unwrap();
+        let why = call(&mut session, "form.check", ask(true)).unwrap_err();
+        assert!(why.contains(&key("C2")), "{why}");
+        let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+        for answer in [&checked, &filled] {
+            assert_eq!(answer["applied"], json!([key(".1C1")]), "{answer}");
+            let refused: Vec<&String> = answer["refused"].as_object().unwrap().keys().collect();
+            assert_eq!(refused, [&key("C1"), &key("C2")], "{answer}");
+        }
+        let shown = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&shown, &key("C1")), "FREIGHT");
+        assert_eq!(
+            agent::parse_amount(&read(&shown, &key("C2"))).unwrap_or_default(),
+            0.0
+        );
     }
 
     /// The line and further rows in one call: the line's entry is row 1, and

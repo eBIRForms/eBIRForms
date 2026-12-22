@@ -1141,6 +1141,8 @@ pub(crate) struct Joined {
     named_by: Vec<(String, String)>,
     /// The boxes that take no value from this call, each with the reason.
     pub refused: Map<String, Value>,
+    /// Blank writes to rows that are not there: true already, so left out.
+    blank: Vec<String>,
 }
 
 impl Joined {
@@ -1156,6 +1158,13 @@ impl Joined {
             }
         }
         named
+    }
+
+    /// [`Self::named`] for the boxes the call wrote.
+    pub(crate) fn applied(&self, asked: &Map<String, Value>, written: &[String]) -> Vec<String> {
+        let mut applied = self.named(asked, written);
+        applied.extend(self.blank.iter().cloned());
+        applied
     }
 
     /// [`Self::named`] for reasons by box.
@@ -1179,75 +1188,109 @@ impl Joined {
 const TWO_ENTRIES: &str =
     "this box and row 1 of its added rows are one entry, and the same call fills row 1 differently";
 
-/// Why a line's box is left out while the call adds a row below another.
-const BESIDE_A_NEW_ROW: &str =
-    "this item already has an added row; fill this box in a call of its own, before the new row";
-
 /// A call can write an item's line and its added rows together. The line and
 /// row 1 are one entry, so it is written once: as row 1 when a further row
 /// joins it, on the line otherwise. The same entry in both, in whatever
 /// capitals or with a cell left blank in one, is that entry; row 1 as typed
-/// stands. Two different ones keep row 1 and refuse the line.
+/// stands. Two different ones keep row 1 and refuse every box of the line,
+/// so no cell of one joins the other.
 pub(crate) fn joined(kind: AgentFormKind, draft: &Value, fields: &Map<String, Value>) -> Joined {
     let mut joined = Joined {
         fields: fields.clone(),
         named_by: Vec::new(),
         refused: Map::new(),
+        blank: Vec::new(),
     };
     for line in lines(kind) {
+        let stored = line.rows(draft).len();
+        // A row nothing is written in is no row, and never splits the line.
+        let written: BTreeSet<usize> = fields
+            .iter()
+            .filter(|(_, value)| !holds_nothing(value))
+            .filter_map(|(key, _)| line.row_of(key))
+            .collect();
+        let absent = |key: &String| {
+            line.row_of(key)
+                .is_some_and(|n| n >= stored.max(1) && !written.contains(&n))
+        };
+        for key in fields.keys().filter(|key| absent(key)) {
+            joined.fields.remove(key);
+            joined.blank.push(key.clone());
+        }
         if line.folded(draft) {
             continue;
         }
-        let printed: Vec<(usize, String)> = line
+        let on_line: Vec<(String, String)> = line
             .printed_boxes(kind)
             .into_iter()
             .filter(|(cell, _)| line.cells[*cell].1 != "/amounts/total")
+            .map(|(cell, key)| (key, line.row_box(line.cells[cell].2, 0)))
             .collect();
-        if !printed.iter().any(|(_, key)| fields.contains_key(key)) {
+        if !on_line.iter().any(|(key, _)| fields.contains_key(key)) {
             continue;
         }
-        let stored = line.rows(draft).len();
-        let adds_a_row = fields.iter().any(|(key, value)| {
-            !blank_value(value) && line.row_of(key).is_some_and(|n| n >= stored.max(1))
-        });
-        if stored > 0 {
-            // An older return's row beside the line: two entries.
-            for (_, key) in printed.iter().filter(|_| adds_a_row) {
-                if joined.fields.remove(key).is_some() {
-                    joined.refused.insert(key.clone(), json!(BESIDE_A_NEW_ROW));
-                }
-            }
-            continue;
-        }
-        let differs = |cell: usize, key: &String| {
-            let in_row = fields.get(&line.row_box(line.cells[cell].2, 0));
-            fields
-                .get(key)
-                .zip(in_row)
-                .is_some_and(|(on_line, in_row)| {
-                    !blank_value(on_line)
-                        && !blank_value(in_row)
-                        && !reads_the_same(on_line, in_row)
-                })
-        };
-        let as_row_1 = adds_a_row || printed.iter().any(|(cell, key)| differs(*cell, key));
-        for (cell, key) in printed {
-            if differs(cell, &key) {
-                joined.fields.remove(&key);
-                joined.refused.insert(key, json!(TWO_ENTRIES));
-                continue;
-            }
-            let row_1 = line.row_box(line.cells[cell].2, 0);
-            let (on_line, in_row) = (fields.get(&key), fields.get(&row_1));
-            let Some(value) = in_row
-                .filter(|value| !blank_value(value))
-                .or(on_line)
-                .or(in_row)
-                .cloned()
-            else {
+        let new_row = written.iter().rev().find(|n| **n >= stored.max(1)).copied();
+        let held = |key: &String| fields.get(key).filter(|value| !blank_value(value));
+        // An older return's row beside the line is an entry of its own. It
+        // is the line's only when the line is empty and the call says so.
+        let apart = stored > 0
+            && (line.reads(draft) || !on_line.iter().any(|(_, row_1)| held(row_1).is_some()));
+        if apart {
+            let Some(new_row) = new_row else {
                 continue;
             };
-            let (stays, goes) = if as_row_1 { (row_1, key) } else { (key, row_1) };
+            for (key, row_1) in on_line {
+                if joined.fields.remove(&key).is_none() {
+                    continue;
+                }
+                let place = if line.reads(draft) {
+                    row_1
+                } else {
+                    let cell = line
+                        .cells
+                        .iter()
+                        .find(|(.., row)| line.row_box(row, 0) == row_1);
+                    cell.map_or(row_1.clone(), |(.., row)| line.row_box(row, new_row + 1))
+                };
+                let why = format!(
+                    "this item has added rows and its line reads their total; fill {place} instead"
+                );
+                joined.refused.insert(key, json!(why));
+            }
+            continue;
+        }
+        let differs = on_line.iter().any(|(key, row_1)| {
+            held(key)
+                .zip(held(row_1))
+                .is_some_and(|(line, row)| !reads_the_same(line, row))
+        });
+        for (key, row_1) in on_line {
+            if differs {
+                let same = held(&key)
+                    .zip(held(&row_1))
+                    .is_some_and(|(line, row)| reads_the_same(line, row));
+                if joined.fields.remove(&key).is_none() {
+                    continue;
+                }
+                if same {
+                    joined.named_by.push((key, row_1));
+                } else {
+                    joined.refused.insert(key, json!(TWO_ENTRIES));
+                }
+                continue;
+            }
+            let value = held(&row_1)
+                .or(fields.get(&key))
+                .or(fields.get(&row_1))
+                .cloned();
+            let Some(value) = value else {
+                continue;
+            };
+            let (stays, goes) = if new_row.is_some() || stored > 0 {
+                (row_1, key)
+            } else {
+                (key, row_1)
+            };
             joined.fields.insert(stays.clone(), value);
             if joined.fields.remove(&goes).is_some() {
                 joined.named_by.push((goes, stays));
@@ -1255,6 +1298,15 @@ pub(crate) fn joined(kind: AgentFormKind, draft: &Value, fields: &Map<String, Va
         }
     }
     joined
+}
+
+/// Whether a value a call writes is no entry: blank, or an amount of zero.
+fn holds_nothing(value: &Value) -> bool {
+    let text = match value {
+        Value::String(text) => text.trim().to_string(),
+        other => other.to_string(),
+    };
+    blank_value(value) || agent::parse_amount(&text) == Some(0.0)
 }
 
 fn blank_value(value: &Value) -> bool {
