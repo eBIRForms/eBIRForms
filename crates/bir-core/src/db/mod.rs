@@ -42,7 +42,7 @@ mod queueable;
 mod reader;
 pub(crate) mod receipts;
 mod setups;
-pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
+pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment, SameSale};
 pub use receipts::{ReceiptConfirmationOutcome, ReceiptMailBodyReadState};
 pub use setups::SetupApplied;
 mod submissions;

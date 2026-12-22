@@ -7262,7 +7262,10 @@ fn screen_form_validate(
         if sample.is_some() && NUMBERED_FORMS.contains(&kind.form_code()) {
             next_free_entry(db, kind, &mut entered).map_err(host_error)?;
         }
-        let same_sale = agent::same_sale(kind, db, &entered).map_err(host_error)?;
+        let same_sale = agent::same_sale(kind, db, &entered)
+            .map_err(host_error)?
+            .filter(|same| same.certain)
+            .map(|same| (same.field.to_string(), same.message));
         Ok((rows_1604::checked_rows(db, kind, &draft), facts, same_sale))
     })?;
     Ok(async move {
@@ -8772,15 +8775,23 @@ fn screen_form_queue_check(arguments: &HostArguments) -> HostResult {
         return Ok(json(json!({ "blocks": [], "warns": [] })));
     }
     take_amendment_mark(&mut draft);
-    let checks = with_database(|db| {
+    let (checks, same_sale) = with_database(|db| {
         settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
         reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
-        fact_queue_checks(db, kind, &draft).map_err(host_error)
+        let checks = fact_queue_checks(db, kind, &draft).map_err(host_error)?;
+        Ok((
+            checks,
+            agent::same_sale(kind, db, &draft).map_err(host_error)?,
+        ))
     })?;
+    // A sale that may be another return's is the filer's to answer; a certain
+    // one is Check's error.
+    let asked = same_sale.as_ref().filter(|same| !same.certain);
     let warns: Vec<&str> = checks
         .iter()
         .filter(|check| !check.blocks)
         .map(|check| check.message.as_str())
+        .chain(asked.map(|same| same.message.as_str()))
         .collect();
     Ok(json(json!({
         "blocks": fact_asks::block_errors(&checks),

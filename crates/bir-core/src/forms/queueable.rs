@@ -556,6 +556,47 @@ pub fn queue_failure_message(form_label: &str, error: &str) -> String {
     }
 }
 
+/// One sale, as [`QueueableForm::sale`] reads it off a return.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sale {
+    pub month: u8,
+    pub day: u8,
+    pub year: u16,
+    /// The title number as typed.
+    pub title: String,
+    /// The other side of the sale: TIN and name, once both are filled in.
+    pub party: Option<(String, String)>,
+    pub amended: bool,
+}
+
+impl Sale {
+    pub fn new(date: (u8, u8, u16), title: &str, tin: &str, name: &str, amended: bool) -> Self {
+        let tin: String = tin.chars().filter(char::is_ascii_digit).collect();
+        let name = letters_and_digits(name);
+        let known = tin.bytes().any(|digit| digit != b'0') && !name.is_empty();
+        Self {
+            month: date.0,
+            day: date.1,
+            year: date.2,
+            title: title.trim().to_string(),
+            party: known.then_some((tin, name)),
+            amended,
+        }
+    }
+
+    /// The title number without its spaces, dashes and small letters.
+    pub fn title_key(&self) -> String {
+        letters_and_digits(&self.title)
+    }
+}
+
+fn letters_and_digits(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
 /// A form the background worker can validate, serialize exactly like the
 /// official app, upload and confirm.
 pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 'static {
@@ -628,6 +669,12 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
     /// runs the save-009 guard (refuse Amended = No once a final original or
     /// a V-numbered version exists). `None` for a form without that guard.
     fn amended_return_answer(&self) -> Option<bool> {
+        None
+    }
+
+    /// The sale a one-time return is for, on the forms whose upload BIR's
+    /// program names by the sale's date and title number.
+    fn sale(&self) -> Option<Sale> {
         None
     }
 

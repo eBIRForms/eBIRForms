@@ -17,11 +17,18 @@ use super::receipts::{ReceiptConfirmationOutcome, ReceiptSource};
 use super::{Database, DbError, SettingsWriter, SubmissionReceipt, write_settings_in_transaction};
 use crate::forms::FilingStatus;
 use crate::forms::dry_run::is_dry_run;
-use crate::forms::queueable::QueueableForm;
+use crate::forms::queueable::{QueueableForm, Sale};
 
-/// The forms whose upload BIR's program names by the sale's date and title
-/// number (`createXMLFileName`).
-const NAMED_BY_DATE_AND_TITLE: [&str; 2] = ["1606", "1706"];
+/// Another stored return of the taxpayer has this sale's day and title number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SameSale {
+    /// The draft's title number.
+    pub field: &'static str,
+    pub message: String,
+    /// The two are one sale, so Check refuses. Otherwise the app cannot know
+    /// it, and the filer answers at Queue.
+    pub certain: bool,
+}
 
 /// Result of claiming one exact queued generation before PUT.
 pub enum ClaimQueueableResult<F> {
@@ -259,24 +266,23 @@ impl Database {
         Ok(drafts)
     }
 
-    /// Why `draft` cannot be filed beside another stored return of its
-    /// taxpayer: BIR's program names a 1606 or 1706 by the sale's date and
-    /// title number, so two with both the same are one file. The draft's own
-    /// row, or the one its amended copy goes back to, is no other return. A
-    /// draft with no title number is the form's own check's to refuse.
-    pub fn same_sale<F: QueueableForm>(
-        &self,
-        draft: &F,
-    ) -> Result<Option<(String, String)>, DbError> {
-        if !NAMED_BY_DATE_AND_TITLE.contains(&F::FORM_CODE) {
-            return Ok(None);
-        }
-        let name = draft.period_code();
-        let Some((date, title)) = name.split_once('_').filter(|(_, title)| !title.is_empty())
-        else {
+    /// Whether another stored return of the taxpayer is for `draft`'s sale:
+    /// BIR's program names a 1606 or 1706 by the sale's date and title number.
+    ///
+    /// Never compared: the draft's own row, which a return sent again or
+    /// amended in the app keeps, and a return marked Amended on either side.
+    /// It is one sale when the other party is the same too. With another
+    /// party, or one not filled in yet, it can be a second sale of the title;
+    /// and a return that was sent and never confirmed may have been refused.
+    pub fn same_sale<F: QueueableForm>(&self, draft: &F) -> Result<Option<SameSale>, DbError> {
+        let Some(sale) = draft.sale().filter(|sale| !sale.amended) else {
             return Ok(None);
         };
-        let other = self
+        let title = sale.title_key();
+        if title.is_empty() {
+            return Ok(None);
+        }
+        let others: Vec<(Sale, FilingStatus)> = self
             .list_queueable_drafts::<F>(draft.tin(), draft.taxable_year())?
             .into_iter()
             .map(|(_, stored)| stored)
@@ -284,19 +290,37 @@ impl Database {
                 Some(id) => stored.draft_id() != Some(id),
                 None => stored.filing_period() != draft.filing_period(),
             })
-            .any(|stored| stored.period_code() == name);
-        let day = match (date.get(..2), date.get(2..4), date.get(4..)) {
-            (Some(month), Some(day), Some(year)) => format!("{month}/{day}/{year}"),
-            _ => date.to_string(),
-        };
-        Ok(other.then(|| {
-            (
-                "tct_number".to_string(),
+            .filter_map(|stored| Some((stored.sale()?, stored.lifecycle().status.clone())))
+            .filter(|(other, _)| {
+                !other.amended
+                    && (other.month, other.day, other.year) == (sale.month, sale.day, sale.year)
+                    && other.title_key() == title
+            })
+            .collect();
+        if others.is_empty() {
+            return Ok(None);
+        }
+        let certain = others.iter().any(|(other, status)| {
+            sale.party.is_some() && other.party == sale.party && *status != FilingStatus::Submitted
+        });
+        let what = format!(
+            "Another {} return for {:02}/{:02}/{} has title number {}",
+            F::FORM_CODE,
+            sale.month,
+            sale.day,
+            sale.year,
+            sale.title
+        );
+        Ok(Some(SameSale {
+            field: "tct_number",
+            message: if certain {
                 format!(
-                    "Another {} return for {day} has title number {title}. Type this sale's own title number, or open that return.",
-                    F::FORM_CODE
-                ),
-            )
+                    "{what} and the same buyer and seller. Open that return, or type this sale's own title number."
+                )
+            } else {
+                format!("{what}. Continue if this is another sale, or the same one sent again.")
+            },
+            certain,
         }))
     }
 
@@ -347,8 +371,8 @@ impl Database {
         if self.amended_return_required(draft)? {
             return Err(DbError::AmendedReturnRequired);
         }
-        if let Some((_, why)) = self.same_sale(draft)? {
-            return Err(DbError::Other(why));
+        if let Some(same) = self.same_sale(draft)?.filter(|same| same.certain) {
+            return Err(DbError::Other(same.message));
         }
         let mut verified = draft.clone();
         verified
@@ -2260,77 +2284,177 @@ mod tests {
         assert_eq!(rows(&db), vec![(id, 6, "Submitted".to_string())]);
     }
 
-    /// Two sales on one day are two returns while their title numbers
-    /// differ. With the same one, in whatever case or dashes, BIR's program
-    /// would file both under one name.
-    fn two_sales_on_one_day<F: QueueableForm>(
-        mut first: F,
-        entry: impl Fn(&mut F, u32),
-        title: impl Fn(&mut F, &str),
-        next_day: impl Fn(&mut F),
-    ) {
+    /// The sale's boxes, as each form holds them.
+    struct SaleBoxes<F> {
+        entry: fn(&mut F, u32),
+        title: fn(&mut F, &str),
+        day: fn(&mut F, u8),
+        party: fn(&mut F, &str, &str),
+        amended: fn(&mut F, bool),
+    }
+
+    fn with_status<F: QueueableForm>(db: &Database, draft: &F, status: FilingStatus) {
+        let mut stored = draft.clone();
+        stored.lifecycle_mut().status = status.clone();
+        db.conn
+            .execute(
+                "UPDATE form_drafts SET status = ?1, data_json = ?2 WHERE id = ?3",
+                params![
+                    filing_status_to_db(&status),
+                    serde_json::to_string(&stored).unwrap(),
+                    draft.draft_id()
+                ],
+            )
+            .unwrap();
+    }
+
+    /// One day and one title number: refused only when the two are surely one
+    /// sale, asked when they may not be, and never compared for the return's
+    /// own row or an amended return.
+    fn one_sale_or_two<F: QueueableForm>(sample: F, boxes: SaleBoxes<F>) {
         let db = Database::open_in_memory_for_tests().unwrap();
+        let certain = |draft: &F| db.same_sale(draft).unwrap().map(|same| same.certain);
+        let mut first = sample;
         first.set_draft_id(None);
-        entry(&mut first, 1);
-        title(&mut first, "T-12345");
-        assert_eq!(db.same_sale(&first).unwrap(), None, "the only one");
+        (boxes.entry)(&mut first, 1);
+        (boxes.title)(&mut first, "T-12345");
+        assert_eq!(certain(&first), None, "the only one");
         let id = db.save_queueable_draft(&first).unwrap();
         first.set_draft_id(Some(id));
-        assert_eq!(db.same_sale(&first).unwrap(), None, "its own row");
-        let mut copy = first.clone();
-        copy.set_draft_id(None);
-        assert_eq!(db.same_sale(&copy).unwrap(), None, "its amended copy");
 
-        let mut second = copy;
-        entry(&mut second, 2);
-        for same in ["T-12345", "t12345", " T-123-45 "] {
-            title(&mut second, same);
-            let (field, why) = db.same_sale(&second).unwrap().expect(same);
-            assert_eq!(field, "tct_number");
-            assert!(why.contains("T12345"), "{why}");
+        let mut second = first.clone();
+        second.set_draft_id(None);
+        (boxes.entry)(&mut second, 2);
+        for same in ["T-12345", "t12345", " T-123-45 ", "t 123 45"] {
+            (boxes.title)(&mut second, same);
+            assert_eq!(certain(&second), Some(true), "{same}");
         }
-        let mut another_day = second.clone();
-        next_day(&mut another_day);
-        assert_eq!(db.same_sale(&another_day).unwrap(), None);
-        title(&mut second, "T-99999");
-        assert_eq!(db.same_sale(&second).unwrap(), None);
-        title(&mut second, "");
-        assert_eq!(db.same_sale(&second).unwrap(), None, "the form asks for it");
+        let told = db.same_sale(&second).unwrap().unwrap();
+        assert_eq!(told.field, "tct_number");
+        assert!(told.message.contains("title number t 123 45"), "{told:?}");
+
+        // Another sale: its own day or title number.
+        let mut other = second.clone();
+        (boxes.day)(&mut other, 28);
+        assert_eq!(certain(&other), None, "another day");
+        for own in ["T-99999", ""] {
+            let mut other = second.clone();
+            (boxes.title)(&mut other, own);
+            assert_eq!(certain(&other), None, "title {own:?}");
+        }
+
+        // One title sold to, or by, two people: the filer answers.
+        for (tin, name) in [
+            ("222-333-444-00000", "Another Person"),
+            ("222-333-444-00000", ""),
+            ("000-000-000-00000", "Another Person"),
+            ("", ""),
+        ] {
+            let mut other = second.clone();
+            (boxes.party)(&mut other, tin, name);
+            assert_eq!(certain(&other), Some(false), "{tin:?} {name:?}");
+        }
+
+        // An amended return has the original's day and title number.
+        let mut amended = second.clone();
+        (boxes.amended)(&mut amended, true);
+        assert_eq!(certain(&amended), None, "an amended return of its own");
+        let mut stored_amended = first.clone();
+        (boxes.amended)(&mut stored_amended, true);
+        with_status(&db, &stored_amended, FilingStatus::Draft);
+        assert_eq!(certain(&second), None, "beside an amended one");
+
+        // Sent, and BIR may have refused it: the filer answers.
+        for (status, expected) in [
+            (FilingStatus::Draft, true),
+            (FilingStatus::Queued, true),
+            (FilingStatus::Submitted, false),
+            (FilingStatus::Confirmed, true),
+            (FilingStatus::Paid, true),
+        ] {
+            with_status(&db, &first, status.clone());
+            assert_eq!(certain(&second), Some(expected), "{status:?}");
+            assert_eq!(certain(&first), None, "its own row, {status:?}");
+        }
+        with_status(&db, &first, FilingStatus::Draft);
 
         // A Draft is saved as typed; the queue takes only one of the two.
-        title(&mut second, "T-12345");
-        db.save_queueable_draft(&second).unwrap();
-        assert_eq!(
-            db.list_queueable_drafts::<F>(first.tin(), first.taxable_year())
-                .unwrap()
-                .len(),
-            2
-        );
+        let second_id = db.save_queueable_draft(&second).unwrap();
+        second.set_draft_id(Some(second_id));
         second.lifecycle_mut().status = FilingStatus::Queued;
         let refused = db.save_queued_queueable(&second).unwrap_err().to_string();
-        assert!(refused.contains("title number T12345"), "{refused}");
+        assert!(refused.contains("has title number"), "{refused}");
+    }
+
+    /// A return keeps its row when its send fails and is queued again, and
+    /// when it is amended in the app: the queue takes it each time.
+    fn a_sale_is_sent_again<F: QueueableForm>(mut sale: F) {
+        use crate::filing_queue::QueueAuthSource::Gui;
+        let db = Database::open_in_memory_for_tests().unwrap();
+        sale.set_draft_id(None);
+        let id = db.save_queueable_draft(&sale).unwrap();
+        sale.set_draft_id(Some(id));
+        for turn in ["first", "again after a failed send"] {
+            sale.queue(Gui).unwrap();
+            assert_eq!(db.save_queued_queueable(&sale).unwrap(), id, "{turn}");
+            sale = db.cancel_queued_queueable(&sale).unwrap();
+        }
+        sale.queue(Gui).unwrap();
+        db.save_queued_queueable(&sale).unwrap();
+        let mut sent = sale.clone();
+        let filename = sent.submission_filename();
+        sent.lifecycle_mut()
+            .transition_to_submitted(filename, false);
+        with_status(&db, &sent, FilingStatus::Submitted);
+        let mut amended = db
+            .revert_queueable_for_amendment::<F>(
+                sent.tin(),
+                sent.taxable_year(),
+                sent.period_column(),
+            )
+            .unwrap();
+        assert!(amended.marked_amended);
+        amended.draft.queue(Gui).unwrap();
+        assert_eq!(db.save_queued_queueable(&amended.draft).unwrap(), id);
     }
 
     #[test]
-    fn a_1706_sale_is_named_by_its_day_and_title_number() {
+    fn a_1706_sale_is_known_by_its_day_title_and_buyer() {
         use crate::forms::form_1706::{Form1706Draft, tests::sample};
-        two_sales_on_one_day(
+        one_sale_or_two::<Form1706Draft>(
             sample(),
-            |draft: &mut Form1706Draft, entry| draft.open_ended_key = entry,
-            |draft, title| draft.tct_number = title.to_string(),
-            |draft| draft.transaction_day += 1,
+            SaleBoxes {
+                entry: |draft, entry| draft.open_ended_key = entry,
+                title: |draft, title| draft.tct_number = title.into(),
+                day: |draft, day| draft.transaction_day = day,
+                party: |draft, tin, name| {
+                    draft.buyer_tin = tin.into();
+                    draft.buyer_branch_code = String::new();
+                    draft.buyer_name = name.into();
+                },
+                amended: |draft, amended| draft.is_amended = amended,
+            },
         );
+        a_sale_is_sent_again(sample());
     }
 
     #[test]
-    fn a_1606_sale_is_named_by_its_day_and_title_number() {
+    fn a_1606_sale_is_known_by_its_day_title_and_seller() {
         use crate::forms::form_1606::{Form1606Draft, tests::sample};
-        two_sales_on_one_day(
+        one_sale_or_two::<Form1606Draft>(
             sample(),
-            |draft: &mut Form1606Draft, entry| draft.open_ended_key = entry,
-            |draft, title| draft.tct_number = title.to_string(),
-            |draft| draft.transaction_day += 1,
+            SaleBoxes {
+                entry: |draft, entry| draft.open_ended_key = entry,
+                title: |draft, title| draft.tct_number = title.into(),
+                day: |draft, day| draft.transaction_day = day,
+                party: |draft, tin, name| {
+                    draft.seller_tin = tin.into();
+                    draft.seller_name = name.into();
+                },
+                amended: |draft, amended| draft.is_amended = amended,
+            },
         );
+        a_sale_is_sent_again(sample());
     }
 
     /// The other forms' names are their period's: nothing to compare.

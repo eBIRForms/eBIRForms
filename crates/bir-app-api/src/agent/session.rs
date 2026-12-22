@@ -1180,16 +1180,21 @@ impl Session {
         let kind = open.kind;
         let mut draft = open.draft.clone();
         let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
+        let question = queue_question(kind, &*self.lock_db()?, &draft)?;
         let code = kind.form_code();
         if let Some(open) = self.open.as_mut() {
             open.draft = draft;
         }
-        Ok(DispatchResult::json(json!({
+        let mut out = json!({
             "ok": errors.is_empty(),
             "errors": errors.len(),
             "field_errors": field_errors(&errors),
             "form": code,
-        })))
+        });
+        if let Some(question) = question {
+            out["question"] = json!(question);
+        }
+        Ok(DispatchResult::json(out))
     }
 
     fn form_schema(&self, args: &Value) -> Result<DispatchResult, String> {
@@ -1293,6 +1298,7 @@ impl Session {
         }
         agent::compute(kind, &mut draft)?;
         let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
+        let question = queue_question(kind, &*self.lock_db()?, &draft)?;
         let map = agent::field_map(kind, &draft)?;
         let computed: Map<String, Value> = def
             .boxes
@@ -1323,7 +1329,7 @@ impl Session {
                 problems.join("; ")
             ));
         }
-        Ok(DispatchResult::json(json!({
+        let mut out = json!({
             "form": kind.form_code(),
             "year": year,
             "period": period,
@@ -1336,7 +1342,11 @@ impl Session {
             "errors": errors.len(),
             "field_errors": field_errors(&errors),
             "computed": computed,
-        })))
+        });
+        if let Some(question) = question {
+            out["question"] = json!(question);
+        }
+        Ok(DispatchResult::json(out))
     }
 
     fn template_list(&self, args: &Value) -> Result<DispatchResult, String> {
@@ -3087,6 +3097,16 @@ fn filing_bounds(
     None
 }
 
+/// What the app asks the filer at Queue about a return that validates.
+fn queue_question(
+    kind: AgentFormKind,
+    db: &Database,
+    draft: &Value,
+) -> Result<Option<String>, String> {
+    let same = agent::same_sale(kind, db, draft)?;
+    Ok(same.filter(|same| !same.certain).map(|same| same.message))
+}
+
 /// Queue `draft` after the page's Validate has already passed.
 fn queue_validated(kind: AgentFormKind, db: &Database, draft: &mut Value) -> Result<i64, String> {
     let code = kind.form_code();
@@ -3190,6 +3210,20 @@ pub fn send_draft(db: &Database, kind: AgentFormKind, draft: &mut Value) -> Resu
             "form": code,
             "field_errors": field_errors(&errors),
             "message": "Validation failed. Nothing was queued.",
+        }));
+    }
+    // Nobody is there to answer: the filer does, at Queue in the app.
+    if let Some(same) = agent::same_sale(kind, db, draft)? {
+        agent::save_draft(kind, db, draft)?;
+        return Ok(json!({
+            "ok": false,
+            "status": "invalid",
+            "queued": false,
+            "filed": false,
+            "form": code,
+            "field_errors": field_errors(&[(same.field.to_string(), same.message.clone())]),
+            "question": same.message,
+            "message": "This return needs an answer: press Queue in the app. Nothing was queued.",
         }));
     }
     let id = queue_validated(kind, db, draft)?;
@@ -5546,62 +5580,128 @@ mod tests {
         }
     }
 
-    /// 1606 and 1706: a sale with the day and title number of another saved
-    /// return is an error for the assistant too, in the check, in the open
-    /// form and in the send, and leaves with its own title number.
+    /// 1606 and 1706: a sale with the day, title number and other party of
+    /// another saved return is an error for the assistant too, in the check
+    /// and in the open form. With another party it is a question.
     #[test]
-    fn a_second_sale_of_one_day_needs_its_own_title_number() {
+    fn a_second_sale_of_one_day_and_title_is_told_or_asked() {
         if crate::test_isolation::isolate() {
             return;
         }
-        for code in ["1606", "1706"] {
+        for (code, name_box, tin_path) in [
+            ("1606", "SellerName", "seller_tin"),
+            ("1706", "BuyerName", "buyer_tin"),
+        ] {
             let mut session = session();
             save_scratch(&mut session);
             let name = |part: &str| format!("frm{code}:txt{part}");
-            let sale = |title: &str| {
-                json!({name("DateMonth"): "09", name("DateDay"): "18",
-                       name("DateYear"): "2026", name("TCT"): title})
+            let told = |answer: &Value| {
+                let errors = answer["field_errors"].to_string();
+                errors.contains("has title number")
             };
-            let refused = |answer: &Value| answer.to_string().contains("has title number");
-            let open = |session: &mut Session, period: u32, title: &str| {
+            let asked = |answer: &Value| {
+                let question = answer["question"].as_str();
+                question.is_some_and(|question| question.contains("has title number"))
+            };
+            // The other party's TIN is typed on the page, never by a fill.
+            let open = |session: &mut Session, period: u32, title: &str, tin: &str| {
                 let form = json!({"code": code, "year": 2026, "period": period, "tin": TIN});
                 call(session, "form.open", form).unwrap();
-                let filled = call(
-                    session,
-                    "form.fill",
-                    json!({"fields": sale(title), "source": "ai"}),
-                )
-                .unwrap();
+                let fields = json!({name("DateMonth"): "09", name("DateDay"): "18",
+                                    name("DateYear"): "2026", name("TCT"): title,
+                                    name(name_box): "Ana Reyes"});
+                let args = json!({"fields": fields, "source": "ai"});
+                let filled = call(session, "form.fill", args).unwrap();
                 assert!(filled["refused"].is_null(), "{code}: {filled}");
+                session.open.as_mut().unwrap().draft[tin_path] = json!(tin);
+                let validated = call(session, "form.validate", json!({})).unwrap();
+                call(session, "form.save_draft", json!({})).unwrap();
+                call(session, "form.dismiss", json!({})).unwrap();
+                validated
             };
-            open(&mut session, 1, "T-12345");
-            let alone = call(&mut session, "form.validate", json!({})).unwrap();
-            assert!(!refused(&alone), "{code}: {alone}");
-            call(&mut session, "form.save_draft", json!({})).unwrap();
-            call(&mut session, "form.dismiss", json!({})).unwrap();
-
-            let mut check = |title: &str| {
-                let mut args = json!({"code": code, "year": 2026, "period": 2, "tin": TIN});
-                args["fields"] = sale(title);
-                call(&mut session, "form.check", args).unwrap()
-            };
-            let same = check("t12345");
-            assert!(refused(&same), "{code}: {same}");
-            assert_eq!(same["ok"], false, "{code}");
-            let own = check("T-67890");
-            assert!(!refused(&own), "{code}: {own}");
-
-            open(&mut session, 2, "t12345");
-            let same = call(&mut session, "form.validate", json!({})).unwrap();
-            assert!(refused(&same), "{code}: {same}");
-            let kind = AgentFormKind::from_code(code).unwrap();
-            let mut draft = session.open.as_ref().unwrap().draft.clone();
-            let db = session.lock_db().unwrap();
-            db.grant_send(TIN, code).unwrap();
-            let sent = send_draft(&db, kind, &mut draft).unwrap();
-            assert_eq!(sent["status"], "invalid", "{code}: {sent}");
-            assert!(refused(&sent), "{code}: {sent}");
+            let alone = open(&mut session, 1, "T-12345", "11122233300000");
+            assert!(!told(&alone) && !asked(&alone), "{code}: {alone}");
+            for (title, tin, refused, question) in [
+                ("t 12345", "11122233300000", true, false),
+                ("T-12345", "44422233300000", false, true),
+                ("T-67890", "11122233300000", false, false),
+            ] {
+                let validated = open(&mut session, 2, title, tin);
+                let args = json!({"code": code, "year": 2026, "period": 2, "tin": TIN,
+                                  "stored": true});
+                let checked = call(&mut session, "form.check", args).unwrap();
+                for answer in [validated, checked] {
+                    assert_eq!(told(&answer), refused, "{code} {title} {tin}: {answer}");
+                    assert_eq!(asked(&answer), question, "{code} {title} {tin}: {answer}");
+                }
+            }
         }
+    }
+
+    /// A standing send has nobody to ask: the return waits as a Draft for its
+    /// answer at Queue in the app, and goes once nothing is asked.
+    #[test]
+    fn a_standing_send_leaves_the_question_to_the_filer() {
+        use bir_core::forms::form_1706::{
+            Form1706Draft, Form1706SellerType, Form1706TaxableBase, Form1706TransactionType,
+        };
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_scratch(&mut session);
+        session.lock_db().unwrap().grant_send(TIN, "1706").unwrap();
+        let kind = AgentFormKind::from_code("1706").unwrap();
+        let mut sale = |entry: u32, title: &str, buyer: &str| {
+            let form = json!({"code": "1706", "year": 2026, "period": entry, "tin": TIN});
+            call(&mut session, "form.open", form).unwrap();
+            let open = session.open.as_ref().unwrap().draft.clone();
+            let mut draft: Form1706Draft = serde_json::from_value(open).unwrap();
+            draft.transaction_month = 9;
+            draft.transaction_day = 18;
+            draft.transaction_year = 2026;
+            draft.buyer_tin = "111-222-333".into();
+            draft.buyer_branch_code = "00000".into();
+            draft.buyer_rdo_code = "040".into();
+            draft.buyer_name = buyer.into();
+            draft.buyer_address = "2 Buyer St".into();
+            draft.seller_name = "Sample Seller".into();
+            draft.seller_address = "1 Seller St".into();
+            draft.property_location = "Lot 3 Sample".into();
+            draft.property_rdo_code = "040".into();
+            draft.property_class =
+                Some(bir_core::forms::form_1706::Form1706PropertyClass::Residential);
+            draft.tct_number = title.into();
+            draft.covers_multiple_properties = Some(false);
+            draft.email = "sample.taxpayer@example.com".into();
+            draft.set_seller_type(Form1706SellerType::Individual);
+            draft.set_individual_answers(Some(false), Some(false));
+            draft.set_transaction_type(Form1706TransactionType::CashSale);
+            draft.fmv_land_tax_declaration = Some(1_000_000.0);
+            draft.fmv_land_zonal = Some(1_200_000.0);
+            draft.fmv_improvements_tax_declaration = Some(500_000.0);
+            draft.fmv_improvements_bir = Some(400_000.0);
+            draft.taxable_base_option = Some(Form1706TaxableBase::GrossSellingPrice);
+            draft.gross_selling_price = Some(1_500_000.0);
+            let mut draft = serde_json::to_value(draft).unwrap();
+            let db = session.lock_db().unwrap();
+            let sent = send_draft(&db, kind, &mut draft).unwrap();
+            drop(db);
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            sent
+        };
+        let first = sale(1, "T-12345", "Ana Reyes");
+        assert_eq!(first["queued"], true, "{first}");
+        let same = sale(2, "T-12345", "Ana Reyes");
+        assert_eq!(same["status"], "invalid", "{same}");
+        assert!(same["question"].is_null(), "{same}");
+        let shared = sale(2, "T-12345", "Ben Cruz");
+        assert_eq!(shared["queued"], false, "{shared}");
+        assert_eq!(shared["status"], "invalid", "{shared}");
+        let question = shared["question"].as_str().unwrap();
+        assert!(question.contains("Continue if this is another sale"));
+        let own = sale(2, "T-67890", "Ben Cruz");
+        assert_eq!(own["queued"], true, "{own}");
     }
 
     #[test]
