@@ -2304,7 +2304,8 @@ fn pr8_form_1702rt_answers_that_clear_typed_boxes_ask_first() {
         rt("txtPg3Sc1I10PensionTrust"),
         rt("txtPg3Sc2I1C3"),
         rt("txtPg2Pt5I57SpecialAllowable"),
-        rt("txtPg3Sc1I17i.1C2"),
+        // The single added row typed below is item 17i's line.
+        rt("txtPg3Sc1I17iC2"),
     ];
     let typed_osd = typed(
         "1702RT",
@@ -2316,7 +2317,7 @@ fn pr8_form_1702rt_answers_that_clear_typed_boxes_ask_first() {
             &osd_lost[1]: "600",
             &osd_lost[2]: "100",
             rt("txtPg3Sc1I17i.1C1"): "Training",
-            &osd_lost[3]: "250",
+            rt("txtPg3Sc1I17i.1C2"): "250",
         }),
     );
     asks_then_undoes("1702RT", &typed_osd, pick(&names, &deduction[1]), &osd_lost);

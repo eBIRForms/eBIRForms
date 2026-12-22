@@ -39,6 +39,53 @@ const DRIVEN: &[&str] = &[
     "2552 frm2552:txtPg2Pt5Sch3Date1 -> frm2552:txtPg2Pt5Sch3_1Col1",
 ];
 
+/// Tables without a typed text column, which this sweep cannot tell rows
+/// apart in: it leaves them out. The Add row sweep below fills them in.
+const UNNAMED: &[&str] = &[
+    "1600PT frm1600PT:txtAtcCd1",
+    "1600PT frm1600PT:txtAtcCd6",
+    "1600VT frm1600VT:txtAtcCd1",
+    "1600VT frm1600VT:txtAtcCd6",
+    "1600WP frm1600WP:txtAtcCode1",
+    "1601EQ frm1601EQ:txtAtcCd1",
+    "1601EQ frm1601EQ:txtAtcCd7",
+    "1601FQ drpTreatyCode0",
+    "1601FQ frm1601FQ:txtAtcCode1",
+    "1601FQ frm1601FQ:txtAtcCode7",
+    "1701 frm1701:txtPg3IShed6_4Year",
+    "2000 drpATCCode0",
+    "2200A frm2200Av2020:txtSched1_1A_2020_Export",
+    "2200A frm2200Av2020:txtSched1_1B_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2A_2020A_Export",
+    "2200A frm2200Av2020:txtSched1_2A_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2B_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2C_2020_Export",
+    "2200A frm2200Av2020:txtSched1_2D_2020_Export",
+    "2200A frm2200Av2020:txtSched1_3A_2020A_Export",
+    "2200A frm2200Av2020:txtSched1_3A_2020_Export",
+    "2200A frm2200Av2020:txtSched1_3B_2020_Export",
+    "2200C frm2200C:CPPexmpt1",
+    "2200M frm2200M:LocallyExtractedRate1",
+    "2200M frm2200M:txtSched1_ImportedTaxableG1",
+    "2200M frm2200M:txtSched1_ImportedTaxableG9",
+    "2200M frm2200M:txtSched1_VOMRITaxableA4",
+    "2200T frm2200Tv2020:txtSched1_1A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_1B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_1C_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_2_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_3A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_3B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_4A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_4B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_5_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_6_10ml_Export",
+    "2200T frm2200Tv2020:txtSched1_7A_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_7B_2020_Export",
+    "2200T frm2200Tv2020:txtSched1_xt080_Export",
+    "2550M frm2550m:txtAtcCde1",
+    "2551Q drpATC1",
+];
+
 /// The most rows the sweep types into a first table.
 const MOST_ROWS: usize = 40;
 
@@ -245,10 +292,17 @@ fn an_added_row_never_changes_an_earlier_row() {
     setup();
     let mut driven: BTreeSet<String> = BTreeSet::new();
     let mut failures: Vec<String> = Vec::new();
+    let mut unnamed: BTreeSet<String> = BTreeSet::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let grids = grids(code);
         let starts = starts(code);
+        unnamed.extend(
+            grids
+                .iter()
+                .filter(|grid| name_column(grid).is_none())
+                .map(|grid| format!("{code} {}", grid.rows[0][0])),
+        );
         for (start, (a, first)) in starts
             .iter()
             .flat_map(|start| grids.iter().enumerate().map(move |table| (start, table)))
@@ -325,6 +379,8 @@ fn an_added_row_never_changes_an_earlier_row() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+    let expected: BTreeSet<String> = UNNAMED.iter().map(|table| (*table).to_string()).collect();
+    assert_eq!(unnamed, expected);
     let expected: BTreeSet<String> = DRIVEN.iter().map(|pair| (*pair).to_string()).collect();
     assert_eq!(driven, expected);
 }
@@ -1132,6 +1188,22 @@ fn plain(draft: &Value) -> Value {
 /// leaves it empty.
 #[test]
 fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
+    row_1_is_the_line("First");
+}
+
+/// A filer's own OTHERS or VARIOUS is an entry like any other: the number of
+/// rows says when the line reads their total, never its words.
+#[test]
+fn others_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
+    row_1_is_the_line("OTHERS");
+}
+
+#[test]
+fn various_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
+    row_1_is_the_line("VARIOUS");
+}
+
+fn row_1_is_the_line(word: &str) {
     setup();
     let mut proven = BTreeSet::new();
     // Items with a start that takes every box of the line.
@@ -1144,7 +1216,7 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
             let line = |to_row: bool| -> Value {
                 let typed = boxes.iter().map(|(printed, row)| {
                     let key = if to_row { row } else { printed };
-                    (key.clone(), entry(kind, printed, "First", "900"))
+                    (key.clone(), entry(kind, printed, word, "900"))
                 });
                 Value::Object(typed.collect())
             };
@@ -1168,10 +1240,13 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
                 if taken.len() == boxes.len() {
                     whole.insert(place.clone());
                 }
+                let reads = |answer: &Value, key: &str| {
+                    same_reading(shown(answer, key).as_str().unwrap_or_default(), "money")
+                };
                 for (printed, row) in &taken {
                     assert_eq!(
-                        shown(&on_line, row),
-                        shown(&on_line, printed),
+                        reads(&on_line, row),
+                        reads(&on_line, printed),
                         "{place}: {row}"
                     );
                 }
@@ -1187,7 +1262,12 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
                     assert_eq!(answer["removes"], Value::Null, "{place}: {key}");
                     draft = answer["draft"].clone();
                 }
-                let as_rows = fill(code, &start["draft"], line(true));
+                // The same rows typed as rows, box by box as the drawer does.
+                let mut as_rows = start.clone();
+                for (key, value) in line(true).as_object().unwrap() {
+                    as_rows = fill(code, &as_rows["draft"], json!({ key.clone(): value }));
+                    assert_eq!(as_rows["removes"], Value::Null, "{place}: {key}");
+                }
                 let as_rows = fill(code, &as_rows["draft"], Value::Object(row_2.clone()));
                 assert_eq!(plain(&draft), plain(&as_rows["draft"]), "{place}: two rows");
 
@@ -1212,7 +1292,7 @@ fn an_entry_typed_on_the_printed_line_is_row_1_of_its_added_rows() {
                         shown(&on_line, printed),
                         "{place}: {printed}"
                     );
-                    assert_eq!(shown(&one, row), shown(&on_line, printed), "{place}: {row}");
+                    assert_eq!(reads(&one, row), reads(&on_line, printed), "{place}: {row}");
                 }
                 let none = remove(
                     &one["draft"],
@@ -1375,5 +1455,249 @@ fn an_added_row_s_new_amount_asks_nothing_about_its_item_s_total() {
         assert_eq!(answer["rejected"], json!({}), "{item}");
         assert_eq!(answer["removes"], Value::Null, "{item}");
         assert_ne!(answer["values"][&total], filled["values"][&total], "{item}");
+    }
+}
+
+/// An item whose single added row is its line, with an entry on the line.
+struct Lined {
+    kind: AgentFormKind,
+    place: String,
+    /// The line's boxes, each with row 1's that shows the same.
+    boxes: Vec<(String, String)>,
+    /// Row 2 as the test types it.
+    row_2: Map<String, Value>,
+    /// The return the item is empty in.
+    start: Value,
+    on_line: Value,
+    /// Both rows of the return that holds them, and the draft array.
+    rows: Vec<Value>,
+    path: String,
+}
+
+impl Lined {
+    fn code(&self) -> &'static str {
+        self.kind.form_code()
+    }
+
+    /// What the line's boxes read.
+    fn line(&self, answer: &Value) -> Vec<Value> {
+        self.boxes
+            .iter()
+            .map(|(printed, _)| answer["values"][printed].clone())
+            .collect()
+    }
+
+    /// `draft` as a return saved before holds it: `row` stored on its own.
+    fn with_stored(&self, draft: &Value, row: &Value) -> Value {
+        let mut draft = draft.clone();
+        *draft.pointer_mut(&self.path).unwrap() = json!([row]);
+        draft
+    }
+
+    /// The boxes that take an amount.
+    fn amounts(&self) -> Vec<&(String, String)> {
+        self.boxes
+            .iter()
+            .filter(|(printed, _)| entry(self.kind, printed, "words", "1") == json!("1"))
+            .collect()
+    }
+}
+
+fn lined_items() -> Vec<Lined> {
+    let mut found = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let lines = crate::screen_form_module::added_rows::printed_lines(kind, 0);
+        let second = crate::screen_form_module::added_rows::printed_lines(kind, 1);
+        for ((item, boxes, one_is_the_line), (_, more, _)) in lines.into_iter().zip(second) {
+            if !one_is_the_line {
+                continue;
+            }
+            let typed: Map<String, Value> = boxes
+                .iter()
+                .map(|(printed, _)| (printed.clone(), entry(kind, printed, "First", "900")))
+                .collect();
+            let row_2: Map<String, Value> = more
+                .iter()
+                .map(|(printed, row)| (row.clone(), entry(kind, printed, "Second", "100")))
+                .collect();
+            let place = format!("{code} item {item}");
+            let (start, on_line) = starts(code)
+                .into_iter()
+                .find_map(|start| {
+                    let on_line = fill(code, &start["draft"], Value::Object(typed.clone()));
+                    (on_line["rejected"] == json!({})).then_some((start, on_line))
+                })
+                .unwrap_or_else(|| panic!("{place}: a start takes the whole line"));
+            let two = fill(code, &on_line["draft"], Value::Object(row_2.clone()));
+            let path = array_of(&two["draft"], "Second").unwrap();
+            let rows = two["draft"].pointer(&path).unwrap().as_array().unwrap();
+            assert_eq!(rows.len(), 2, "{place}");
+            found.push(Lined {
+                kind,
+                place,
+                boxes,
+                row_2,
+                start,
+                on_line,
+                rows: rows.clone(),
+                path,
+            });
+        }
+    }
+    assert_eq!(found.len(), 9);
+    found
+}
+
+/// A return saved before can hold an entry on the line and one row beside
+/// it. Deleting that row leaves the line as the filer typed it.
+#[test]
+fn deleting_a_row_stored_beside_a_typed_line_keeps_the_line() {
+    setup();
+    for item in lined_items() {
+        let place = &item.place;
+        let draft = item.with_stored(&item.on_line["draft"], &item.rows[1]);
+        let row_1: Vec<&String> = item.boxes.iter().map(|(_, row)| row).collect();
+        let left = call(
+            "screen_form_remove_row",
+            vec![item.code().into(), json(draft), json(json!(row_1))],
+        )
+        .unwrap_or_else(|error| panic!("{place}: {error}"));
+        assert_eq!(item.line(&left), item.line(&item.on_line), "{place}");
+        assert_eq!(
+            left["draft"].pointer(&item.path),
+            Some(&json!([])),
+            "{place}"
+        );
+    }
+}
+
+/// Row 1 is the line: a new amount in either is a correction, and taking
+/// row 2 away box by box puts row 1 back on the line. Nothing is asked.
+#[test]
+fn correcting_row_1_and_emptying_row_2_ask_nothing() {
+    setup();
+    for item in lined_items() {
+        let (code, place) = (item.code(), &item.place);
+        for (printed, row) in item.amounts() {
+            for key in [printed, row] {
+                let now = fill(code, &item.on_line["draft"], json!({ key.clone(): "950" }));
+                assert_eq!(now["rejected"], json!({}), "{place}: {key}");
+                assert_eq!(now["removes"], Value::Null, "{place}: {key}");
+                assert_eq!(now["values"][printed], now["values"][row], "{place}: {key}");
+                assert_ne!(
+                    now["values"][printed], item.on_line["values"][printed],
+                    "{place}: {key}"
+                );
+            }
+        }
+        let mut now = fill(
+            code,
+            &item.on_line["draft"],
+            Value::Object(item.row_2.clone()),
+        );
+        for (_, row) in item.amounts() {
+            let edited = fill(code, &now["draft"], json!({ row.clone(): "950" }));
+            assert_eq!(edited["removes"], Value::Null, "{place}: {row} of two");
+        }
+        for (key, typed) in &item.row_2 {
+            let empty = if typed == &json!("100") { "0" } else { "" };
+            now = fill(code, &now["draft"], json!({ key.clone(): empty }));
+            assert_eq!(now["rejected"], json!({}), "{place}: {key}");
+            assert_eq!(now["removes"], Value::Null, "{place}: {key}");
+        }
+        assert_eq!(
+            plain(&now["draft"]),
+            plain(&item.on_line["draft"]),
+            "{place}"
+        );
+    }
+}
+
+/// A return saved before can hold a single row with the line empty. The
+/// first edit anywhere puts it on the line, where it counts; nothing went,
+/// so nothing is asked.
+#[test]
+fn an_edit_elsewhere_puts_a_single_stored_row_on_the_line_unasked() {
+    setup();
+    for item in lined_items() {
+        let (code, place) = (item.code(), &item.place);
+        let draft = item.with_stored(&item.start["draft"], &item.rows[0]);
+        let form = schema_entry(code).unwrap();
+        let elsewhere = form["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(loose_boxes)
+            .filter(|(key, kind)| {
+                kind == "money" && !item.boxes.iter().any(|(printed, _)| printed == key)
+            })
+            .find_map(|(key, _)| {
+                let answer = fill(code, &draft, json!({ key.clone(): "120" }));
+                (answer["rejected"] == json!({})).then_some((key, answer))
+            });
+        let (key, answer) = elsewhere.unwrap_or_else(|| panic!("{place}: another box"));
+        assert_eq!(answer["removes"], Value::Null, "{place}: {key}");
+        assert_eq!(item.line(&answer), item.line(&item.on_line), "{place}");
+        assert_eq!(
+            answer["draft"].pointer(&item.path),
+            Some(&json!([])),
+            "{place}"
+        );
+    }
+}
+
+/// 1702RT: an amount typed in row 2 before its description counts at once
+/// with the line's, and Check asks for the description.
+#[test]
+fn a_1702rt_amount_counts_before_its_description() {
+    setup();
+    let items: Vec<Lined> = lined_items()
+        .into_iter()
+        .filter(|item| item.code() == "1702RT")
+        .collect();
+    assert_eq!(items.len(), 6);
+    for item in items {
+        let place = &item.place;
+        let [(printed, _)] = item.amounts()[..] else {
+            panic!("{place}: one amount");
+        };
+        let is_amount = |value: &Value| value == &json!("100");
+        let (amount, words): (Vec<_>, Vec<_>) = item
+            .row_2
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .partition(|(_, value)| is_amount(value));
+        let first = fill(
+            "1702RT",
+            &item.on_line["draft"],
+            Value::Object(amount.into_iter().collect()),
+        );
+        assert_eq!(first["removes"], Value::Null, "{place}");
+        let total = |answer: &Value| {
+            answer["values"][printed]
+                .as_str()
+                .and_then(bir_core::forms::agent::parse_amount)
+        };
+        assert_eq!(total(&first), Some(1000.0), "{place}");
+        let mut draft = first["draft"].clone();
+        let errors = bir_core::forms::agent::validate(item.kind, &mut draft).unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|(_, message)| message.contains("Description should not be blank.")),
+            "{place}: {errors:?}"
+        );
+        let both = fill(
+            "1702RT",
+            &first["draft"],
+            Value::Object(words.into_iter().collect()),
+        );
+        assert_eq!(total(&both), Some(1000.0), "{place}");
+        assert_eq!(
+            both["draft"].pointer(&item.path),
+            Some(&json!(item.rows)),
+            "{place}"
+        );
     }
 }

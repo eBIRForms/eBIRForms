@@ -197,7 +197,7 @@ fn rows_in(draft: &Value, field: &str) -> usize {
 
 /// The screen's values with the continuation table's first row showing the
 /// printed last row, while the printed table is exactly full.
-pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
+pub(crate) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
     for mirror in mirror_pairs(kind, draft) {
         if rows_in(draft, mirror.rows) != mirror.printed_rows {
             continue;
@@ -210,8 +210,15 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
     }
     for line in lines(kind).filter(|line| line.is_row_1(draft)) {
         for (cell, printed) in line.printed_boxes(kind) {
-            if let Some(shown) = map.get(&printed).cloned() {
-                map.insert(line.row_box(line.cells[cell].2, 0), shown);
+            // Words as typed, as every row shows them; the line's own box
+            // shows them in the upload's capitals.
+            let (at, _, template) = line.cells[cell];
+            let shown = match draft.pointer(at) {
+                Some(Value::String(typed)) => Some(typed.clone()),
+                _ => map.get(&printed).cloned(),
+            };
+            if let Some(shown) = shown {
+                map.insert(line.row_box(template, 0), shown);
             }
         }
     }
@@ -549,7 +556,7 @@ pub(super) fn moved(
     held.into_iter()
         .filter(|(row, rows)| kept.get(row).copied().unwrap_or_default() >= rows.len())
         .flat_map(|(_, rows)| rows.into_iter().flatten().cloned())
-        .chain(lines_kept(kind, before, after))
+        .chain(lines_kept(kind, before, after, edits))
         .collect()
 }
 
@@ -894,9 +901,6 @@ pub(super) fn printed_lines(
         .collect()
 }
 
-/// What an item's line reads while its added rows fill it.
-const READS_ITS_ROWS: [&str; 2] = ["OTHERS", "VARIOUS"];
-
 /// A draft field that holds nothing: absent, blank or zero, whatever it is
 /// stored as.
 fn nothing(value: Option<&Value>) -> bool {
@@ -934,15 +938,28 @@ impl PrintedLine {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Whether the added rows fill the line, as the form's own recompute
+    /// counts them: from two rows on (one on 2550Q), a blank one of 1702RT's
+    /// left out. What the line reads never decides it: a filer may type
+    /// OTHERS or VARIOUS too.
+    fn folded(&self, draft: &Value) -> bool {
+        let rows = self.rows(draft);
+        let count = if self.form == "1702RT" {
+            rows.iter().filter(|row| !entry_free(row)).count()
+        } else {
+            rows.len()
+        };
+        count >= if self.one_is_the_line { 2 } else { 1 }
+    }
+
+    /// Whether the line reads anything.
+    fn reads(&self, draft: &Value) -> bool {
+        !self.cells.iter().all(|(at, ..)| nothing(draft.pointer(at)))
+    }
+
     /// Whether the line holds an entry of its own, not its rows' total.
     fn typed(&self, draft: &Value) -> bool {
-        let reads_rows = self.cells.iter().any(|(at, ..)| {
-            draft
-                .pointer(at)
-                .and_then(Value::as_str)
-                .is_some_and(|text| READS_ITS_ROWS.contains(&text))
-        });
-        !reads_rows && !self.cells.iter().all(|(at, ..)| nothing(draft.pointer(at)))
+        !self.folded(draft) && self.reads(draft)
     }
 
     /// The line's entry as the row it makes.
@@ -1009,45 +1026,142 @@ impl PrintedLine {
             .collect()
     }
 
+    /// A single row stored on its own is the line, where the line is empty;
+    /// rows that hold nothing go.
+    fn settle(&self, draft: &mut Value) {
+        if !self.one_is_the_line || self.rows(draft).is_empty() {
+            return;
+        }
+        let mut held = self.rows(draft).iter().filter(|row| !entry_free(row));
+        let first = held.next().cloned();
+        if held.next().is_some() || first.is_some() && self.reads(draft) {
+            return;
+        }
+        if first.is_some() {
+            self.write(draft, first.as_ref());
+        }
+        super::set_draft_path(draft, self.rows, json!([]));
+    }
+
     /// Whether row 1 shows the line: it holds an entry and has no row yet.
     fn is_row_1(&self, draft: &Value) -> bool {
         self.rows(draft).is_empty() && self.typed(draft)
     }
 
-    /// Whether the entry typed on the line of `before` is one of the rows of
-    /// `after`.
-    fn kept_as_a_row(&self, before: &Value, after: &Value) -> bool {
-        let was = self.as_row(before);
-        self.typed(before)
-            && self.rows(after).iter().any(|row| {
-                self.cells
+    /// The item's entries in order: the line's own, which is row 1 while
+    /// there is no other, then its rows. Its rows' total is no entry.
+    fn entries(&self, kind: AgentFormKind, draft: &Value) -> Vec<Entry> {
+        let mut entries = Vec::new();
+        if self.typed(draft) {
+            let row_1 = self.rows(draft).is_empty();
+            let printed = self.printed_boxes(kind);
+            entries.push(Entry {
+                cells: self
+                    .cells
                     .iter()
-                    .filter(|(_, field, _)| *field != "/amounts/total")
-                    .all(
-                        |(_, field, _)| match (was.pointer(field), row.pointer(field)) {
-                            (Some(Value::Number(a)), Some(Value::Number(b))) => {
-                                a.as_f64() == b.as_f64()
-                            }
-                            (Some(Value::String(a)), Some(Value::String(b))) => {
-                                a.trim() == b.trim()
-                            }
-                            (a, b) => a == b || nothing(a) && nothing(b),
-                        },
-                    )
-            })
+                    .map(|(at, ..)| draft.pointer(at).cloned().unwrap_or_default())
+                    .collect(),
+                boxes: self
+                    .cells
+                    .iter()
+                    .enumerate()
+                    .map(|(cell, (_, _, template))| {
+                        printed
+                            .iter()
+                            .filter(|(at, _)| *at == cell)
+                            .map(|(_, key)| key.clone())
+                            .chain(row_1.then(|| self.row_box(template, 0)))
+                            .collect()
+                    })
+                    .collect(),
+            });
+        }
+        for (n, row) in self.rows(draft).iter().enumerate() {
+            if entry_free(row) {
+                continue;
+            }
+            entries.push(Entry {
+                cells: self
+                    .cells
+                    .iter()
+                    .map(|(_, field, _)| row.pointer(field).cloned().unwrap_or_default())
+                    .collect(),
+                boxes: self
+                    .cells
+                    .iter()
+                    .map(|(_, _, template)| vec![self.row_box(template, n)])
+                    .collect(),
+            });
+        }
+        entries
     }
 
-    /// Whether the line held an entry on `before` that neither the line nor
-    /// a row of `after` holds, because its added rows fill it now.
-    fn gave_way(&self, before: &Value, after: &Value) -> bool {
-        let reads = if self.one_is_the_line { 2 } else { 1 };
-        self.typed(before)
-            && self.rows(before).len() < reads
-            && self.rows(after).len() >= reads
-            && !self.kept_as_a_row(before, after)
-            && self.cells.iter().any(|(at, ..)| {
-                !nothing(before.pointer(at)) && before.pointer(at) != after.pointer(at)
-            })
+    /// Whether the two entries read the same, but in the cells of `was` that
+    /// `edits` wrote. A total the form adds up is no part of an entry.
+    fn same_entry(&self, was: &Entry, now: &Entry, edits: &Map<String, Value>) -> bool {
+        self.cells.iter().enumerate().all(|(cell, (_, field, _))| {
+            *field == "/amounts/total"
+                || was.wrote(cell, edits)
+                || same_cell(&was.cells[cell], &now.cells[cell])
+        })
+    }
+
+    /// The entries of `before`, each with whether `after` still holds it, on
+    /// the line or in any row: as often as before, so one of two that read
+    /// the same never stands in for the other. One `edits` wrote in is held
+    /// with its new values.
+    fn held(
+        &self,
+        kind: AgentFormKind,
+        before: &Value,
+        after: &Value,
+        edits: &Map<String, Value>,
+    ) -> Vec<(Entry, bool)> {
+        let mut now = self.entries(kind, after);
+        let mut was: Vec<(Entry, bool)> = self
+            .entries(kind, before)
+            .into_iter()
+            .map(|entry| (entry, false))
+            .collect();
+        // Those left alone first: an edited one would match them too.
+        for edited in [false, true] {
+            for (entry, held) in &mut was {
+                if (0..self.cells.len()).any(|cell| entry.wrote(cell, edits)) != edited {
+                    continue;
+                }
+                if let Some(at) = now
+                    .iter()
+                    .position(|now| self.same_entry(entry, now, edits))
+                {
+                    now.remove(at);
+                    *held = true;
+                }
+            }
+        }
+        was
+    }
+}
+
+/// One entry of an item, on its line or in a row: what each cell holds, and
+/// the boxes that show it.
+struct Entry {
+    cells: Vec<Value>,
+    boxes: Vec<Vec<String>>,
+}
+
+impl Entry {
+    /// Whether `edits` wrote the cell, in any box that shows it.
+    fn wrote(&self, cell: usize, edits: &Map<String, Value>) -> bool {
+        self.boxes[cell].iter().any(|key| edits.contains_key(key))
+    }
+}
+
+/// Whether two cells hold the same entry.
+fn same_cell(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::String(a), Value::String(b)) => a.trim() == b.trim(),
+        (a, b) => a == b || nothing(Some(a)) && nothing(Some(b)),
     }
 }
 
@@ -1056,64 +1170,97 @@ fn blank_whole_peso() -> Value {
         .unwrap_or_default()
 }
 
-/// Before a write reaches an item's added rows (`keys` its boxes): the entry
-/// typed on the item's line becomes row 1, as "(Add more...)" opens.
-pub(super) fn line_becomes_row_1<'a>(
+/// Before a write to the boxes `keys`: a single row a return stored on its
+/// own is the item's line, and a line whose added rows the write reaches is
+/// row 1, as "(Add more...)" opens. A write to the line itself leaves a
+/// stored row where it is.
+pub(crate) fn before_writes<'a>(
     kind: AgentFormKind,
     draft: &mut Value,
     keys: impl Iterator<Item = &'a String> + Clone,
 ) {
     for line in lines(kind) {
-        if !keys.clone().any(|key| line.has_box(key)) || !line.is_row_1(draft) {
-            continue;
+        let printed = line.printed_boxes(kind);
+        let on_the_line = keys
+            .clone()
+            .any(|key| printed.iter().any(|(_, box_key)| box_key == key));
+        if !on_the_line {
+            line.settle(draft);
         }
-        let row = line.as_row(draft);
-        line.write(draft, None);
-        super::set_draft_path(draft, line.rows, json!([row]));
-    }
-}
-
-/// After a write: a single row left goes back to the item's line, and a line
-/// that read rows which are gone is empty. An entry typed on the line beside
-/// a row stored on its own is a row of its own once a second row joins.
-pub(super) fn one_row_is_the_line(kind: AgentFormKind, before: &Value, draft: &mut Value) {
-    for line in lines(kind) {
-        let rows = line.rows(draft).to_vec();
-        if line.rows(before).len() == 1 && line.typed(before) && rows.len() >= 2 {
-            let row = line.as_row(before);
-            if line.one_is_the_line && !line.kept_as_a_row(before, draft) {
-                let mut rows = rows;
-                rows.insert(0, row);
-                super::set_draft_path(draft, line.rows, Value::Array(rows));
-            }
-            continue;
-        }
-        if rows.is_empty() {
-            if !line.rows(before).is_empty() && (!line.one_is_the_line || !line.typed(draft)) {
-                line.write(draft, None);
-            }
-            continue;
-        }
-        if !line.one_is_the_line || line.typed(draft) {
-            continue;
-        }
-        let mut held = rows.iter().filter(|row| !entry_free(row));
-        let first = held.next();
-        if held.next().is_none() {
-            line.write(draft, first);
-            super::set_draft_path(draft, line.rows, json!([]));
-        }
-    }
-}
-
-/// After Delete row took the last added row of an item: its line, which read
-/// that row, is empty.
-pub(super) fn last_row_went(kind: AgentFormKind, before: &Value, draft: &mut Value) {
-    for line in lines(kind) {
-        if !line.rows(before).is_empty() && line.rows(draft).is_empty() {
+        if keys.clone().any(|key| line.has_box(key)) && line.is_row_1(draft) {
+            let row = line.as_row(draft);
             line.write(draft, None);
+            super::set_draft_path(draft, line.rows, json!([row]));
         }
     }
+}
+
+/// After a write or Delete row on `before`: a single row left is the item's
+/// line again, and a line that read rows which are gone is empty. A line that
+/// holds an entry of its own is never written over: beside one row it stays,
+/// and once a second row joins it is a row of its own.
+pub(crate) fn after_writes(kind: AgentFormKind, before: &Value, draft: &mut Value) {
+    for line in lines(kind) {
+        let held: Vec<Value> = line
+            .rows(draft)
+            .iter()
+            .filter(|row| !entry_free(row))
+            .cloned()
+            .collect();
+        if line.folded(before) {
+            // The line reads its rows: with too few left, it is stale.
+            if !line.folded(draft) || line.one_is_the_line && held.len() < 2 {
+                line.write(draft, held.first());
+                super::set_draft_path(draft, line.rows, json!([]));
+            }
+            continue;
+        }
+        if !line.one_is_the_line {
+            continue;
+        }
+        let own = line.typed(before).then(|| line.as_row(before));
+        if let Some(own) = own
+            && line.rows(before).len() == 1
+            && held.len() >= 2
+        {
+            let rows = std::iter::once(own).chain(held).collect();
+            super::set_draft_path(draft, line.rows, Value::Array(rows));
+            continue;
+        }
+        // Both written in one go: the same entry twice, or two entries.
+        if line.rows(before).is_empty() && held.len() == 1 && line.typed(draft) {
+            let own = line.as_row(draft);
+            let same = line.cells.iter().all(|(_, field, _)| {
+                *field == "/amounts/total"
+                    || same_cell(
+                        own.pointer(field).unwrap_or(&Value::Null),
+                        held[0].pointer(field).unwrap_or(&Value::Null),
+                    )
+            });
+            let rows = if same {
+                json!([])
+            } else {
+                json!([own, held[0]])
+            };
+            super::set_draft_path(draft, line.rows, rows);
+            continue;
+        }
+        line.settle(draft);
+    }
+}
+
+/// The other boxes that show the entry of `key` on this draft: the line's
+/// for a box of row 1, and row 1's for one of the line, while they are one.
+pub(crate) fn same_entry_boxes(kind: AgentFormKind, draft: &Value, key: &str) -> Vec<String> {
+    lines(kind)
+        .filter(|line| line.is_row_1(draft))
+        .flat_map(|line| line.entries(kind, draft))
+        .flat_map(|entry| entry.boxes)
+        .find(|boxes| boxes.iter().any(|shown| shown == key))
+        .into_iter()
+        .flatten()
+        .filter(|shown| shown != key)
+        .collect()
 }
 
 /// Every entry in the added rows of an item that takes them, by its box: an
@@ -1138,21 +1285,52 @@ pub(super) fn row_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String
     entries
 }
 
-/// The printed boxes whose entry on `before` is one of the item's rows on
-/// `after`: nothing of them left the return.
-fn lines_kept(kind: AgentFormKind, before: &Value, after: &Value) -> BTreeSet<String> {
-    lines(kind)
-        .filter(|line| line.kept_as_a_row(before, after))
-        .flat_map(|line| line.printed_boxes(kind))
-        .map(|(_, key)| key)
-        .collect()
+/// The boxes of `before`, on the items' lines and in their rows, of which
+/// nothing left the return: an entry is kept while the line or a row still
+/// holds it, a write to row 1 is a write to the line it shows, and a line
+/// that read its rows held no entry of the filer's.
+fn lines_kept(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+) -> BTreeSet<String> {
+    let mut kept = BTreeSet::new();
+    for line in lines(kind) {
+        if line.folded(before) {
+            // The line's boxes, and the pop-up's own (`{n}` left out), hold
+            // the rows' total.
+            kept.extend(line.printed_boxes(kind).into_iter().map(|(_, key)| key));
+            kept.extend(line.cells.iter().map(|(_, _, key)| key.replace("{n}", "")));
+        }
+        for (entry, held) in line.held(kind, before, after, edits) {
+            for cell in 0..line.cells.len() {
+                if held || entry.wrote(cell, edits) {
+                    kept.extend(entry.boxes[cell].iter().cloned());
+                }
+            }
+        }
+    }
+    kept
 }
 
 /// What the page asks before an added row takes the place of what the filer
 /// typed on the item's printed line; `None` when nothing typed goes.
-pub(super) fn removes(kind: AgentFormKind, before: &Value, after: &Value) -> Option<Value> {
+pub(super) fn removes(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+    edits: &Map<String, Value>,
+) -> Option<Value> {
     let items: Vec<&str> = lines(kind)
-        .filter(|line| line.gave_way(before, after))
+        .filter(|line| {
+            line.typed(before)
+                && line.folded(after)
+                && line
+                    .held(kind, before, after, edits)
+                    .first()
+                    .is_some_and(|(_, held)| !held)
+        })
         .map(|line| line.item)
         .collect();
     if items.is_empty() {

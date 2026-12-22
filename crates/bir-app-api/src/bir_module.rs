@@ -5849,11 +5849,14 @@ fn accept_device_filing(
         crate::screen_form_module::load_draft(db, kind, &profile, year, period, false, None)?;
     if let Some(fields) = filing.get("fields").and_then(|value| value.as_object()) {
         let mut fill_errors = Vec::new();
+        let before = draft.clone();
+        crate::screen_form_module::added_rows::before_writes(kind, &mut draft, fields.keys());
         for (key, value) in fields {
             if let Err(message) = agent::fill(kind, &mut draft, key, value, None) {
                 fill_errors.push(serde_json::json!({"field": key, "message": message}));
             }
         }
+        crate::screen_form_module::added_rows::after_writes(kind, &before, &mut draft);
         if !fill_errors.is_empty() {
             return Ok(serde_json::json!({
                 "ok": false,

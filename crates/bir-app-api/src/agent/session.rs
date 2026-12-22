@@ -24,6 +24,7 @@ use gpui_agent::{AgentHost, DispatchResult, PROTOCOL_VERSION};
 use serde_json::{Map, Value, json};
 
 use super::{APP, database_kind, tree_from_debug};
+use crate::screen_form_module::added_rows;
 
 /// Commands waiting for `bir.agent_take`.
 #[derive(Clone)]
@@ -779,7 +780,8 @@ impl Session {
             .as_ref()
             .ok_or("open a form first (bir_form_open)")?;
         let def = open.kind.definition();
-        let map = agent::field_map(open.kind, &open.draft)?;
+        let mut map = agent::field_map(open.kind, &open.draft)?;
+        added_rows::values(open.kind, &open.draft, &mut map);
         let mut boxes: Vec<Value> = def
             .fillable()
             .map(|entry| {
@@ -875,11 +877,19 @@ impl Session {
         refused.extend(kept_answers);
         let mut chosen = BTreeMap::new();
         let mut pending: Vec<(String, Value)> = Vec::new();
-        for (key, value) in &fields {
-            if sources
+        // An item's line and its added rows' row 1 are one entry: what the
+        // filer typed in one is theirs in the other.
+        let typed_by_the_filer = |key: &String| {
+            sources
                 .get(key)
                 .is_some_and(|kept_source| kept_source == "user")
-                && source != "user"
+        };
+        for (key, value) in &fields {
+            if source != "user"
+                && (typed_by_the_filer(key)
+                    || added_rows::same_entry_boxes(kind, &draft, key)
+                        .iter()
+                        .any(typed_by_the_filer))
             {
                 kept.push(key.clone());
                 continue;
@@ -893,6 +903,9 @@ impl Session {
         if kind.form_code() == "1701MS" {
             pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        // Rows join an item's line as they do on the page (added_rows.rs).
+        let written: Vec<String> = pending.iter().map(|(key, _)| key.clone()).collect();
+        added_rows::before_writes(kind, &mut draft, written.iter());
         // Enforce the form page's gates (`screen_form_module::page_gate_refusal`)
         // using the same reviewed reason a person sees. Defer gated keys until
         // earlier/sibling answers in the same call have been applied and computed
@@ -953,8 +966,10 @@ impl Session {
                 closes_previous_payment,
             );
         }
+        added_rows::after_writes(kind, &before, &mut draft);
         agent::compute(kind, &mut draft)?;
-        let map = agent::field_map(kind, &draft)?;
+        let mut map = agent::field_map(kind, &draft)?;
+        added_rows::values(kind, &draft, &mut map);
         let not_shown = not_shown(def, &fields, &filled, &chosen, &map);
         let mut edits = Map::new();
         // A fill that removes what the filer typed is the filer's to approve:
@@ -1269,6 +1284,7 @@ impl Session {
         if kind.form_code() == "1701MS" {
             ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        added_rows::before_writes(kind, &mut draft, fields.keys());
         for (key, value) in ordered {
             match agent::fill(kind, &mut draft, key, value, Some(&from_profile)) {
                 Ok(()) => {
@@ -1291,6 +1307,7 @@ impl Session {
                 closes_previous_payment,
             );
         }
+        added_rows::after_writes(kind, &before, &mut draft);
         agent::compute(kind, &mut draft)?;
         let errors = agent::validate(kind, &mut draft)?;
         let map = agent::field_map(kind, &draft)?;
@@ -5289,6 +5306,68 @@ mod tests {
         .unwrap();
         let filled = call(&mut alone, "form.fill", json!({"fields": {}, "ask": ask})).unwrap();
         assert!(filled.get("awaiting_approval").is_none(), "{filled}");
+    }
+
+    /// The assistant's rows join an item's line as the page's do: one row is
+    /// the line, a second makes the line their total, and a line the filer
+    /// typed is not the assistant's to change through row 1.
+    #[test]
+    fn an_assistants_added_rows_are_one_list_with_the_items_line() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1702RT", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        let key = |name: &str| format!("frm1702RT:txtPg2Pt4I54{name}");
+        let filled = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C1"): "Rent", key(".1C2"): "900"}}),
+        )
+        .unwrap();
+        assert!(filled.get("not_shown").is_none(), "{filled}");
+        let rows = |session: &Session| {
+            session.open.as_ref().unwrap().draft["more_rows"]["item_54"]
+                .as_array()
+                .map_or(0, Vec::len)
+        };
+        assert_eq!(rows(&session), 0);
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        for name in ["C1", ".1C1"] {
+            assert_eq!(read(&fields, &key(name)).to_uppercase(), "RENT", "{name}");
+        }
+        session
+            .open
+            .as_mut()
+            .unwrap()
+            .sources
+            .insert(key("C2"), "user".to_string());
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C2"): "950"}}),
+        )
+        .unwrap();
+        assert_eq!(kept["kept_user_boxes"], json!([key(".1C2")]));
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".2C1"): "Freight", key(".2C2"): "100"}}),
+        )
+        .unwrap();
+        assert_eq!(rows(&session), 2);
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, &key("C1")), "OTHERS");
+        assert_eq!(
+            agent::parse_amount(&read(&fields, &key("C2"))),
+            Some(1000.0)
+        );
     }
 
     /// A fill that only leaves a stored choice unanswered (`fields` empty,

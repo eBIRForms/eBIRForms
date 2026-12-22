@@ -544,11 +544,18 @@ impl Form1702RTMoreRows {
         }
     }
 
-    /// The rows `saveModalTable` keeps: those with a description.
+    /// The rows that hold an entry. `saveModalTable` keeps those with a
+    /// description and asks for a missing one; the draft's checks ask too, so
+    /// a filed return has one on each. Until then an amount typed before its
+    /// description counts in the item's total.
     pub fn saved(&self, modal: Form1702RTModal) -> Vec<&Form1702RTSpecialDeductionRow> {
         self.rows(modal)
             .iter()
-            .filter(|row| !row.description.trim().is_empty())
+            .filter(|row| {
+                !row.description.trim().is_empty()
+                    || !row.legal_basis.trim().is_empty()
+                    || row.amount.0 != 0
+            })
             .collect()
     }
 

@@ -43,7 +43,7 @@ use serde_json::{Map, Value, json};
 
 use crate::bir_module::{json, to_json, with_database};
 
-mod added_rows;
+pub(crate) mod added_rows;
 mod carry_forward;
 mod catalogs;
 mod combs;
@@ -5619,7 +5619,7 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     // make the wrong row win the change-score tie (2551Q then deletes row 0).
     let mut base = draft.clone();
     agent::prepare_for_writes(kind, &mut base).map_err(host_error)?;
-    added_rows::line_becomes_row_1(kind, &mut base, row_keys.iter());
+    added_rows::before_writes(kind, &mut base, row_keys.iter());
     // A row with a live-locked cell is not removable: deleting it would
     // bypass the same lock that refuses a write to that cell.
     for key in &row_keys {
@@ -5684,7 +5684,7 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     }
     let mut removed = base.clone();
     remove_draft_row(kind, &mut removed, &path, index).map_err(host_error)?;
-    added_rows::last_row_went(kind, &base, &mut removed);
+    added_rows::after_writes(kind, &base, &mut removed);
     agent::identity(kind, &removed).map_err(|error| {
         host_error(format!(
             "Removing row {} of `{path}` does not fit this form's draft: {error}",
@@ -5735,11 +5735,13 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // written without it (added_rows.rs).
     let mut edits = edits;
     let mut added_refused = BTreeSet::new();
+    if editable {
+        added_rows::before_writes(kind, &mut draft, edits.keys());
+    }
     if editable && added_rows::in_a_table(kind, &edits) {
-        added_rows::line_becomes_row_1(kind, &mut draft, edits.keys());
         let mut trial = draft.clone();
         apply_screen_edits(kind, &mut trial, &edits, editable, &unlocked)?;
-        added_rows::one_row_is_the_line(kind, &before, &mut trial);
+        added_rows::after_writes(kind, &before, &mut trial);
         agent::compute(kind, &mut trial).map_err(host_error)?;
         if removes(kind, &before, &trial, &edits).is_none() {
             let shown_before = values_json(kind, &draft).map_err(host_error)?;
@@ -5765,7 +5767,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         rejected.insert(key, json!(added_rows::REFUSAL));
     }
     if editable {
-        added_rows::one_row_is_the_line(kind, &before, &mut draft);
+        added_rows::after_writes(kind, &before, &mut draft);
         // An added 2550Q row needs a stable row ID before it is saved; the
         // same step opening a draft runs.
         if kind == AgentFormKind::Queueable(QueueableKind::Form2550Q) {
@@ -5968,7 +5970,7 @@ pub(crate) fn removes(
         .or_else(|| rows_as_needed::removes(kind, before, after, edits))
         .or_else(|| rows_donor_estate::removes(kind, before, after, edits))
         .or_else(|| rows_excise::removes(kind, before, after, edits))
-        .or_else(|| added_rows::removes(kind, before, after))
+        .or_else(|| added_rows::removes(kind, before, after, edits))
 }
 
 /// The reviewed reason a person sees on the form page when `key` is gated
