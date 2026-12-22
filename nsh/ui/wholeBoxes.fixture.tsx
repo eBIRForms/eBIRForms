@@ -1,5 +1,5 @@
-// The entry the whole-box tests open (fields.test.tsx): one amount or percent box for each way an official box takes a point, a
-// readout of the value each reports, and a plain box to leave them for. Apart from masked.fixture.tsx so both fit a
+// The entry the whole-box tests open (fields.test.tsx): one amount or percent box for each way an official box takes a point or a
+// minus, a readout of the value each reports, and a plain box to leave them for. Apart from masked.fixture.tsx so both fit a
 // phone-sized window, where a view below its edge is not found. Tests only; nothing imports it.
 import { mount, signal, View } from "nsh";
 import { MoneyInput, PercentInput, TextField } from "./fields";
@@ -9,6 +9,8 @@ function App() {
   const digits = signal("12345");
   const round = signal("");
   const cut = signal("");
+  const noMinus = signal("-500");
+  const wholeNoMinus = signal("12345");
   const pct = signal("4");
   const other = signal("");
   return (
@@ -17,6 +19,8 @@ function App() {
         <Text variant="cap">{`Digits: ${digits() || "empty"}`}</Text>
         <Text variant="cap">{`Round: ${round() || "empty"}`}</Text>
         <Text variant="cap">{`Cut: ${cut() || "empty"}`}</Text>
+        <Text variant="cap">{`NoMinus: ${noMinus() || "empty"}`}</Text>
+        <Text variant="cap">{`WholeNoMinus: ${wholeNoMinus() || "empty"}`}</Text>
         <Text variant="cap">{`Pct: ${pct() || "empty"}`}</Text>
       </View>
       <View class="flex-row flex-wrap gap-2">
@@ -24,6 +28,8 @@ function App() {
         <MoneyInput width={100} label="Digits" whole entry="digits" value={digits()} onChange={(v) => digits.set(v)} testID="m-digits" />
         <MoneyInput width={100} label="Round" whole entry="round" value={round()} onChange={(v) => round.set(v)} testID="m-round" />
         <MoneyInput width={100} label="Cut" whole entry="cut" negative value={cut()} onChange={(v) => cut.set(v)} testID="m-cut" />
+        <MoneyInput width={100} label="NoMinus" noMinus value={noMinus()} onChange={(v) => noMinus.set(v)} testID="m-no-minus" />
+        <MoneyInput width={100} label="WholeNoMinus" whole entry="digits" noMinus value={wholeNoMinus()} onChange={(v) => wholeNoMinus.set(v)} testID="m-whole-no-minus" />
         <PercentInput width={100} label="Pct" whole value={pct()} onChange={(v) => pct.set(v)} testID="m-pct" />
       </View>
     </View>

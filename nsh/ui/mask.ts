@@ -340,6 +340,29 @@ export function sameAmount(a: string, b: string): boolean {
 export interface MoneyMaskOptions {
   /** A minus may be typed or pasted (amounts that may go below zero). Default false. A negative amount is shown either way. */
   negative?: boolean;
+  /** The official box takes no minus (see refuseMinus): nothing puts one in, while a negative that is there stays and can be edited. */
+  noMinus?: boolean;
+}
+
+/** What makes an amount negative: a minus (also typed as a dash) and the accounting parentheses. */
+const MINUS_SIGNS = "-−–—";
+
+/** Whether a pasted text is a negative: a minus anywhere in it, or an amount in parentheses. */
+function pastedNegative(text: string): boolean {
+  const t = plainWidth(text);
+  return [...t].some((ch) => MINUS_SIGNS.includes(ch)) || /\([^()]*\d[^()]*\)/.test(t);
+}
+
+/**
+ * The insert rule of a box whose official one takes no minus, over the box's own rule `base`: a typed minus or parenthesis does
+ * nothing (null when nothing else was typed, so a selection it was typed over stays), and a pasted negative is refused whole.
+ */
+function refuseMinus(base: (inserted: string, typed: boolean) => string | null): (inserted: string, typed: boolean) => string | null {
+  return (inserted, typed) => {
+    if (!typed) return pastedNegative(inserted) ? null : base(inserted, false);
+    const kept = [...inserted].filter((ch) => !`${MINUS_SIGNS}()`.includes(plainWidth(ch))).join("");
+    return kept === "" && inserted !== "" ? null : base(kept, true);
+  };
 }
 
 /**
@@ -567,7 +590,7 @@ export function moneyEntryMask(o?: MoneyMaskOptions): Mask {
   return {
     // Commas are separators already in a filled amount (or typed as one); the digits and one decimal point are the number.
     significant: (ch) => base.significant(ch) || ch === ",",
-    insert: base.insert,
+    insert: o?.noMinus ? refuseMinus((inserted) => inserted) : base.insert,
     format(sig) {
       const keep: boolean[] = new Array(sig.length).fill(false);
       let neg = false;
@@ -603,12 +626,12 @@ export function moneyEntryMask(o?: MoneyMaskOptions): Mask {
  */
 export type WholeEntry = "digits" | "round" | "cut";
 
-/** Full-width digits, points, commas and minuses as the plain ones. */
+/** Full-width digits, points, commas, minuses and parentheses as the plain ones. */
 function plainWidth(text: string): string {
   let out = "";
   for (const ch of text) {
     const code = ch.charCodeAt(0);
-    out += (code >= 0xff10 && code <= 0xff19) || (code >= 0xff0c && code <= 0xff0e) ? String.fromCharCode(code - 0xfee0) : ch;
+    out += (code >= 0xff10 && code <= 0xff19) || (code >= 0xff0c && code <= 0xff0e) || code === 0xff08 || code === 0xff09 ? String.fromCharCode(code - 0xfee0) : ch;
   }
   return out;
 }
@@ -645,7 +668,8 @@ function wholeOnly(t: string | null): string | null {
  */
 export function wholeEntryMask(o?: MoneyMaskOptions): Mask {
   const base = moneyEntryMask(o);
-  return { significant: base.significant, format: base.format, insert: wholeInsert(amountInsert(!!o?.negative)) };
+  const insert = wholeInsert(amountInsert(!!o?.negative));
+  return { significant: base.significant, format: base.format, insert: o?.noMinus ? refuseMinus(insert) : insert };
 }
 
 /**
@@ -656,9 +680,19 @@ export function wholeEntryNote(inserted: string, mask: Mask, typed: boolean, uni
   if (inserted.trim() === "") return null;
   if (typed) return plainWidth(inserted).includes(".") ? `Whole ${unit} only.` : null;
   if (!mask.insert || mask.insert(inserted, false) !== null) return null;
+  return `This box takes whole ${unit}. ${pastedName(inserted)} was not pasted.`;
+}
+
+/** A refused paste as a line names it: on one line, its first 30 characters. */
+function pastedName(inserted: string): string {
   const said = [...inserted.trim().replace(/\s+/g, " ")];
-  const shown = said.length > 30 ? `${said.slice(0, 30).join("")}…` : said.join("");
-  return `This box takes whole ${unit}. ${shown} was not pasted.`;
+  return said.length > 30 ? `${said.slice(0, 30).join("")}…` : said.join("");
+}
+
+/** The line under a box that takes no minus for a refused negative paste; null when there is nothing to say (a typed minus does nothing). */
+export function minusEntryNote(inserted: string, typed: boolean, unit: "amount" | "number"): string | null {
+  if (typed || !pastedNegative(inserted)) return null;
+  return `This box takes no negative ${unit}. ${pastedName(inserted)} was not pasted.`;
 }
 
 /** The digits of `int`.`frac` rounded to `places` decimals, half up, on the digits themselves. */

@@ -754,7 +754,7 @@ export class FormSession {
               const col = (it.cols || [])[c];
               if (!col || col.t === "hidden") return;
               this.kindOf.set(k, col.t);
-              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, e: col.e, o: col.o });
+              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o });
               if (col.c) this.computedKeys.add(k);
               if (col.w) this.wholeKeys.add(k);
               this.allKeys.push(k);
