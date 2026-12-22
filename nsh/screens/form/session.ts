@@ -50,7 +50,7 @@ import { dateRange } from "./dateRules";
 import { extraPagesText } from "./extraPages";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -2442,7 +2442,7 @@ export class FormSession {
       // (syncShown: the host changed it) and a note under it says what was typed. It holds no save.
       s.amountNotes[k] = `amount typed|${storedAmount}|${shownAmount}`;
       const sentence = this.refusalText(k, s.amountNotes[k]);
-      s.boxMessages[k] = s.boxMessages[k] ? `${s.boxMessages[k]} ${sentence}` : sentence;
+      s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
       const id = this.keyIndex.get(k);
       if (id) s.touched.add(id);
     }
@@ -2459,10 +2459,10 @@ export class FormSession {
     // A refused box shows its own sentence under it; its message shows (its row is touched) until it is edited again.
     for (const [k, msg] of Object.entries(rej)) {
       const sentence = this.refusalText(k, msg);
-      s.boxMessages[k] = s.boxMessages[k] ? `${s.boxMessages[k]} ${sentence}` : sentence;
+      s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
       const id = this.keyIndex.get(k);
       if (!id) {
-        s.messages["form"] = s.messages["form"] ? `${s.messages["form"]} ${sentence}` : sentence;
+        s.messages["form"] = addSentence(s.messages["form"], sentence);
         continue;
       }
       s.rejected[k] = msg;
@@ -2934,7 +2934,9 @@ export class FormSession {
     const s = this.st;
     const id = this.keyIndex.get(k);
     const it = id ? this.items.get(id) : undefined;
-    const item = refusalItem(it?.no);
+    // A box of an added row is named by the row's own number, as the list and the paper name it.
+    const row = it?.row_numbers ? (it.keys ?? []).findIndex((keys) => keys.includes(k)) : -1;
+    const item = refusalItem(it?.row_numbers?.[row] ?? it?.no);
     const f = this.fieldOf.get(k);
     const label = refusalLabel(f?.l, it?.l, k);
     return {
@@ -2991,7 +2993,7 @@ export class FormSession {
         s.boxNotes[k] = sentence;
         continue;
       }
-      s.boxMessages[k] = s.boxMessages[k] ? `${s.boxMessages[k]} ${sentence}` : sentence;
+      s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
       const id = this.keyIndex.get(k);
       if (id) (s.messageKeys[id] ||= []).push(k);
     }
@@ -3002,7 +3004,7 @@ export class FormSession {
         const k = keys[0];
         const id = this.keyIndex.get(k)!;
         const sentence = this.validationText(k, e.message, String(e.field));
-        s.boxMessages[k] = s.boxMessages[k] ? `${s.boxMessages[k]} ${sentence}` : sentence;
+        s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
         (s.messageKeys[id] ||= []).push(k);
         if (e.dismiss) (s.checkable[id] ||= []).push({ token: e.dismiss, label: e.dismiss_label || "Checked" });
         if (e.field === "annual_income_tax_election" && ELECTION_UNRECORDED.test(e.message)) s.electionAt = id;
@@ -3015,7 +3017,7 @@ export class FormSession {
       const date = it?.f ? dateParts(it.f) : null;
       if (date && [date.month.k, date.day?.k, date.year.k].some((pk) => pk && s.boxMessages[pk])) continue;
       const sentence = this.validationText(null, e.message, String(e.field));
-      s.messages[id] = s.messages[id] ? `${s.messages[id]} ${sentence}` : sentence;
+      s.messages[id] = addSentence(s.messages[id], sentence);
       (s.messageKeys[id] ||= []).push(...(e.keys || []));
       s.messageCounts[id] = (s.messageCounts[id] || 0) + 1;
       if (e.dismiss) (s.checkable[id] ||= []).push({ token: e.dismiss, label: e.dismiss_label || "Checked" });

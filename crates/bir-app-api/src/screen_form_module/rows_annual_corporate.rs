@@ -59,9 +59,7 @@ pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
     ex_attached_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
-use bir_core::forms::form_1702rt::{
-    FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft, Form1702RTModal,
-};
+use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
 use serde_json::{Map, Value, json};
 
 use super::{schema_entry, schema_keys, set_draft_path};
@@ -474,8 +472,7 @@ pub(super) const RT_MCIT_NO_NET_NOTE: &str =
     "Shut while net taxable income is zero or less: MCIT is then zero.";
 
 /// What 1707A's printed row 4 waits for while it is blank.
-pub(super) const A_ROW4_WAITS: &str =
-    "Shows row 4 of the continuation below, or OTHERS once that has more rows.";
+pub(super) const A_ROW4_WAITS: &str = "Shows row 4.1 below, or OTHERS once there are more rows.";
 /// What 1702RT's Schedule IIIA item 4 year waits for.
 pub(super) const RT_NOLCO_YEAR_WAITS: &str =
     "Shows this year once Schedule III item 3 is a net operating loss.";
@@ -867,14 +864,16 @@ fn cleared_entries(
 /// - 1702RT: Part III's payment rows are items 23 to 26 (the official
 ///   labels run three ahead, form_1702rt_official.rs validate), Schedule I's
 ///   sixth OTHERS row is 17h (the official alert reuses 17g), and the date
-///   of incorporation is item 10. Its (Add more...) alerts ("Item 54.2",
-///   "Item i.2") read the printed item and the row ([`rt_popup_row`]).
+///   of incorporation is item 10.
 /// - 1702MX: the registered name is item 8 and the registered address item
 ///   9 (the date of incorporation is item 10).
-/// - 1702EX: its "(more...)" pop-up alerts name rows the sheet does not
-///   print ("item 17.2"); they read the printed item and the row
-///   ([`ex_popup_row`]). Its other messages name their printed item.
-const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 11] = [
+/// - 1700: the fourth employer on prints as 4.1, 4.2, … (the official alerts
+///   say 4_1).
+///
+/// 1702EX's and 1702RT's alerts on added rows ("item 17.2", "Item 54.2",
+/// "Item i.2") name them as the paper and the page do.
+const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 12] = [
+    ("1700", "employers[", "Item 4_", "Item 4."),
     ("1707A", "year_end", "on Item 1", "on Item 2"),
     (
         "1707A",
@@ -938,72 +937,8 @@ const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 11] = [
     ),
 ];
 
-/// 1702EX's "(more...)" pop-ups: the official alerts number their rows
-/// "17.1", "17.2", ..., which the printed sheet does not print; the sheet
-/// prints the item the pop-up belongs to (Schedule 1 item 17i, Schedule 2
-/// item 4, Schedule 3 items 3, 6 and 8; html-frozen/1702ex-2018/index.html)
-/// and the page lists the pop-up's rows under it. `(field prefix, official
-/// number, printed item)`, from form_1702ex.rs POPUP_*.
-const EX_POPUP_ITEMS: [(&str, &str, &str); 5] = [
-    ("other_deductions[", "17.", "17i"),
-    ("special_rows[", "4.", "4"),
-    ("non_deductible[", "3.", "3"),
-    ("non_taxable_income[", "6.", "6"),
-    ("special_deductions_s3[", "8.", "8"),
-];
-
-/// A 1702EX pop-up alert ("... on item 17.2") read with the printed item
-/// and the pop-up row: "... on item 17i (row 2)".
-fn ex_popup_row(field: &str, message: &str) -> Option<String> {
-    let (_, official, printed) = EX_POPUP_ITEMS
-        .iter()
-        .find(|(prefix, _, _)| field.starts_with(prefix))?;
-    let marker = format!("on item {official}");
-    let at = message.rfind(&marker)?;
-    let row = &message[at + marker.len()..];
-    if row.is_empty() || !row.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some(format!("{}on item {printed} (row {row})", &message[..at]))
-}
-
-/// The printed item of a 1702RT (Add more...) table: Part IV item 54,
-/// Schedule I item 17i, Schedule II item 4 and Schedule V items 3, 6 and 8
-/// (html-frozen/1702rt-2018c/index.html). The official alerts number the
-/// table's rows from the item's own number ("Item 54.2"), and Schedule I's
-/// from its letter alone ("Item i.2").
-fn rt_printed_item(modal: Form1702RTModal) -> &'static str {
-    match modal {
-        Form1702RTModal::Schedule1Item17i => "17i",
-        other => other.item(),
-    }
-}
-
-/// A 1702RT (Add more...) alert ("Page 2 Item 54.2 Description should not
-/// be blank.", form_1702rt_official.rs validate, field
-/// `more_rows.<row name>`) read with the printed item and the table row:
-/// "Page 2 Item 54 (row 2) Description should not be blank.".
-fn rt_popup_row(field: &str, message: &str) -> Option<String> {
-    let row_name = field.strip_prefix("more_rows.")?;
-    let modal = FORM_1702RT_MODALS
-        .into_iter()
-        .find(|modal| modal.row_name() == row_name)?;
-    let marker = format!("Page {} Item {}.", modal.page(), modal.item());
-    let rest = message.strip_prefix(&marker)?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "Page {} Item {} (row {digits}){}",
-        modal.page(),
-        rt_printed_item(modal),
-        &rest[digits.len()..]
-    ))
-}
-
 /// The boxes a 1702RT (Add more...) alert is about: the named box of the row
-/// it reads ("Item 8 (row 2) Amount ..."), else the item's own line. Page 4
+/// it reads ("Page 4 Item 8.2 Amount ..."), else the item's own line. Page 4
 /// prints an item 8 in two schedules, so the number alone never places it.
 pub(super) fn popup_row_keys(
     kind: AgentFormKind,
@@ -1019,8 +954,9 @@ pub(super) fn popup_row_keys(
         return Vec::new();
     };
     let amount = if modal.has_legal_basis() { 3 } else { 2 };
-    let row = message.split_once("(row ").and_then(|(_, rest)| {
-        let (n, what) = rest.split_once(") ")?;
+    let numbered = format!("Page {} Item {}.", modal.page(), modal.item());
+    let row = message.strip_prefix(&numbered).and_then(|rest| {
+        let (n, what) = rest.split_once(' ')?;
         let column = match what {
             what if what.starts_with("Description") => 1,
             what if what.starts_with("Legal Basis") => 2,
@@ -1037,18 +973,31 @@ pub(super) fn popup_row_keys(
         .collect()
 }
 
+/// A 1707A alert about a row of the "(add more...)" pop-up, which counts the
+/// rows from 1 ("on row 2 Schedule 1 Additional Items"), with the row's
+/// number on the page and the paper: "on row 4.2 Schedule 1". The schedule's
+/// printed rows keep theirs; only the pop-up's alerts say "Additional Items".
+fn capital_gains_added_row(field: &str, message: &str) -> Option<String> {
+    let (schedule, index) = field.strip_suffix(']')?.split_once('[')?;
+    let rows = bir_sheet::added_rows::added_rows("1707A").find(|rows| rows.rows == schedule)?;
+    let n = (index.parse::<usize>().ok()? + 2).checked_sub(rows.printed_rows)?;
+    let said = message.replace(" Additional Items", "");
+    (n > 0 && said != message).then(|| {
+        let number = rows.number(n);
+        said.replace(&format!("row {n}"), &format!("row {number}"))
+            .replace(&format!("Row {n}"), &format!("Row {number}"))
+    })
+}
+
 /// Each message the form's validation gives, with an item number the
 /// printed sheet does not give that item reworded to the printed one.
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
     let code = kind.form_code();
     for (field, message) in errors.iter_mut() {
-        let popup = match code {
-            "1702EX" => ex_popup_row(field, message),
-            "1702RT" => rt_popup_row(field, message),
-            _ => None,
-        };
-        if let Some(reworded) = popup {
-            *message = reworded;
+        if code == "1707A"
+            && let Some(named) = capital_gains_added_row(field, message)
+        {
+            *message = named;
             continue;
         }
         if let Some((_, _, official, printed)) =

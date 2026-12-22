@@ -385,6 +385,64 @@ fn an_added_row_never_changes_an_earlier_row() {
     assert_eq!(driven, expected);
 }
 
+/// Every table of added rows names its rows as the paper prints them, on
+/// every form that has one, and no other table does.
+#[test]
+fn an_added_rows_table_counts_as_the_paper_prints_it() {
+    setup();
+    let mut named = Vec::new();
+    for form in bir_sheet::added_rows::ADDED_ROWS
+        .iter()
+        .map(|rows| rows.form_code)
+        .collect::<BTreeSet<_>>()
+    {
+        let schema = schema_entry(form).expect("schema");
+        for item in schema["parts"]
+            .as_array()
+            .expect("parts")
+            .iter()
+            .flat_map(|part| part["items"].as_array().expect("items"))
+        {
+            let Some(numbers) = item["row_numbers"].as_array() else {
+                continue;
+            };
+            assert_eq!(numbers.len(), item["keys"].as_array().expect("keys").len());
+            let first = numbers[0].as_str().expect("number");
+            assert_eq!(
+                numbers[1],
+                format!("{}.2", first.strip_suffix(".1").expect("row 1")),
+                "{form}"
+            );
+            named.push(format!("{form} {first}"));
+        }
+    }
+    let mut printed: Vec<String> = bir_sheet::added_rows::ADDED_ROWS
+        .iter()
+        .map(|rows| format!("{} {}", rows.form_code, rows.number(1)))
+        .collect();
+    named.sort();
+    printed.sort();
+    assert_eq!(named, printed);
+}
+
+/// 1700: a message about an added employer names its row as the page and the
+/// paper do.
+#[test]
+fn a_1700_message_names_the_added_row() {
+    setup();
+    let mut draft = open("1700", 0)["draft"].clone();
+    let row = |name: &str| json!({"name": name, "tin": "", "regular": 1000.0});
+    draft["employers"] = json!([row("A"), row("B"), row("C"), row("D"), row("E")]);
+    let checked = validated("1700", &draft);
+    assert!(
+        checked["errors"]
+            .to_string()
+            .contains("Please enter Employer's TIN on Part VI Item 4.2B"),
+        "{}",
+        checked["errors"]
+    );
+}
+
 /// 1700: with four employers the "(add more...)" table lists employer 4 in
 /// row 4_1, and its Add row opens 4_2: the fifth employer is a new row.
 #[test]
@@ -1396,6 +1454,39 @@ fn a_row_that_reads_the_same_never_stands_in_for_one_that_went() {
     assert!(!moved.contains(&name(1)) && !moved.contains(&name(2)));
 }
 
+/// A caption names an added row as the paper prints it (4.1), never by its
+/// key (4_1).
+#[test]
+fn no_caption_names_a_row_by_its_key() {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let by_key = |label: &str| {
+        label
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .filter_map(|word| word.split_once('_'))
+            .any(|(item, row)| digits(item) && digits(row))
+    };
+    let mut named = Vec::new();
+    for form in schema() {
+        for item in form["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|part| part["items"].as_array().unwrap())
+        {
+            let boxes = ["f", "cols"]
+                .into_iter()
+                .flat_map(|list| item[list].as_array().into_iter().flatten());
+            for said in std::iter::once(item).chain(boxes) {
+                let label = said["l"].as_str().unwrap_or_default();
+                if by_key(label) {
+                    named.push(format!("{} {label}", form["c"]));
+                }
+            }
+        }
+    }
+    assert_eq!(named, Vec::<String>::new());
+}
+
 /// A row the same fill typed never stands in for one that went, even when
 /// it reads the same.
 #[test]
@@ -1854,5 +1945,161 @@ fn an_older_return_s_stored_row_is_counted_once() {
             .unwrap();
         assert_eq!(rows.len(), 3, "{place}");
         assert_eq!(rows[..2], item.rows[..], "{place}");
+    }
+}
+
+/// The tables with an alert that names an added row, as "<form> <row 2>".
+const ALERTS_NAME: &[&str] = &[
+    "1700 4.2",
+    "1702RT 3.2",
+    "1702RT 4.2",
+    "1702RT 54.2",
+    "1702RT 6.2",
+    "1702RT 8.2",
+    "1702RT i.2",
+    "1707 D.2",
+    "1707A 4.2",
+];
+
+/// The tables a half-filled added row 2 gives no alert with a row number in:
+/// this sweep says nothing about their wording. 1702EX's ("on item 17.2")
+/// is read in `annual_corporate`, 2552's ("Item #5.2") comes from its form.
+const ALERTS_SILENT: &[&str] = &[
+    "1701A 42.2",
+    "1701A 51.2",
+    "1702EX 17.2",
+    "1702EX 3.2",
+    "1702EX 4.2",
+    "1702EX 6.2",
+    "1702EX 8.2",
+    "1702MX 4.2",
+    "2550Q 19.2",
+    "2550Q 42.2",
+    "2550Q 47.2",
+    "2550Q 56.2",
+    "2552 5.2",
+];
+
+/// A new alert about added row 2 names that row as the page and the paper
+/// do (4.2, D.2, 54.2), never by its place among the added rows.
+#[test]
+fn an_alert_names_an_added_row_as_the_paper_prints_it() {
+    setup();
+    let said = |draft: &Value, code: &str| -> BTreeSet<String> {
+        validated(code, draft)["errors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|error| error["message"].as_str().map(str::to_string))
+            .collect()
+    };
+    let names = |message: &str, name: &str| {
+        message
+            .match_indices(name)
+            .any(|(at, _)| !message[at + name.len()..].starts_with(|c: char| c.is_ascii_digit()))
+    };
+    let (mut named, mut silent) = (BTreeSet::new(), BTreeSet::new());
+    let mut wrong = Vec::new();
+    for code in bir_sheet::added_rows::ADDED_ROWS
+        .iter()
+        .map(|rows| rows.form_code)
+        .collect::<BTreeSet<_>>()
+    {
+        let kind = kind_of(code).unwrap();
+        let grids = grids(code);
+        let mut tables = Vec::new();
+        items(schema_entry(code).unwrap(), &mut tables);
+        for (at, table) in grids.iter().enumerate() {
+            let Some(second) = tables
+                .iter()
+                .find(|item| item["keys"][0][0] == table.rows[0][0].as_str())
+                .and_then(|item| item["row_numbers"][1].as_str())
+            else {
+                continue;
+            };
+            silent.insert(format!("{code} {second}"));
+            for start in starts(code) {
+                let mut screen = Screen {
+                    draft: start["draft"].clone(),
+                    values: start["values"].clone(),
+                };
+                // The printed rows first, where the added ones follow them.
+                if at > 0 && name_column(&grids[at - 1]).is_some() {
+                    for n in 1..=3 {
+                        screen.add(code, &grids[at - 1], &format!("PRINTED {n}"), "100");
+                    }
+                }
+                let row = |r: usize, whole: bool| -> Value {
+                    let cells = table.columns.iter().zip(&table.rows[r]);
+                    Value::Object(
+                        cells
+                            .filter(|((_, kind, computed), _)| {
+                                !computed && (kind == "text" || whole && kind == "money")
+                            })
+                            .take(if whole { usize::MAX } else { 1 })
+                            .map(|(_, key)| (key.clone(), entry(kind, key, "ADDED", "900")))
+                            .collect(),
+                    )
+                };
+                let one = fill(code, &screen.draft, row(0, true));
+                let two = fill(code, &one["draft"], row(1, false));
+                for message in said(&two["draft"], code).difference(&said(&one["draft"], code)) {
+                    if names(message, second) {
+                        named.insert(format!("{code} {second}"));
+                    }
+                    if names(&message.to_lowercase(), "row 2") || message.contains("Additional") {
+                        wrong.push(format!("{code} {second}: {message}"));
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+    let listed = |tables: &[&str]| -> BTreeSet<String> {
+        tables.iter().map(|table| (*table).to_string()).collect()
+    };
+    silent.retain(|table| !named.contains(table));
+    assert_eq!(named, listed(ALERTS_NAME));
+    assert_eq!(silent, listed(ALERTS_SILENT));
+}
+
+/// 1707A: a fault in the fifth gain is in row 4.2, one in printed row 2 is
+/// in row 2.
+#[test]
+fn a_1707a_message_tells_added_row_2_from_printed_row_2() {
+    setup();
+    let opened = open("1707A", 0);
+    for (schedule, name) in [("gains", "Schedule 1"), ("losses", "Schedule 2")] {
+        let whole = json!({
+            "date": "01/15/2024", "corporation": "SAMPLE CORP",
+            "selling_price": 300.0, "cost": 100.0,
+        });
+        let faulty = json!({
+            "date": "", "corporation": "SAMPLE CORP", "selling_price": 300.0, "cost": 100.0,
+        });
+        for (at, row) in [(1, "row 2"), (3, "row 4.1"), (4, "row 4.2")] {
+            let mut rows = vec![whole.clone(); 5];
+            rows[at] = faulty.clone();
+            let mut draft = opened["draft"].clone();
+            for (field, value) in draft[schedule][0].as_object().cloned().unwrap_or_default() {
+                for row in &mut rows {
+                    if row[&field].is_null() {
+                        row[&field] = value.clone();
+                    }
+                }
+            }
+            draft[schedule] = json!(rows);
+            let checked = validated("1707A", &draft);
+            let said =
+                format!("There is an empty item on  {name}. Please fill in all items in {row}");
+            let found: Vec<&str> = checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|error| error["message"].as_str())
+                .filter(|message| message.contains("Please fill in all items"))
+                .collect();
+            assert_eq!(found, [said.as_str()], "{schedule} {at}");
+        }
     }
 }

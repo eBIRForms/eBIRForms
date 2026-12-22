@@ -597,6 +597,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
         }
     }
     hide_repeated_occurrences(form);
+    added_rows::number_rows(form, code);
     retype_by_binding(form, code);
     official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
