@@ -411,18 +411,20 @@ pub fn validate(kind: AgentFormKind, draft: &mut Value) -> Result<Vec<(String, S
 }
 
 /// The page's Validate for a return on this device: [`validate`], and that no
-/// other stored return is for the same sale ([`same_sale`], when certain).
+/// other stored return is for the sale of a Draft ([`same_sale`], when certain).
 pub fn validate_stored(
     kind: AgentFormKind,
     db: &crate::db::Database,
     draft: &mut Value,
 ) -> Result<Vec<(String, String)>, String> {
     let mut errors = validate(kind, draft)?;
-    errors.extend(
-        same_sale(kind, db, draft)?
-            .filter(|same| same.certain)
-            .map(|same| (same.field.to_string(), same.message)),
-    );
+    if identity(kind, draft)?.status == FilingStatus::Draft {
+        errors.extend(
+            same_sale(kind, db, draft)?
+                .filter(|same| same.certain)
+                .map(|same| (same.field.to_string(), same.message)),
+        );
+    }
     Ok(errors)
 }
 

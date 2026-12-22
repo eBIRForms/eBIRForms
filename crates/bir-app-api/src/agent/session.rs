@@ -3103,6 +3103,9 @@ fn queue_question(
     db: &Database,
     draft: &Value,
 ) -> Result<Option<String>, String> {
+    if agent::identity(kind, draft)?.status != FilingStatus::Draft {
+        return Ok(None);
+    }
     let same = agent::same_sale(kind, db, draft)?;
     Ok(same.filter(|same| !same.certain).map(|same| same.message))
 }

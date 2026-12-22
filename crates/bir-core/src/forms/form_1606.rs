@@ -1436,17 +1436,19 @@ impl QueueableForm for Form1606Draft {
         Some(self.is_amended)
     }
     fn sale(&self) -> Option<Sale> {
-        Some(Sale::new(
-            (
+        Some(Sale {
+            date: (
                 self.transaction_month,
                 self.transaction_day,
                 self.transaction_year,
             ),
-            &self.tct_number,
-            &self.seller_tin,
-            &self.seller_name,
-            self.is_amended,
-        ))
+            title: self.tct_number.clone(),
+            tax_declaration: self.tax_declaration_number.clone(),
+            party: "seller",
+            party_tin: self.seller_tin.clone(),
+            party_name: self.seller_name.clone(),
+            amended: self.is_amended,
+        })
     }
     fn draft_id(&self) -> Option<i64> {
         self.id

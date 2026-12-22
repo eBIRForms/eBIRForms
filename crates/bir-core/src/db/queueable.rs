@@ -268,58 +268,87 @@ impl Database {
 
     /// Whether another stored return of the taxpayer is for `draft`'s sale:
     /// BIR's program names a 1606 or 1706 by the sale's date and title number.
+    /// Every year's returns are read: a December sale can be filed under
+    /// either year. One that cannot be read is no sale to compare.
     ///
     /// Never compared: the draft's own row, which a return sent again or
     /// amended in the app keeps, and a return marked Amended on either side.
-    /// It is one sale when the other party is the same too. With another
-    /// party, or one not filled in yet, it can be a second sale of the title;
-    /// and a return that was sent and never confirmed may have been refused.
+    /// It is one sale when the title is a real one and the other party is the
+    /// same too. With another party or tax declaration, or without a title
+    /// ("NA"), it can be a second sale; and a return that was sent and is not
+    /// confirmed may have been refused.
     pub fn same_sale<F: QueueableForm>(&self, draft: &F) -> Result<Option<SameSale>, DbError> {
-        let Some(sale) = draft.sale().filter(|sale| !sale.amended) else {
+        let Some(sale) = draft
+            .sale()
+            .filter(|sale| !sale.amended && !sale.title.trim().is_empty())
+        else {
             return Ok(None);
         };
-        let title = sale.title_key();
-        if title.is_empty() {
-            return Ok(None);
+        let mut stmt = self.conn.prepare(
+            "SELECT id, data_json FROM form_drafts WHERE tin = ?1 AND form_code = ?2 ORDER BY id",
+        )?;
+        let rows = stmt.query_map(params![draft.tin(), F::FORM_CODE], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut found: Option<(bool, Sale, F)> = None;
+        for row in rows {
+            let (id, json) = row?;
+            let Ok(stored) = serde_json::from_str::<F>(&json) else {
+                continue;
+            };
+            let own = match draft.draft_id() {
+                Some(own) => id == own,
+                None => {
+                    (stored.taxable_year(), stored.filing_period())
+                        == (draft.taxable_year(), draft.filing_period())
+                }
+            };
+            let Some(other) = stored.sale().filter(|other| {
+                !own && !other.amended
+                    && !other.title.trim().is_empty()
+                    && other.date == sale.date
+                    && other.title_key() == sale.title_key()
+            }) else {
+                continue;
+            };
+            let certain =
+                sale.is_surely(&other) && stored.lifecycle().status != FilingStatus::Submitted;
+            // The one that is surely this sale is the one to name.
+            if found.as_ref().is_none_or(|(sure, ..)| certain && !sure) {
+                found = Some((certain, other, stored));
+            }
         }
-        let others: Vec<(Sale, FilingStatus)> = self
-            .list_queueable_drafts::<F>(draft.tin(), draft.taxable_year())?
-            .into_iter()
-            .map(|(_, stored)| stored)
-            .filter(|stored| match draft.draft_id() {
-                Some(id) => stored.draft_id() != Some(id),
-                None => stored.filing_period() != draft.filing_period(),
-            })
-            .filter_map(|stored| Some((stored.sale()?, stored.lifecycle().status.clone())))
-            .filter(|(other, _)| {
-                !other.amended
-                    && (other.month, other.day, other.year) == (sale.month, sale.day, sale.year)
-                    && other.title_key() == title
-            })
-            .collect();
-        if others.is_empty() {
+        let Some((certain, other, stored)) = found else {
             return Ok(None);
-        }
-        let certain = others.iter().any(|(other, status)| {
-            sale.party.is_some() && other.party == sale.party && *status != FilingStatus::Submitted
-        });
-        let what = format!(
-            "Another {} return for {:02}/{:02}/{} has title number {}",
-            F::FORM_CODE,
-            sale.month,
-            sale.day,
-            sale.year,
-            sale.title
+        };
+        let (month, day, year) = sale.date;
+        let mut message = format!(
+            "Another {} return for {month:02}/{day:02}/{year}",
+            F::FORM_CODE
         );
+        if stored.taxable_year() != draft.taxable_year() {
+            message += &format!(", in the returns of {},", stored.taxable_year());
+        }
+        message += &match sale.title_key() {
+            Some(_) => format!(" has title number {}", sale.title.trim()),
+            None => " has no title number either".to_string(),
+        };
+        if certain {
+            message += " and the same buyer and seller. Open that return, or type this sale's own title number.";
+        } else {
+            message += ".";
+            let differs = sale.differs(&other);
+            if !differs.is_empty() {
+                message += &format!(" {differs}");
+            }
+            if stored.lifecycle().status == FilingStatus::Submitted {
+                message += " That one was sent and is not confirmed yet.";
+            }
+            message += " Continue if this is another sale, or the same one sent again.";
+        }
         Ok(Some(SameSale {
             field: "tct_number",
-            message: if certain {
-                format!(
-                    "{what} and the same buyer and seller. Open that return, or type this sale's own title number."
-                )
-            } else {
-                format!("{what}. Continue if this is another sale, or the same one sent again.")
-            },
+            message,
             certain,
         }))
     }
@@ -2290,6 +2319,8 @@ mod tests {
         title: fn(&mut F, &str),
         day: fn(&mut F, u8),
         party: fn(&mut F, &str, &str),
+        declaration: fn(&mut F, &str),
+        filing_year: fn(&mut F, u16),
         amended: fn(&mut F, bool),
     }
 
@@ -2352,7 +2383,57 @@ mod tests {
         ] {
             let mut other = second.clone();
             (boxes.party)(&mut other, tin, name);
-            assert_eq!(certain(&other), Some(false), "{tin:?} {name:?}");
+            let asked = db.same_sale(&other).unwrap().unwrap();
+            assert!(!asked.certain, "{tin:?} {name:?}");
+            let shown = if name.is_empty() { "blank" } else { name };
+            assert!(
+                asked.message.contains(&format!(": {shown} here, ")),
+                "{asked:?}"
+            );
+        }
+
+        // Two parcels of one title: the question names what differs.
+        let mut parcel = first.clone();
+        (boxes.declaration)(&mut parcel, "D-001-00123");
+        with_status(&db, &parcel, FilingStatus::Draft);
+        let mut other = second.clone();
+        for (number, expected) in [("D-001-00456", false), ("d 001 00123", true), ("", true)] {
+            (boxes.declaration)(&mut other, number);
+            assert_eq!(certain(&other), Some(expected), "declaration {number:?}");
+        }
+        (boxes.declaration)(&mut other, "D-001-00456");
+        let asked = db.same_sale(&other).unwrap().unwrap().message;
+        let differs = "Tax declaration number: D-001-00456 here, D-001-00123 there.";
+        assert!(asked.contains(differs), "{asked}");
+
+        // Land without a title is never refused, whatever the box says.
+        (boxes.title)(&mut parcel, "NA");
+        with_status(&db, &parcel, FilingStatus::Draft);
+        for none in ["NA", "n/a", "None", "--", "NOT APPLICABLE"] {
+            (boxes.title)(&mut other, none);
+            for number in ["D-001-00456", "D-001-00123", ""] {
+                (boxes.declaration)(&mut other, number);
+                let asked = db.same_sale(&other).unwrap().expect(none);
+                assert!(!asked.certain, "{none} {number:?}");
+                assert!(
+                    asked.message.contains("no title number either"),
+                    "{asked:?}"
+                );
+            }
+        }
+        (boxes.title)(&mut other, "T-12345");
+        assert_eq!(certain(&other), None, "beside untitled land");
+        with_status(&db, &first, FilingStatus::Draft);
+
+        // A December sale can be filed under either year, in the same entry.
+        let mut next_year = second.clone();
+        (boxes.filing_year)(&mut next_year, first.taxable_year() + 1);
+        for entry in [1, 2] {
+            (boxes.entry)(&mut next_year, entry);
+            let told = db.same_sale(&next_year).unwrap().expect("another year");
+            assert!(told.certain, "entry {entry}");
+            let year = format!("in the returns of {}", first.taxable_year());
+            assert!(told.message.contains(&year), "{told:?}");
         }
 
         // An amended return has the original's day and title number.
@@ -2432,6 +2513,8 @@ mod tests {
                     draft.buyer_branch_code = String::new();
                     draft.buyer_name = name.into();
                 },
+                declaration: |draft, number| draft.tax_declaration_number = number.into(),
+                filing_year: |draft, year| draft.filing_year = year,
                 amended: |draft, amended| draft.is_amended = amended,
             },
         );
@@ -2451,6 +2534,8 @@ mod tests {
                     draft.seller_tin = tin.into();
                     draft.seller_name = name.into();
                 },
+                declaration: |draft, number| draft.tax_declaration_number = number.into(),
+                filing_year: |draft, year| draft.filing_year = year,
                 amended: |draft, amended| draft.is_amended = amended,
             },
         );
