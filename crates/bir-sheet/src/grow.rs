@@ -1954,6 +1954,19 @@ fn content_bottom(page: &FormPageData) -> f64 {
     rules.chain(texts).chain(cells).fold(0.0, f64::max)
 }
 
+/// Where the header of `page` ends: over the title of its first part or
+/// schedule, whatever stands above `first_table`.
+fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
+    let bottom = crate::band_continuation::detect_page_header_bottom(page, first_table);
+    page.captions
+        .iter()
+        .filter(|text| section_start(&text.text))
+        .map(|text| text_extent(text).0)
+        .filter(|top| *top < bottom - 1.0)
+        .map(|top| section_top(page, top))
+        .fold(bottom, f64::min)
+}
+
 /// The page's header: everything above `bottom`, with new ids, the page label
 /// continued by `letters` and, unless overflow pages print it, no barcode
 /// image; with it the label it prints ("Page 2-A").
@@ -2060,7 +2073,11 @@ fn column_heading(page: &FormPageData, slice: &Slice) -> (f64, f64) {
                 columns.iter().position(|(x0, w)| x > *x0 && x < x0 + w)
             })
             .collect();
-        labelled.len() >= columns.len().clamp(1, 2)
+        // A row with a field of its own is an item of the form, not a heading.
+        let is_item = page.cells.iter().any(|cell| {
+            cell.field_kind.is_some() && cell.y >= from - 1.0 && cell.y + cell.h <= to + 1.0
+        });
+        !is_item && labelled.len() >= columns.len().clamp(1, 2)
             || page
                 .captions
                 .iter()
@@ -2365,8 +2382,7 @@ fn paginate(
         .iter()
         .map(|table| table.heading.0)
         .fold(f64::INFINITY, f64::min);
-    let header_bottom =
-        crate::band_continuation::detect_page_header_bottom(source, first_table.min(limit));
+    let header_bottom = page_header_bottom(source, first_table.min(limit));
     let mut index = page_index;
     let paper_height = data.papers[paper_index].height;
     let mut overflow = 0usize;

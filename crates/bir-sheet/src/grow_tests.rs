@@ -2452,6 +2452,96 @@ fn no_page_holds_only_its_header() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// What a lettered page repeats of the page it follows: the form's title with
+/// the period row of page 1 or the TIN and name row of the others, and the
+/// heading of the table it carries on. Neither holds an item of the form, the
+/// header no part or schedule title.
+#[test]
+fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
+    let (mut faults, mut pages) = (Vec::new(), 0);
+    let mut check = |name: &str, sheet: &SheetData| {
+        for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
+            // The header's copies end in the page's own mark, a heading's go
+            // on after it.
+            let mark = |id: &str| id.rsplit_once('@').map(|(_, mark)| mark.to_owned());
+            let header = |id: &str| mark(id).is_some_and(|m| m.bytes().all(|b| b.is_ascii_digit()));
+            let texts: Vec<_> = page.captions.iter().filter(|t| header(&t.id)).collect();
+            if texts.is_empty() {
+                continue;
+            }
+            pages += 1;
+            let first = texts.iter().all(|text| text.id.starts_with("p1t"));
+            for text in &texts {
+                if crate::grow::section_start(&text.text) {
+                    faults.push(format!("{name}: the header holds {:?}", text.text));
+                }
+            }
+            let boxes: Vec<_> = page
+                .cells
+                .iter()
+                .filter(|cell| cell.fillable() && header(&cell.id))
+                .collect();
+            let top = boxes
+                .iter()
+                .map(|cell| cell.y)
+                .fold(f64::INFINITY, f64::min);
+            for cell in &boxes {
+                if !first && (cell.y - top).abs() > 1.0 {
+                    faults.push(format!("{name}: {} is under the header's row", cell.id));
+                }
+            }
+            // An item's number stands at the left of its row, before its name.
+            let left = page.cells.iter().map(|c| c.x).fold(f64::INFINITY, f64::min);
+            let numbers = page.captions.iter().filter(|text| {
+                let own = mark(&text.id);
+                let repeated = own.as_deref().is_some_and(|mark| {
+                    mark.ends_with("-heading")
+                        || mark.ends_with("-columns")
+                        || !first && header(&text.id)
+                });
+                let word = text.text.split_whitespace().next().unwrap_or_default();
+                let digits = word.trim_end_matches(|c: char| c.is_ascii_uppercase());
+                repeated
+                    && text.x + text.transform[4] < left + 20.0
+                    && (1..=3).contains(&digits.len())
+                    && digits.bytes().all(|b| b.is_ascii_digit())
+            });
+            for text in numbers {
+                faults.push(format!("{name}: {} repeats item {:?}", text.id, text.text));
+            }
+        }
+    };
+    // Every table alone, then all together: each length cuts the page in
+    // another place.
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        for rows in [1, 2, 3, 5, 8, 12] {
+            let (fields, added) = added_fields(&data, rows, &mut BTreeSet::new());
+            let tables: BTreeSet<&str> =
+                added.iter().map(|value| value.schedule.as_str()).collect();
+            for table in tables {
+                let alone: BTreeMap<String, String> = added
+                    .iter()
+                    .filter(|value| value.schedule == table)
+                    .filter_map(|value| Some((value.key.clone(), fields.get(&value.key)?.clone())))
+                    .collect();
+                if let Some(grown) = crate::grow::grow_sheet(&data, &alone) {
+                    check(&format!("{slug} with {rows} rows in {table}"), &grown.data);
+                }
+            }
+            if let Some(grown) = crate::grow::grow_sheet(&data, &fields) {
+                check(
+                    &format!("{slug} with {rows} rows in every table"),
+                    &grown.data,
+                );
+            }
+        }
+    }
+    eprintln!("{pages} lettered pages");
+    assert!(pages > 60, "only {pages} lettered pages");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// Every frame of every form closes with a line as thick as its sides, on the
 /// form's own pages and on the ones its added rows are carried on to.
 #[test]

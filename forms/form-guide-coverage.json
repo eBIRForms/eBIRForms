@@ -272,16 +272,16 @@
   "old_own_key": 108
  },
  "1800": {
-  "printed": 176,
+  "printed": 231,
   "field": 88,
   "gate": 2,
-  "add_row": 55,
+  "add_row": 110,
   "note": {
    "For a tax agent's accreditation; the official form keeps it shut.": 3,
    "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
   },
   "none": 0,
-  "old_own_key": 141
+  "old_own_key": 196
  },
  "1801": {
   "printed": 230,
