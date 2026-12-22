@@ -27,6 +27,10 @@ pub(crate) const FIT_EPSILON_PT: f64 = 0.02;
 const AMOUNT_GAP_PT: f64 = 1.5;
 /// The smallest an amount prints on the paper to keep that gap.
 const AMOUNT_MIN_PT: f64 = 6.0;
+
+/// The narrowest the digits of an amount get before it prints under
+/// [`AMOUNT_MIN_PT`]: BIR sets its own long captions as narrow.
+const AMOUNT_WIDTH_MIN: f64 = 0.8;
 /// The rounds in which rows and columns settle on their sizes.
 const SIZE_ROUNDS_MAX: usize = 4;
 const XBOX_CHECKED_GLYPH: &str = "X";
@@ -268,6 +272,13 @@ fn printed_fields<'a>(
 pub(crate) fn text_floor(data: &SheetData) -> f64 {
     const TEXT_MIN_PT: f64 = 7.0;
     a4_min_text_pt_for_sheet(data) * TEXT_MIN_PT / PLAIN_TEXT_MIN_PT
+}
+
+/// The smallest a text prints whose longest word would not fit its box else:
+/// 6 pt on the paper.
+pub(crate) fn word_floor(data: &SheetData) -> f64 {
+    const WORD_MIN_PT: f64 = 6.0;
+    a4_min_text_pt_for_sheet(data) * WORD_MIN_PT / PLAIN_TEXT_MIN_PT
 }
 
 /// The boxes in the headers of the form's pages after the first: the TIN and
@@ -1527,6 +1538,7 @@ impl<'a> FillPass<'a> {
                 break;
             }
         }
+        self.narrow_small_amounts();
         self.continue_printed_prefixes();
         self.continue_long_texts();
         self
@@ -1579,6 +1591,99 @@ impl<'a> FillPass<'a> {
                     run.text.size = row_size;
                 }
             }
+        }
+    }
+
+    /// The amounts of a table that would print under 6 pt on the paper get
+    /// narrower digits first, down to 80% of their width: the whole table
+    /// takes one size and one width.
+    fn narrow_small_amounts(&mut self) {
+        struct Amount {
+            cell: String,
+            row: AmountRow,
+            column: Option<usize>,
+            table: usize,
+            /// The size that keeps the gap on both sides at full width.
+            clear: f64,
+            size: f64,
+        }
+        let columns = plain_value_columns(self.data);
+        let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
+        let measure = self.plain_measure(None);
+        let mut amounts: Vec<Amount> = Vec::new();
+        for (cell_id, work) in &self.cells {
+            let Some((row, size)) = amount_row(work) else {
+                continue;
+            };
+            let source = cell_id
+                .split_once('+')
+                .map_or(cell_id.as_str(), |(id, _)| id);
+            let room = work.cell.w - 2.0 * AMOUNT_GAP_PT;
+            amounts.push(Amount {
+                cell: cell_id.clone(),
+                row,
+                column: columns.get(source).copied(),
+                table: amounts.len(),
+                clear: measure.fit(room, &work.runs[0].text.text, PLAIN_MAX_PT),
+                size,
+            });
+        }
+        // The rows and columns amounts share make one table of them.
+        loop {
+            let mut rows: BTreeMap<AmountRow, usize> = BTreeMap::new();
+            let mut of_columns: BTreeMap<usize, usize> = BTreeMap::new();
+            for amount in &amounts {
+                let row = rows.entry(amount.row).or_insert(amount.table);
+                *row = (*row).min(amount.table);
+                if let Some(column) = amount.column {
+                    let column = of_columns.entry(column).or_insert(amount.table);
+                    *column = (*column).min(amount.table);
+                }
+            }
+            let mut settled = true;
+            for amount in &mut amounts {
+                let column = amount
+                    .column
+                    .map_or(usize::MAX, |column| of_columns[&column]);
+                let table = rows[&amount.row].min(column);
+                settled &= table == amount.table;
+                amount.table = table;
+            }
+            if settled {
+                break;
+            }
+        }
+        let mut tables: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+        for amount in &amounts {
+            let table = tables
+                .entry(amount.table)
+                .or_insert((amount.clear, amount.size));
+            *table = (table.0.min(amount.clear), table.1.min(amount.size));
+        }
+        for amount in amounts {
+            let (clear, size) = tables[&amount.table];
+            if size >= floor - FIT_EPSILON_PT {
+                continue;
+            }
+            let (size, width) = if clear >= floor * AMOUNT_WIDTH_MIN {
+                (floor, clear / floor)
+            } else {
+                ((size / AMOUNT_WIDTH_MIN).min(floor), AMOUNT_WIDTH_MIN)
+            };
+            let Some(run) = self
+                .work(&amount.cell)
+                .and_then(|work| work.runs.first_mut())
+            else {
+                continue;
+            };
+            // The text's own box is as much wider, about the same middle.
+            let text = &mut run.text;
+            let wide = text.w / width;
+            text.x -= (wide - text.w) / 2.0;
+            text.w = wide;
+            text.pivot[0] = wide / 2.0;
+            text.transform[0] = width;
+            text.size = size;
         }
     }
 
@@ -3070,12 +3175,12 @@ impl<'a> FillPass<'a> {
                 truncated: false,
             };
         }
-        // A word wider than the box prints whole where 7 pt or more holds it.
+        // A word wider than the box prints whole where 6 pt or more holds it.
         let widest_word = crate::tall_rows::words(text)
             .map(|word| measure.fit(room, word, size))
             .fold(size, f64::min);
         let normal = size;
-        let size = if widest_word >= self.one_line_floor() {
+        let size = if widest_word >= word_floor(self.data) {
             widest_word
         } else {
             size
@@ -6989,6 +7094,75 @@ mod amount_row_tests {
     /// amount among short ones: all of them print at one size and stand
     /// clear of both sides of their box, or at 6 pt where the box is too
     /// narrow for that.
+    /// 2200-P's three narrow volume columns hold any volume whole on one
+    /// line: digits down to 80% of their width come before type under 6 pt, and the
+    /// whole table prints alike.
+    #[test]
+    fn long_volumes_narrow_their_digits_before_they_print_under_six_points() {
+        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
+        let floor = super::a4_min_text_pt_for_sheet(&sheet) * super::AMOUNT_MIN_PT
+            / super::PLAIN_TEXT_MIN_PT;
+        for (value, at_floor, full_width) in [
+            ("999.99", true, true),
+            ("10,000.00", true, false),
+            ("25,000,000.00", false, false),
+        ] {
+            let mut fields = BTreeMap::new();
+            for (number, column) in ["Imported", "UnderBond", "Exports"].iter().enumerate() {
+                fields.insert(
+                    format!("frm2200P:txtSched1{column}{}", number + 1),
+                    value.to_string(),
+                );
+                fields.insert(
+                    format!("frm2200P:txtSched1TotTaxPaid{}", number + 1),
+                    "12.50".to_string(),
+                );
+            }
+            let filled = crate::fill_sheet(&sheet, &fields).expect("filled sheet");
+            let mut printed = Vec::new();
+            for (key, value) in &fields {
+                let cell = filled
+                    .papers
+                    .iter()
+                    .flat_map(|paper| &paper.pages)
+                    .flat_map(|page| &page.cells)
+                    .find(|cell| cell.cell.writer_key == *key)
+                    .expect("the volume's box");
+                let [run] = cell.runs.as_slice() else {
+                    panic!("{key} prints {} texts", cell.runs.len());
+                };
+                let text = &run.text;
+                assert_eq!(text.text, *value, "{key}");
+                let measure = TextMeasure {
+                    face: Face::of_name(&text.face),
+                    word_spacing_pt: text.word_spacing,
+                    letter_spacing_pt: text.letter_spacing,
+                };
+                let width = measure.width(&text.text, text.size) * text.transform[0];
+                let right = text.x + text.w * f64::midpoint(1.0, text.transform[0]);
+                assert!(
+                    right - width >= cell.cell.x && right <= cell.cell.x + cell.cell.w,
+                    "{key} {value}: {:.2} to {right:.2} in {:?}",
+                    right - width,
+                    (cell.cell.x, cell.cell.w)
+                );
+                printed.push((text.size, text.transform[0]));
+            }
+            let (size, width) = printed[0];
+            assert!(
+                printed.iter().all(|other| *other == printed[0]),
+                "one size and one width: {printed:?}"
+            );
+            assert_eq!(size >= floor - 0.01, at_floor, "{value} at {size:.2} pt");
+            assert_eq!(
+                width == 1.0,
+                full_width,
+                "{value} at {width:.2} of its width"
+            );
+            assert!(width >= super::AMOUNT_WIDTH_MIN, "{value} at {width:.2}");
+        }
+    }
+
     #[test]
     fn amounts_of_one_column_share_one_size_and_keep_a_gap() {
         let (mut faults, mut columns_read, mut lowered) = (Vec::new(), 0, 0);
@@ -7047,8 +7221,9 @@ mod amount_row_tests {
                     word_spacing_pt: text.word_spacing,
                     letter_spacing_pt: text.letter_spacing,
                 };
-                let width = measure.width(&text.text, text.size);
-                let left = text.x + text.w - width;
+                let narrow = text.transform[0];
+                let width = measure.width(&text.text, text.size) * narrow;
+                let left = text.x + text.w * f64::midpoint(1.0, narrow) - width;
                 let gap = (left - cell.cell.x).min(cell.cell.x + cell.cell.w - left - width);
                 if gap < super::AMOUNT_GAP_PT - 0.1 && text.size > floor + 0.05 {
                     faults.push(format!(

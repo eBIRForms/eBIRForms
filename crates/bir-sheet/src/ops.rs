@@ -463,10 +463,11 @@ fn value_on_pixel_grid(text: &TextData, document_top: f64) -> TextData {
 }
 
 /// Whether `value_on_pixel_grid` places the run: a middle-anchored single
-/// line with a line height, in its frame's own axes.
+/// line with a line height, in its frame's own axes (its digits may be
+/// narrower than the face's).
 fn sits_on_pixel_grid(text: &TextData) -> bool {
     text.anchor == TextAnchor::Middle
-        && text.transform == crate::model::IDENTITY_MATRIX
+        && text.transform[1..] == crate::model::IDENTITY_MATRIX[1..]
         && !text.wrap
         && !text.text.contains('\n')
         && (text.line_height * PX_PER_PT).floor() > 0.0

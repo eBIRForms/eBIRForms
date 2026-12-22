@@ -20,8 +20,7 @@ use serde_json::Value;
 use crate::added_rows::{added_key, added_rows_on_sheet};
 use crate::continuation::PopupScheduleDef;
 use crate::model::{
-    CellData, FormPageData, InputData, RectRule, Rule6FieldData, Rule6LayoutBandData,
-    Rule6PageLayoutData, RuleData, SheetData, SheetPaperData, TextData,
+    CellData, FormPageData, InputData, RectRule, RuleData, SheetData, SheetPaperData, TextData,
 };
 use crate::tall_rows::TallerCells;
 
@@ -3155,9 +3154,6 @@ fn renumber_copies(papers: &mut [SheetPaperData]) {
         }
     }
 }
-
-/// The Rule 6 band kind that takes what a page grows by.
-const TRAILING_SPACE: &str = "trailing_space";
 
 /// `data` grown by the rows `fields` adds to its tables and by what its long
 /// texts need, or `None` when it prints as it is.

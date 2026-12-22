@@ -155,7 +155,16 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
                     .flat_map(|cell| &cell.runs)
                     .map(|run| run.text.size)
                     .fold(f64::INFINITY, f64::min);
-                if least < own_size - 0.05 {
+                // A word that would not fit its box at that size may take less.
+                let measure = |text: &str| crate::arimo_width_pt(text, own_size);
+                let long_word = value.split(' ').map(measure).fold(0.0, f64::max);
+                let narrowest = mine.iter().map(|cell| cell.cell.w).fold(f64::MAX, f64::min);
+                let least_size = if long_word > narrowest - 6.0 {
+                    crate::fill::word_floor(&data).min(own_size)
+                } else {
+                    own_size
+                };
+                if least < least_size - 0.05 {
                     faults.push(format!("{slug} {ids:?} {key}: at {least:.2} pt"));
                 }
             }

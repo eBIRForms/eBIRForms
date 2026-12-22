@@ -284,24 +284,6 @@ fn tiny_sheet_round_trips_through_json() {
     assert_eq!(back, sheet);
 }
 
-fn flow_text(sheet: &FilledSheet) -> String {
-    sheet
-        .papers
-        .iter()
-        .flat_map(|paper| paper.strips.iter())
-        .flat_map(|strip| {
-            strip.captions.iter().map(|text| text.text.as_str()).chain(
-                strip
-                    .cells
-                    .iter()
-                    .flat_map(|cell| cell.runs.iter())
-                    .map(|run| run.text.text.as_str()),
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 #[test]
 fn a_text_in_a_box_too_narrow_for_a_word_prints_whole() {
     let mut sheet = tiny_sheet();
