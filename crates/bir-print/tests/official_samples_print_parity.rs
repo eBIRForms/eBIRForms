@@ -401,6 +401,87 @@ const MX_ALLOWED_UNJOINED_BLANK: &[&str] = &[
     "frm1702MX:txtPg2Pt4I36CC",
 ];
 
+/// The TIN combs in the headers of pages 2 to 4.
+const HEADER_TIN_CELLS: [&str; 3] = ["p2c5", "p3c5", "p4c5"];
+
+/// What the 14 boxes of a header's TIN show on the page: in each box the
+/// digit written there, or the zero the form itself prints in it where none
+/// is written, as in the five branch boxes of a head office.
+fn header_tin(doc: &str, cell: &str) -> String {
+    let left_top = |tag: &str| -> (f64, f64) {
+        let style = attr_of(tag, "style").expect("a placed element has a style");
+        let points = |name: &str| {
+            style
+                .split(';')
+                .find_map(|rule| rule.strip_prefix(name)?.strip_suffix("pt")?.parse().ok())
+                .unwrap_or_else(|| panic!("{name} in {style}"))
+        };
+        (points("left:"), points("top:"))
+    };
+    let width = |tag: &str| -> f64 {
+        let style = attr_of(tag, "style").unwrap_or_default();
+        style
+            .split(';')
+            .find_map(|rule| {
+                rule.strip_prefix("width:")?
+                    .strip_suffix("pt")?
+                    .parse()
+                    .ok()
+            })
+            .expect("a box has a width")
+    };
+    let page_start = doc
+        .find(&format!("id=\"page-{}\"", &cell[1..2]))
+        .expect("the cell's page");
+    let page = &doc[page_start..];
+    let page = &page[..page.find("<div class=\"page ").unwrap_or(page.len())];
+    let comb = &page[page.find(&format!("<div id=\"{cell}\"")).expect("the comb")..];
+    let comb = &comb[..comb[1..]
+        .find("<div id=\"p")
+        .map_or(comb.len(), |end| end + 1)];
+    let (cell_left, cell_top) = left_top(&comb[..=comb.find('>').expect("the comb's tag")]);
+    // The zeros the form prints on this page, by their left and top edges.
+    let zeros: Vec<(f64, f64)> = page
+        .match_indices("<div class=\"t\"")
+        .filter_map(|(at, _)| {
+            let (tag, rest) = page[at..].split_once('>')?;
+            rest.starts_with("0</div>").then(|| left_top(tag))
+        })
+        .collect();
+    (0..14)
+        .map(|slot| {
+            let start = comb
+                .find(&format!("data-slot=\"{slot}\""))
+                .unwrap_or_else(|| panic!("{cell} box {slot}"));
+            let slot_box = &comb[comb[..start].rfind('<').expect("the box's tag")..];
+            let (tag, inside) = slot_box.split_once('>').expect("the box's tag ends");
+            let inside = &inside[..inside.find("</div>").expect("the box ends")];
+            let written = attr_of(inside, "value").unwrap_or_default();
+            if !written.is_empty() {
+                return written.to_string();
+            }
+            let left = cell_left + left_top(tag).0;
+            let printed = zeros.iter().filter(|(x, y)| {
+                (left..left + width(tag)).contains(x) && (y - cell_top).abs() < 5.0
+            });
+            "0".repeat(printed.count())
+        })
+        .collect()
+}
+
+#[test]
+fn form_1702mx_headers_print_the_branch_of_the_return() {
+    for branch in ["00000", "00012", "12345"] {
+        let mut map = sample_1702mx().to_print_field_map();
+        let tin = format!("123456788{branch}");
+        map.insert("derived:tin_digits".to_string(), tin.clone());
+        let doc = filled_document("1702mx-2018c", &map).expect("render 1702mx-2018c");
+        for header in HEADER_TIN_CELLS {
+            assert_eq!(header_tin(&doc, header), tin, "{header}");
+        }
+    }
+}
+
 fn verify_1702mx_sample(stem: &str, draft: &Form1702MXDraft) -> Vec<String> {
     let root = repo_root();
     let map = draft.to_print_field_map();
@@ -430,6 +511,18 @@ fn verify_1702mx_sample(stem: &str, draft: &Form1702MXDraft) -> Vec<String> {
             !allowed_unjoined.contains(key),
             "key {key} is in MX_ALLOWED_UNJOINED_BLANK but is actually joined to {cell}"
         );
+        if key == "derived:tin_digits" {
+            let expected = map.get(key).map(String::as_str).unwrap_or("");
+            for header in HEADER_TIN_CELLS {
+                let printed = header_tin(&doc, header);
+                if printed != expected {
+                    failures.push(format!(
+                        "{stem} derived {key} -> {header}: map={expected:?} printed={printed:?}"
+                    ));
+                }
+            }
+            continue;
+        }
         if key.starts_with("derived:") {
             let expected = map.get(key).map(String::as_str).unwrap_or("");
             let prt = cells.get(cell).map(String::as_str).unwrap_or("");

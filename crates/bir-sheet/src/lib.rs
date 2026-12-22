@@ -35,6 +35,8 @@ mod rule6;
 pub mod validate;
 
 #[cfg(test)]
+mod branch_tests;
+#[cfg(test)]
 mod grow_tests;
 #[cfg(test)]
 mod p2b_safety_tests;

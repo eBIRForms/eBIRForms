@@ -1984,6 +1984,9 @@ impl<'a> FillPass<'a> {
                     .filter_map(|work| work.rect_box)
                     .collect();
                 strip_rect_separators(&mut page.rules, &mut page.captions, &boxes);
+                let branches = self.printed_branch_boxes(paper_index, page_index);
+                page.captions
+                    .retain(|caption| !printed_zeros_in(caption, &branches));
             }
         }
         filled.validate()?;
@@ -2476,18 +2479,14 @@ impl<'a> FillPass<'a> {
                     .unwrap_or_default();
                 self.add_slot_char(cell_id, slot, &ch);
             }
-            if chars.len() > 9
-                && let Some(branch) = non_zero_branch_five(&print[9..])
+            let branch = branch_five(&print[9..]);
+            for (slot, ch) in cell
+                .comb_slots
+                .iter()
+                .filter(|slot| (9..14).contains(&slot.index))
+                .zip(branch.iter().flat_map(|branch| branch.chars()))
             {
-                for slot in cell
-                    .comb_slots
-                    .iter()
-                    .filter(|slot| (9..14).contains(&slot.index))
-                {
-                    if let Some(ch) = branch.chars().nth((slot.index - 9) as usize) {
-                        self.add_slot_char_even_without_input(cell_id, slot, &ch.to_string(), None);
-                    }
-                }
+                self.add_slot_char_even_without_input(cell_id, slot, &ch.to_string(), None);
             }
             return;
         }
@@ -2573,7 +2572,6 @@ impl<'a> FillPass<'a> {
         text: &str,
         fallback_input: Option<&InputData>,
     ) {
-        let injected_replacement = slot.input.is_none();
         let input = slot.input.clone().or_else(|| {
             self.cell(cell_id).and_then(|work| {
                 work.cell
@@ -2602,26 +2600,6 @@ impl<'a> FillPass<'a> {
             size,
             Some(slot.index),
         );
-        if injected_replacement {
-            // The writer's generated replacement input carries
-            // `background:#fff`: it covers the preprinted branch digit before
-            // the injected digit paints. Generated inputs have zero inset, so
-            // their backing box is the committed slot box.
-            if let Some(work) = self.work(cell_id)
-                && let Some(run) = work.runs.last_mut()
-            {
-                run.backing = Some(RectRule {
-                    x: slot.x,
-                    y: slot.y,
-                    w: slot.w,
-                    h: slot.h,
-                    fill: "#fff".to_string(),
-                    stroke: String::new(),
-                    stroke_width: 0.0,
-                    matrix: crate::model::IDENTITY_MATRIX,
-                });
-            }
-        }
     }
 
     fn amount_rect(
@@ -3778,85 +3756,63 @@ impl<'a> FillPass<'a> {
         }
     }
 
+    /// Prints the branch in the five boxes beside a TIN whose sheet has only
+    /// BIR's printed zeros there: the filed branch, in the type of the TIN's
+    /// digits. A TIN box left blank keeps BIR's zeros.
     fn fill_preprinted_branch_combs(&mut self) {
-        let joined: BTreeSet<&str> = self
-            .data
-            .writer_cells
-            .joins
-            .iter()
-            .map(|join| join.writer_key.as_str())
-            .collect();
-        let keys: Vec<(String, String)> = self
-            .fields
-            .iter()
-            .filter(|(key, _)| key.ends_with("BranchCode") && !joined.contains(key.as_str()))
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        for (key, value) in keys {
-            let Some(branch) = non_zero_branch_five(&value) else {
+        let mut writes = Vec::new();
+        for tin3 in self.cells.values() {
+            let Some(branch) = BRANCH_KEYS
+                .iter()
+                .find(|(tin3_key, _)| *tin3_key == tin3.cell.writer_key)
+                .and_then(|(_, key)| branch_five(self.fields.get(*key)?))
+                .filter(|_| tin3.runs.iter().any(|run| !run.text.text.trim().is_empty()))
+            else {
                 continue;
             };
-            let tin3_key = format!("{}TIN3", &key[..key.len() - "BranchCode".len()]);
-            let Some(tin3) = self.find_tin3_cell(&tin3_key) else {
-                continue;
-            };
-            let Some(tin3_work) = self.cell(&tin3).cloned() else {
-                continue;
-            };
-            let mut candidates: Vec<CellData> = self
+            let boxes = self
                 .cells
                 .values()
                 .filter(|work| {
-                    work.paper == tin3_work.paper
-                        && work.page == tin3_work.page
-                        && work.cell.id != tin3
-                        && (work.cell.y - tin3_work.cell.y).abs() <= 3.0
-                        && work.cell.x > tin3_work.cell.x
+                    (work.paper, work.page) == (tin3.paper, tin3.page)
+                        && (work.cell.y - tin3.cell.y).abs() <= 3.0
+                        && work.cell.x > tin3.cell.x
                         && work.cell.comb.as_ref().is_some_and(|comb| comb.slots == 5)
                         && work.cell.comb_slots.iter().all(|slot| slot.input.is_none())
                 })
-                .map(|work| work.cell.clone())
-                .collect();
-            candidates.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
-            let Some(target) = candidates.first().cloned() else {
-                continue;
-            };
-            for slot in &target.comb_slots {
-                if let Some(ch) = branch.chars().nth(slot.index as usize) {
-                    let style_input = tin3_work.cell.inputs.first().or_else(|| {
-                        tin3_work
-                            .cell
-                            .comb_slots
-                            .iter()
-                            .find_map(|tin_slot| tin_slot.input.as_ref())
-                    });
-                    self.add_slot_char_even_without_input(
-                        &target.id,
-                        slot,
-                        &ch.to_string(),
-                        style_input,
-                    );
-                }
+                .min_by(|a, b| a.cell.x.total_cmp(&b.cell.x));
+            if let Some(boxes) = boxes {
+                writes.push((boxes.cell.clone(), branch, tin3.cell.clone()));
+            }
+        }
+        for (boxes, branch, tin3) in writes {
+            let style = tin3
+                .comb_slots
+                .iter()
+                .find_map(|slot| slot.input.as_ref())
+                .or(tin3.inputs.first());
+            for (slot, ch) in boxes.comb_slots.iter().zip(branch.chars()) {
+                self.add_slot_char_even_without_input(&boxes.id, slot, &ch.to_string(), style);
             }
         }
     }
 
-    fn find_tin3_cell(&self, tin3_key: &str) -> Option<String> {
-        for join in &self.data.writer_cells.joins {
-            if join.writer_key == tin3_key {
-                return join.html_ids.first().cloned();
-            }
-        }
-        self.cells.values().find_map(|work| {
-            (work
-                .cell
-                .comb_slots
-                .iter()
-                .filter_map(|slot| slot.input.as_ref())
-                .any(|input| input.name == tin3_key)
-                || work.cell.writer_key == tin3_key)
-                .then(|| work.cell.id.clone())
-        })
+    /// The boxes in which a branch prints where the sheet has no input of
+    /// its own, so that BIR's printed zeros there give way to it.
+    fn printed_branch_boxes(&self, paper: usize, page: usize) -> Vec<(f64, f64, f64, f64)> {
+        self.cells
+            .values()
+            .filter(|work| (work.paper, work.page) == (paper, page))
+            .flat_map(|work| {
+                work.runs.iter().filter_map(|run| {
+                    let slot =
+                        work.cell.comb_slots.iter().find(|slot| {
+                            slot.input.is_none() && run.slot_index == Some(slot.index)
+                        })?;
+                    (!run.text.text.trim().is_empty()).then_some((slot.x, slot.y, slot.w, slot.h))
+                })
+            })
+            .collect()
     }
 
     fn blank_empty_forced_cells(&mut self, forced: &BTreeSet<String>) {
@@ -5245,17 +5201,44 @@ fn fits_one_per_box(value: &str, boxes: usize) -> bool {
     value.chars().count() <= boxes && value.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-fn non_zero_branch_five(raw: &str) -> Option<String> {
+/// Each TIN whose branch boxes have no input in the sheet: the key of its
+/// last three digits and the key of the branch the return files with it.
+pub(crate) const BRANCH_KEYS: [(&str, &str); 14] = [
+    ("frm1700:txtPg1I4TIN3", "frm1700:txtPg1I4BranchCode"),
+    ("frm1700:txtPg1I18STIN3", "frm1700:txtPg1I18SBranchCode"),
+    ("frm1701:txtPg1I4TIN3", "frm1701:txtPg1I4BranchCode"),
+    ("frm1701:txtPg2I1TIN3", "frm1701:txtPg2I1BranchCode"),
+    ("frm1701A:txtTIN3", "frm1701A:txtBranchCode"),
+    ("frm1701A:txtSpouseTIN3", "frm1701A:txtSpouseBranchCode"),
+    ("frm1701q:txtTIN3", "frm1701q:txtBranchCode"),
+    ("frm1701q:txtSpouseTIN3", "frm1701q:txtSpouseBranchCode"),
+    ("frm1702EX:txtPg1Pt1I6TINC3", "frm1702EX:txtPg1Pt1I6TINC4"),
+    ("frm1702MX:txtPg1Pt1I6TINC3", "frm1702MX:txtPg1Pt1I6TINC4"),
+    ("frm1702q:txtTIN3", "frm1702q:txtBranchCode"),
+    ("frm1702RT:txtPg1Pt1I6TIN3", "frm1702RT:txtPg1Pt1I6TIN4"),
+    ("frm1707Av2021:txtI5TIN3", "frm1707Av2021:hdnI5TIN4"),
+    ("frm2550qv2024:txtTIN3", "frm2550qv2024:branchCode"),
+];
+
+/// A branch as its five boxes hold it, zeros in front; `None` without one.
+fn branch_five(raw: &str) -> Option<String> {
     let digits: String = raw.chars().filter(char::is_ascii_digit).collect();
-    if digits.is_empty() || digits.bytes().all(|b| b == b'0') {
-        return None;
-    }
-    let five = if digits.len() >= 5 {
-        digits[digits.len() - 5..].to_string()
-    } else {
-        format!("{digits:0>5}")
-    };
-    Some(five)
+    let last = digits.len().saturating_sub(5);
+    (!digits.is_empty()).then(|| format!("{:0>5}", &digits[last..]))
+}
+
+/// Whether `caption` is a zero, or a row of them, that starts in `boxes`.
+fn printed_zeros_in(caption: &TextData, boxes: &[(f64, f64, f64, f64)]) -> bool {
+    let text = caption.text.trim();
+    let (left, baseline) = (
+        caption.x + caption.transform[4],
+        caption.anchor_y + caption.transform[5],
+    );
+    !text.is_empty()
+        && text.chars().all(|c| c == '0' || c == ' ')
+        && boxes.iter().any(|(x, y, w, h)| {
+            (x - 1.0..x + w).contains(&left) && (*y..=y + h).contains(&baseline)
+        })
 }
 
 pub(crate) fn peso_print(value: &str, style: NegativeStyle) -> PesoPrint {

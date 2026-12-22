@@ -424,8 +424,8 @@ impl Form1702MXDraft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
-    /// - `derived:tin_digits`: the nine TIN digits of the page 2-4 header
-    ///   combs (the sheet preprints the branch 00000 after them).
+    /// - `derived:tin_digits`: the TIN and branch of the page 2-4 header
+    ///   combs.
     /// - `derived:year_end_mm1` / `_mm2` / `_yy1` / `_yy2`: Item 2 Year
     ///   Ended (MM/20YY) over its four digit boxes.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
@@ -448,15 +448,10 @@ impl Form1702MXDraft {
             }
             fields.insert(k, v);
         }
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1702MX:txtPg2TIN1",
-                "frm1702MX:txtPg2TIN2",
-                "frm1702MX:txtPg2TIN3",
-            ],
+        fields.insert(
+            "derived:tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
         );
-        fields.insert("derived:tin_digits".to_string(), tin_digits);
         // Item 9's first line prints the registered address the return
         // files there (the official map's `txtPg1Pt1I10RegisteredAddress`),
         // not the first entry of the line list, which the page does not

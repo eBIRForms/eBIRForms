@@ -1487,8 +1487,7 @@ impl Form1701MsDraft {
             self.civil_status.label().to_ascii_uppercase(),
         );
         let (a, b, c, branch) = split_tin(&self.tin);
-        // Page 2's TIN comb has nine inputs; the branch `00000` is preprinted.
-        put("tin_digits", format!("{a}{b}{c}"));
+        put("tin_digits", super::print_map::header_tin(&self.tin));
         put(
             "page2_name",
             self.taxpayer_name
@@ -2594,7 +2593,7 @@ mod tests {
                 .all(|key| key.starts_with("derived:"))
         );
         assert_eq!(print["derived:tp_tin"], "123-456-788-00000");
-        assert_eq!(print["derived:tin_digits"], "123456788");
+        assert_eq!(print["derived:tin_digits"], "12345678800000");
         assert_eq!(print["derived:sp_name"], "SAMPLE DUMMY SPOUSE");
         assert_eq!(print["derived:tp_atc"], "II013");
         assert_eq!(
