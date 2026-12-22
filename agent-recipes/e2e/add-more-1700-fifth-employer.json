@@ -574,7 +574,7 @@
    "id": "item4-others",
    "op": "assert",
    "target": "fp-row-frm1700:rdoPg2I1PartVIEmployeeT-3",
-   "name": "Row 4, Taxpayer · OTHERS · 300,000.00. Open",
+   "name": "Row 4, Taxpayer · OTHERS · 300,000. Open",
    "needs": [
     "employer-5-added"
    ]
