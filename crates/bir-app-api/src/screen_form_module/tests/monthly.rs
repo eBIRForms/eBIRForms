@@ -1488,13 +1488,11 @@ fn a_legacy_typed_1600pt_row_opens_and_files_as_it_saved() {
 
 /// 1601C R5.2: item 9's two lines are one pool. A stored draft whose two
 /// lines were typed apart shows them joined and is not changed by opening.
-/// A typed address splits at the last space before line 1's 40th letter
-/// only when both parts fit (line 1 its 40 boxes, line 2 its official 50
-/// characters); otherwise it stays whole in line 1 (up to its official
-/// 100, as the page took before), and past that it splits at line 1's last
-/// space within 100. What the two fields cannot file is refused on the
-/// address box, never accepted for the queue to refuse later. Both lines
-/// are stored trimmed, and showing them again changes nothing.
+/// A typed address is one text, as the tax profile's is: the draft keeps it
+/// whole on line 1, the file takes 100 letters on line 1 and the rest on line
+/// 2, as BIR's page cuts it, and the paper breaks it at its own lines. What
+/// the two fields cannot file is refused on the address box, never accepted
+/// for the queue to refuse later. Showing it again changes nothing.
 #[test]
 fn form_1601c_address_lines_are_one_pool() {
     setup();
@@ -1510,10 +1508,11 @@ fn form_1601c_address_lines_are_one_pool() {
     let kind = kind_of("1601C").unwrap();
     let shown = fill("1601C", &legacy, json!({}));
     assert_eq!(shown["pools"][head], "12 MAIN ST BLDG 5");
-    assert_eq!(shown["draft"]["registered_address"], "12 MAIN ST");
-    assert_eq!(shown["draft"]["registered_address_2"], "BLDG 5");
+    assert_eq!(shown["draft"]["registered_address"], "12 MAIN ST BLDG 5");
+    assert_eq!(shown["draft"]["registered_address_2"], "");
     let xml = agent::field_map(kind, &shown["draft"]).unwrap();
-    assert_eq!(xml["frm1601c:txtAddress2"], "BLDG 5");
+    assert_eq!(xml["frm1601c:txtAddress"], "12 MAIN ST BLDG 5");
+    assert_eq!(xml["frm1601c:txtAddress2"], "");
     let address_errors = |draft: &Value| -> Vec<String> {
         validated("1601C", draft)["errors"]
             .as_array()
@@ -1526,9 +1525,9 @@ fn form_1601c_address_lines_are_one_pool() {
     let typed_in = |draft: &Value, text: &str| -> Value {
         fill_unlocked("1601C", draft, json!({ head: text }), &[head])
     };
-    // The draft's two lines, each checked against the upload's field map
-    // after the typed split: txtAddress and txtAddress2 file them as they
-    // are (form_1601c_xml.rs uppercases them).
+    // The draft's two lines, checked against the upload's field map: 100
+    // letters in txtAddress, the rest in txtAddress2 (form_1601c_xml.rs
+    // uppercases them).
     let lines = |filled: &Value| {
         let one = filled["draft"]["registered_address"]
             .as_str()
@@ -1539,19 +1538,16 @@ fn form_1601c_address_lines_are_one_pool() {
             .unwrap()
             .to_string();
         let filed = agent::field_map(kind, &filled["draft"]).unwrap();
-        assert_eq!(filed["frm1601c:txtAddress"], one.to_uppercase());
-        assert_eq!(filed["frm1601c:txtAddress2"], two.to_uppercase());
+        let cut = one.len().min(100);
+        assert_eq!(filed["frm1601c:txtAddress"], one[..cut].to_uppercase());
+        assert_eq!(filed["frm1601c:txtAddress2"], one[cut..].to_uppercase());
         (one, two)
     };
-    // Both parts fit: split at the last space among the first 40 letters.
+    // Longer than line 1 of the paper: whole in the draft and in the file.
     let typed = "UNIT 4 SAMPLE TOWER 456 EXAMPLE AVENUE CORNER PLACEHOLDER ST QUEZON CITY";
     let filled = typed_in(&opened["draft"], typed);
     assert_eq!(filled["rejected"], json!({}));
-    let cut = typed[..40].rfind(' ').unwrap();
-    assert_eq!(
-        lines(&filled),
-        (typed[..cut].to_string(), typed[cut + 1..].to_string())
-    );
+    assert_eq!(lines(&filled), (typed.to_string(), String::new()));
     assert_eq!(filled["pools"][head], typed);
     assert!(address_errors(&filled["draft"]).is_empty());
     // Showing it again changes nothing (the round trip).
@@ -1566,8 +1562,7 @@ fn form_1601c_address_lines_are_one_pool() {
         whole.split_whitespace().collect::<Vec<_>>(),
         typed.split_whitespace().collect::<Vec<_>>()
     );
-    // A space right after the 40th letter does not end line 1 at 40
-    // letters: no space among them, so the text stays whole.
+    // A first word of 40 letters, the paper's whole line 1.
     let edge = format!("{} {}", "A".repeat(40), "B".repeat(20));
     let filled = typed_in(&opened["draft"], &edge);
     assert_eq!(lines(&filled), (edge.clone(), String::new()));
@@ -1598,10 +1593,10 @@ fn form_1601c_address_lines_are_one_pool() {
     let edited = typed_in(&long, &format!("{stored}X"));
     assert_eq!(edited["rejected"], json!({}));
     assert!(address_errors(&edited["draft"]).is_empty());
-    // Past 100: line 1's last space within 100, the rest on line 2.
+    // Past 100: whole in the draft, cut at 100 letters in the file.
     let over = format!("{} {}", "A".repeat(60), "B".repeat(45));
     let filled = typed_in(&opened["draft"], &over);
-    assert_eq!(lines(&filled), ("A".repeat(60), "B".repeat(45)));
+    assert_eq!(lines(&filled), (over.clone(), String::new()));
     assert!(address_errors(&filled["draft"]).is_empty());
     assert_eq!(filled["pools"][head], over.as_str());
     // Past what the two fields file: refused on the address box.
@@ -1748,14 +1743,15 @@ fn monthly_answers_refuse_no_draft_the_ordinary_fill_takes() {
     }
 }
 
-/// PR 3 review, round 2: the shared split (combs.rs `split_lines`) files
-/// exactly what the base (pr0b-push) filed for 1702RT's three lines and
-/// prints for 0619E/0619F's two: a space right after a line's last letter
-/// ends that line. Golden values, read off the base for these addresses;
+/// A typed 1702RT address is filed as the tax profile's is, 100 letters a
+/// line. PR 3 review, round 2: the shared split (combs.rs `split_lines`)
+/// prints on 0619E/0619F's two lines exactly what the base (pr0b-push)
+/// printed: a space right after a line's last letter ends that line. Golden
+/// values, read off the base for these addresses;
 /// the 0619E/0619F upload keeps the whole address in txtAddress (their
 /// official field map re-splits it at 127 escaped characters).
 #[test]
-fn shared_address_splits_file_what_the_base_filed() {
+fn typed_addresses_file_whole_and_print_split_as_the_base_did() {
     setup();
     let a = format!(
         "{} {} {} {}",
@@ -1773,23 +1769,9 @@ fn shared_address_splits_file_what_the_base_filed() {
         "frm1702RT:txtPg1Pt1I9Address3",
     ];
     let rt_filed: [(&String, [String; 3]); 3] = [
-        (
-            &a,
-            [
-                "A".repeat(10) + " " + &"B".repeat(27),
-                "C".repeat(38),
-                "D".repeat(30),
-            ],
-        ),
-        (&b, ["A".repeat(10), "B".repeat(29), "C".repeat(30)]),
-        (
-            &c,
-            [
-                "ROXAS MAKATI EXAMPLE METRO PLACEHOLDER".to_string(),
-                "5 STREET ROXAS PHILIPPINES ROXAS PASEO".to_string(),
-                "5 FLOOR".to_string(),
-            ],
-        ),
+        (&a, [a[..100].to_string(), "D".repeat(8), String::new()]),
+        (&b, [b.clone(), String::new(), String::new()]),
+        (&c, [c.clone(), String::new(), String::new()]),
     ];
     let opened = open("1702RT", page_period_of("1702RT"));
     let kind = kind_of("1702RT").unwrap();
@@ -1801,7 +1783,7 @@ fn shared_address_splits_file_what_the_base_filed() {
         assert_eq!(filed, lines.to_vec(), "1702RT {text}");
         let lengths: Vec<usize> = filed.iter().map(|l| l.chars().count()).collect();
         if *text == &a {
-            assert_eq!(lengths, [38, 38, 30]);
+            assert_eq!(lengths, [100, 8, 0]);
         }
     }
     for code in ["0619E", "0619F"] {
