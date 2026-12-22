@@ -1,6 +1,6 @@
 {
   "filled_inputs_source": {
-    "ref": "72548d2b65fc147f5545e06f60b42365e2fe2794",
+    "ref": "99c56da4fec8738f255e9f652c368043f66eca2a",
     "path": "crates/bir-app-api/tests/v2-print-input"
   },
   "blank_stems": [
