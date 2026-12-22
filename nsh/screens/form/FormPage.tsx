@@ -747,10 +747,16 @@ function Notes(props: { s: FormSession }) {
           <View testID="fp-receipt-question" class="gap-1 rounded-(--radius-ctl) border border-border p-3">
             <Text variant="control">Which return did the BIR confirm?</Text>
             <Text variant="meta" tone="fg2">{ask().text}</Text>
-            <View class="flex-row flex-wrap items-center gap-2">
-              <Each of={ask().choices} key={(c: { id: number; label: string }) => c.id}>
-                {(c) => <AppButton testID={`fp-receipt-for-${c().id}`} size="sm" label={c().label} onPress={() => s.answerReceipt(c().id)} />}
-              </Each>
+            <Each of={ask().choices} key={(c: { id: number; label: string; says: string }) => c.id}>
+              {(c) => (
+                <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                  <AppButton testID={`fp-receipt-for-${c().id}`} size="sm" label={c().label} onPress={() => s.answerReceipt(c().id)} />
+                  <Text variant="meta">{c().says}</Text>
+                </View>
+              )}
+            </Each>
+            <View class="flex-row pt-1">
+              <AppButton testID="fp-receipt-unknown" size="sm" variant="ghost" label="I don't know" onPress={() => s.answerReceipt(null)} />
             </View>
           </View>
         )}

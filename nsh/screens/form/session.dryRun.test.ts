@@ -178,10 +178,10 @@ test("a BIR confirmation two returns share names each by its buyer, amount and t
     ],
   };
   expect(receiptQuestionWords(question, now)).toEqual({
-    text: "Its confirmation is of 18 September 2026, 03:13 PM, and both returns have that file name. Leave this if you do not know.",
+    text: "Its confirmation is of 18 September 2026, 03:13 PM, and both returns have that file name. If you do not know, they stay Submitted.",
     choices: [
-      { id: 2, label: "This return · Buyer: Ben Cruz · ₱90,000.00 · sent on Sep 18 at 3:05 PM" },
-      { id: 1, label: "The other return · sent on Sep 18 at 2:01 PM" },
+      { id: 2, label: "This return", says: "Buyer: Ben Cruz · ₱90,000.00 · sent on Sep 18 at 3:05 PM" },
+      { id: 1, label: "The other return", says: "sent on Sep 18 at 2:01 PM" },
     ],
   });
 });

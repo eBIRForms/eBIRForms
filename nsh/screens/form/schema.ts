@@ -248,18 +248,17 @@ export function tryTime(at: Date, now: Date): string {
 }
 
 /** The question about a BIR confirmation two Submitted returns share by file name: its line, and each return by what differs. */
-export function receiptQuestionWords(question: ReceiptQuestion, now: Date): { text: string; choices: { id: number; label: string }[] } {
+export function receiptQuestionWords(question: ReceiptQuestion, now: Date): { text: string; choices: { id: number; label: string; says: string }[] } {
   return {
-    text: `Its confirmation is of ${question.received}, and ${question.returns.length === 2 ? "both" : `${question.returns.length}`} returns have that file name. Leave this if you do not know.`,
+    text: `Its confirmation is of ${question.received}, and ${question.returns.length === 2 ? "both" : `${question.returns.length}`} returns have that file name. If you do not know, they stay Submitted.`,
     choices: question.returns.map((one, i) => {
       const sent = one.submitted_at ? rfc3339(one.submitted_at) : null;
       const says = [
-        i === 0 ? "This return" : "The other return",
         one.party,
         one.amount == null ? null : `₱${formatMoney(String(one.amount))}`,
         sent && `sent ${tryTime(sent, now)}`,
       ];
-      return { id: one.draft_id, label: says.filter(Boolean).join(" · ") };
+      return { id: one.draft_id, label: i === 0 ? "This return" : question.returns.length > 2 ? "Another return" : "The other return", says: says.filter(Boolean).join(" · ") };
     }),
   };
 }

@@ -486,7 +486,14 @@ test("A BIR confirmation two sent returns share is asked on the page, and the an
     const s = await opened({ tin: DEMO.tin, formCode: "1706", year: 2026, period: 9, mode: "return" });
     const asked = s.header().receiptQuestion!;
     expect(asked.choices.map((c) => c.id)).toEqual([2, 1]);
-    expect(asked.choices[1].label).toContain("The other return · Buyer: Ana Reyes · ₱60,000.00 · sent ");
+    expect(asked.choices[1].label).toBe("The other return");
+    expect(asked.choices[1].says).toContain("Buyer: Ana Reyes · ₱60,000.00 · sent ");
+    // "I don't know" puts it away until the return is opened again.
+    s.answerReceipt(null);
+    expect(s.header().receiptQuestion).toBe(null);
+    expect(await s.open()).toBe(null);
+    await s.idle();
+    expect(s.header().receiptQuestion?.choices.length).toBe(2);
     expect(answers).toEqual([]);
     s.answerReceipt(1);
     await s.idle();

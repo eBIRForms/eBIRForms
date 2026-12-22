@@ -3496,10 +3496,15 @@ export class FormSession {
     this.validate();
   }
 
-  /** The filer says which return the BIR's confirmation is for. */
-  answerReceipt(draftId: number) {
+  /** The filer says which return the BIR's confirmation is for; null: they do not know, so it is asked again when a return is opened. */
+  answerReceipt(draftId: number | null) {
     const s = this.st;
     if (!s.draft || !s.receiptQuestion) return;
+    if (draftId === null) {
+      s.receiptQuestion = null;
+      this.publish();
+      return this.toast("Nothing was changed. You can answer when you open one of these returns again.", "info");
+    }
     const own = (s.draft as { id?: number }).id === draftId;
     let confirmed: boolean;
     try {
