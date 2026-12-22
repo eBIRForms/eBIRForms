@@ -256,7 +256,7 @@ for (const size of SIZES) {
     expect(app.value("id:m-amount")).toBe("123,456,789,012,345,678.00");
     expect(app.value("id:m-odd")).toBe("1e21"); // was "121"
     expect(readout(app, "Odd:")).toBe("Odd: 1e21");
-    expect(app.value("id:m-whole")).toBe("1234.5"); // a typed fraction in a whole-peso box stays as it is
+    expect(app.value("id:m-whole")).toBe("1,234.50"); // centavos stored in a whole-peso box show
     expect(app.value("id:m-tin")).toBe("000-123-453-0");
     expect(app.value("id:m-rate")).toBe("12.5");
     expect(app.value("id:m-code")).toBe("0123");

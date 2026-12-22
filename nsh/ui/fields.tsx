@@ -465,6 +465,8 @@ function MaskedField(props: MaskedProps) {
         }
       }
       text.set(held);
+      // An emptied box starts a new amount: its tail comes back when the box is left, not under the keys.
+      if (!untracked(tailFits)) tailAtFocus.set(false);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, held);
       // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
       // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
