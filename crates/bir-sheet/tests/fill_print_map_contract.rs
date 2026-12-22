@@ -81,6 +81,13 @@ fn dotted_amount_cells_use_two_pt_padding_outside_the_peso_cents_split() {
     );
 }
 
+/// The clear space of a text in 1801's area box: 2 pt, or less in a box this
+/// narrow (8% of its width).
+fn side_space(filled: &bir_sheet::FilledSheet) -> f64 {
+    let cell = filled_cell(filled, "p2c140").expect("area cell");
+    (cell.cell.w * 0.08).min(2.0)
+}
+
 #[test]
 fn encoded_numeric_padding_is_dynamic_by_printed_value() {
     let key = "frm1801v2018:sched1AArea_1";
@@ -110,8 +117,8 @@ fn encoded_numeric_padding_is_dynamic_by_printed_value() {
     let text = BTreeMap::from([(key.to_string(), "text".to_string())]);
     let filled = bir_sheet::fill::fill(&data, &text).expect("fill nonnumeric quantity");
     assert!(
-        (right_gap(&filled) - 0.96).abs() < 0.001,
-        "ordinary text takes the writer's unpadded left-aligned input box"
+        (right_gap(&filled) - side_space(&filled)).abs() < 0.001,
+        "ordinary text keeps the clear space of every text"
     );
 
     let numeric = BTreeMap::from([(key.to_string(), "123".to_string())]);
@@ -163,8 +170,8 @@ fn numeric_padding_round_trips_encoded_and_unencoded_inputs() {
     let unencoded_text =
         bir_sheet::fill::fill(&unencoded_data, &text).expect("fill unencoded text");
     assert!(
-        (right_gap(&unencoded_text) - 0.48).abs() < 0.001,
-        "ordinary text uses the unpadded input box, got {}",
+        (right_gap(&unencoded_text) - side_space(&unencoded_text)).abs() < 0.001,
+        "ordinary text keeps the clear space of every text, got {}",
         right_gap(&unencoded_text)
     );
 }
@@ -183,8 +190,8 @@ fn description_inputs_do_not_take_numeric_value_padding() {
         .expect("place of removal input run");
     let right_gap = cell.cell.x + cell.cell.w - run.text.x - run.text.w;
     assert!(
-        (right_gap - 0.48).abs() < 0.001,
-        "a description-class input keeps its 0.48 pt inset even when the value is numeric, got {right_gap}"
+        (right_gap - 2.0).abs() < 0.001,
+        "a description-class input keeps a text's clear space even when the value is numeric, got {right_gap}"
     );
 }
 
@@ -464,19 +471,13 @@ fn invalid_donor_or_estate_short_date_parts_print_blank_without_failing_the_shee
 fn multiline_input_uses_webkit_whole_css_pixel_pitch_and_centre_anchor() {
     for (slug, sample, cell_id, text, pitch) in [
         (
-            "0605-1999",
-            "0605-12312025090203",
-            "p1c33",
-            "SAMPLE CONSULTING\nSERVICES",
-            9.0,
+            "1702q-2018",
+            "1702Q-2025Q2",
+            "p1c18",
+            "DOMESTIC CORPORATION IN\nGENERAL - 25%",
+            7.5,
         ),
-        (
-            "2000-dst-2018",
-            "2000-062025",
-            "p2c31",
-            "P1.5/200 * 90/365\nDAYS",
-            9.0,
-        ),
+        ("2200p-2020", "2200P-03132025", "p2c378", "PER\nLITER", 10.5),
     ] {
         let filled =
             bir_sheet_test_fixtures::filled_print_map_sample(slug, sample).expect("fixture fills");

@@ -1840,7 +1840,8 @@ fn lettered_pages(
             donor_rows_twice(&mut sample.fields);
         }
         let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
-        if sample.sample == "2200M-03132025" {
+        // Rows enough for a lettered page of their own.
+        if ["2200M-03132025", "1701A-122025-joint-many"].contains(&sample.sample.as_str()) {
             let (added, _) = added_fields(&sheet, 30, &mut BTreeSet::new());
             for (key, value) in added {
                 sample.fields.entry(key).or_insert(value);

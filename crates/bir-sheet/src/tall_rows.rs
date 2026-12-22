@@ -298,8 +298,19 @@ fn stretch_row(
             _ => None,
         };
         let width = across.map_or(f64::INFINITY, |(x0, x1)| x1 - x0);
+        // A picture of a caption in a box stays with its box too.
+        let reach = match rule {
+            RuleData::Image(image) => {
+                let (a, b) = (
+                    image.matrix[0] * image.x + image.matrix[4],
+                    image.matrix[0] * (image.x + image.w) + image.matrix[4],
+                );
+                Some((a.min(b), a.max(b)))
+            }
+            _ => across,
+        };
         let frame_of = |boxes: &[Frame]| {
-            across.is_some_and(|across| boxes.iter().any(|frame| frames(frame, across, (y0, y1))))
+            reach.is_some_and(|across| boxes.iter().any(|frame| frames(frame, across, (y0, y1))))
         };
         if frame_of(&kept_frames) {
             continue;

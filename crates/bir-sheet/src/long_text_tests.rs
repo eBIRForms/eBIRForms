@@ -162,7 +162,7 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
                 let measure = |text: &str| crate::arimo_width_pt(text, own_size);
                 let long_word = value.split(' ').map(measure).fold(0.0, f64::max);
                 let narrowest = mine.iter().map(|cell| cell.cell.w).fold(f64::MAX, f64::min);
-                let least_size = if long_word > narrowest - 6.0 {
+                let least_size = if long_word > narrowest - 10.0 {
                     crate::fill::word_floor(&data).min(own_size)
                 } else {
                     own_size

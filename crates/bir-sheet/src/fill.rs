@@ -3172,7 +3172,8 @@ impl<'a> FillPass<'a> {
     }
 
     /// A text that does not fit its box at `size` on one line, whole. Outside
-    /// a table it stays on one line down to 7 pt. Else it prints at `size` on
+    /// a table it stays on one line down to 7 pt; in a table a text a little
+    /// too wide does, and one of a single word. Else it prints at `size` on
     /// the lines it takes, and its box grows by what they need beyond
     /// `height`.
     fn fit_long_text(
@@ -3195,6 +3196,22 @@ impl<'a> FillPass<'a> {
             };
             return PlainTextFit {
                 text: print.unwrap_or_else(|| text.to_string()),
+                font_size_pt: one_line,
+                two_lines: false,
+                truncated: false,
+            };
+        }
+        // A text a little wider than its box, or of one word such as a title
+        // number, prints smaller on one line before it is parted.
+        const LITTLE_SMALLER: f64 = 0.88;
+        let one_line = measure.fit(room, text, size);
+        let one_word = !text
+            .trim()
+            .contains(crate::metrics::is_breakable_whitespace);
+        if one_line >= self.one_line_floor() && (one_word || one_line >= size * LITTLE_SMALLER) {
+            self.taller.remove(cell_id);
+            return PlainTextFit {
+                text: text.to_string(),
                 font_size_pt: one_line,
                 two_lines: false,
                 truncated: false,

@@ -292,9 +292,14 @@ fn a_text_in_a_box_too_narrow_for_a_word_prints_whole() {
     let fields = std::collections::BTreeMap::from([("tiny:name".to_owned(), original.to_owned())]);
 
     let filled = bir_sheet::fill::fill(&sheet, &fields).expect("tiny fill");
-    let rendered = filled.papers[0].pages[0].cells[0]
-        .runs
+    // One letter a line: the box goes on on the next pages.
+    let id = sheet.papers[0].pages[0].cells[0].id.as_str();
+    let rendered = filled.papers[0]
+        .pages
         .iter()
+        .flat_map(|page| &page.cells)
+        .filter(|cell| cell.cell.id.split('~').next() == Some(id))
+        .flat_map(|cell| &cell.runs)
         .map(|run| run.text.text.as_str())
         .collect::<String>();
     assert_eq!(rendered.replace('\n', ""), original);

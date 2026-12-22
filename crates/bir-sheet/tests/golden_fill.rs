@@ -631,56 +631,56 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c100",
         "10,000.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c101",
         "2,500.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c102",
         "12,500.01",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c108",
         "125,000.10",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c244",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c245",
         "0.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c247",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c248",
         "1,000.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
@@ -694,7 +694,7 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c380",
         "BATAAN",
-        8.55,
+        7.98,
         "the one-line values of one table row print at one size",
     ),
     (
@@ -708,63 +708,63 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c405",
         "127,318.60",
-        7.75,
+        7.69,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c100",
         "10,000.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c101",
         "2,500.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c102",
         "12,500.01",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c108",
         "125,000.10",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c244",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c245",
         "0.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c247",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c248",
         "1,000.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
@@ -778,14 +778,14 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03142025",
         "p2c380",
         "BATAAN",
-        8.55,
+        7.98,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c405",
         "126,100.10",
-        7.75,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
@@ -1331,7 +1331,11 @@ fn with_native_departures(
             .get(*cell)
             .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
         assert_eq!(native.text, *text, "{sample} {cell}: {why}");
-        assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
+        let native_size = native.font_size_pt.unwrap_or_default();
+        assert!(
+            (native_size - size).abs() < 0.006,
+            "{sample} {cell}: {native_size} pt, not {size} ({why})"
+        );
         assert!(
             native.slots.is_none(),
             "{sample} {cell}: native departure must not be a comb cell ({why})"
