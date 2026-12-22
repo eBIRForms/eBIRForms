@@ -893,4 +893,35 @@ mod tests {
         let mappers = resolve_mappers(&payload);
         assert!(mappers.is_empty());
     }
+
+    /// The sample file is a test in the Books repository too (`tests/forms_contract.rs`), where it must equal the
+    /// export that Books writes. Change it in both places together.
+    #[test]
+    fn the_export_that_buwiz_books_writes_becomes_a_2551q_draft() {
+        let payload: UniversalTaxPayload = serde_json::from_str(include_str!(
+            "../../tests/fixtures/universal_tax_payload.json"
+        ))
+        .unwrap();
+        assert!(crate::integration::validate_payload(&payload).is_empty());
+
+        let mut profile = test_profile();
+        profile.tin = Tin {
+            segment1: "123".into(),
+            segment2: "456".into(),
+            segment3: "789".into(),
+            branch: "000".into(),
+        };
+        let mappers = resolve_mappers(&payload);
+        assert_eq!(mappers.len(), 1);
+        let FormDraftOutput::Form2551Q(draft) = mappers[0].map(&payload, &profile).unwrap();
+
+        assert_eq!((draft.taxable_year, draft.quarter), (2026, 2));
+        let rows: Vec<_> = draft
+            .schedule_1
+            .iter()
+            .map(|row| (row.atc.as_str(), row.taxable_amount))
+            .collect();
+        assert_eq!(rows, [("PT010", 300.25), ("PT010", 1000.5)]);
+        assert_eq!(draft.creditable_tax_withheld, 20.0);
+    }
 }
