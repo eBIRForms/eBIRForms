@@ -652,7 +652,9 @@ fn short_part(part: &str) -> &str {
 
 /// Every entry box (bound, on the page, not one of this edit's) whose
 /// draft field held something before this edit and holds something else
-/// after it: cleared or replaced by the form's own recompute.
+/// after it: cleared or replaced by the form's own recompute. A row that
+/// only moved, and an item the form fills from its added rows, lost nothing
+/// ([`super::added_rows::moved`], [`super::added_rows::refilled`]).
 #[inline(never)]
 fn cleared_entries(
     kind: AgentFormKind,
@@ -702,6 +704,11 @@ fn cleared_entries(
                 break;
             }
         }
+    }
+    if !lost.is_empty() {
+        let moved = super::added_rows::moved(kind, before, after);
+        let refilled = super::added_rows::refilled(kind, before, after);
+        lost.retain(|key| !moved.contains(key) && !refilled.contains(key));
     }
     if lost.is_empty() {
         return None;
