@@ -650,6 +650,102 @@ fn short_part(part: &str) -> &str {
     part.split(" · ").next().unwrap_or(part)
 }
 
+/// The item an (Add more...) table's heading starts with, and the schedule
+/// it names: "Item 54 — Other tax credits" is item 54, "Schedule I Item 17i
+/// — Other deductions" item 17i of Schedule I.
+fn heading_item(heading: &str) -> Option<(&str, &str)> {
+    let (schedule, rest) = heading.split_once("Item ")?;
+    let schedule = schedule.trim();
+    let no = rest.split_whitespace().next()?;
+    ((schedule.is_empty() || schedule.starts_with("Schedule "))
+        && no.starts_with(|c: char| c.is_ascii_digit()))
+    .then_some((schedule, no))
+}
+
+/// The heading of the block a key is drawn in.
+fn heading_of(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"]
+        .as_array()?
+        .iter()
+        .flat_map(|part| part["items"].as_array().into_iter().flatten())
+        .find(|item| {
+            item["f"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|f| f["k"] == key)
+                || item["keys"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.as_array().into_iter().flatten())
+                    .any(|k| k == key)
+        })
+        .and_then(|item| item["l"].as_str().map(str::to_string))
+}
+
+/// Where a question says a box is: its schedule or part, and its item's
+/// number. An added row is its item's; a box with neither has its heading.
+fn asked_place(code: &str, key: &str) -> Option<(String, String)> {
+    let (part, no) = placement(code, key)?;
+    let part = short_part(&part).to_string();
+    if !no.is_empty() {
+        return Some((part, no));
+    }
+    let heading = heading_of(code, key).unwrap_or_default();
+    match heading_item(&heading) {
+        Some(("", no)) => Some((part, no.to_string())),
+        Some((schedule, no)) => Some((schedule.to_string(), no.to_string())),
+        None if heading.is_empty() || heading.contains("(more...)") => {
+            Some((part, item_above(code, key).unwrap_or_default()))
+        }
+        None => Some((part, String::new())),
+    }
+}
+
+/// The number of the item a "(more...)" table whose heading has none goes
+/// on from: the one drawn above it (1702EX's added rows).
+fn item_above(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"].as_array()?.iter().find_map(|part| {
+        let items = part["items"].as_array()?;
+        let at = items.iter().position(|item| {
+            item["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|row| row.as_array().into_iter().flatten())
+                .any(|k| k == key)
+        })?;
+        items[..at]
+            .iter()
+            .rev()
+            .filter_map(|item| item["no"].as_str())
+            .find(|no| !no.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// Items as a question names them: "item 54", "items 1 and 2 of Schedule
+/// IV", "12 items of Schedule I" past four, the part alone for boxes the
+/// form gives no item.
+fn named_items(part: &str, items: &[String]) -> String {
+    let of = if part.starts_with("Schedule") {
+        format!(" of {part}")
+    } else {
+        String::new()
+    };
+    match items {
+        [] => part.to_string(),
+        [one] => format!("item {one}{of}"),
+        [first @ .., last] if items.len() <= 4 => {
+            format!("items {} and {last}{of}", first.join(", "))
+        }
+        _ => format!("{} items of {part}", items.len()),
+    }
+}
+
 /// Every entry box (bound, on the page, not one of this edit's) whose
 /// draft field held something before this edit and holds something else
 /// after it: cleared or replaced by the form's own recompute. A row that
@@ -706,33 +802,44 @@ fn cleared_entries(
         }
     }
     if !lost.is_empty() {
-        let moved = super::added_rows::moved(kind, before, after);
+        let moved = super::added_rows::moved(kind, before, after, edits);
         let refilled = super::added_rows::refilled(kind, before, after);
         lost.retain(|key| !moved.contains(key) && !refilled.contains(key));
     }
     if lost.is_empty() {
         return None;
     }
-    let mut parts: Vec<String> = Vec::new();
+    let mut parts: Vec<(String, Vec<String>)> = Vec::new();
     for key in &lost {
-        if let Some((part, _)) = placement(code, key) {
-            let part = short_part(&part).to_string();
-            if !parts.contains(&part) {
-                parts.push(part);
-            }
+        let Some((part, no)) = asked_place(code, key) else {
+            continue;
+        };
+        let at = parts.iter().position(|(named, _)| *named == part);
+        let at = at.unwrap_or_else(|| {
+            parts.push((part, Vec::new()));
+            parts.len() - 1
+        });
+        let items = &mut parts[at].1;
+        if !no.is_empty() && !items.contains(&no) {
+            items.push(no);
         }
     }
+    let parts: Vec<String> = parts
+        .iter()
+        .map(|(part, items)| named_items(part, items))
+        .collect();
     let trigger = edits
         .keys()
-        .find_map(|key| placement(code, key))
+        .find_map(|key| asked_place(code, key))
         .map(|(part, no)| {
-            if no.is_empty() {
-                short_part(&part).to_string()
-            } else if part.starts_with("Schedule") {
-                format!("item {no} of {}", short_part(&part))
-            } else {
-                format!("item {no}")
-            }
+            named_items(
+                &part,
+                if no.is_empty() {
+                    &[]
+                } else {
+                    std::slice::from_ref(&no)
+                },
+            )
         })
         .unwrap_or_else(|| "this answer".to_string());
     let n = lost.len();
@@ -1221,4 +1328,89 @@ pub(super) fn notices(kind: AgentFormKind, draft: &Value) -> Vec<Value> {
         }));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_names_the_item_of_an_added_row() {
+        for (code, key, says) in [
+            ("1702RT", "frm1702RT:txtPg2Pt4I54.2C1", "item 54"),
+            (
+                "1702RT",
+                "frm1702RT:txtPg3Sc1I17i.{index}C1",
+                "item 17i of Schedule I",
+            ),
+            (
+                "1702MX",
+                "frm1702MX:txtPg6Sc6_2Col1",
+                "item 4 of Schedule 6",
+            ),
+        ] {
+            let key = key.replace("{index}", "2");
+            let (part, no) = asked_place(code, &key).expect(&key);
+            assert_eq!(named_items(&part, &[no]), says, "{code} {key}");
+        }
+    }
+
+    #[test]
+    fn a_question_counts_the_items_of_a_part_past_four() {
+        let items = |n: usize| (1..=n).map(|no| no.to_string()).collect::<Vec<_>>();
+        assert_eq!(named_items("Part IV", &items(2)), "items 1 and 2");
+        assert_eq!(
+            named_items("Schedule IV", &items(4)),
+            "items 1, 2, 3 and 4 of Schedule IV"
+        );
+        assert_eq!(named_items("Part IV", &items(5)), "5 items of Part IV");
+        assert_eq!(named_items("Part II", &[]), "Part II");
+    }
+
+    /// Boxes the forms print outside their items: a page's own copy of the
+    /// name (item 8 of Part I), the signatories, the line of business, and
+    /// 1702MX's instructions A and B above Schedule 2.
+    const OUTSIDE_THE_ITEMS: &[&str] = &[
+        "1702EX frm1702EX:txtLOB",
+        "1702EX frm1702EX:txtPg2RegisteredName",
+        "1702EX frm1702EX:txtPg3RegisteredName",
+        "1702MX frm1702MX:InstAPg2Part4",
+        "1702MX frm1702MX:InstBPg2Part4",
+        "1702MX frm1702MX:txtPg2RegisteredName",
+        "1702MX frm1702MX:txtPg3RegisteredName",
+        "1702MX frm1702MX:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtPg1Pt2Signatory1",
+        "1702RT frm1702RT:txtPg1Pt2Signatory2",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin1",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin2",
+        "1702RT frm1702RT:txtPg2RegisteredName",
+        "1702RT frm1702RT:txtPg3RegisteredName",
+        "1702RT frm1702RT:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtSignaturePresident",
+        "1702RT frm1702RT:txtSignatureTreasurer",
+    ];
+
+    /// Every entry box of the forms that ask this way has an item to name,
+    /// but those the forms print outside their items.
+    #[test]
+    fn every_entry_box_these_forms_ask_about_names_its_item() {
+        assert_eq!(
+            asked_place("1702EX", "frm1702EX:txtPg3Pt6S2I4_1Col1"),
+            Some(("Schedule 2".to_string(), "4".to_string()))
+        );
+        let mut unnamed: Vec<String> = Vec::new();
+        for code in ASKS_FIRST {
+            let kind = AgentFormKind::from_code(code).expect(code);
+            let on_page = schema_keys(code);
+            for key in kind.definition().bindings.keys() {
+                if on_page.contains(key)
+                    && asked_place(code, key).is_none_or(|(_, no)| no.is_empty())
+                {
+                    unnamed.push(format!("{code} {key}"));
+                }
+            }
+        }
+        unnamed.sort();
+        assert_eq!(unnamed, OUTSIDE_THE_ITEMS);
+    }
 }

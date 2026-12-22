@@ -43,7 +43,7 @@ use serde_json::{Map, Value, json};
 
 use crate::bir_module::{json, to_json, with_database};
 
-mod added_rows;
+pub(crate) mod added_rows;
 mod carry_forward;
 mod catalogs;
 mod combs;
@@ -5737,6 +5737,7 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     // make the wrong row win the change-score tie (2551Q then deletes row 0).
     let mut base = draft.clone();
     agent::prepare_for_writes(kind, &mut base).map_err(host_error)?;
+    added_rows::before_writes(kind, &mut base, row_keys.iter());
     // A row with a live-locked cell is not removable: deleting it would
     // bypass the same lock that refuses a write to that cell.
     for key in &row_keys {
@@ -5801,6 +5802,7 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     }
     let mut removed = base.clone();
     remove_draft_row(kind, &mut removed, &path, index).map_err(host_error)?;
+    added_rows::after_writes(kind, &base, &mut removed);
     agent::identity(kind, &removed).map_err(|error| {
         host_error(format!(
             "Removing row {} of `{path}` does not fit this form's draft: {error}",
@@ -5814,6 +5816,13 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
         HostValue::Object(Vec::new()),
     ]);
     with_row_removed(screen_form_fill(&fill_arguments), true)
+}
+
+/// What the page's own fill makes of `edits` on `draft`.
+#[cfg(all(test, feature = "agent"))]
+pub(crate) fn filled_by_the_page(code: &str, draft: &Value, edits: Value) -> Value {
+    let arguments = HostArguments::new(vec![code.into(), json(draft.clone()), json(edits)]);
+    to_json(&screen_form_fill(&arguments).unwrap())
 }
 
 fn screen_form_fill(arguments: &HostArguments) -> HostResult {
@@ -5849,7 +5858,10 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // there would change another row, every edited box of that row is
     // refused together, each with the reason, and the rest of the batch is
     // written without it (added_rows.rs).
-    let mut edits = edits;
+    // An item's line and its added rows' row 1 are one entry, written once.
+    let asked = edits;
+    let joined = added_rows::joined(kind, &draft, &asked);
+    let mut edits = joined.fields.clone();
     let opened_item_1 = if editable && sample.is_none() && amendment.is_none() {
         with_database(|db| Ok(start_date::open_item_1(db, kind, &draft)))?
     } else {
@@ -5862,11 +5874,15 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         })?;
     }
     let mut added_refused = BTreeSet::new();
+    if editable {
+        added_rows::before_writes(kind, &mut draft, edits.keys());
+    }
     if editable && added_rows::in_a_table(kind, &edits) {
         let mut trial = draft.clone();
         apply_screen_edits(kind, &mut trial, &edits, editable, &unlocked)?;
+        added_rows::after_writes(kind, &before, &mut trial);
         agent::compute(kind, &mut trial).map_err(host_error)?;
-        if removes(kind, &draft, &trial, &edits).is_none() {
+        if removes(kind, &before, &trial, &edits).is_none() {
             let shown_before = values_json(kind, &draft).map_err(host_error)?;
             let shown_after = values_json(kind, &trial).map_err(host_error)?;
             added_refused = added_rows::refused(
@@ -5890,7 +5906,10 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     for key in added_refused {
         rejected.insert(key, json!(added_rows::REFUSAL));
     }
+    rejected.extend(joined.refused.clone());
+    let rejected = joined.named_reasons(&asked, rejected);
     if editable {
+        added_rows::after_writes(kind, &before, &mut draft);
         // An added 2550Q row needs a stable row ID before it is saved; the
         // same step opening a draft runs.
         if kind == AgentFormKind::Queueable(QueueableKind::Form2550Q) {
@@ -6096,7 +6115,7 @@ pub(crate) fn removes(
         .or_else(|| rows_as_needed::removes(kind, before, after, edits))
         .or_else(|| rows_donor_estate::removes(kind, before, after, edits))
         .or_else(|| rows_excise::removes(kind, before, after, edits))
-        .or_else(|| added_rows::removes(kind, before, after))
+        .or_else(|| added_rows::removes(kind, before, after, edits))
 }
 
 /// The reviewed reason a person sees on the form page when `key` is gated
