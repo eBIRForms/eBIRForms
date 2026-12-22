@@ -4322,6 +4322,10 @@ fn opened_json(
         checked,
         open_item_1,
     } = known;
+    if agent::identity(kind, &draft)?.status == FilingStatus::Draft && !has_profile_baseline(&draft)
+    {
+        bir_core::forms::profile_lines::one_text(code, &mut draft);
+    }
     // What a stored 1702RT draft held in items 40, 41, 42 and 57 before
     // opening recomputed them (maintainer decisions (pre-2020 MCIT is 2% of
     // gross; pre-2020 1702RT computed like BIR); `finish` marks
@@ -6724,6 +6728,14 @@ fn apply_screen_edits_here(
         let result = match step {
             // A pooled address (rule 5) comes as one text on its first line.
             ChoiceStep::Fill(value) if pools.contains_key(&key) => {
+                // Recorded first: the lines are written one by one, and an
+                // edited address keeps every line (bir-core `profile_lines`).
+                if def
+                    .box_def(&key)
+                    .is_some_and(|entry| agent::is_profile_box(def, entry))
+                {
+                    mark_profile_edit(&mut next, &key);
+                }
                 combs::write_pool(kind, &pools[&key], &mut next, &value, |line: &str| {
                     lift(line)
                 })
@@ -9430,6 +9442,10 @@ mod tests {
     mod printed_rows;
     // Which editor field each printed box shows (the form guide's map).
     mod print_key_sources;
+    // A registered name or address is one box on the page, on every form.
+    mod profile_lines;
+    // A one-digit month or day prints in two digits, on every form.
+    mod printed_dates;
     // Inline clearings shown by a fill are acknowledged by its save.
     mod inline_clearances;
     // A table's Add row only ever adds a row: every earlier row keeps
@@ -21409,6 +21425,17 @@ mod tests {
                 ),
             ),
             (
+                "1702MX",
+                (
+                    vec![
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+                        "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+                    ],
+                    vec![38, 38, 30],
+                ),
+            ),
+            (
                 "2200C",
                 (
                     vec![
@@ -21466,6 +21493,10 @@ mod tests {
                 }
             }
             for (head, pool) in combs::pools(code) {
+                // The registered names: tests::profile_lines.
+                if !head.contains("Address") {
+                    continue;
+                }
                 let keys = pool.keys.clone();
                 // The later lines are part of the pool, not boxes of their own.
                 for key in &keys[1..] {
@@ -21476,7 +21507,7 @@ mod tests {
                     assert_eq!(line["t"], "hidden", "{code}: {key}");
                     assert_eq!(line["pooled"], head.as_str(), "{code}: {key}");
                 }
-                // It writes the first line alone, or every line of one list.
+                // It writes the first line alone.
                 let bound: Vec<String> = keys
                     .iter()
                     .filter(|k| {
@@ -21487,11 +21518,7 @@ mod tests {
                     })
                     .cloned()
                     .collect();
-                assert!(
-                    pool.write == [head.clone()] || pool.write == keys,
-                    "{code}: {:?}",
-                    pool.write
-                );
+                assert_eq!(pool.write, [head.clone()], "{code}");
                 assert!(pool.write.iter().all(|k| bound.contains(k)), "{code}");
                 let opened = open(code, page_period_of(code));
                 let unlocked = [head.as_str()];
@@ -22365,6 +22392,38 @@ mod tests {
                 "the pooled address, typed in frm1701:txtPg1I9Address",
             ),
             (
+                "frm1702MX:txtPg1Pt1I9RegisteredName2",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I9RegisteredName3",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I8Name2",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I8Name3",
+                "the one registered name, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I9Address2",
+                "the pooled address, typed in its first line",
+            ),
+            (
+                "frm1702RT:txtPg1Pt1I9Address3",
+                "the pooled address, typed in its first line",
+            ),
+            (
                 "frm2200C:txtPg1Pt1I8RegisteredAddress2",
                 "the pooled address, typed in its first line",
             ),
@@ -22516,7 +22575,9 @@ mod tests {
         // (1702EX shut rows locked like 1702MX)).
         // Less 1 for 1702RT txtPg1Pt3I26Others (#851): unfillable, the
         // official markup disables it.
-        assert_eq!(whole, 158, "boxes typed long and printed whole");
+        // Less 8 for the later lines of 1702RT's and 1702MX's name and
+        // address: one box each, typed in its first line.
+        assert_eq!(whole, 150, "boxes typed long and printed whole");
     }
 
     /// Rules page question 4, decided 2026-10-17, end to end on every pooled
@@ -22644,8 +22705,8 @@ mod tests {
             // Plus 1701A (PR 7): its item 9 address is one pool over both
             // combs.
             [
-                "0619E", "0619F", "1600PT", "1600VT", "1701", "1701A", "1702RT", "2200C", "2200M",
-                "2200P", "2552"
+                "0619E", "0619F", "1600PT", "1600VT", "1701", "1701A", "1702MX", "1702MX",
+                "1702RT", "1702RT", "2200C", "2200M", "2200P", "2552"
             ],
             "every pooled form"
         );
