@@ -3141,6 +3141,9 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
             .map(|(field, message)| {
                 let mut keys = message_keys(kind, field, on_screen);
                 rows_as_needed::order_error_keys(kind, &mut keys);
+                if keys.is_empty() {
+                    keys = rows_annual_corporate::popup_row_keys(kind, field, message, on_screen);
+                }
                 // The printed item numbers where BIR's message names its
                 // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
                 let message = rows_as_needed::printed_message(kind, message)

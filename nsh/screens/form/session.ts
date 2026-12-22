@@ -2948,6 +2948,11 @@ export class FormSession {
     return hostSentence(this.refusalCtx(k ?? "", raw), field);
   }
 
+  /** Every item with its part's name, for bindError. */
+  private messageItems(): { id: string; it: SchemaItem; part: string }[] {
+    return this.rowIds.map((id) => ({ id, it: this.items.get(id)!, part: this.schema!.parts[Number(id.split(":")[0])].n }));
+  }
+
   /** Bind each validation message to an item (bindError). */
   private setErrors(errors: ScreenFormError[] | undefined) {
     const s = this.st;
@@ -2959,7 +2964,7 @@ export class FormSession {
     s.boxNotes = {};
     s.checkable = {};
     s.electionAt = null;
-    const items = this.rowIds.map((id) => ({ id, it: this.items.get(id)! }));
+    const items = this.messageItems();
     // A refused edit's sentence sits on its box; it counts toward the row it belongs to.
     for (const [k, msg] of [...Object.entries(s.rejected), ...Object.entries(s.amountNotes)]) {
       const sentence = this.refusalText(k, msg);
@@ -4896,7 +4901,7 @@ export class FormSession {
   }
 
   private refusalRow(error: ScreenFormError): string | null {
-    return bindError(error, this.rowIds.map((id) => ({ id, it: this.items.get(id)! })), (key) => this.keyIndex.get(key), false);
+    return bindError(error, this.messageItems(), (key) => this.keyIndex.get(key), false);
   }
 
   private refusalAction(errors: ScreenFormError[]): ToastAction | undefined {
@@ -5759,16 +5764,47 @@ printFlush.run = () => {
   for (const session of live) session.syncForPrint();
 };
 
-/** Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item. */
-export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
+/** "Schedule V" and "Schedule 5" are one section, as are "Schedule IIIA" and "Schedule 3.A". */
+function sectionName(kind: string, no: string): string {
+  const [, numeral, letter = ""] = /^([IVX]+|\d+)\.?([A-H]?)$/i.exec(no) || [null, no];
+  const n = ROMAN.indexOf(numeral.toUpperCase());
+  return `${kind} ${n > 0 ? n : numeral}${letter}`.toLowerCase();
+}
+
+/** The items a message that cites a page is about ("Page 4 Schedule V Item 10"): that section's on the page, else the page's; null when it cites none the form has. */
+function citedItems<T extends { it: SchemaItem; part?: string }>(message: string, items: T[]): T[] | null {
+  // 1702MX's attachments count their own pages: "Exempt Attachment Page 1".
+  const m = /(?<!Attachment )\bPage (\d+)\b,?((?:\s+(?:Part|Schedule) [\w.]+)*)/i.exec(message);
+  if (!m) return null;
+  const page = items.filter((x) => x.it.p === Number(m[1]));
+  const named = [...m[2].matchAll(/(Part|Schedule) (\w+(?:\.[A-Z])?)/gi)].pop();
+  const section = named && sectionName(named[1], named[2]);
+  const inSection = section ? page.filter((x) => {
+    const own = /^(Part|Schedule) (\w+(?:\.[A-Z])?)/i.exec(x.part || "");
+    return own && sectionName(own[1], own[2]) === section;
+  }) : [];
+  return inSection.length ? inSection : page.length ? page : null;
+}
+
+/**
+ * Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item; a message that
+ * cites a page ("Page 4 Item 8") is looked for among that page's items only, as pages number their items anew. `part` is the item's
+ * part name.
+ */
+export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem; part?: string }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {
   const words = (t: string) => String(t).toLowerCase().match(/[a-z]{4,}/g) || [];
   let id: string | null | undefined = null;
   for (const k of e.keys || []) {
     id = idForKey(k);
     if (id) break;
   }
+  const cited = id ? null : citedItems(e.message, items);
+  if (cited) items = cited;
   if (!id) {
-    const m = /\bItem\s+0*(\d+[A-Z]?)\b/i.exec(e.message);
+    // The number that follows the page, not one a sentence starts with ("Item 39 must equal Page 4 Item 10" has two).
+    const m = /\bItem\s+0*(\d+[A-Z]?)\b/i.exec(cited ? e.message.slice(e.message.search(/\bPage \d/i)) : e.message);
     if (m) {
       const hit = items.find((x) => String(x.it.no || "").replace(/^0+/, "").toUpperCase() === m[1].toUpperCase());
       if (hit) id = hit.id;
