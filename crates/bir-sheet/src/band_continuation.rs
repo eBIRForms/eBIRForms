@@ -1939,8 +1939,12 @@ pub(crate) fn detect_page_header_bottom(page: &FormPageData, first_band_y: f64) 
         .rules
         .iter()
         .filter_map(|rule| match rule {
+            // The line closing the header may reach under the top of the text
+            // of the section's title.
             RuleData::Rect(rect) if rect.w > 400.0 && rect.h >= 0.5 && rect.y > 60.0 => {
-                (rect.y + rect.h <= first_section_y + 0.5).then_some(rect.y + rect.h)
+                (rect.h <= crate::grow::LINE_MAX && rect.y <= first_section_y
+                    || rect.y + rect.h <= first_section_y + 0.5)
+                    .then_some(rect.y + rect.h)
             }
             _ => None,
         })

@@ -9,12 +9,12 @@ use crate::{FilledCell, SheetData};
 /// their box prints, with the most letters the field takes (0: no limit).
 type TextFields = BTreeMap<String, BTreeMap<String, usize>>;
 
-fn text_fields() -> TextFields {
+pub(crate) fn text_fields() -> TextFields {
     serde_json::from_str(include_str!("../tests/fixtures/text-fields.json")).expect("text fields")
 }
 
 /// Words of `letters` letters and spaces that no other field holds.
-fn long_text(number: usize, letters: usize) -> String {
+pub(crate) fn long_text(number: usize, letters: usize) -> String {
     const WORDS: &str = "MANUFACTURING AND WHOLESALE TRADING OF GENERAL MERCHANDISE INCLUDING \
                          MANAGEMENT SERVICES RENDERED FOR COMMERCIAL BUILDINGS ";
     let mut text: String = format!("T{number:03} ")
@@ -190,9 +190,454 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
     );
 }
 
+/// A number is not parted over two lines, in any text box of any form: one in
+/// brackets, one with a minus, and with one or three decimals.
+#[test]
+fn a_number_prints_on_one_line_in_every_box() {
+    const NUMBERS: [&str; 4] = [
+        "(1,234,567,890.50)",
+        "-1,234,567,890.5",
+        "1,234,567.891",
+        "- 9876543210.12",
+    ];
+    let text_fields = text_fields();
+    let (mut faults, mut count, mut least) = (Vec::new(), 0, (f64::INFINITY, String::new()));
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let boxes = narrow_boxes(&data, &text_fields[slug]);
+        for turn in 0..NUMBERS.len() {
+            let number = |at: usize| NUMBERS[(at + turn) % NUMBERS.len()];
+            let fields: BTreeMap<String, String> = boxes
+                .iter()
+                .enumerate()
+                .map(|(at, (key, _))| ((*key).clone(), number(at).to_owned()))
+                .collect();
+            let filled = crate::fill_sheet(&data, &fields).expect("filled sheet");
+            let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+            let cells: Vec<&FilledCell> = pages.flat_map(|page| &page.cells).collect();
+            for (at, (key, id)) in boxes.iter().enumerate() {
+                count += 1;
+                let Some(cell) = cells.iter().find(|cell| cell.cell.id == *id) else {
+                    faults.push(format!("{slug} {id} {key}: no box"));
+                    continue;
+                };
+                let digits =
+                    |text: &str| -> String { text.chars().filter(char::is_ascii_digit).collect() };
+                let whole = digits(&printed(cell)).starts_with(&digits(number(at)));
+                if !whole || cell.runs.iter().any(|run| run.text.text.contains('\n')) {
+                    faults.push(format!("{slug} {id} {key}: prints {:?}", printed(cell)));
+                }
+                for run in &cell.runs {
+                    if run.text.size < least.0 {
+                        least = (run.text.size, format!("{slug} {id} {key}"));
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{count} numbers, the smallest at {:.2} pt in {}",
+        least.0, least.1
+    );
+    assert!(count > 1000, "only {count} numbers");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The sample of each form with a text of several lines in the narrowest text
+/// box of each of its pages, one at a time, and the sheet it grows to.
+fn samples_with_a_long_text(
+    letters: usize,
+    check: impl FnMut(&str, &SheetData, &BTreeMap<String, String>, &SheetData),
+) {
+    long_texts_on_pages(letters, |_| true, check);
+}
+
+/// [`samples_with_a_long_text`] on the pages `wanted` takes.
+fn long_texts_on_pages(
+    letters: usize,
+    wanted: impl Fn(&crate::model::FormPageData) -> bool,
+    mut check: impl FnMut(&str, &SheetData, &BTreeMap<String, String>, &SheetData),
+) {
+    let text_fields = text_fields();
+    let mut done = BTreeSet::new();
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let slug = sample.slug;
+        if !done.insert(slug) {
+            continue;
+        }
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let mut pages = BTreeSet::new();
+        for (key, id) in narrow_boxes(&data, &text_fields[slug]) {
+            let mut own = data.papers.iter().flat_map(|paper| &paper.pages);
+            let page = own.find(|page| page.cells.iter().any(|cell| cell.id == *id));
+            if !page.is_some_and(&wanted) || !pages.insert(id.split('c').next()) {
+                continue;
+            }
+            let mut fields = sample.fields.clone();
+            fields.insert(key.clone(), long_text(1, letters));
+            if let Some(grown) = crate::grow::grow_sheet(&data, &fields) {
+                check(&format!("{slug} {key}"), &data, &fields, &grown.data);
+            }
+        }
+    }
+    assert_eq!(done.len(), 44);
+}
+
+/// A value that moves down under a long text, or on to a lettered page, prints
+/// as it does on the form's own page: in the same parts, each at the same
+/// place in its box. (2553 prints the centavos after a point of its own.)
+#[test]
+fn a_moved_value_prints_as_on_the_forms_own_page() {
+    let (mut faults, mut moved) = (Vec::new(), 0);
+    samples_with_a_long_text(3000, |name, data, fields, _| {
+        let own: BTreeMap<String, String> = {
+            let sample = bir_sheet_test_fixtures::print_map_samples()
+                .into_iter()
+                .find(|sample| sample.slug == data.slug);
+            sample.expect("sample").fields
+        };
+        let was = crate::fill_sheet(data, &own).expect("filled sheet");
+        let is = crate::fill_sheet(data, fields).expect("filled sheet");
+        let cells = |filled: &crate::FilledSheet| -> BTreeMap<String, (usize, FilledCell)> {
+            let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+            pages
+                .enumerate()
+                .flat_map(|(at, page)| page.cells.iter().map(move |cell| (at, cell.clone())))
+                .map(|(at, cell)| (cell.cell.id.clone(), (at, cell)))
+                .collect()
+        };
+        let is = cells(&is);
+        for (id, (page, before)) in cells(&was) {
+            let Some((now, after)) = is.get(&id) else {
+                faults.push(format!("{name}: {id} is gone"));
+                continue;
+            };
+            if (*now, after.cell.y) == (page, before.cell.y) || before.runs.is_empty() {
+                continue;
+            }
+            moved += 1;
+            let parts = |cell: &FilledCell| -> Vec<(String, i64)> {
+                let left = cell.cell.x;
+                let part = |run: &crate::model::FilledTextRun| {
+                    let text = &run.text;
+                    let edge = match text.align {
+                        crate::model::TextAlign::Right => text.x + text.w - left,
+                        crate::model::TextAlign::Center => text.x + text.w / 2.0 - left,
+                        _ => text.x - left,
+                    } * 10.0;
+                    (text.text.replace('\n', " "), edge.round() as i64)
+                };
+                cell.runs.iter().map(part).collect()
+            };
+            if after.cell.h == before.cell.h && parts(&before) != parts(after) {
+                faults.push(format!(
+                    "{name} {id}: {:?} for {:?}",
+                    parts(after),
+                    parts(&before)
+                ));
+            }
+        }
+    });
+    eprintln!("{moved} moved values");
+    assert!(moved > 2000, "only {moved} moved values");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The colour a point of a page has under its lines and letters.
+fn shade_at(rules: &[crate::model::RuleData], x: f64, y: f64) -> Option<&str> {
+    let covers = |rule: &&crate::model::RuleData| {
+        let (y0, y1) = crate::grow::rule_extent(rule);
+        let crate::model::RuleData::Rect(rect) = rule else {
+            return false;
+        };
+        let (x0, x1) = crate::grow::rect_across(rect);
+        !crate::grow::is_dark(&rect.fill) && x0 <= x && x <= x1 && y0 <= y && y <= y1
+    };
+    let top = rules.iter().rfind(covers)?;
+    let crate::model::RuleData::Rect(rect) = top else {
+        return None;
+    };
+    Some(rect.fill.as_str())
+}
+
+/// A box without a field that is one shade from top to bottom stays so where
+/// its row gets taller: no white is left at its top or its foot.
+#[test]
+fn a_taller_row_keeps_its_shade_from_top_to_bottom() {
+    let (mut faults, mut count) = (BTreeSet::new(), 0);
+    samples_with_a_long_text(200, |name, data, _, grown| {
+        let pages = |sheet: &SheetData| -> Vec<crate::model::FormPageData> {
+            let papers = sheet.papers.iter();
+            papers.flat_map(|paper| paper.pages.clone()).collect()
+        };
+        let own = pages(data);
+        for page in pages(grown) {
+            for cell in page.cells.iter().filter(|cell| !cell.fillable()) {
+                let before = own.iter().find_map(|page| {
+                    let cell = page.cells.iter().find(|own| own.id == cell.id)?;
+                    Some((page, cell))
+                });
+                let Some((own_page, before)) = before.filter(|(_, own)| cell.h > own.h + 1.0)
+                else {
+                    continue;
+                };
+                for across in [0.1, 0.5, 0.9] {
+                    let shades = |page: &crate::model::FormPageData,
+                                  cell: &crate::model::CellData| {
+                        let x = cell.x + across * cell.w;
+                        let steps = (0..=12).map(|step| {
+                            let y = cell.y + 1.5 + (cell.h - 3.0) * f64::from(step) / 12.0;
+                            shade_at(&page.rules, x, y).map(str::to_owned)
+                        });
+                        steps.collect::<BTreeSet<_>>()
+                    };
+                    let was = shades(own_page, before);
+                    if was.len() != 1 || was.contains(&None) {
+                        continue;
+                    }
+                    count += 1;
+                    let is = shades(&page, cell);
+                    if is != was {
+                        faults.insert(format!("{name}: {} is {is:?} for {was:?}", cell.id));
+                    }
+                }
+            }
+        }
+    });
+    eprintln!("{count} shades in taller rows");
+    assert!(count > 100, "only {count} shades");
+    let faults: Vec<String> = faults.into_iter().collect();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A page cut keeps a page whole to read: the line at the top of its frame is
+/// not under the shade of the row it carries on, and an item's number stays
+/// with the line it numbers.
+#[test]
+fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
+    use crate::grow::{is_across, is_dark, rect_across, rule_extent, text_across, text_extent};
+    use crate::model::{FormPageData, RuleData};
+    fn covered(page: &FormPageData) -> BTreeSet<String> {
+        let mut lines = BTreeSet::new();
+        for (at, line) in page.rules.iter().enumerate() {
+            if !is_across(line, page.width) {
+                continue;
+            }
+            let RuleData::Rect(rect) = line else {
+                continue;
+            };
+            let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(line));
+            let over = page.rules[at + 1..].iter().any(|rule| {
+                let RuleData::Rect(other) = rule else {
+                    return false;
+                };
+                let ((a, b), (c, d)) = (rect_across(other), rule_extent(rule));
+                !is_dark(&other.fill)
+                    && b.min(x1) - a.max(x0) > 3.0
+                    && d.min(y1) - c.max(y0) > 0.4 * (y1 - y0)
+            });
+            if over {
+                lines.insert(format!("{x0:.1}..{x1:.1} by {:.2}", y1 - y0));
+            }
+        }
+        lines
+    }
+    /// The lines that start right of an item's number, at its foot: how far.
+    fn numbered(page: &FormPageData) -> BTreeMap<String, (f64, f64)> {
+        let mut found = BTreeMap::new();
+        for text in &page.captions {
+            let word = text.text.trim();
+            if word.is_empty() || word.len() > 3 || !word.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            let (right, foot) = (text_across(text).1, text_extent(text).1);
+            for rule in &page.rules {
+                let RuleData::Rect(rect) = rule else {
+                    continue;
+                };
+                let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(rule));
+                // The writing line in a text's own box stays under the text.
+                let in_a_box = page.cells.iter().any(|cell| {
+                    cell.fillable()
+                        && cell.x < x1
+                        && cell.x + cell.w > x0
+                        && cell.y < y0
+                        && cell.y + cell.h > y0 - 1.0
+                });
+                let line = is_dark(&rect.fill) && y1 - y0 <= 2.0 && x1 - x0 > 40.0 && !in_a_box;
+                if line && (0.0..15.0).contains(&(x0 - right)) && (y0 - foot).abs() < 4.0 {
+                    found.insert(text.id.clone(), (x0 - right, y0 - foot));
+                }
+            }
+        }
+        found
+    }
+    let (mut faults, mut pages, mut numbers) = (Vec::new(), 0, 0);
+    for letters in [200, 1000, 3000] {
+        samples_with_a_long_text(letters, |name, data, _, grown| {
+            let own: Vec<_> = data.papers.iter().flat_map(|paper| &paper.pages).collect();
+            let known: BTreeSet<String> = own.iter().flat_map(|page| covered(page)).collect();
+            let lines: BTreeMap<_, _> = own.iter().flat_map(|page| numbered(page)).collect();
+            for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
+                pages += 1;
+                for line in covered(page).difference(&known) {
+                    faults.push(format!("{name} {letters}: the line {line} is covered"));
+                }
+                let is = numbered(page);
+                for text in &page.captions {
+                    if lines.contains_key(&text.id) {
+                        numbers += 1;
+                        if !is.contains_key(&text.id) {
+                            faults.push(format!("{name} {letters}: {:?} lost its line", text.text));
+                        }
+                    }
+                }
+            }
+        });
+    }
+    eprintln!("{pages} pages, {numbers} numbers with a line");
+    assert!(
+        pages > 300 && numbers > 10,
+        "{pages} pages, {numbers} numbers"
+    );
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Wherever a page is cut, the declaration and the signatures under it stay on
+/// one page, and so does each item's number with the line it numbers.
+#[test]
+fn a_cut_keeps_the_declaration_with_its_signatures() {
+    use crate::grow::{ink_extent, is_dark, rect_across, rule_extent};
+    use crate::model::{FormPageData, RuleData};
+    let has = |text: &str, words: &str| text.to_ascii_lowercase().contains(words);
+    // Not the receiving officer's own, in the stamp's box.
+    let signs = |text: &str| has(text, "signator") || has(text, "signature") && !has(text, "ro's");
+    // The captions of the signatures under the declaration, and how many
+    // lines to write on stand among them.
+    let signed = |page: &FormPageData| {
+        let declares = |text: &&crate::model::TextData| has(&text.text, "penalties of perjury");
+        let top = ink_extent(page.captions.iter().find(declares)?).0;
+        let near = |y: f64| (0.0..110.0).contains(&(y - top));
+        let names: Vec<_> = page
+            .captions
+            .iter()
+            .filter(|text| signs(&text.text) && near(ink_extent(text).0))
+            .collect();
+        let end = names
+            .iter()
+            .map(|text| ink_extent(text).1)
+            .fold(top, f64::max);
+        let lines = page.rules.iter().filter(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return false;
+            };
+            let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(rule));
+            is_dark(&rect.fill)
+                && y1 - y0 <= 2.0
+                && (40.0..page.width / 2.0).contains(&(x1 - x0))
+                && (top..end).contains(&y0)
+        });
+        let ids: BTreeSet<String> = names.iter().map(|text| text.id.clone()).collect();
+        Some((ids, lines.count()))
+    };
+    let (mut faults, mut forms, mut moved) = (Vec::new(), BTreeSet::new(), 0);
+    for letters in (300..=3000).step_by(300) {
+        long_texts_on_pages(
+            letters,
+            |page| signed(page).is_some(),
+            |name, data, _, grown| {
+                let own = data.papers.iter().flat_map(|paper| &paper.pages);
+                let own: Vec<_> = own
+                    .enumerate()
+                    .filter_map(|(at, page)| Some((at, signed(page)?)))
+                    .collect();
+                let pages: Vec<_> = grown.papers.iter().flat_map(|paper| &paper.pages).collect();
+                let is: Vec<_> = pages.iter().filter_map(|page| signed(page)).collect();
+                let was: Vec<_> = own.iter().map(|(_, signed)| signed.clone()).collect();
+                if is != was {
+                    faults.push(format!("{name} {letters}: {is:?} for {was:?}"));
+                }
+                moved += usize::from(own.iter().any(|(at, _)| signed(pages[*at]).is_none()));
+                forms.insert(data.slug.clone());
+            },
+        );
+    }
+    eprintln!(
+        "a declaration on {} forms, {moved} times on a lettered page",
+        forms.len()
+    );
+    assert!(forms.len() > 30 && moved > 30, "{forms:?} {moved}");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The boxes whose text may end in "...": each repeats, in the header of a
+/// later page, the TIN or the name that page 1 prints whole. On every sample
+/// its value is among what page 1 prints, and every such box has a value in
+/// one sample at least.
+#[test]
+fn a_later_header_holds_only_what_page_one_prints_whole() {
+    let mut open: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let headers = crate::fill::later_header_cells(&data);
+        let boxes = data.papers.iter().flat_map(|paper| &paper.pages);
+        let boxes = boxes.flat_map(|page| &page.cells);
+        // A row of letter boxes without a key holds two boxes that have one.
+        let keyed = crate::grow::keyed_ids(&data);
+        let boxes = boxes.filter(|cell| {
+            headers.contains(cell.id.as_str())
+                && cell.fillable()
+                && (!cell.writer_key.is_empty() || keyed.contains_key(&cell.id))
+        });
+        open.insert(slug, boxes.map(|cell| cell.id.clone()).collect());
+    }
+    let count: usize = open.values().map(BTreeSet::len).sum();
+    let mut faults = Vec::new();
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let data = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+        let headers = crate::fill::later_header_cells(&data);
+        let filled = crate::fill_sheet(&data, &sample.fields).expect("filled sheet");
+        let pages: Vec<_> = filled
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .collect();
+        let first = pages[0].cells.iter().map(printed).collect::<String>();
+        let first = first.to_ascii_uppercase();
+        for cell in pages.iter().skip(1).flat_map(|page| &page.cells) {
+            let id = cell.cell.id.as_str();
+            let text = printed(cell).to_ascii_uppercase();
+            if !headers.contains(id) || text.is_empty() {
+                continue;
+            }
+            // A TIN and a name in one box stand in two on page 1, which may
+            // print the branch in three digits. A return with part of a TIN
+            // is not filed.
+            let name = text.trim_start_matches(|ch: char| ch.is_ascii_digit() || ch == '-');
+            let tin = &text[..text.len() - name.len()];
+            let digits: String = tin.chars().filter(char::is_ascii_digit).collect();
+            let name = name.trim_end_matches("...");
+            let of_page_one: String = first.chars().filter(|ch| *ch != '-').collect();
+            let nine = &digits[..digits.len().min(9)];
+            let partial = (1..9).contains(&digits.len());
+            if !(first.contains(name) && (partial || of_page_one.contains(nine))) {
+                faults.push(format!("{} {id}: {text:?}", sample.sample));
+            }
+            if let Some(open) = open.get_mut(sample.slug) {
+                open.remove(id);
+            }
+        }
+    }
+    open.retain(|_, ids| !ids.is_empty());
+    eprintln!("{count} boxes in the headers of later pages");
+    assert!(count > 60, "only {count} boxes");
+    assert!(open.is_empty(), "no sample fills {open:?}");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
 /// The text boxes of a form that no other line follows, but those of a later
 /// page's header, with the key they print: the narrowest first.
-fn narrow_boxes<'a>(
+pub(crate) fn narrow_boxes<'a>(
     data: &'a SheetData,
     fields: &'a BTreeMap<String, usize>,
 ) -> Vec<(&'a String, &'a str)> {

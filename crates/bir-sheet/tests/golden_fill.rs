@@ -712,7 +712,7 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c405",
         "127,318.60",
-        7.69,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
@@ -1011,15 +1011,32 @@ fn with_printed_prefixes_dropped(
 /// The least a text goes down in size to stay on one line, of its own size.
 const ONE_LINE_SHRINK: f64 = 0.88;
 
+/// The cells `with_shared_sizes` let print smaller, by the reason.
+#[derive(Default, Debug)]
+struct SharedSizes {
+    one_line: usize,
+    same_row: usize,
+    same_column: usize,
+}
+
 /// The oracle cells with the size native prints where it prints the oracle's
 /// text smaller: to keep the text on its one line, or at the one size that the
-/// values of its row and column share, which another value of the page then
-/// has too.
+/// values of its row or its column share. Another value of that same row or
+/// column then has the size too; one elsewhere on the page is no reason.
 fn with_shared_sizes(
+    data: &bir_sheet::SheetData,
     mut expected: BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
+    counts: &mut SharedSizes,
 ) -> BTreeMap<String, GoldenCell> {
-    let page = |id: &str| id.split('c').next().map(str::to_owned);
+    let mut places = BTreeMap::new();
+    let pages = data.papers.iter().flat_map(|paper| &paper.pages);
+    for (page, cells) in pages.map(|page| &page.cells).enumerate() {
+        for cell in cells {
+            places.insert(cell.id.as_str(), (page, cell.x, cell.y, cell.w, cell.h));
+        }
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
     for (id, native) in actual {
         let Some(oracle) = expected.get_mut(id) else {
             continue;
@@ -1031,22 +1048,35 @@ fn with_shared_sizes(
         if !plain || native.text != oracle.text || size >= was {
             continue;
         }
-        let shared = || {
+        let own = places.get(id.as_str());
+        let shared = |same: &dyn Fn(&Place, &Place) -> bool| {
             actual.iter().any(|(other, cell)| {
                 other != id
-                    && page(other) == page(id)
                     && cell.slots.is_none()
                     && cell
                         .font_size_pt
                         .is_some_and(|its| (its - size).abs() < 0.006)
+                    && own
+                        .zip(places.get(other.as_str()))
+                        .is_some_and(|(own, other)| own.0 == other.0 && same(own, other))
             })
         };
-        if size >= was * ONE_LINE_SHRINK - 0.006 || shared() {
-            oracle.font_size_pt = native.font_size_pt;
+        if size >= was * ONE_LINE_SHRINK - 0.006 {
+            counts.one_line += 1;
+        } else if shared(&|a, b| near(a.2, b.2) && near(a.4, b.4)) {
+            counts.same_row += 1;
+        } else if shared(&|a, b| near(a.1, b.1) && near(a.3, b.3)) {
+            counts.same_column += 1;
+        } else {
+            continue;
         }
+        oracle.font_size_pt = native.font_size_pt;
     }
     expected
 }
+
+/// The page of a cell and its left edge, top, width and height.
+type Place = (usize, f64, f64, f64, f64);
 
 /// Cells where the taxpayer types a peso amount as a plain number and native
 /// prints it like the amounts beside it: grouped in thousands, with two
@@ -1535,6 +1565,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_unprinted = BTreeSet::new();
     let mut unnamed_unprinted = BTreeSet::new();
     let mut long_texts = 0usize;
+    let mut shared_sizes = SharedSizes::default();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1606,7 +1637,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &actual,
             &mut matched_typed_amounts,
         );
-        let expected_cells = with_shared_sizes(expected_cells, &actual);
+        let expected_cells = with_shared_sizes(&data, expected_cells, &actual, &mut shared_sizes);
         let expected_cells = with_row_siblings_as_text(
             &sample.sample,
             expected_cells,
@@ -1659,6 +1690,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     }
     let forms_passing = all_forms.len().saturating_sub(failed_forms.len());
     eprintln!("forms passing: {forms_passing}/44, {long_texts} long texts whole");
+    eprintln!("smaller than the oracle: {shared_sizes:?}");
     assert!(long_texts > 0, "no sample prints a long text");
     assert!(
         errors.is_empty(),

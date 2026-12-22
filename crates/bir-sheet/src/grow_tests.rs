@@ -551,17 +551,6 @@ fn grow_failures(
             );
         }
     };
-    // A value its column cannot hold (the anchor row's value there does not
-    // print whole either) is listed on an additional sheet, as before.
-    let on_pages = |value: &str| !places(&filled, value).is_empty();
-    let added: Vec<AddedValue> = added
-        .into_iter()
-        .filter(|value| {
-            value.kind == Kind::Digits
-                || on_pages(&value.value)
-                || value.anchor_value.as_deref().is_none_or(on_pages)
-        })
-        .collect();
     // A value too long for its cell is listed among the shortened entries,
     // as the anchor row's value there is.
     let listed = |value: &str| {
@@ -2562,7 +2551,8 @@ fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
                 .filter(|text| text.id.ends_with("-page"))
             {
                 let (y0, y1) = crate::grow::ink_extent(label);
-                let clear = crate::grow::LABEL_CLEAR_PT - 0.05;
+                // A row too low for the number at its size has it in its middle.
+                let clear = crate::grow::LABEL_TIGHT_PT - 0.05;
                 let near = page.rules.iter().any(|rule| {
                     let (top, bottom) = crate::grow::rule_extent(rule);
                     crate::grow::is_across(rule, page.width)
@@ -2572,6 +2562,13 @@ fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
                 if near {
                     faults.push(format!("{name}: {:?} stands against a line", label.text));
                 }
+                let mut others = page.captions.iter().filter(|text| text.id != label.id);
+                if let Some(other) = others.find(|text| crate::grow::texts_meet(label, text)) {
+                    faults.push(format!(
+                        "{name}: {:?} stands on {:?}",
+                        label.text, other.text
+                    ));
+                }
                 numbered.insert(name.split(' ').next().unwrap_or_default().to_owned());
             }
             // An item's number stands at the left of its row, before its name.
@@ -2580,7 +2577,7 @@ fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
                 let own = mark(&text.id);
                 let repeated = own.as_deref().is_some_and(|mark| {
                     mark.ends_with("-heading")
-                        || mark.ends_with("-columns")
+                        || mark.ends_with("-columns") && !name.contains("long text")
                         || !first && header(&text.id)
                 });
                 let word = text.text.split_whitespace().next().unwrap_or_default();
@@ -2620,6 +2617,31 @@ fn a_lettered_page_repeats_only_the_header_and_its_tables_heading() {
                 );
             }
         }
+    }
+    // A text of more than a page in the narrowest text box of each page.
+    let text_fields = crate::long_text_tests::text_fields();
+    let value = crate::long_text_tests::long_text(1, 3000);
+    let mut parted = BTreeSet::new();
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let mut done = BTreeSet::new();
+        for (key, id) in crate::long_text_tests::narrow_boxes(&data, &text_fields[slug]) {
+            let page = id.split('c').next().unwrap_or_default();
+            if !done.insert(page) {
+                continue;
+            }
+            let fields = BTreeMap::from([(key.clone(), value.clone())]);
+            if let Some(grown) = crate::grow::grow_sheet(&data, &fields) {
+                if !grown.page_labels.is_empty() {
+                    parted.insert(format!("{slug} {page}"));
+                }
+                check(&format!("{slug} with a long text in {key}"), &grown.data);
+            }
+        }
+    }
+    eprintln!("long texts carried on from {} pages", parted.len());
+    for page in ["1701-2018 p3", "1701-2018 p4"] {
+        assert!(parted.contains(page), "no text of {page} goes on");
     }
     eprintln!("{pages} lettered pages, with a page number of their own on {numbered:?}");
     assert!(!numbered.is_empty(), "no page number was read");

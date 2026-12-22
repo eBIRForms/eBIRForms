@@ -325,12 +325,12 @@ pub(crate) fn lay_out(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<(Option<crate::grow::GrownSheet>, FilledPages), SheetDataError> {
-    let headers = later_header_cells(data);
+    let own = OwnPages::of(data);
     let mut taller = crate::tall_rows::TallerCells::new();
     for _ in 1..LAYOUTS_MAX {
         let grown = crate::grow::grow_rows(data, fields, &taller);
         let sheet = grown.as_ref().map_or(data, |grown| &grown.data);
-        let output = fill_pages(sheet, &printed_fields(grown.as_ref(), fields), &headers)?;
+        let output = fill_pages(sheet, &printed_fields(grown.as_ref(), fields), &own)?;
         if output.taller.is_empty() {
             return Ok((grown, output));
         }
@@ -346,7 +346,7 @@ pub(crate) fn lay_out(
     }
     let grown = crate::grow::grow_rows(data, fields, &taller);
     let sheet = grown.as_ref().map_or(data, |grown| &grown.data);
-    let output = fill_pages(sheet, &printed_fields(grown.as_ref(), fields), &headers)?;
+    let output = fill_pages(sheet, &printed_fields(grown.as_ref(), fields), &own)?;
     Ok((grown, output))
 }
 
@@ -478,19 +478,58 @@ pub(crate) fn page_column_sides(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> crate::continuation::PageColumnSides {
-    fill_pages(data, fields, &later_header_cells(data))
+    fill_pages(data, fields, &OwnPages::of(data))
         .map(|pages| crate::continuation::PageColumnSides::read(data, &pages.sheet))
         .unwrap_or_default()
+}
+
+/// What the form's own pages say of their boxes, for the pages they grow to.
+pub(crate) struct OwnPages<'a> {
+    data: &'a SheetData,
+    /// See [`later_header_cells`].
+    headers: BTreeSet<&'a str>,
+    /// The amount columns: one a page cut parts stays one.
+    columns: Vec<Vec<String>>,
+}
+
+impl<'a> OwnPages<'a> {
+    fn of(data: &'a SheetData) -> Self {
+        Self {
+            data,
+            headers: later_header_cells(data),
+            columns: amount_column_groups(data),
+        }
+    }
+
+    /// The amount columns of `data`, the form or what it grew to: its groups,
+    /// those with boxes of one of the form's own columns taken together.
+    fn columns_of(&self, data: &SheetData) -> Vec<Vec<String>> {
+        let mut groups = amount_column_groups(data);
+        for own in &self.columns {
+            let own: BTreeSet<&String> = own.iter().collect();
+            let (parts, mut others): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|group| group.iter().any(|id| own.contains(id)));
+            if !parts.is_empty() {
+                others.push(parts.concat());
+            }
+            groups = others;
+        }
+        groups
+    }
 }
 
 pub(crate) fn fill_pages(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
-    headers: &BTreeSet<&str>,
+    own: &OwnPages<'_>,
 ) -> Result<FilledPages, SheetDataError> {
     data.validate()?;
+    let columns = own.columns_of(data);
     let pass = || FillPass {
-        headers: headers.clone(),
+        headers: own.headers.clone(),
+        columns: columns.clone(),
+        own: own.data,
         ..FillPass::new(data, fields)
     };
     let first = pass().run(&BTreeSet::new());
@@ -512,7 +551,7 @@ pub(crate) fn fill_pages(
         return first.into_pages();
     }
     let mut forced = BTreeSet::new();
-    for table in amount_tables(data, amount_column_groups(data)) {
+    for table in amount_tables(data, columns.clone()) {
         if table.iter().any(|id| converted.contains(id)) {
             forced.extend(table.into_iter().filter(|id| !converted.contains(id)));
         }
@@ -1017,6 +1056,11 @@ struct FillPass<'a> {
     smaller: BTreeSet<String>,
     /// See [`later_header_cells`].
     headers: BTreeSet<&'a str>,
+    /// The amount columns, each its boxes ([`OwnPages::columns_of`]).
+    columns: Vec<Vec<String>>,
+    /// The form before it grew: a column is judged on its own page, wherever
+    /// its rows print.
+    own: &'a SheetData,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -1156,14 +1200,21 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
     data: &SheetData,
     cell: &CellData,
 ) -> Option<(f64, f64)> {
-    if cell.w < 30.0 {
-        return None;
-    }
     let page = data
         .papers
         .iter()
         .flat_map(|paper| &paper.pages)
         .find(|page| page.cells.iter().any(|candidate| candidate.id == cell.id))?;
+    decimal_mark_on_page(page, cell)
+}
+
+/// The decimal point `page` prints in the box of `cell`, from the box's left
+/// edge, and the box's width. A mark that moved with its row counts where it
+/// prints.
+fn decimal_mark_on_page(page: &crate::model::FormPageData, cell: &CellData) -> Option<(f64, f64)> {
+    if cell.w < 30.0 {
+        return None;
+    }
     let in_decimal_zone = |cx: f64, cy: f64| -> bool {
         let right_gap = (cell.x + cell.w) - cx;
         cx >= cell.x + cell.w * 0.5
@@ -1176,6 +1227,9 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
         if let RuleData::Path(path) = rule {
             for subpath in path.d.split('M').filter(|part| !part.is_empty()) {
                 if let Some((x0, x1, y0, y1)) = parse_svg_path_bbox(subpath) {
+                    let m = path.matrix;
+                    let (x0, x1) = (m[0] * x0 + m[4], m[0] * x1 + m[4]);
+                    let (y0, y1) = (m[3] * y0 + m[5], m[3] * y1 + m[5]);
                     let bw = x1 - x0;
                     let bh = y1 - y0;
                     if (0.4..=4.0).contains(&bw) && (0.4..=4.0).contains(&bh) {
@@ -1206,11 +1260,22 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
 /// A table row of amounts: one page, one row top and height (to 0.5 pt).
 type AmountRow = (usize, usize, i64, i64);
 
-/// The table column of a cell: one page, one left edge and width (to 0.5 pt).
+/// The box of the form that a box of a grown page is, or was copied from.
+fn own_id(id: &str) -> &str {
+    id.split(['+', '~', '@']).next().unwrap_or(id)
+}
+
+/// The table column of a cell: one page of the form, one left edge and width
+/// (to 0.5 pt). Rows that go on on a lettered page stay in it: a box keeps the
+/// name its own page gives it (`p2c17`).
 fn amount_column(work: &CellWork) -> AmountRow {
+    let own_page = work.cell.id.strip_prefix('p').and_then(|id| {
+        let digits = id.split(|ch: char| !ch.is_ascii_digit()).next()?;
+        digits.parse::<usize>().ok()
+    });
     (
         work.paper,
-        work.page,
+        own_page.map_or(work.page, |page| page.saturating_sub(1)),
         (work.cell.x * 2.0).round() as i64,
         (work.cell.w * 2.0).round() as i64,
     )
@@ -1534,6 +1599,8 @@ impl<'a> FillPass<'a> {
             taller: crate::tall_rows::TallerCells::new(),
             smaller: BTreeSet::new(),
             headers: BTreeSet::new(),
+            columns: Vec::new(),
+            own: data,
         }
     }
 
@@ -1635,7 +1702,7 @@ impl<'a> FillPass<'a> {
         if self.smaller.is_empty() {
             return false;
         }
-        let columns = plain_value_columns(self.data);
+        let columns = plain_value_columns(self.own);
         let prefixed = self.printed_code_prefixes();
         let mut texts: Vec<Text> = self
             .cells
@@ -1645,7 +1712,7 @@ impl<'a> FillPass<'a> {
             })
             .filter_map(|(cell_id, work)| {
                 let (row, size) = row_text(work)?;
-                let source = cell_id.split('+').next().unwrap_or(cell_id);
+                let source = own_id(cell_id);
                 Some(Text {
                     cell: cell_id.clone(),
                     row,
@@ -1716,7 +1783,7 @@ impl<'a> FillPass<'a> {
             clear: f64,
             size: f64,
         }
-        let columns = plain_value_columns(self.data);
+        let columns = plain_value_columns(self.own);
         let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
         let measure = self.plain_measure(None);
         let mut amounts: Vec<Amount> = Vec::new();
@@ -1724,9 +1791,7 @@ impl<'a> FillPass<'a> {
             let Some((row, size)) = amount_row(work) else {
                 continue;
             };
-            let source = cell_id
-                .split_once('+')
-                .map_or(cell_id.as_str(), |(id, _)| id);
+            let source = own_id(cell_id);
             let room = work.cell.w - 2.0 * AMOUNT_GAP_PT;
             amounts.push(Amount {
                 cell: cell_id.clone(),
@@ -1808,7 +1873,7 @@ impl<'a> FillPass<'a> {
             right: f64,
             size: f64,
         }
-        let columns = plain_value_columns(self.data);
+        let columns = plain_value_columns(self.own);
         let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
         let measure = self.plain_measure(None);
         let mut amounts: Vec<Amount> = Vec::new();
@@ -1816,9 +1881,7 @@ impl<'a> FillPass<'a> {
             let Some((row, _)) = amount_row(work) else {
                 continue;
             };
-            let source = cell_id
-                .split_once('+')
-                .map_or(cell_id.as_str(), |(id, _)| id);
+            let source = own_id(cell_id);
             let text = &work.runs[0].text;
             // What the box leaves the amount with its gap on both sides.
             let right = (text.x + text.w).min(work.cell.x + work.cell.w - AMOUNT_GAP_PT);
@@ -3255,9 +3318,10 @@ impl<'a> FillPass<'a> {
 
     /// A text that does not fit its box at `size` on one line, whole. Outside
     /// a table it stays on one line down to 7 pt; in a table a text a little
-    /// too wide does, and one of a single word. Else it prints at `size` on
-    /// the lines it takes, and its box grows by what they need beyond
-    /// `height`.
+    /// too wide does, and one of a single word. A number is never parted: it
+    /// takes the size that holds it on one line. Else the text prints at
+    /// `size` on the lines it takes, and its box grows by what they need
+    /// beyond `height`.
     fn fit_long_text(
         &mut self,
         cell_id: &str,
@@ -3291,9 +3355,10 @@ impl<'a> FillPass<'a> {
             .trim()
             .contains(crate::metrics::is_breakable_whitespace);
         self.smaller.remove(cell_id);
-        if one_line >= self.one_line_floor() && (one_word || one_line >= size * LITTLE_SMALLER) {
+        let readable = one_line >= self.one_line_floor();
+        if is_amount_text(text) || readable && (one_word || one_line >= size * LITTLE_SMALLER) {
             self.taller.remove(cell_id);
-            if self.stands_in_table(cell_id) {
+            if readable && self.stands_in_table(cell_id) {
                 self.smaller.insert(cell_id.to_string());
             }
             return PlainTextFit {
@@ -3406,46 +3471,8 @@ impl<'a> FillPass<'a> {
     }
 
     fn preprinted_decimal_mark(&self, cell: &CellData) -> Option<(f64, f64)> {
-        if cell.w < 30.0 {
-            return None;
-        }
-        let (paper, page_index) = self.location(&cell.id)?;
-        let page = &self.data.papers[paper].pages[page_index];
-        let in_decimal_zone = |cx: f64, cy: f64| -> bool {
-            let right_gap = (cell.x + cell.w) - cx;
-            cx >= cell.x + cell.w * 0.5
-                && cx <= cell.x + cell.w - 8.0
-                && (8.0..=38.0).contains(&right_gap)
-                && cy >= cell.y + cell.h * 0.35
-                && cy <= cell.y + cell.h + 1.0
-        };
-        for rule in &page.rules {
-            if let RuleData::Path(path) = rule {
-                for subpath in path.d.split('M').filter(|part| !part.is_empty()) {
-                    if let Some((x0, x1, y0, y1)) = parse_svg_path_bbox(subpath) {
-                        let bw = x1 - x0;
-                        let bh = y1 - y0;
-                        if (0.4..=4.0).contains(&bw) && (0.4..=4.0).contains(&bh) {
-                            let cx = (x0 + x1) * 0.5;
-                            let cy = (y0 + y1) * 0.5;
-                            if in_decimal_zone(cx, cy) {
-                                return Some((cx - cell.x, cell.w));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for caption in &page.captions {
-            if caption.text.trim() == "." {
-                let cx = caption.x + 1.0;
-                let cy = caption.y + 3.0;
-                if in_decimal_zone(cx, cy) {
-                    return Some((cx - cell.x, cell.w));
-                }
-            }
-        }
-        None
+        let (paper, page) = self.location(&cell.id)?;
+        decimal_mark_on_page(&self.data.papers[paper].pages[page], cell)
     }
 
     fn has_preprinted_percent_beside(&self, cell: &CellData) -> bool {
@@ -3468,8 +3495,11 @@ impl<'a> FillPass<'a> {
     /// that column that take no entry. `None` where it prints none there, or
     /// prints them on more than one side.
     fn column_figure_side(&self, cell: &CellData) -> Option<TextAlign> {
-        let (paper, page) = self.location(&cell.id)?;
-        let page = &self.data.papers[paper].pages[page];
+        let mut pages = self.own.papers.iter().flat_map(|paper| &paper.pages);
+        let (page, cell) = pages.find_map(|page| {
+            let own = page.cells.iter().find(|own| own.id == own_id(&cell.id))?;
+            Some((page, own))
+        })?;
         let boxes: Vec<&CellData> = page
             .cells
             .iter()
@@ -3870,7 +3900,17 @@ impl<'a> FillPass<'a> {
             "2550m-2007" => &[("p1c3", true), ("p1c130", false), ("p1c21", false)],
             _ => &[],
         };
-        for (cell_id, right) in cells {
+        // The copies in the headers of lettered pages print as their box does.
+        let own_and_copies: Vec<(String, bool)> = self
+            .cells
+            .keys()
+            .filter_map(|id| {
+                let own = id.split('@').next();
+                let (_, right) = cells.iter().find(|(cell, _)| own == Some(*cell))?;
+                Some((id.clone(), *right))
+            })
+            .collect();
+        for (cell_id, right) in &own_and_copies {
             let Some(work) = self.cell(cell_id).cloned() else {
                 continue;
             };
@@ -4096,8 +4136,7 @@ impl<'a> FillPass<'a> {
     }
 
     fn unify_group_font_sizes(&mut self) {
-        let groups = amount_column_groups(self.data);
-        for group in groups {
+        for group in std::mem::take(&mut self.columns) {
             let mut minimum: Option<f64> = None;
             for cell_id in &group {
                 let Some(work) = self.cell(cell_id) else {
@@ -4433,6 +4472,25 @@ pub(crate) fn is_formatted_money_amount(value: &str) -> bool {
     !whole.is_empty()
         && whole.bytes().any(|b| b.is_ascii_digit())
         && whole.bytes().all(|b| b.is_ascii_digit() || b == b',')
+}
+
+/// Whether `text` is a number as an amount or a quantity is written: digits
+/// with commas and a point, after a minus or in brackets. A longer row of
+/// digits is a reference.
+fn is_amount_text(text: &str) -> bool {
+    const DIGITS_MAX: usize = 18;
+    let text = text.trim();
+    let body = text
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or(text)
+        .trim();
+    let body = body.strip_prefix('-').unwrap_or(body).trim_start();
+    let digits = body.bytes().filter(u8::is_ascii_digit).count();
+    (1..=DIGITS_MAX).contains(&digits)
+        && body
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b',' | b'.'))
 }
 
 fn conversion_money_amount(value: &str) -> bool {

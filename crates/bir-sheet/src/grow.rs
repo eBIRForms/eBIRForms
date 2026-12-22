@@ -764,7 +764,7 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
 
 /// The print key of every cell and input a join or the cell itself keys, by
 /// its id.
-fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
+pub(crate) fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
     let cells = &data.writer_cells;
     let mut keys = HashMap::new();
     let mut put = |id: &str, key: &str| {
@@ -1960,9 +1960,11 @@ pub(crate) fn content_bottom(page: &FormPageData) -> f64 {
 }
 
 /// Where the header of `page` ends: over the title of its first part or
-/// schedule, whatever stands above `first_table`.
+/// schedule, whatever stands above `first_table`, and never under another box
+/// than those of the taxpayer's row.
 pub(crate) fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
     let bottom = crate::band_continuation::detect_page_header_bottom(page, first_table);
+    let bottom = under_taxpayer_row(page, bottom).unwrap_or(bottom);
     page.captions
         .iter()
         .filter(|text| section_start(&text.text))
@@ -1971,6 +1973,33 @@ pub(crate) fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
         .map(|top| section_top(page, top))
         .fold(bottom, f64::min)
         .max(header_frame_bottom(page, bottom).unwrap_or(0.0))
+}
+
+/// The top of what follows the row of the TIN and the name, where that row is
+/// the first of `page` and more boxes stand between it and `bottom`: 1701
+/// titles the first table of its page 3 "3.B - For 8% ..." and of its page 4
+/// "(Continuation of Schedule 6)".
+fn under_taxpayer_row(page: &FormPageData, bottom: f64) -> Option<f64> {
+    let boxes = || page.cells.iter().filter(|cell| cell.field_kind.is_some());
+    let first = boxes().min_by(|a, b| a.y.total_cmp(&b.y))?;
+    let in_row = |cell: &&CellData| (cell.y - first.y).abs() < 1.0;
+    let names_taxpayer = boxes()
+        .filter(in_row)
+        .filter_map(|cell| cell.writer_key.strip_prefix("derived:"))
+        .any(|key| key.contains("tin") || key.contains("page_header"));
+    let row_bottom = boxes()
+        .filter(in_row)
+        .map(|cell| cell.y + cell.h)
+        .fold(0.0, f64::max);
+    let more = boxes().any(|cell| cell.y > row_bottom - 1.0 && cell.y + cell.h <= bottom);
+    let next = page
+        .captions
+        .iter()
+        .filter(|text| !text.text.trim().is_empty())
+        .map(|text| text_extent(text).0)
+        .filter(|top| *top > row_bottom - 1.0)
+        .reduce(f64::min)?;
+    (names_taxpayer && more).then(|| section_top(page, next))
 }
 
 /// The bottom line of the header's frame, where it closes a little under the
@@ -2008,8 +2037,15 @@ pub(crate) fn is_barcode(rule: &RuleData) -> bool {
 /// The clear space a page number keeps from the header's lines, pt.
 pub(crate) const LABEL_CLEAR_PT: f64 = 1.0;
 
+/// The least a page number keeps from the lines of a row too low for more, pt.
+pub(crate) const LABEL_TIGHT_PT: f64 = 0.5;
+
+/// How much smaller a page number prints at most.
+const LABEL_SHRINK: f64 = 0.75;
+
 /// Moves a page number that would stand on or against a line of the header
-/// into the middle of the row under that line.
+/// into the middle of the row under that line, a little smaller where the row
+/// is too low for it.
 fn clear_of_lines(label: &mut TextData, rules: &[RuleData], width: f64) {
     let (top, bottom) = ink_extent(label);
     let mut lines: Vec<(f64, f64)> = rules
@@ -2018,20 +2054,68 @@ fn clear_of_lines(label: &mut TextData, rules: &[RuleData], width: f64) {
         .map(rule_extent)
         .collect();
     lines.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let Some(under) = lines
-        .iter()
-        .filter(|(y0, y1)| *y0 < bottom + LABEL_CLEAR_PT && *y1 > top - LABEL_CLEAR_PT)
-        .map(|line| line.1)
-        .reduce(f64::max)
-    else {
+    let room_under = |under: f64| {
+        lines
+            .iter()
+            .find(|line| line.0 > under + 0.5)
+            .map_or(f64::INFINITY, |line| line.0 - under)
+    };
+    // The first row under a line it meets that holds it, a little smaller.
+    let met = || {
+        lines
+            .iter()
+            .filter(|(y0, y1)| *y0 < bottom + LABEL_CLEAR_PT && *y1 > top - LABEL_CLEAR_PT)
+            .map(|line| line.1)
+    };
+    let holds =
+        |under: &f64| room_under(*under) - 2.0 * LABEL_TIGHT_PT >= LABEL_SHRINK * (bottom - top);
+    let Some(under) = met().find(holds).or_else(|| met().next_back()) else {
         return;
     };
-    let room = lines
-        .iter()
-        .find(|line| line.0 > under + 0.5)
-        .map_or(f64::INFINITY, |line| line.0 - under);
+    let room = room_under(under);
+    let fits = ((room - 2.0 * LABEL_TIGHT_PT) / (bottom - top)).clamp(LABEL_SHRINK, 1.0);
+    label.size *= fits;
+    label.line_height *= fits;
+    label.anchor_y = label.y + (label.anchor_y - label.y) * fits;
+    label.pivot[1] *= fits;
+    let (top, bottom) = ink_extent(label);
     let clear = ((room - (bottom - top)) / 2.0).clamp(0.0, 2.0);
     shift_text(label, under + clear - top);
+}
+
+/// Where a caption prints across, from its left edge to its right.
+pub(crate) fn text_across(text: &TextData) -> (f64, f64) {
+    let left = text.transform[0] * text.x + text.transform[4];
+    (left, 2.0 * caption_middle(text) - left)
+}
+
+/// Whether the letters of two captions meet.
+pub(crate) fn texts_meet(a: &TextData, b: &TextData) -> bool {
+    let meet = |a: (f64, f64), b: (f64, f64)| a.0 < b.1 - 0.3 && b.0 < a.1 - 0.3;
+    !a.text.trim().is_empty()
+        && !b.text.trim().is_empty()
+        && meet(ink_extent(a), ink_extent(b))
+        && meet(text_across(a), text_across(b))
+}
+
+/// Moves a page number that would stand on another caption of the header to
+/// the right end of its row, inside the frame.
+fn clear_of_texts(label: &mut TextData, texts: &[TextData], rules: &[RuleData], width: f64) {
+    const FRAME_CLEAR_PT: f64 = 5.0;
+    if !texts.iter().any(|text| texts_meet(label, text)) {
+        return;
+    }
+    let right = rules
+        .iter()
+        .filter(|rule| is_across(rule, width))
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect_across(rect).1),
+            _ => None,
+        })
+        .reduce(f64::max);
+    if let Some(right) = right {
+        label.x += (right - FRAME_CLEAR_PT - text_across(label).1) / label.transform[0];
+    }
 }
 
 /// The page's header: everything above `bottom`, with new ids, the page label
@@ -2065,7 +2149,10 @@ fn header_copy(
     let mut texts: Vec<TextData> = page
         .captions
         .iter()
-        .filter(|text| text_extent(text).0 < bottom - 1.0)
+        .filter(|text| {
+            let (top, end) = ink_extent(text);
+            text_extent(text).0 < bottom - 1.0 && f64::midpoint(top, end) < bottom
+        })
         .map(|text| {
             let mut copy = text.clone();
             copy.id = format!("{}{suffix}", text.id);
@@ -2090,6 +2177,7 @@ fn header_copy(
         printed_label = Some(label.text.clone());
         shift_text(&mut label, edition.line_height.max(edition.size));
         clear_of_lines(&mut label, &rules, page.width);
+        clear_of_texts(&mut label, &texts, &rules, page.width);
         texts.push(label);
     }
     let cells = page
@@ -2281,6 +2369,12 @@ fn section_top(page: &FormPageData, y: f64) -> f64 {
         .unwrap_or(y)
 }
 
+/// The height of the middle of `text`'s ink.
+fn ink_middle(text: &TextData) -> f64 {
+    let (y0, y1) = ink_extent(text);
+    f64::midpoint(y0, y1)
+}
+
 /// Whether a cut at `y` would leave a heading at the foot of the page
 /// without the rows it heads: a section's title with no field under it, or,
 /// where no section starts at the cut, any row of labels alone.
@@ -2294,9 +2388,19 @@ fn leaves_heading(page: &FormPageData, y: f64) -> bool {
     let at_section = page.captions.iter().any(|text| {
         section_start(&text.text) && (section_top(page, text_extent(text).0) - y).abs() < 0.5
     });
+    // A total without a value of its own closes the rows over it.
+    let of_a_total = |text: &TextData| {
+        let middle = ink_middle(text);
+        page.captions.iter().any(|other| {
+            let word = other.text.trim_start().get(..5);
+            word.is_some_and(|word| word.eq_ignore_ascii_case("total"))
+                && (ink_middle(other) - middle).abs() < 2.0
+        })
+    };
     page.captions.iter().any(|text| {
         let (y0, y1) = text_extent(text);
         y0 >= last_field - 0.5
+            && !of_a_total(text)
             && y1 <= y + 0.5
             && !text.text.trim().is_empty()
             && (!at_section || section_start(&text.text))
@@ -2485,11 +2589,22 @@ fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f
             row.2.insert(column);
         }
     }
+    // A row labels the columns that go on only where one of their boxes
+    // stands between it and the cut: else it labels another table.
+    let goes_on = |column: usize, bottom: f64| {
+        let (x0, x1) = columns[column];
+        page.cells.iter().any(|cell| {
+            cell.field_kind.is_some()
+                && (cell.x - x0).abs() < 1.0
+                && (cell.x + cell.w - x1).abs() < 1.0
+                && cell.y >= bottom - 2.0
+                && cell.y < cut - 1.0
+        })
+    };
     let wanted = columns.len().min(2);
-    let (top, bottom, _) = rows
-        .into_values()
-        .rev()
-        .find(|(_, _, labelled)| labelled.len() >= wanted)?;
+    let (top, bottom, _) = rows.into_values().rev().find(|(_, bottom, labelled)| {
+        labelled.len() >= wanted && labelled.iter().any(|column| goes_on(*column, *bottom))
+    })?;
     let left = columns[0].0;
     let lines: Vec<(f64, f64)> = page
         .rules
@@ -2623,6 +2738,7 @@ fn paginate(
                     .filter(|rule| !matches!(rule, RuleData::Rect(_)))
                     .map(rule_extent),
             )
+            .chain(writing_lines(page))
             .collect();
         let straddled = |cut: f64| {
             unsplit
@@ -2900,7 +3016,8 @@ fn paginate(
             (from, header_bottom, junction_top),
             dy,
         );
-        rules.extend(close.top.into_iter().filter(|rule| !at_boundary(rule, 0.0)));
+        let mut frame_top: Vec<RuleData> = close.top;
+        frame_top.retain(|rule| !at_boundary(rule, 0.0));
         let closed = !close.bottom.is_empty();
         let mut kept_rules = Vec::new();
         for rule in page.rules.drain(..) {
@@ -2970,8 +3087,16 @@ fn paginate(
                 }
             }
         }
-        // Last, so that no shade the cut parts prints over it.
+        // Last, so that no shade the cut parts prints over it, on the page it
+        // leaves and on the new one.
         kept_rules.extend(close.bottom);
+        if let Some(junction) = junction_top {
+            let on_junction = |rule: &RuleData| {
+                is_across(rule, source.width) && (rule_extent(rule).0 - junction).abs() < 0.05
+            };
+            frame_top.extend(rules.extract_if(.., |rule| on_junction(rule)));
+        }
+        rules.extend(frame_top);
         close_foot(&mut kept_rules);
         page.rules = kept_rules;
         let (stay, go): (Vec<_>, Vec<_>) = page
@@ -3050,6 +3175,71 @@ pub(crate) fn is_across(rule: &RuleData, width: f64) -> bool {
     let (y0, y1) = rule_extent(rule);
     let (x0, x1) = rect_across(rect);
     y1 - y0 <= LINE_MAX && x1 - x0 >= width / 2.0
+}
+
+/// What of `page` is signed or written on by hand, each kept whole on one
+/// page: a line of no box, shorter than half the page, with the space over it
+/// that the writing and the item's number take and the caption under it; and
+/// the declaration with the signatures under it.
+fn writing_lines(page: &FormPageData) -> Vec<(f64, f64)> {
+    const LEAST_WIDTH: f64 = 40.0;
+    const WRITING_ROOM: f64 = 12.0;
+    const CAPTION_NEAR: f64 = 4.0;
+    const SIGNATURES_NEAR: f64 = 110.0;
+    let lines = page.rules.iter().filter_map(|rule| {
+        let RuleData::Rect(rect) = rule else {
+            return None;
+        };
+        let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(rule));
+        let short = (LEAST_WIDTH..page.width / 2.0).contains(&(x1 - x0));
+        let of_a_box = || {
+            page.cells.iter().any(|cell| {
+                cell.fillable()
+                    && cell.x < x1
+                    && cell.x + cell.w > x0
+                    && ((cell.y - y0).abs() < 2.0 || (cell.y + cell.h - y0).abs() < 2.0)
+            })
+        };
+        if !is_dark(&rect.fill) || y1 - y0 > LINE_MAX || !short || of_a_box() {
+            return None;
+        }
+        let caption_end = page
+            .captions
+            .iter()
+            .filter(|text| {
+                let ((left, right), (top, _)) = (text_across(text), ink_extent(text));
+                left < x1 && right > x0 && (-0.5..CAPTION_NEAR).contains(&(top - y1))
+            })
+            .map(|text| ink_extent(text).1)
+            .fold(y1, f64::max);
+        // A box right over the line ends the room.
+        let room = page
+            .cells
+            .iter()
+            .map(|cell| cell.y + cell.h)
+            .filter(|end| (y0 - WRITING_ROOM..=y0).contains(end))
+            .fold(y0 - WRITING_ROOM, f64::max);
+        Some((room, caption_end + 0.5))
+    });
+    let declarations = page.captions.iter().filter_map(|text| {
+        let has = |text: &TextData, words: &str| text.text.to_ascii_lowercase().contains(words);
+        // Not the receiving officer's own, in the stamp's box.
+        let signs =
+            |text: &TextData| has(text, "signator") || has(text, "signature") && !has(text, "ro's");
+        let top = ink_extent(text).0;
+        has(text, "penalties of perjury").then(|| {
+            let end = page
+                .captions
+                .iter()
+                .filter(|text| signs(text))
+                .map(ink_extent)
+                .filter(|(y0, _)| (0.0..SIGNATURES_NEAR).contains(&(y0 - top)))
+                .map(|(_, y1)| y1)
+                .fold(top, f64::max);
+            (top, end)
+        })
+    });
+    lines.chain(declarations).collect()
 }
 
 /// The page's first line across it right under its header, below the

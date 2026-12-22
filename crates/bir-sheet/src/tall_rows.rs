@@ -12,7 +12,7 @@ use crate::grow::{
     LINE_MAX, is_dark, rect_across, rule_extent, shift_cell, shift_rule, shift_text, text_extent,
 };
 use crate::metrics::{TextMeasure, is_breakable_whitespace, trim_wrap_end, trim_wrap_start};
-use crate::model::{CellData, FormPageData, RuleData, TextData};
+use crate::model::{CellData, FormPageData, RectRule, RuleData, TextData};
 
 /// One CSS pixel: a row grows by whole ones, so every value under it keeps
 /// its place on the pixel grid.
@@ -291,8 +291,40 @@ fn stretch_row(
             .iter()
             .any(|frame| frames(frame, rect_across(rect), rule_extent(rule)))
     });
+    // A shade drawn in pieces, one under the other: the piece at the top of
+    // the row keeps its place and reaches down to the next.
+    let pieces: Vec<(f64, f64, f64, f64, String)> = page
+        .rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) if !is_dark(&rect.fill) => {
+                let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(rule));
+                Some((x0, x1, y0, y1, rect.fill.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    let goes_on = |rect: &RectRule, (x0, x1): (f64, f64), end: f64| {
+        pieces.iter().any(|piece| {
+            piece.4 == rect.fill
+                && (piece.0 - x0).abs() < 0.6
+                && (piece.1 - x1).abs() < 0.6
+                && (piece.2 - end).abs() < 0.6
+                && piece.3 > end + 0.05
+        })
+    };
     for rule in &mut page.rules {
         let (y0, y1) = rule_extent(rule);
+        if let RuleData::Rect(rect) = rule
+            && y1 - y0 > LINE_MAX
+            && (y0 - top).abs() < 1.0
+            && y1 < bottom - CLOSING_REACH
+            && rect.matrix[3] > 0.0
+            && goes_on(rect, rect_across(rect), y1)
+        {
+            rect.h += offset / rect.matrix[3];
+            continue;
+        }
         let across = match rule {
             RuleData::Rect(rect) => Some(rect_across(rect)),
             _ => None,

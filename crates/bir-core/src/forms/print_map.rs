@@ -361,7 +361,13 @@ mod tests {
         let long = "UNIT 1204 SAMPLE TOWER, 123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY, \
                     METRO MANILA, PHILIPPINES";
         let (first, last) = split_print_ends(long, 40, 31);
+        // 31 letters for 31 boxes; with one box less, the first word goes up.
+        assert_eq!(last, "CITY, METRO MANILA, PHILIPPINES");
+        assert_eq!(last.chars().count(), 31);
+        assert_eq!(format!("{first} {last}"), long);
+        let (first, last) = split_print_ends(long, 40, 30);
         assert_eq!(last, "METRO MANILA, PHILIPPINES");
+        assert!(first.ends_with("QUEZON CITY,"));
         assert_eq!(format!("{first} {last}"), long);
         let (first, last) = split_print_ends(&"A".repeat(100), 40, 31);
         assert_eq!((first.len(), last.len()), (69, 31));
