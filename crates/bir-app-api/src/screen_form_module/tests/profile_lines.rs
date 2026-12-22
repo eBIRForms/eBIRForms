@@ -617,11 +617,11 @@ const CUT_ON_PAGE_ONE: &[&str] = &[
     "2307 frm2307:txtPayorAddress",
     "2307 frm2307:txtPayorName",
     "2550M frm2550m:txtAddress",
-    "cut: [",
 ];
 /// Name and address boxes that take no text on a new return, by family and
-/// count: rows past the ones the page opens, most of them of a later page. The
-/// test prints every one by its whole key.
+/// count: rows past the ones the page opens, most of them of a later page, and
+/// 0605's box with no field of the return. The test prints every one by its
+/// whole key.
 const CLOSED: &[(&str, usize)] = &[
     ("0605 frm#:txtOthersName", 1),
     ("1600WP frm#WP:dtSched:txtFullname#", 10),
@@ -640,7 +640,6 @@ const CLOSED: &[(&str, usize)] = &[
     ("2550Q txtNameOfMiller#", 10),
     ("2550Q txtNameOfTaxpayer#", 10),
     ("2550Q txtNameWithHoldingAgent#", 10),
-    ("closed: [", 1),
 ];
 /// Boxes of the page that page 1 of the paper has no cell for, the same way.
 const NOT_ON_PAGE_ONE: &[(&str, usize)] = &[
@@ -649,7 +648,6 @@ const NOT_ON_PAGE_ONE: &[(&str, usize)] = &[
     ("1707 frm#:ProfileAddress#", 1),
     ("1707 frm#:ProfileName", 1),
     ("2000OT frm#OT:sched#B:txtNameOfCorpStock#", 10),
-    ("elsewhere: [", 1),
 ];
 
 /// How many boxes of each family (`printed_dates::family`) `keys` names.
@@ -688,6 +686,10 @@ const OPENED_BY: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     ("frm2000:txtOtherName", &[("frm2000:optParty_1", "true")]),
+    (
+        "frm1701q:txtSpouseName",
+        &[(rows_income_q::CIVIL_STATUS, "Married")],
+    ),
     (
         "frm1701MS:txtTaxpayerNo8b",
         &[
@@ -758,6 +760,7 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
             let accepted = validated(code, &draft)["errors"].clone();
             let most = field_length(code, &key).map_or(300, |most| most.min(300) as usize);
             let mut typed = None;
+            let mut longest = None;
             for length in [most, 160, 150, 100, 50] {
                 if length > most {
                     continue;
@@ -769,12 +772,15 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
                 }
                 let errors = validated(code, &filled["draft"])["errors"].clone();
                 let more = |list: &Value| list.as_array().map_or(0, Vec::len);
+                // A second seller is asked for more than a name: with no length
+                // the check accepts, the longest the box takes.
+                longest = longest.or_else(|| Some((text.clone(), filled["draft"].clone())));
                 if more(&errors) <= more(&accepted) {
                     typed = Some((text, filled["draft"].clone()));
                     break;
                 }
             }
-            let Some((text, filled)) = typed else {
+            let Some((text, filled)) = typed.or(longest) else {
                 closed.push((code, key));
                 continue;
             };
