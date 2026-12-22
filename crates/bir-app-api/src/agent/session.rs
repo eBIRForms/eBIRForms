@@ -1158,7 +1158,7 @@ impl Session {
         let kind = open.kind;
         let mut draft = open.draft.clone();
         let sources = open.sources.clone();
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         let map = agent::field_map(kind, &draft)?;
         let needs = agent::needs_you(kind, &map, &errors);
         if let Some(open) = self.open.as_mut() {
@@ -1179,7 +1179,7 @@ impl Session {
             .ok_or("open a form first (bir_form_open)")?;
         let kind = open.kind;
         let mut draft = open.draft.clone();
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         let code = kind.form_code();
         if let Some(open) = self.open.as_mut() {
             open.draft = draft;
@@ -1292,7 +1292,7 @@ impl Session {
             );
         }
         agent::compute(kind, &mut draft)?;
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         let map = agent::field_map(kind, &draft)?;
         let computed: Map<String, Value> = def
             .boxes
@@ -1636,7 +1636,7 @@ impl Session {
         if agent::identity(kind, &draft)?.status != FilingStatus::Draft {
             return Err("this return is no longer a draft; there is nothing to hand over".into());
         }
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         if !errors.is_empty() {
             if let Some(open) = self.open.as_mut() {
                 open.draft = draft;
@@ -3177,7 +3177,7 @@ pub fn send_draft(db: &Database, kind: AgentFormKind, draft: &mut Value) -> Resu
         let _ = typed.reconcile_with_effective_profile(&profile);
         *draft = serde_json::to_value(&typed).map_err(|error| error.to_string())?;
     }
-    let errors = agent::validate(kind, draft)?;
+    let errors = agent::validate_stored(kind, db, draft)?;
     if !errors.is_empty() {
         if agent::identity(kind, draft)?.status == FilingStatus::Draft {
             let _ = agent::save_draft(kind, db, draft);
@@ -5543,6 +5543,64 @@ mod tests {
                     .is_some_and(|keys| keys.contains(&json!(amount))),
                 "form.check amount_first={amount_first} keeps Item 6: {checked}"
             );
+        }
+    }
+
+    /// 1606 and 1706: a sale with the day and title number of another saved
+    /// return is an error for the assistant too, in the check, in the open
+    /// form and in the send, and leaves with its own title number.
+    #[test]
+    fn a_second_sale_of_one_day_needs_its_own_title_number() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for code in ["1606", "1706"] {
+            let mut session = session();
+            save_scratch(&mut session);
+            let name = |part: &str| format!("frm{code}:txt{part}");
+            let sale = |title: &str| {
+                json!({name("DateMonth"): "09", name("DateDay"): "18",
+                       name("DateYear"): "2026", name("TCT"): title})
+            };
+            let refused = |answer: &Value| answer.to_string().contains("has title number");
+            let open = |session: &mut Session, period: u32, title: &str| {
+                let form = json!({"code": code, "year": 2026, "period": period, "tin": TIN});
+                call(session, "form.open", form).unwrap();
+                let filled = call(
+                    session,
+                    "form.fill",
+                    json!({"fields": sale(title), "source": "ai"}),
+                )
+                .unwrap();
+                assert!(filled["refused"].is_null(), "{code}: {filled}");
+            };
+            open(&mut session, 1, "T-12345");
+            let alone = call(&mut session, "form.validate", json!({})).unwrap();
+            assert!(!refused(&alone), "{code}: {alone}");
+            call(&mut session, "form.save_draft", json!({})).unwrap();
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+
+            let mut check = |title: &str| {
+                let mut args = json!({"code": code, "year": 2026, "period": 2, "tin": TIN});
+                args["fields"] = sale(title);
+                call(&mut session, "form.check", args).unwrap()
+            };
+            let same = check("t12345");
+            assert!(refused(&same), "{code}: {same}");
+            assert_eq!(same["ok"], false, "{code}");
+            let own = check("T-67890");
+            assert!(!refused(&own), "{code}: {own}");
+
+            open(&mut session, 2, "t12345");
+            let same = call(&mut session, "form.validate", json!({})).unwrap();
+            assert!(refused(&same), "{code}: {same}");
+            let kind = AgentFormKind::from_code(code).unwrap();
+            let mut draft = session.open.as_ref().unwrap().draft.clone();
+            let db = session.lock_db().unwrap();
+            db.grant_send(TIN, code).unwrap();
+            let sent = send_draft(&db, kind, &mut draft).unwrap();
+            assert_eq!(sent["status"], "invalid", "{code}: {sent}");
+            assert!(refused(&sent), "{code}: {sent}");
         }
     }
 

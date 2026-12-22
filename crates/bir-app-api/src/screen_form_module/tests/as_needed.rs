@@ -3906,3 +3906,54 @@ fn v2018_1601fq_legacy_dormant_schedule_1_is_cleared_on_open_and_said_once() {
     );
     assert_eq!(open("1601FQ", 1)["notes"], json!([]));
 }
+
+/// 1606 and 1706: BIR's program names a sale's file by its date and title
+/// number, so Check refuses a second return of that day with the same title
+/// number, on its box, and takes it with its own.
+#[test]
+fn check_refuses_two_sales_of_one_day_with_one_title_number() {
+    setup();
+    for code in ["1606", "1706"] {
+        let title = key_bound_to(code, "/tct_number");
+        let sale = |entry: i64, number: &str| {
+            let mut draft = open(code, entry)["draft"].clone();
+            for (path, value) in [
+                ("/transaction_month", "09"),
+                ("/transaction_day", "18"),
+                ("/transaction_year", "2026"),
+                ("/tct_number", number),
+            ] {
+                let filled = fill(code, &draft, json!({ key_bound_to(code, path): value }));
+                assert_eq!(filled["rejected"], json!({}), "{code}: {path}");
+                draft = filled["draft"].clone();
+            }
+            draft
+        };
+        let refusals = |draft: &Value| -> Vec<Value> {
+            let checked = call_async(
+                "screen_form_validate",
+                vec![code.into(), json(draft.clone())],
+            )
+            .unwrap();
+            checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|error| {
+                    error["message"]
+                        .as_str()
+                        .is_some_and(|why| why.contains("has title number"))
+                })
+                .cloned()
+                .collect()
+        };
+        let first = save(code, &sale(1, "T-12345"))["draft"].clone();
+        assert!(refusals(&first).is_empty(), "{code}: the only one");
+        let same = refusals(&sale(2, "t12345"));
+        assert_eq!(same.len(), 1, "{code}");
+        assert_eq!(same[0]["keys"], json!([title]), "{code}");
+        let why = same[0]["message"].as_str().unwrap();
+        assert!(why.contains("09/18/2026"), "{code}: {why}");
+        assert!(refusals(&sale(2, "T-67890")).is_empty(), "{code}");
+    }
+}

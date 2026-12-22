@@ -19,6 +19,10 @@ use crate::forms::FilingStatus;
 use crate::forms::dry_run::is_dry_run;
 use crate::forms::queueable::QueueableForm;
 
+/// The forms whose upload BIR's program names by the sale's date and title
+/// number (`createXMLFileName`).
+const NAMED_BY_DATE_AND_TITLE: [&str; 2] = ["1606", "1706"];
+
 /// Result of claiming one exact queued generation before PUT.
 pub enum ClaimQueueableResult<F> {
     Claimed {
@@ -255,6 +259,47 @@ impl Database {
         Ok(drafts)
     }
 
+    /// Why `draft` cannot be filed beside another stored return of its
+    /// taxpayer: BIR's program names a 1606 or 1706 by the sale's date and
+    /// title number, so two with both the same are one file. The draft's own
+    /// row, or the one its amended copy goes back to, is no other return. A
+    /// draft with no title number is the form's own check's to refuse.
+    pub fn same_sale<F: QueueableForm>(
+        &self,
+        draft: &F,
+    ) -> Result<Option<(String, String)>, DbError> {
+        if !NAMED_BY_DATE_AND_TITLE.contains(&F::FORM_CODE) {
+            return Ok(None);
+        }
+        let name = draft.period_code();
+        let Some((date, title)) = name.split_once('_').filter(|(_, title)| !title.is_empty())
+        else {
+            return Ok(None);
+        };
+        let other = self
+            .list_queueable_drafts::<F>(draft.tin(), draft.taxable_year())?
+            .into_iter()
+            .map(|(_, stored)| stored)
+            .filter(|stored| match draft.draft_id() {
+                Some(id) => stored.draft_id() != Some(id),
+                None => stored.filing_period() != draft.filing_period(),
+            })
+            .any(|stored| stored.period_code() == name);
+        let day = match (date.get(..2), date.get(2..4), date.get(4..)) {
+            (Some(month), Some(day), Some(year)) => format!("{month}/{day}/{year}"),
+            _ => date.to_string(),
+        };
+        Ok(other.then(|| {
+            (
+                "tct_number".to_string(),
+                format!(
+                    "Another {} return for {day} has title number {title}. Type this sale's own title number, or open that return.",
+                    F::FORM_CODE
+                ),
+            )
+        }))
+    }
+
     /// Save an editable Draft. A queued or filed snapshot is never replaced.
     pub fn save_queueable_draft<F: QueueableForm>(&self, draft: &F) -> Result<i64, DbError> {
         self.save_queueable_draft_with_settings(draft, None)
@@ -301,6 +346,9 @@ impl Database {
         }
         if self.amended_return_required(draft)? {
             return Err(DbError::AmendedReturnRequired);
+        }
+        if let Some((_, why)) = self.same_sale(draft)? {
+            return Err(DbError::Other(why));
         }
         let mut verified = draft.clone();
         verified
@@ -2210,5 +2258,86 @@ mod tests {
         );
         assert!(snapshots(&db).is_empty());
         assert_eq!(rows(&db), vec![(id, 6, "Submitted".to_string())]);
+    }
+
+    /// Two sales on one day are two returns while their title numbers
+    /// differ. With the same one, in whatever case or dashes, BIR's program
+    /// would file both under one name.
+    fn two_sales_on_one_day<F: QueueableForm>(
+        mut first: F,
+        entry: impl Fn(&mut F, u32),
+        title: impl Fn(&mut F, &str),
+        next_day: impl Fn(&mut F),
+    ) {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        first.set_draft_id(None);
+        entry(&mut first, 1);
+        title(&mut first, "T-12345");
+        assert_eq!(db.same_sale(&first).unwrap(), None, "the only one");
+        let id = db.save_queueable_draft(&first).unwrap();
+        first.set_draft_id(Some(id));
+        assert_eq!(db.same_sale(&first).unwrap(), None, "its own row");
+        let mut copy = first.clone();
+        copy.set_draft_id(None);
+        assert_eq!(db.same_sale(&copy).unwrap(), None, "its amended copy");
+
+        let mut second = copy;
+        entry(&mut second, 2);
+        for same in ["T-12345", "t12345", " T-123-45 "] {
+            title(&mut second, same);
+            let (field, why) = db.same_sale(&second).unwrap().expect(same);
+            assert_eq!(field, "tct_number");
+            assert!(why.contains("T12345"), "{why}");
+        }
+        let mut another_day = second.clone();
+        next_day(&mut another_day);
+        assert_eq!(db.same_sale(&another_day).unwrap(), None);
+        title(&mut second, "T-99999");
+        assert_eq!(db.same_sale(&second).unwrap(), None);
+        title(&mut second, "");
+        assert_eq!(db.same_sale(&second).unwrap(), None, "the form asks for it");
+
+        // A Draft is saved as typed; the queue takes only one of the two.
+        title(&mut second, "T-12345");
+        db.save_queueable_draft(&second).unwrap();
+        assert_eq!(
+            db.list_queueable_drafts::<F>(first.tin(), first.taxable_year())
+                .unwrap()
+                .len(),
+            2
+        );
+        second.lifecycle_mut().status = FilingStatus::Queued;
+        let refused = db.save_queued_queueable(&second).unwrap_err().to_string();
+        assert!(refused.contains("title number T12345"), "{refused}");
+    }
+
+    #[test]
+    fn a_1706_sale_is_named_by_its_day_and_title_number() {
+        use crate::forms::form_1706::{Form1706Draft, tests::sample};
+        two_sales_on_one_day(
+            sample(),
+            |draft: &mut Form1706Draft, entry| draft.open_ended_key = entry,
+            |draft, title| draft.tct_number = title.to_string(),
+            |draft| draft.transaction_day += 1,
+        );
+    }
+
+    #[test]
+    fn a_1606_sale_is_named_by_its_day_and_title_number() {
+        use crate::forms::form_1606::{Form1606Draft, tests::sample};
+        two_sales_on_one_day(
+            sample(),
+            |draft: &mut Form1606Draft, entry| draft.open_ended_key = entry,
+            |draft, title| draft.tct_number = title.to_string(),
+            |draft| draft.transaction_day += 1,
+        );
+    }
+
+    /// The other forms' names are their period's: nothing to compare.
+    #[test]
+    fn other_forms_have_no_same_sale() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        db.save_queueable_draft(&TestForm::new(6, 1.0)).unwrap();
+        assert_eq!(db.same_sale(&TestForm::new(7, 1.0)).unwrap(), None);
     }
 }

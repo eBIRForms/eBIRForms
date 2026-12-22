@@ -410,6 +410,37 @@ pub fn validate(kind: AgentFormKind, draft: &mut Value) -> Result<Vec<(String, S
     with_agent_kind!(kind, F => validate_as::<F>(kind, draft))
 }
 
+/// The page's Validate for a return on this device: [`validate`], and that no
+/// other stored return is filed under the same name ([`Database::same_sale`]).
+///
+/// [`Database::same_sale`]: crate::db::Database::same_sale
+pub fn validate_stored(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &mut Value,
+) -> Result<Vec<(String, String)>, String> {
+    let mut errors = validate(kind, draft)?;
+    errors.extend(same_sale(kind, db, draft)?);
+    Ok(errors)
+}
+
+/// [`Database::same_sale`] for a draft as the page holds it.
+///
+/// [`Database::same_sale`]: crate::db::Database::same_sale
+pub fn same_sale(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &Value,
+) -> Result<Option<(String, String)>, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(None);
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        let typed: F = parse(kind, draft)?;
+        db.same_sale(&typed).map_err(|error| error.to_string())
+    })
+}
+
 /// Official control id -> value for `draft` as it stands.
 pub fn field_map(kind: AgentFormKind, draft: &Value) -> Result<BTreeMap<String, String>, String> {
     let fields = with_agent_kind!(kind, F => field_map_as::<F>(kind, draft))?;

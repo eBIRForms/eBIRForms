@@ -1483,7 +1483,7 @@ impl QueueableForm for Form1606Draft {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn sample() -> Form1606Draft {

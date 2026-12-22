@@ -7250,18 +7250,32 @@ fn screen_form_validate(
     let sample = take_sample_mark(&mut draft);
     let amendment = take_amendment_mark(&mut draft);
     // Read here, on the host's thread: the evaluation runs on its own.
-    let (rows_checked, facts) = with_database(|db| {
+    let (rows_checked, facts, same_sale) = with_database(|db| {
         let facts = if sample.is_some() {
             None
         } else {
             fact_asks::context_of(db, kind, &draft)
         };
-        Ok((rows_1604::checked_rows(db, kind, &draft), facts))
+        // A new return's entry is given at its first save: until then it is
+        // beside every stored one.
+        let mut entered = draft.clone();
+        if sample.is_some() && NUMBERED_FORMS.contains(&kind.form_code()) {
+            next_free_entry(db, kind, &mut entered).map_err(host_error)?;
+        }
+        let same_sale = agent::same_sale(kind, db, &entered).map_err(host_error)?;
+        Ok((rows_1604::checked_rows(db, kind, &draft), facts, same_sale))
     })?;
     Ok(async move {
         let checked = on_large_stack(move || -> Result<Value, String> {
             let mut draft = draft;
             let (mut values, mut errors, status) = evaluate_here(kind, &mut draft, &rows_checked)?;
+            if let (FilingStatus::Draft, Value::Array(errors), Value::Array(same)) = (
+                &status,
+                &mut errors,
+                errors_json(kind, same_sale.as_slice()),
+            ) {
+                errors.extend(same);
+            }
             if let Some(mark) = &sample {
                 blank_sample(&mark.blank, &mut values, &mut errors);
             }
