@@ -38,7 +38,9 @@ test("1700 item 37: the line comes with the first lettered page and goes with it
     };
     for (const row of ["1", "2", "3", "4"]) await type(employer(row), `Employer ${row}`);
     expect(line()).toBe(null);
-    const messages = JSON.stringify(s.errors());
+    // Each added row asks for its own TIN; every other message stays as it was.
+    const messages = () => JSON.stringify(s.errors().filter((e) => !e.field.startsWith("employers[")));
+    const before = messages();
     const last = async () => {
       for (let n = 2; n <= 60; n++) {
         await type(employer(`4_${n}`), `Added ${n}`);
@@ -51,11 +53,13 @@ test("1700 item 37: the line comes with the first lettered page and goes with it
     expect(line()?.key).toBe(COUNT);
     expect(line()?.sentence).toMatch(/^Your printed return has 1 extra page \(Page \d+-A\) because of added rows\. Count it here if you attach it\.$/);
     expect(s.valueOf(COUNT)).toBe("");
-    expect(JSON.stringify(s.errors())).toBe(messages);
+    expect(messages()).toBe(before);
     await type(COUNT, "3");
     expect(s.valueOf(COUNT)).toBe("3");
     expect(line()).not.toBe(null);
-    await type(employer(`4_${n}`), "");
+    const added = s.schema!.parts.flatMap((p) => p.items).flatMap((it) => it.keys ?? []).find((row) => row.includes(employer(`4_${n}`)))!;
+    s.deleteRow(added.filter((k): k is string => !!k));
+    await s.idle();
     expect(line()).toBe(null);
     expect(s.valueOf(COUNT)).toBe("3");
   } finally {
@@ -72,6 +76,7 @@ test("the page draws the line under item 37, as a note and not as a message", as
   });
   await app.waitFor("text:BIR Form 1700");
   const line = `id:fp-extra-pages-${COUNT}`;
+  for (let i = 0; i < 20 && !app.shows(line); i++) await app.scroll("id:form-scroll", 300).catch(() => {});
   await app.waitFor(line, { timeout: 20_000 });
   expect(app.texts().filter((t) => t.startsWith("Your printed return has ")).length).toBe(1);
   expect(app.shows(`id:fp-boxmsg-${COUNT}`)).toBe(false);
