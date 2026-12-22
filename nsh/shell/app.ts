@@ -26,7 +26,7 @@ import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
 import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
-import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
+import { addRecent, bumpRecent, loadRecent, moveRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
 import { bumpRoomGeneration, saveNowDetailed } from "../screens/form/session";
 import { formUi } from "../screens/form/formUi";
@@ -88,6 +88,8 @@ export interface OpenReturnOptions {
   snapshotId?: number;
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** sample: New return's answer the form opens with (see startReturn). */
+  start?: FormTarget["start"];
   /** Parts open when the page first mounts (test/dev opens use this for a deep box). */
   openParts?: number[];
 }
@@ -133,7 +135,7 @@ const sidebarOpen = signal(true);
 const panel = signal<PanelName | null>(null);
 const lastPanel = signal<PanelName>("profile");
 const overlay = signal<OverlayName | null>(null);
-const newReturn = signal<{ code: string | null; period: number | null }>({ code: null, period: null });
+const newReturn = signal<{ code: string | null; period: number | null; date: string; refused: string }>({ code: null, period: null, date: "", refused: "" });
 const paletteQuery = signal("");
 const paletteIndex = signal(0);
 
@@ -883,7 +885,7 @@ onSessionChange(() => {
   batch(() => {
     paletteQuery.set("");
     paletteIndex.set(0);
-    newReturn.set({ code: null, period: null });
+    newReturn.set({ code: null, period: null, date: "", refused: "" });
   });
 });
 
@@ -1094,11 +1096,20 @@ interface SavedReturn {
 
 /** An amendment that is stored now is a return: every place that would still start it again (the page on screen, Back, Forward) opens the saved return. */
 function settleAmendment(saved: SavedReturn): void {
+  retargetStops((t) => (t.mode === "amend" && names(t, saved) ? { ...t, mode: "return", key: saved.key } : t));
+}
+
+/** Whether a form's target names this stored return. */
+function names(t: FormTarget, saved: SavedReturn): boolean {
+  return t.tin === saved.tin && t.formCode === saved.formCode && t.year === saved.year && t.period === saved.period && targetKey(t.key) === saved.key;
+}
+
+/** Moves the form pages the screen, Back and Forward hold by `map` (the same target when nothing changes). */
+function retargetStops(map: (t: FormTarget) => FormTarget): void {
   const settle = (r: Route): Route => {
     const t = r.view === "form" ? (r.params.target as FormTarget | undefined) : undefined;
-    if (!t || t.mode !== "amend") return r;
-    if (t.tin !== saved.tin || t.formCode !== saved.formCode || t.year !== saved.year || t.period !== saved.period || targetKey(t.key) !== saved.key) return r;
-    return { ...r, params: { ...r.params, target: { ...t, mode: "return", key: saved.key } } };
+    const next = t && map(t);
+    return !t || next === t ? r : { ...r, params: { ...r.params, target: next } };
   };
   const settleStops = (stops: Stop[]): Stop[] => {
     const next = stops.map((s) => {
@@ -1119,15 +1130,28 @@ function settleAmendment(saved: SavedReturn): void {
 
 /**
  * The form page shows another return than the one it opened (a sample became its return, an offer loaded one): the route
- * follows, the page stays. A return that is stored now is no new amendment any more, wherever the history names it.
+ * follows, the page stays. A return that is stored now is no new amendment any more, wherever the history names it. moved:
+ * the target this same return had before its new date.
  */
-function retarget(target: FormTarget): void {
+function retarget(target: FormTarget, moved?: FormTarget): void {
+  if (moved) return followMoved(target, moved);
   const cur = route();
   // No gate refusal needed here: the reset to Home has removed the form route, so a late retarget writes nothing.
   if (cur.view === "form") route.set({ ...cur, params: { target } });
   if (target.mode === "return") {
     settleAmendment({ tin: target.tin, formCode: target.formCode, year: target.year, period: target.period, key: targetKey(target.key) });
   }
+}
+
+/** A return its new date moved: only the places that name it follow (its last save may land while another form is on screen). */
+function followMoved(target: FormTarget, moved: FormTarget): void {
+  const old: SavedReturn = { tin: moved.tin, formCode: moved.formCode, year: moved.year, period: moved.period, key: targetKey(moved.key) };
+  retargetStops((t) => (t.mode === "return" && names(t, old) ? target : t));
+  const named = (t: FormTarget) => ({ tin: t.tin, code: t.formCode, year: t.year, period: t.period, returnKey: t.key });
+  const next = moveRecent(recent(), named(moved), named(target));
+  if (next === recent()) return;
+  recent.set(next);
+  writeLocal(KEYS.recent, next);
 }
 
 export function openProfile(editSection?: string): void {
@@ -1259,6 +1283,7 @@ export function openReturn(opts: OpenReturnOptions): void {
     snapshotId: opts.snapshotId,
     newKey: opts.newKey,
     newKeyFrom: opts.newKeyFrom,
+    start: opts.start,
     openParts: opts.openParts,
   };
   navigate("form", { target }, from);
@@ -1369,17 +1394,43 @@ function startNewReturn(code?: string): void {
   if (!forms.length) return void toast(`No forms for ${year()} yet. Choose them under Forms first.`);
   if (code && !forms.includes(code)) return void toast(`${t.name} does not file ${code} in ${year()}. Add it under Forms first.`);
   batch(() => {
-    newReturn.set({ code: code || forms[0], period: null });
+    newReturn.set({ code: code || forms[0], period: null, date: "", refused: "" });
     overlay.set("new");
   });
 }
 
 function pickNewReturnForm(code: string): void {
-  newReturn.set({ code, period: null });
+  newReturn.set({ code, period: null, date: "", refused: "" });
 }
 
 function pickNewReturnPeriod(period: number): void {
   newReturn.update((n) => ({ ...n, period }));
+}
+
+function pickNewReturnDate(date: string): void {
+  newReturn.update((n) => ({ ...n, date, refused: "" }));
+}
+
+/**
+ * Starts a return for the date, month or quarter New return asked for: the one already saved for it opens; else a new form
+ * opens with it filled in, as the Form library's does once its period is typed.
+ */
+async function startReturn(tin: string, code: string, start: NonNullable<FormTarget["start"]>): Promise<void> {
+  try {
+    const found = await bir.screen_form_sample_period(tin, code, start, true);
+    // The dialog was closed, or another form picked, while the host answered.
+    if (overlay() !== "new" || newReturn().code !== code) return;
+    if (found.existing && found.opens) {
+      openReturn({ tin, code, year: found.opens.year, period: found.opens.period, returnKey: found.opens.key });
+      return void toast(`Opened your saved ${found.existing.label} return.`);
+    }
+    const refused = found.refused;
+    if (refused) return newReturn.update((n) => ({ ...n, refused }));
+    const year = found.opens?.year ?? Number(start.year ?? String(start.date).slice(-4));
+    openReturn({ tin, code, year, period: found.opens?.period ?? 0, mode: "sample", start });
+  } catch (e) {
+    toast(errorText(e), "triangle-alert");
+  }
 }
 
 function setPaletteQuery(text: string): void {
@@ -2360,6 +2411,8 @@ export const app = {
   startNewReturn,
   pickNewReturnForm,
   pickNewReturnPeriod,
+  pickNewReturnDate,
+  startReturn,
   setPaletteQuery,
   setPaletteIndex,
   setThemePreference,

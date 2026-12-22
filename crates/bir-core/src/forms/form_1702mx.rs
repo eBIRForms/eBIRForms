@@ -550,8 +550,38 @@ impl Form1702MXDraft {
         self.lifecycle.is_editable()
     }
 
-    /// The official compute chain (see `form_1702mx_official`).
+    /// The official compute chain (see `form_1702mx_official`). Items 8 and 9
+    /// are one name and one address, whole on their first line: a Draft keeps
+    /// nothing else under the tax profile's, and a text typed over the lines
+    /// on this return is one on the first.
     pub fn recompute(&mut self) {
+        // With no baseline the page joins the lines (`profile_lines::one_text`).
+        if self.is_editable() && !self.lifecycle.profile_baseline.is_empty() {
+            let [stored, later @ ..] = &mut self.registered_name_lines;
+            if super::profile_lines::is_the_profiles(
+                &self.lifecycle.profile_baseline,
+                &self.lifecycle.profile_edits,
+                super::profile_lines::NAME_1702MX,
+                "/taxpayer_name",
+                &self.taxpayer_name,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::join(&mut self.taxpayer_name, stored, later);
+            }
+            let [stored, later @ ..] = &mut self.registered_address_lines;
+            if super::profile_lines::is_the_profiles(
+                &self.lifecycle.profile_baseline,
+                &self.lifecycle.profile_edits,
+                super::profile_lines::ADDRESS_1702MX,
+                "/registered_address",
+                &self.registered_address,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::join(&mut self.registered_address, stored, later);
+            }
+        }
         self.official_recompute();
     }
 }
