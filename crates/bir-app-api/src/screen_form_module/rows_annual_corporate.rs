@@ -59,7 +59,7 @@ pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
     ex_attached_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
-use bir_core::forms::form_1702rt::{Form1702RTDate, Form1702RTDraft};
+use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
 use serde_json::{Map, Value, json};
 
 use super::{schema_entry, schema_keys, set_draft_path};
