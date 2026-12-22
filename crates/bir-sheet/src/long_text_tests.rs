@@ -161,7 +161,13 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
                 // A word that would not fit its box at that size may take less.
                 let measure = |text: &str| crate::arimo_width_pt(text, own_size);
                 let long_word = value.split(' ').map(measure).fold(0.0, f64::max);
-                let narrowest = mine.iter().map(|cell| cell.cell.w).fold(f64::MAX, f64::min);
+                let narrowest = mine
+                    .iter()
+                    .map(|cell| {
+                        let inset = cell.cell.inputs.first().map_or([0.0; 4], |i| i.inset);
+                        cell.cell.w - inset[1] - inset[3]
+                    })
+                    .fold(f64::MAX, f64::min);
                 let least_size = if long_word > narrowest - 10.0 {
                     crate::fill::word_floor(&data).min(own_size)
                 } else {
@@ -184,6 +190,222 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
     );
 }
 
+/// The text boxes of a form that no other line follows, but those of a later
+/// page's header, with the key they print: the narrowest first.
+fn narrow_boxes<'a>(
+    data: &'a SheetData,
+    fields: &'a BTreeMap<String, usize>,
+) -> Vec<(&'a String, &'a str)> {
+    let headers = crate::fill::later_header_cells(data);
+    let groups = crate::fill::line_group_cells(data);
+    let mut boxes: Vec<(f64, &String, &str)> = fields
+        .keys()
+        .filter(|key| {
+            !groups
+                .iter()
+                .any(|group| group.iter().any(|line| line.1 == **key))
+        })
+        .filter_map(|key| {
+            let [id] = boxes_of(data, key)[..] else {
+                return None;
+            };
+            let cell = data
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|cell| cell.id == id)?;
+            (!headers.contains(id)).then_some((cell.w, key, id))
+        })
+        .collect();
+    boxes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    boxes.into_iter().map(|(_, key, id)| (key, id)).collect()
+}
+
+/// On all 44 forms, with a text of several pages in a box that takes any
+/// length and with a long text in every box: each page a lettered page follows closes its frame, and no
+/// lettered page draws a line along another where the form's own page has
+/// none.
+#[test]
+fn long_texts_leave_every_frame_closed_and_no_line_beside_another() {
+    let text_fields = text_fields();
+    let (mut faults, mut pages, mut forms) = (Vec::new(), 0, BTreeSet::new());
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let own: BTreeSet<(i64, i64)> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| crate::grow_tests::lines_along_page_lines(&page.rules, page.width))
+            .collect();
+        let own_pages: usize = data.papers.iter().map(|paper| paper.pages.len()).sum();
+        // A page holds 35 lines of a text or more, each of a letter for every
+        // 9 pt of the box, and words leave a third of the lines empty.
+        let pages_of = |letters: usize, width: f64| {
+            let lines = letters as f64 * 1.5 / ((width - 4.0) / 9.0).max(1.0);
+            (lines / 35.0).ceil() as usize + 1
+        };
+        let every_box: BTreeMap<String, String> = text_fields[slug]
+            .iter()
+            .enumerate()
+            .map(|(number, (key, limit))| {
+                let letters = if *limit == 0 { 300 } else { *limit };
+                (key.clone(), long_text(number, letters))
+            })
+            .collect();
+        // The width of a box, unless it stands in the header its page repeats.
+        let width_of = |id: &str| {
+            data.papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .find_map(|page| {
+                    let cell = page.cells.iter().find(|cell| cell.id == id)?;
+                    let header = crate::grow::page_header_bottom(page, page.height);
+                    (cell.y >= header - 1.0).then_some(cell.w)
+                })
+        };
+        // Each text makes a row taller by a page of its own at most.
+        let every_page = text_fields[slug].len().min(12);
+        let cases = narrow_boxes(&data, &text_fields[slug])
+            .into_iter()
+            .filter(|(key, _)| text_fields[slug][*key] == 0)
+            .find_map(|(key, id)| {
+                let fields = BTreeMap::from([(key.clone(), long_text(1, 9000))]);
+                Some((fields, pages_of(9000, width_of(id)?)))
+            })
+            .into_iter()
+            .chain([(every_box, every_page)]);
+        for (case, (fields, more)) in cases.enumerate() {
+            let filled = crate::fill_sheet(&data, &fields).expect("fill");
+            let count: usize = filled.papers.iter().map(|paper| paper.pages.len()).sum();
+            println!("{slug} case {case}: {count} pages of {own_pages}, {more} more at most");
+            if count > own_pages + more {
+                faults.push(format!(
+                    "{slug} case {case}: {count} pages, over {own_pages} and {more}"
+                ));
+            }
+            for paper in &filled.papers {
+                for (index, page) in paper.pages.iter().enumerate() {
+                    let lettered = |page: &crate::FilledPage| {
+                        page.captions
+                            .iter()
+                            .any(|text| crate::grow_tests::overflow_page_label(&text.text))
+                    };
+                    let name = format!("{slug} case {case} page {}", index + 1);
+                    if paper.pages.get(index + 1).is_some_and(lettered) {
+                        for side in crate::grow_tests::open_sides(&page.rules) {
+                            faults.push(format!("{name}: {side}"));
+                        }
+                    }
+                    if lettered(page) {
+                        pages += 1;
+                        forms.insert(slug);
+                        let along =
+                            crate::grow_tests::lines_along_page_lines(&page.rules, page.width);
+                        for line in along.difference(&own) {
+                            faults.push(format!("{name}: line {line:?} along another"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("{pages} lettered pages on {} forms", forms.len());
+    assert!(forms.len() >= 40, "only {} forms", forms.len());
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// Where one text of a table's column prints a little smaller to stay on one
+/// line, the other texts of the column print at its size.
+#[test]
+fn a_column_with_a_slightly_smaller_text_prints_at_one_size() {
+    let text_fields = text_fields();
+    let (mut faults, mut smaller) = (Vec::new(), 0);
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let columns = crate::fill::plain_value_columns(&data);
+        let mut keys: BTreeMap<usize, Vec<(&String, &crate::CellData)>> = BTreeMap::new();
+        for (key, limit) in &text_fields[slug] {
+            let [id] = boxes_of(&data, key)[..] else {
+                continue;
+            };
+            let cell = data
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|cell| cell.id == id);
+            if let (Some(column), Some(cell)) = (columns.get(id), cell)
+                && (*limit == 0 || *limit >= 30)
+            {
+                keys.entry(*column).or_default().push((key, cell));
+            }
+        }
+        let mut fields = BTreeMap::new();
+        for boxes in keys.values() {
+            for (row, (key, cell)) in boxes.iter().enumerate() {
+                // A word of the widest letters that 7.5 pt or so holds.
+                let letters = ((cell.w - 4.0) / 7.5 / 0.944).floor().clamp(2.0, 30.0) as usize;
+                let text = if row == 0 {
+                    "W".repeat(letters)
+                } else {
+                    "AB".to_string()
+                };
+                fields.insert((*key).clone(), text);
+            }
+        }
+        let (sheet, output) = crate::fill::lay_out(&data, &fields).expect("lay out");
+        drop(sheet);
+        let filled = crate::fill_sheet(&data, &fields).expect("fill");
+        let size_of = |id: &str| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|cell| cell.cell.id == id)
+                .and_then(|cell| match cell.runs.as_slice() {
+                    [run] => Some(run.text.size),
+                    _ => None,
+                })
+        };
+        for boxes in keys.values() {
+            let (_, first) = boxes[0];
+            if !output.smaller.contains(&first.id) {
+                continue;
+            }
+            smaller += 1;
+            let Some(size) = size_of(&first.id) else {
+                faults.push(format!("{slug} {}: not printed", first.id));
+                continue;
+            };
+            for (_, cell) in &boxes[1..] {
+                if let Some(other) = size_of(&cell.id)
+                    && (other - size).abs() > 0.05
+                {
+                    faults.push(format!(
+                        "{slug} {}: {other:.2} pt under {size:.2} pt",
+                        cell.id
+                    ));
+                }
+            }
+        }
+    }
+    println!("{smaller} columns with a smaller text");
+    assert!(smaller >= 15, "only {smaller} columns");
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
 /// A text longer than a page goes on in its column on the lettered pages
 /// after it: every letter is on the paper, in order, each part within its box
 /// and its page.
@@ -194,31 +416,8 @@ fn a_text_longer_than_a_page_goes_on_in_its_column() {
     let (mut faults, mut parted, mut forms) = (Vec::new(), 0, BTreeSet::new());
     for slug in crate::embedded_slugs() {
         let data = crate::embedded_sheet(slug).expect("embedded sheet");
-        let headers = crate::fill::later_header_cells(&data);
-        let groups = crate::fill::line_group_cells(&data);
-        // The narrowest boxes of the form that no other line follows.
-        let mut boxes: Vec<(f64, &String, &str)> = text_fields[slug]
-            .keys()
-            .filter(|key| {
-                !groups
-                    .iter()
-                    .any(|group| group.iter().any(|line| line.1 == **key))
-            })
-            .filter_map(|key| {
-                let [id] = boxes_of(&data, key)[..] else {
-                    return None;
-                };
-                let cell = data
-                    .papers
-                    .iter()
-                    .flat_map(|paper| &paper.pages)
-                    .flat_map(|page| &page.cells)
-                    .find(|cell| cell.id == id)?;
-                (!headers.contains(id)).then_some((cell.w, key, id))
-            })
-            .collect();
-        boxes.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, key, id) in boxes.into_iter().take(2) {
+        let boxes = narrow_boxes(&data, &text_fields[slug]);
+        for (key, id) in boxes.into_iter().take(2) {
             let value = long_text(1, LETTERS);
             let fields = BTreeMap::from([(key.clone(), value.clone())]);
             let (_, output) = match crate::fill::lay_out(&data, &fields) {

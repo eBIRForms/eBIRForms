@@ -467,6 +467,9 @@ pub(crate) struct FilledPages {
     sheet: FilledSheet,
     /// The boxes whose text needs more height than they have.
     pub(crate) taller: crate::tall_rows::TallerCells,
+    /// The boxes whose text prints a little smaller to stay on one line.
+    #[cfg(test)]
+    pub(crate) smaller: BTreeSet<String>,
 }
 
 /// The side of every schedule column on the form's own filled pages, for an
@@ -506,9 +509,7 @@ pub(crate) fn fill_pages(
         .map(|cell| cell.cell.id.clone())
         .collect::<BTreeSet<_>>();
     if converted.is_empty() {
-        let taller = first.taller.clone();
-        let sheet = first.finish()?;
-        return Ok(FilledPages { sheet, taller });
+        return first.into_pages();
     }
     let mut forced = BTreeSet::new();
     for table in amount_tables(data, amount_column_groups(data)) {
@@ -517,14 +518,9 @@ pub(crate) fn fill_pages(
         }
     }
     if forced.is_empty() {
-        let taller = first.taller.clone();
-        let sheet = first.finish()?;
-        return Ok(FilledPages { sheet, taller });
+        return first.into_pages();
     }
-    let second = pass().run(&forced);
-    let taller = second.taller.clone();
-    let sheet = second.finish()?;
-    Ok(FilledPages { sheet, taller })
+    pass().run(&forced).into_pages()
 }
 
 /// The coverage gate: non-empty writer values that reach neither a stamped
@@ -1016,6 +1012,9 @@ struct FillPass<'a> {
     centavo_cells: BTreeSet<String>,
     /// The boxes whose text needs more height than they have.
     taller: crate::tall_rows::TallerCells,
+    /// The boxes of tables whose text prints a little smaller to stay on one
+    /// line.
+    smaller: BTreeSet<String>,
     /// See [`later_header_cells`].
     headers: BTreeSet<&'a str>,
 }
@@ -1533,6 +1532,7 @@ impl<'a> FillPass<'a> {
             right_cells: BTreeSet::new(),
             centavo_cells: BTreeSet::new(),
             taller: crate::tall_rows::TallerCells::new(),
+            smaller: BTreeSet::new(),
             headers: BTreeSet::new(),
         }
     }
@@ -1555,7 +1555,8 @@ impl<'a> FillPass<'a> {
         self.unify_amount_sizes();
         for _ in 0..SIZE_ROUNDS_MAX {
             self.unify_row_value_sizes();
-            if !self.unify_amount_sizes() {
+            let columns = self.unify_smaller_columns();
+            if !self.unify_amount_sizes() && !columns {
                 break;
             }
         }
@@ -1616,6 +1617,90 @@ impl<'a> FillPass<'a> {
                 }
             }
         }
+    }
+
+    /// Where a text of a table prints a little smaller to stay on one line,
+    /// its whole column prints at that size, the texts of its row with it,
+    /// and their columns in turn. The amounts keep their own rule. Whether
+    /// any text changed its size.
+    fn unify_smaller_columns(&mut self) -> bool {
+        struct Text {
+            cell: String,
+            row: AmountRow,
+            column: Option<usize>,
+            sets_row: bool,
+            size: f64,
+            smaller: bool,
+        }
+        if self.smaller.is_empty() {
+            return false;
+        }
+        let columns = plain_value_columns(self.data);
+        let prefixed = self.printed_code_prefixes();
+        let mut texts: Vec<Text> = self
+            .cells
+            .iter()
+            .filter(|(cell_id, work)| {
+                !prefixed.contains_key(*cell_id) && amount_row(work).is_none()
+            })
+            .filter_map(|(cell_id, work)| {
+                let (row, size) = row_text(work)?;
+                let source = cell_id.split('+').next().unwrap_or(cell_id);
+                Some(Text {
+                    cell: cell_id.clone(),
+                    row,
+                    column: columns.get(source).copied(),
+                    sets_row: row_value(work).is_some()
+                        && !is_identifier_cell(&work.cell.writer_key, None),
+                    size,
+                    smaller: self.smaller.contains(cell_id),
+                })
+            })
+            .collect();
+        let mut changed = false;
+        loop {
+            let mut rows: BTreeMap<AmountRow, f64> = BTreeMap::new();
+            let mut of_columns: BTreeMap<usize, f64> = BTreeMap::new();
+            for text in texts.iter().filter(|text| text.smaller) {
+                if let Some(column) = text.column {
+                    let column = of_columns.entry(column).or_insert(text.size);
+                    *column = column.min(text.size);
+                }
+                if text.sets_row {
+                    let row = rows.entry(text.row).or_insert(text.size);
+                    *row = row.min(text.size);
+                }
+            }
+            let mut settled = true;
+            for text in &mut texts {
+                let row = rows.get(&text.row).copied().unwrap_or(f64::INFINITY);
+                let column = text
+                    .column
+                    .and_then(|column| of_columns.get(&column).copied())
+                    .unwrap_or(f64::INFINITY);
+                let size = row.min(column);
+                if text.size > size + FIT_EPSILON_PT {
+                    text.size = size;
+                    text.smaller = true;
+                    settled = false;
+                } else if !text.smaller && (text.size - size).abs() <= FIT_EPSILON_PT {
+                    text.smaller = true;
+                    settled = false;
+                }
+            }
+            if settled {
+                break;
+            }
+        }
+        for text in texts.into_iter().filter(|text| text.smaller) {
+            if let Some(run) = self.work(&text.cell).and_then(|work| work.runs.first_mut())
+                && run.text.size > text.size + FIT_EPSILON_PT
+            {
+                run.text.size = text.size;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// The amounts of a table that would print under 6 pt on the paper get
@@ -1962,6 +2047,18 @@ impl<'a> FillPass<'a> {
         }
     }
 
+    fn into_pages(mut self) -> Result<FilledPages, SheetDataError> {
+        let taller = std::mem::take(&mut self.taller);
+        #[cfg(test)]
+        let smaller = std::mem::take(&mut self.smaller);
+        Ok(FilledPages {
+            sheet: self.finish()?,
+            taller,
+            #[cfg(test)]
+            smaller,
+        })
+    }
+
     fn finish(self) -> Result<FilledSheet, SheetDataError> {
         let mut filled = FilledSheet::empty(self.data);
         for (paper_index, paper) in filled.papers.iter_mut().enumerate() {
@@ -1997,6 +2094,7 @@ impl<'a> FillPass<'a> {
             work.plain_amount = false;
         }
         self.taller.remove(id);
+        self.smaller.remove(id);
     }
 
     fn cell(&self, id: &str) -> Option<&CellWork> {
@@ -3208,8 +3306,12 @@ impl<'a> FillPass<'a> {
         let one_word = !text
             .trim()
             .contains(crate::metrics::is_breakable_whitespace);
+        self.smaller.remove(cell_id);
         if one_line >= self.one_line_floor() && (one_word || one_line >= size * LITTLE_SMALLER) {
             self.taller.remove(cell_id);
+            if self.stands_in_table(cell_id) {
+                self.smaller.insert(cell_id.to_string());
+            }
             return PlainTextFit {
                 text: text.to_string(),
                 font_size_pt: one_line,

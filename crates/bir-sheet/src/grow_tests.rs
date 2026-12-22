@@ -513,7 +513,7 @@ fn digit_place(
     }
 }
 
-fn overflow_page_label(text: &str) -> bool {
+pub(crate) fn overflow_page_label(text: &str) -> bool {
     text.match_indices("Page ").any(|(at, _)| {
         let rest = &text[at + "Page ".len()..];
         let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
@@ -2554,6 +2554,86 @@ fn every_frame_closes_as_thick_as_its_sides() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// The black lines of a page: left, top, width and height.
+fn dark_lines(rules: &[RuleData]) -> Vec<(f64, f64, f64, f64)> {
+    rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) if crate::grow::is_dark(&rect.fill) => {
+                let (x0, x1) = crate::grow::rect_across(rect);
+                let (y0, y1) = crate::grow::rule_extent(rule);
+                Some((x0, y0, x1 - x0, y1 - y0))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The lowest end of a page's upright lines.
+fn page_foot(rules: &[RuleData]) -> f64 {
+    dark_lines(rules)
+        .iter()
+        .filter(|(_, _, w, h)| *w <= 2.0 && *h > 10.0)
+        .map(|(_, y, _, h)| y + h)
+        .fold(0.0, f64::max)
+}
+
+/// The sides of a frame that end at the foot of a page on no visible line as
+/// heavy as they are.
+pub(crate) fn open_sides(rules: &[RuleData]) -> Vec<String> {
+    let lines = dark_lines(rules);
+    let foot = page_foot(rules);
+    // Whether a shade prints over the line there.
+    let covered = |x: f64, y: f64| {
+        let last = |dark: bool| {
+            rules.iter().rposition(|rule| match rule {
+                RuleData::Rect(rect) if crate::grow::is_dark(&rect.fill) == dark => {
+                    let (x0, x1) = crate::grow::rect_across(rect);
+                    let (y0, y1) = crate::grow::rule_extent(rule);
+                    x0 <= x && x1 >= x && y0 <= y && y1 >= y
+                }
+                _ => false,
+            })
+        };
+        last(false) > last(true)
+    };
+    lines
+        .iter()
+        .filter(|(_, y, w, h)| *w >= 0.9 && *w <= 2.0 && *h > 10.0 && y + h > foot - 2.0)
+        .filter(|(x, y, w, h)| {
+            !lines.iter().any(|(x0, y0, w0, h0)| {
+                *w0 > 200.0
+                    && *h0 <= 2.0
+                    && *h0 >= w - 0.01
+                    && !covered(x0 + w0 / 2.0, y0 + h0 / 2.0)
+                    && *x0 <= x + w + 0.05
+                    && x0 + w0 >= x - 0.05
+                    && *y0 <= y + h + 0.5
+                    && y0 + h0 >= y + h - 0.5
+            })
+        })
+        .map(|(x, y, _, h)| format!("side x {x:.2} open at y {:.2}", y + h))
+        .collect()
+}
+
+/// The lines of a page, not across it, that lie along one that is, by their
+/// two ends (in tenths of a point).
+pub(crate) fn lines_along_page_lines(rules: &[RuleData], width: f64) -> BTreeSet<(i64, i64)> {
+    let lines = dark_lines(rules);
+    let across = |line: &(f64, f64, f64, f64)| line.2 >= width / 2.0 && line.3 <= 2.5;
+    lines
+        .iter()
+        .filter(|line| !across(line) && line.2 > 20.0 && line.3 <= 2.5)
+        .filter(|(x, y, w, h)| {
+            lines.iter().filter(|line| across(line)).any(|page_line| {
+                let (x0, y0, w0, h0) = page_line;
+                y - 0.3 < y0 + h0 && y + h + 0.3 > *y0 && *x < x0 + w0 && x + w > *x0
+            })
+        })
+        .map(|(x, _, w, _)| ((x * 10.0).round() as i64, ((x + w) * 10.0).round() as i64))
+        .collect()
+}
+
 /// The page a lettered page follows ends as the form's own pages do: its
 /// frame's sides meet a line as heavy as they are, and no heading stands at
 /// its foot without the rows it heads.
@@ -2563,38 +2643,12 @@ fn a_page_before_its_lettered_page_closes_its_frame_under_its_last_row() {
     let mut faults = Vec::new();
     lettered_pages(|sample, _, before, page, start| {
         checked.insert(sample.to_string());
-        let lines: Vec<(f64, f64, f64, f64)> = before
-            .rules
-            .iter()
-            .filter_map(|rule| match rule {
-                RuleData::Rect(rect) if crate::grow::is_dark(&rect.fill) => {
-                    let x = rect.matrix[0] * rect.x + rect.matrix[4];
-                    let y = rect.matrix[3] * rect.y + rect.matrix[5];
-                    Some((x, y, rect.matrix[0] * rect.w, rect.matrix[3] * rect.h))
-                }
-                _ => None,
-            })
-            .collect();
-        let foot = lines
-            .iter()
-            .filter(|(_, _, w, h)| *w <= 2.0 && *h > 10.0)
-            .map(|(_, y, _, h)| y + h)
-            .fold(0.0, f64::max);
-        for (x, y, w, h) in &lines {
-            let side = *w >= 0.9 && *w <= 2.0 && *h > 10.0 && y + h > foot - 2.0;
-            let closed = lines.iter().any(|(x0, y0, w0, h0)| {
-                *w0 > 200.0
-                    && *h0 <= 2.0
-                    && *h0 >= w - 0.01
-                    && *x0 <= x + w + 0.05
-                    && x0 + w0 >= x - 0.05
-                    && *y0 <= y + h + 0.5
-                    && y0 + h0 >= y + h - 0.5
-            });
-            if side && !closed {
-                faults.push(format!("{sample}: side x {x:.2} open at y {:.2}", y + h));
-            }
-        }
+        let foot = page_foot(&before.rules);
+        faults.extend(
+            open_sides(&before.rules)
+                .into_iter()
+                .map(|side| format!("{sample}: {side}")),
+        );
         let last_field = before
             .cells
             .iter()

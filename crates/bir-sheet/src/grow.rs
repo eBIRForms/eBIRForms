@@ -2171,7 +2171,19 @@ fn column_heading(page: &FormPageData, slice: &Slice) -> (f64, f64) {
         .filter(|cell| cell.field_kind.is_some() && cell.y + cell.h <= first_row - 0.5)
         .map(|cell| cell.y + cell.h)
         .fold(0.0, f64::max);
-    (field_above.max(first_row - HEADING_MAX), first_row)
+    let above = field_above.max(first_row - HEADING_MAX);
+    // A heading that opens with its section's title starts at that title's
+    // row, without what closes the row above (the line under a name).
+    let title = page
+        .captions
+        .iter()
+        .filter(|text| !text.text.trim().is_empty())
+        .map(|text| (text_extent(text).0, section_start(&text.text)))
+        .filter(|(y, _)| *y >= above - 0.5 && *y < first_row)
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+        .filter(|(_, section)| *section)
+        .map_or(above, |(y, _)| section_top(page, y));
+    (above.max(title), first_row)
 }
 
 /// The page-space middle of a caption across.
@@ -2200,7 +2212,7 @@ fn table_end(page: &FormPageData, slice: &Slice, heading_top: f64) -> f64 {
                 .then_some(y1)
         })
         .fold(slice.bottom, f64::max)
-        .min(next_section(page, slice.bottom))
+        .min(section_top(page, next_section(page, slice.bottom)))
         .min(slice.bottom + TRAILER_ROWS * slice.pitch())
 }
 
@@ -2332,6 +2344,16 @@ pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
 /// The part of a page's height under its header that a repeated column heading
 /// may take: a row taller than the rest is parted.
 const TALL_ROW_ROOM: f64 = 120.0;
+
+/// How much taller than the form's own a repeated page header may print.
+const HEADER_GROWTH_MAX: f64 = 100.0;
+
+/// How far up a lettered page moves the content it takes, at least: less
+/// would leave as much for the page after it, without an end.
+const MOVED_MIN: f64 = 10.0;
+
+/// The room a page that parts a tall row keeps for its closing line.
+const CLOSING_ROOM: f64 = 2.0;
 
 fn whole_pixels_down(length: f64) -> f64 {
     (length / 0.75).floor() * 0.75
@@ -2647,7 +2669,7 @@ fn paginate(
         let cut = match found {
             Some(cut) => cut,
             None if tall => {
-                let cut = whole_pixels_down(limit);
+                let cut = whole_pixels_down(limit - CLOSING_ROOM);
                 part_boxes(&mut data.papers[paper_index].pages[index], cut);
                 cut
             }
@@ -2774,6 +2796,16 @@ fn paginate(
         let phase = (offset * PX_PER_UNIT).fract();
         let dy = (((header_end + room - cut) * PX_PER_UNIT - phase).ceil() + phase) / PX_PER_UNIT;
         let top = cut + dy;
+        // The rest stays on its page where a new one would take nothing over.
+        if cut - top < MOVED_MIN {
+            let tolerated = !cfg!(test);
+            assert!(
+                tolerated,
+                "{} page {page_number}: a lettered page starts at {top:.1}, for a cut at {cut:.1}",
+                data.slug
+            );
+            break;
+        }
         let mut band_end = top - room;
         for (band, &(heading_top, heading_bottom, left)) in bands.iter().enumerate() {
             band_end += heading_bottom - heading_top;
@@ -2859,13 +2891,20 @@ fn paginate(
         // its bottom line under what the page keeps, its top line where its
         // sides go on on the new page.
         let from = cut - (top - header_bottom);
-        let close = frame_closes(&page.rules, cut, (from, header_bottom, junction_top), dy);
+        // A frame whose top line lies on the cut goes to the new page whole.
+        let rules_cut = frame_start(&page.rules, cut).unwrap_or(cut);
+        let close = frame_closes(
+            &page.rules,
+            rules_cut,
+            (from, header_bottom, junction_top),
+            dy,
+        );
         rules.extend(close.top.into_iter().filter(|rule| !at_boundary(rule, 0.0)));
         let closed = !close.bottom.is_empty();
-        let mut kept_rules = close.bottom;
+        let mut kept_rules = Vec::new();
         for rule in page.rules.drain(..) {
             let (y0, y1) = rule_extent(&rule);
-            if y0 >= cut - 0.3 {
+            if y0 >= rules_cut - 0.3 {
                 if at_boundary(&rule, dy) {
                     continue;
                 }
@@ -2894,6 +2933,29 @@ fn paginate(
                 kept_rules.extend(rect_piece(&rule, y0, cut + close.weight));
             } else {
                 let on_cut = y1 > cut + 0.3 && is_across(&rule, source.width);
+                // The top edge of a box under the cut goes with its box.
+                if y1 > cut + 0.3
+                    && !on_cut
+                    && let RuleData::Rect(rect) = &rule
+                    && is_dark(&rect.fill)
+                {
+                    let (x0, x1) = rect_across(rect);
+                    let edge_of = |y: f64, cell: &CellData| {
+                        (y - cut).abs() < 1.0
+                            && (x0 - cell.x).abs() < 1.5
+                            && (x1 - cell.x - cell.w).abs() < 1.5
+                    };
+                    let under = page.cells.iter().any(|cell| edge_of(cell.y, cell));
+                    let over = page.cells.iter().any(|cell| edge_of(cell.y + cell.h, cell));
+                    if under {
+                        let mut edge = rule.clone();
+                        shift_rule(&mut edge, dy);
+                        rules.push(edge);
+                        if !over {
+                            continue;
+                        }
+                    }
+                }
                 // The line between the rows the cut parts: the line under a
                 // repeated heading too, and on the page it leaves the frame's
                 // own bottom line takes its place.
@@ -2907,6 +2969,9 @@ fn paginate(
                 }
             }
         }
+        // Last, so that no shade the cut parts prints over it.
+        kept_rules.extend(close.bottom);
+        close_foot(&mut kept_rules);
         page.rules = kept_rules;
         let (stay, go): (Vec<_>, Vec<_>) = page
             .captions
@@ -3022,6 +3087,160 @@ const BOUNDARY_NEAR: f64 = 2.5;
 /// How far under a page's header a frame may start and still be the
 /// header's neighbour, kept at that distance on a new page.
 const HEADER_GAP: f64 = 3.0;
+
+/// An upright rectangle of a page, by its place among the page's rules.
+struct Drawn {
+    index: usize,
+    dark: bool,
+    x: (f64, f64),
+    y: (f64, f64),
+}
+
+impl Drawn {
+    fn width(&self) -> f64 {
+        self.x.1 - self.x.0
+    }
+
+    fn height(&self) -> f64 {
+        self.y.1 - self.y.0
+    }
+}
+
+/// Draws the line that closes the frame at the foot of a cut page, where the
+/// form's own line does not reach from side to side or a shade covers it: as
+/// thick as the frame's sides.
+fn close_foot(rules: &mut Vec<RuleData>) {
+    /// A frame's side, not a column's hairline.
+    const SIDE_MIN: f64 = 0.9;
+    /// A frame this wide or wider closes; so wide is its line at least.
+    const FRAME_MIN: f64 = 200.0;
+    let drawn: Vec<Drawn> = rules
+        .iter()
+        .enumerate()
+        .filter_map(|(index, rule)| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            Some(Drawn {
+                index,
+                dark: is_dark(&rect.fill),
+                x: rect_across(rect),
+                y: rule_extent(rule),
+            })
+        })
+        .collect();
+    let uprights: Vec<&Drawn> = drawn
+        .iter()
+        .filter(|line| line.dark && line.width() <= LINE_MAX && line.height() > 10.0)
+        .collect();
+    let foot = uprights.iter().map(|side| side.y.1).fold(0.0, f64::max);
+    let sides: Vec<&Drawn> = uprights
+        .into_iter()
+        .filter(|side| side.width() >= SIDE_MIN && side.y.1 > foot - 2.0)
+        .collect();
+    let left = sides
+        .iter()
+        .map(|side| side.x.0)
+        .fold(f64::INFINITY, f64::min);
+    let right = sides.iter().map(|side| side.x.1).fold(0.0, f64::max);
+    let weight = sides.iter().map(|side| side.width()).fold(0.0, f64::max);
+    if right - left < FRAME_MIN {
+        return;
+    }
+    let lines: Vec<&Drawn> = drawn
+        .iter()
+        .filter(|line| {
+            line.dark
+                && line.height() <= LINE_MAX
+                && line.width() > FRAME_MIN
+                && line.y.0 <= foot + 0.5
+                && line.y.1 >= foot - 0.5
+        })
+        .collect();
+    let closes = |line: &Drawn| {
+        let (x, y) = (
+            f64::midpoint(line.x.0, line.x.1),
+            f64::midpoint(line.y.0, line.y.1),
+        );
+        let covered = drawn.iter().any(|over| {
+            over.index > line.index
+                && !over.dark
+                && (over.x.0..=over.x.1).contains(&x)
+                && (over.y.0..=over.y.1).contains(&y)
+        });
+        line.height() >= weight - 0.01
+            && line.x.0 <= left + 0.05
+            && line.x.1 >= right - 0.05
+            && !covered
+    };
+    if lines.iter().any(|line| closes(line)) {
+        return;
+    }
+    // Where the form's own line is, if only a piece of it, else under the
+    // sides.
+    let own = lines.first().copied().or_else(|| {
+        drawn.iter().find(|line| {
+            line.dark
+                && line.height() <= LINE_MAX
+                && line.width() > line.height()
+                && line.height() >= weight - 0.01
+                && (line.y.1 - foot).abs() < 0.5
+        })
+    });
+    let (top, height) = own.map_or((foot, weight), |line| (line.y.0, line.height().max(weight)));
+    let pieces: BTreeSet<usize> = drawn
+        .iter()
+        .filter(|line| {
+            line.dark
+                && line.width() > line.height()
+                && line.y.0 >= top - 0.05
+                && line.y.1 <= top + height + 0.05
+                && line.x.0 >= left - 0.05
+                && line.x.1 <= right + 0.05
+        })
+        .map(|line| line.index)
+        .collect();
+    let mut index = 0;
+    rules.retain(|_| {
+        index += 1;
+        !pieces.contains(&(index - 1))
+    });
+    rules.push(RuleData::Rect(RectRule {
+        x: left,
+        y: top,
+        w: right - left,
+        h: height,
+        fill: "#000000".to_string(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        matrix: crate::model::IDENTITY_MATRIX,
+    }));
+}
+
+/// The top of a frame that starts with its line on the cut, where no other
+/// frame crosses the cut.
+fn frame_start(rules: &[RuleData], cut: f64) -> Option<f64> {
+    /// A frame's side, not a column's hairline.
+    const SIDE_MIN: f64 = 0.9;
+    let sides: Vec<((f64, f64), f64)> = rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let (x, y) = (rect_across(rect), rule_extent(rule));
+            let side = is_dark(&rect.fill)
+                && (SIDE_MIN..=LINE_MAX).contains(&(x.1 - x.0))
+                && y.0 < cut - 0.3
+                && y.1 > cut + LINE_MAX;
+            side.then_some((x, y.0))
+        })
+        .collect();
+    let left = sides.iter().map(|(x, _)| x.0).reduce(f64::min)?;
+    let right = sides.iter().map(|(x, _)| x.1).reduce(f64::max)?;
+    let top = sides.iter().map(|(_, y)| *y).reduce(f64::min)?;
+    (right - left >= 200.0 && top > cut - LINE_MAX).then_some(top)
+}
 
 /// The lines closing a frame a cut crosses, for both pages of the cut.
 struct FrameClose {
@@ -3357,11 +3576,24 @@ pub(crate) fn grow_rows(
                 }
                 footer = footer.map(moved);
             }
-            // The lettered pages repeat the page's header as it prints.
-            for (bottom, by) in crate::tall_rows::stretch_rows(&mut source, taller, &checks, room) {
-                for table in &mut extents {
-                    for y in [&mut table.heading.0, &mut table.heading.1] {
-                        *y += if *y >= bottom - 1.0 { by } else { 0.0 };
+            // The lettered pages repeat the page's header as it prints, or as
+            // the form has it where a text in it takes too much of a page:
+            // the copies of that text then end in "...".
+            let mut printed = source.clone();
+            let moves = crate::tall_rows::stretch_rows(&mut printed, taller, &checks, room);
+            let header = page_header_bottom(&source, limit);
+            let growth: f64 = moves
+                .iter()
+                .filter(|(bottom, _)| *bottom <= header + 1.0)
+                .map(|(_, by)| by)
+                .sum();
+            if growth <= HEADER_GROWTH_MAX {
+                source = printed;
+                for (bottom, by) in moves {
+                    for table in &mut extents {
+                        for y in [&mut table.heading.0, &mut table.heading.1] {
+                            *y += if *y >= bottom - 1.0 { by } else { 0.0 };
+                        }
                     }
                 }
             }
