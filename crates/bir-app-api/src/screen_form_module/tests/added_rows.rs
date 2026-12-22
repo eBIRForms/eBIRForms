@@ -306,6 +306,64 @@ fn an_added_row_never_changes_an_earlier_row() {
     assert_eq!(driven, expected);
 }
 
+/// Every table of added rows names its rows as the paper prints them, on
+/// every form that has one, and no other table does.
+#[test]
+fn an_added_rows_table_counts_as_the_paper_prints_it() {
+    setup();
+    let mut named = Vec::new();
+    for form in bir_sheet::added_rows::ADDED_ROWS
+        .iter()
+        .map(|rows| rows.form_code)
+        .collect::<BTreeSet<_>>()
+    {
+        let schema = schema_entry(form).expect("schema");
+        for item in schema["parts"]
+            .as_array()
+            .expect("parts")
+            .iter()
+            .flat_map(|part| part["items"].as_array().expect("items"))
+        {
+            let Some(numbers) = item["row_numbers"].as_array() else {
+                continue;
+            };
+            assert_eq!(numbers.len(), item["keys"].as_array().expect("keys").len());
+            let first = numbers[0].as_str().expect("number");
+            assert_eq!(
+                numbers[1],
+                format!("{}.2", first.strip_suffix(".1").expect("row 1")),
+                "{form}"
+            );
+            named.push(format!("{form} {first}"));
+        }
+    }
+    let mut printed: Vec<String> = bir_sheet::added_rows::ADDED_ROWS
+        .iter()
+        .map(|rows| format!("{} {}", rows.form_code, rows.number(1)))
+        .collect();
+    named.sort();
+    printed.sort();
+    assert_eq!(named, printed);
+}
+
+/// 1700: a message about an added employer names its row as the page and the
+/// paper do.
+#[test]
+fn a_1700_message_names_the_added_row() {
+    setup();
+    let mut draft = open("1700", 0)["draft"].clone();
+    let row = |name: &str| json!({"name": name, "tin": "", "regular": 1000.0});
+    draft["employers"] = json!([row("A"), row("B"), row("C"), row("D"), row("E")]);
+    let validated = validate("1700", &draft);
+    assert!(
+        validated["errors"]
+            .to_string()
+            .contains("Please enter Employer's TIN on Part VI Item 4.2B"),
+        "{}",
+        validated["errors"]
+    );
+}
+
 /// 1700: with four employers the "(add more...)" table lists employer 4 in
 /// row 4_1, and its Add row opens 4_2: the fifth employer is a new row.
 #[test]

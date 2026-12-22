@@ -31,6 +31,68 @@ use serde_json::{Map, Value, json};
 
 use super::{schema_entry, values_json};
 
+/// The page's own first box of a table that prints from `derived:` keys
+/// (2550Q's "Others (Specify)" popups), by the number its rows print under.
+const DERIVED_TABLES: [(&str, &str, &str); 4] = [
+    (
+        "2550Q",
+        "19",
+        "frm2550qv2024:totalTaxPayableNo19Description0",
+    ),
+    (
+        "2550Q",
+        "42",
+        "frm2550qv2024:totalTaxPayableNo42Description0",
+    ),
+    (
+        "2550Q",
+        "47",
+        "frm2550qv2024:totalTaxPayableNo47Description0",
+    ),
+    (
+        "2550Q",
+        "56",
+        "frm2550qv2024:totalTaxPayableNo56Description0",
+    ),
+];
+
+/// Whether the table's first row is added row 1 of `rows`.
+fn is_table_of(rows: &bir_sheet::added_rows::AddedRows, first_row: &[Value]) -> bool {
+    let holds = |key: &str| first_row.iter().any(|cell| cell == key);
+    rows.boxes
+        .iter()
+        .chain(rows.print_cells)
+        .any(|(_, added)| holds(&bir_sheet::added_rows::added_key(added, 1)))
+        || DERIVED_TABLES.iter().any(|(code, number, key)| {
+            *code == rows.form_code && *number == rows.number && holds(key)
+        })
+}
+
+/// The added rows' tables name their rows as the paper prints them
+/// (`row_numbers`: 4.1, 4.2, …; D.1; 17.1), from the table the print reads.
+pub(super) fn number_rows(form: &mut Value, code: &str) {
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for item in items {
+        let Some(keys) = item["keys"].as_array() else {
+            continue;
+        };
+        let Some(first_row) = keys.first().and_then(Value::as_array) else {
+            continue;
+        };
+        let Some(rows) =
+            bir_sheet::added_rows::added_rows(code).find(|rows| is_table_of(rows, first_row))
+        else {
+            continue;
+        };
+        let numbers: Vec<String> = (1..=keys.len()).map(|n| rows.number(n)).collect();
+        item["row_numbers"] = json!(numbers);
+    }
+}
+
 /// A printed schedule's last row and the continuation table's first row,
 /// which hold the same draft row (`rows` its array), from the table the
 /// print reads too (`bir_sheet::added_rows`).

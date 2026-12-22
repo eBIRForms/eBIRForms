@@ -3418,12 +3418,10 @@ fn pr8_form_1702rt_column_c_notice_is_not_on_a_filed_return() {
     }
 }
 
-/// Round 2 item 12 (D6): 1702EX's "(more...)" alerts number pop-up rows
-/// "17.2", "4.2", which the sheet does not print; they read the printed
-/// item (Schedule 1 item 17i, Schedule 2 item 4: html-frozen/1702ex-2018/
-/// index.html) and the pop-up row.
+/// 1702EX's "(more...)" alerts number pop-up rows "17.2", "4.2", as the
+/// paper and the pop-up's own table do.
 #[test]
-fn pr8_form_1702ex_popup_alerts_name_the_printed_item() {
+fn pr8_form_1702ex_popup_alerts_name_the_printed_row() {
     setup();
     let kind = kind_of("1702EX").unwrap();
     let mut errors = vec![
@@ -3449,10 +3447,10 @@ fn pr8_form_1702ex_popup_alerts_name_the_printed_item() {
     assert_eq!(
         reworded,
         [
-            "Cannot save. You have an empty description on item 17i (row 2)",
-            "Cannot save.  Amount should not be zero on item 17i (row 2)",
-            "Cannot save. Your legal basis is empty on item 4 (row 2)",
-            "Cannot save. You have an empty description on item 6 (row 3)",
+            "Cannot save. You have an empty description on item 17.2",
+            "Cannot save.  Amount should not be zero on item 17.2",
+            "Cannot save. Your legal basis is empty on item 4.2",
+            "Cannot save. You have an empty description on item 6.3",
         ]
     );
     // Through the page's validation.
@@ -3467,20 +3465,16 @@ fn pr8_form_1702ex_popup_alerts_name_the_printed_item() {
     assert!(
         found
             .iter()
-            .any(|m| m == "Cannot save. You have an empty description on item 17i (row 2)"),
+            .any(|m| m == "Cannot save. You have an empty description on item 17.2"),
         "{found:?}"
     );
-    assert!(!found.iter().any(|m| m.contains("item 17.")), "{found:?}");
 }
 
-/// D6 on 1702RT's (Add more...) alerts: the official messages number a
-/// table's rows from its item ("Page 2 Item 54.2", Schedule I's from its
-/// letter alone: "Page 3 Item i.2"), numbers the sheet does not print. They
-/// read the printed item (Part IV item 54, Schedule I item 17i, Schedule II
-/// item 4, Schedule V items 3, 6 and 8, as the page draws them) and the
-/// table row.
+/// 1702RT's (Add more...) alerts number a table's rows from its item ("Page
+/// 2 Item 54.2", Schedule I's from its letter: "Page 3 Item i.2"), as the
+/// paper and the table on the page do.
 #[test]
-fn pr8_form_1702rt_popup_alerts_name_the_printed_item() {
+fn pr8_form_1702rt_popup_alerts_name_the_printed_row() {
     setup();
     for (stem, item) in [
         ("txtPg2Pt4I54C1", "54"),
@@ -3524,12 +3518,12 @@ fn pr8_form_1702rt_popup_alerts_name_the_printed_item() {
     assert_eq!(
         reworded,
         [
-            "Page 2 Item 54 (row 2) Description should not be blank.",
-            "Page 3 Item 17i (row 2) Amount should not be zero.",
-            "Page 3 Item 4 (row 2) Legal Basis should not be blank.",
-            "Page 4 Item 3 (row 3) Description should not be blank.",
-            "Page 4 Item 6 (row 2) Amount should not be zero.",
-            "Page 4 Item 8 (row 12) Description should not be blank.",
+            "Page 2 Item 54.2 Description should not be blank.",
+            "Page 3 Item i.2 Amount should not be zero.",
+            "Page 3 Item 4.2 Legal Basis should not be blank.",
+            "Page 4 Item 3.3 Description should not be blank.",
+            "Page 4 Item 6.2 Amount should not be zero.",
+            "Page 4 Item 8.12 Description should not be blank.",
         ]
     );
     // Through the page's validation.
@@ -3540,17 +3534,11 @@ fn pr8_form_1702rt_popup_alerts_name_the_printed_item() {
     draft["more_rows"]["schedule_1_item_17i"] = json!([row("Expense", 100), row("Other", 0)]);
     let found = messages(&validate("1702RT", &draft));
     for message in [
-        "Page 2 Item 54 (row 2) Description should not be blank.",
-        "Page 3 Item 17i (row 2) Amount should not be zero.",
+        "Page 2 Item 54.2 Description should not be blank.",
+        "Page 3 Item i.2 Amount should not be zero.",
     ] {
         assert!(found.iter().any(|m| m == message), "{message}: {found:?}");
     }
-    assert!(
-        !found
-            .iter()
-            .any(|m| m.contains("Item 54.") || m.contains("Item i.")),
-        "{found:?}"
-    );
 }
 
 /// Maintainer decision (pre-2020 MCIT is 2% of gross): a 2019 return subject to

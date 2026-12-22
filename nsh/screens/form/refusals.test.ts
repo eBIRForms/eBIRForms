@@ -1,8 +1,16 @@
 import { expect, test } from "nsh/test";
 import { hostSentence, refusalSentence, stripOtherError, type RefusalContext } from "./refusals";
+import { addSentence } from "./schema";
 
 const ctx = (raw: string, over: Partial<RefusalContext> = {}): RefusalContext => ({
   raw, key: "frm0605:txtAtc", item: "6", label: "ATC", kind: "sel", form: "0605", ...over,
+});
+
+test("two sentences on one line are parted by a stop", () => {
+  expect(addSentence(undefined, "Enter the name.")).toBe("Enter the name.");
+  expect(addSentence("Enter the name on Part VI Item 1A ", "Enter the TIN on Part VI Item 1B")).toBe("Enter the name on Part VI Item 1A. Enter the TIN on Part VI Item 1B");
+  expect(addSentence("Enter the name.", "Is it right?")).toBe("Enter the name. Is it right?");
+  expect(addSentence("Is it right?", "Enter the TIN")).toBe("Is it right? Enter the TIN");
 });
 
 test("B4: every refusal kind becomes a plain sentence on the item", () => {
@@ -74,7 +82,7 @@ test("B4: the host's own plain sentence shows as it is, without the key in front
   expect(refusalSentence(ctx("Enter the month as MM/YYYY.", { item: null, label: "1 Previous Month/s" }))).toBe("Enter the month as MM/YYYY.");
   expect(refusalSentence(ctx("Selecting an ATC is not necessary when item no. 4 is set to ' NO '", { item: "13" })))
     .toBe("Selecting an ATC is not necessary when item no. 4 is set to ' NO '.");
-  expect(refusalSentence(ctx("Fill Items 1 to 3 first; row 4_1 is Item 4.", { item: "4" }))).toBe("Fill Items 1 to 3 first; row 4_1 is Item 4.");
+  expect(refusalSentence(ctx("Fill Items 1 to 3 first; row 4.1 is Item 4.", { item: "4" }))).toBe("Fill Items 1 to 3 first; row 4.1 is Item 4.");
   // Keyed by the host: the key goes, the item number takes its place.
   expect(refusalSentence(ctx("`frm2551Qv2018:txt20`: Penalties are not filled on an 8% return.", { item: "20" })))
     .toBe("Item 20: penalties are not filled on an 8% return.");
