@@ -1163,3 +1163,36 @@ fn a_row_that_reads_the_same_never_stands_in_for_one_that_went() {
     assert!(moved.contains(&name(3)));
     assert!(!moved.contains(&name(1)) && !moved.contains(&name(2)));
 }
+
+/// A caption names an added row as the paper prints it (4.1), never by its
+/// key (4_1).
+#[test]
+fn no_caption_names_a_row_by_its_key() {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let by_key = |label: &str| {
+        label
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .filter_map(|word| word.split_once('_'))
+            .any(|(item, row)| digits(item) && digits(row))
+    };
+    let mut named = Vec::new();
+    for form in schema() {
+        for item in form["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|part| part["items"].as_array().unwrap())
+        {
+            let boxes = ["f", "cols"]
+                .into_iter()
+                .flat_map(|list| item[list].as_array().into_iter().flatten());
+            for said in std::iter::once(item).chain(boxes) {
+                let label = said["l"].as_str().unwrap_or_default();
+                if by_key(label) {
+                    named.push(format!("{} {label}", form["c"]));
+                }
+            }
+        }
+    }
+    assert_eq!(named, Vec::<String>::new());
+}
