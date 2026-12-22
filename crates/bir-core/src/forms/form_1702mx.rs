@@ -562,7 +562,7 @@ impl Form1702MXDraft {
     pub fn recompute(&mut self) {
         // With no baseline the page joins the lines (`profile_lines::one_text`).
         if self.is_editable() && !self.lifecycle.profile_baseline.is_empty() {
-            let [_, later @ ..] = &mut self.registered_name_lines;
+            let [stored, later @ ..] = &mut self.registered_name_lines;
             if super::profile_lines::is_the_profiles(
                 &self.lifecycle.profile_baseline,
                 &self.lifecycle.profile_edits,
@@ -572,9 +572,9 @@ impl Form1702MXDraft {
             ) {
                 super::profile_lines::clear(later);
             } else {
-                super::profile_lines::join(&mut self.taxpayer_name, later);
+                super::profile_lines::join(&mut self.taxpayer_name, stored, later);
             }
-            let [_, later @ ..] = &mut self.registered_address_lines;
+            let [stored, later @ ..] = &mut self.registered_address_lines;
             if super::profile_lines::is_the_profiles(
                 &self.lifecycle.profile_baseline,
                 &self.lifecycle.profile_edits,
@@ -584,7 +584,7 @@ impl Form1702MXDraft {
             ) {
                 super::profile_lines::clear(later);
             } else {
-                super::profile_lines::join(&mut self.registered_address, later);
+                super::profile_lines::join(&mut self.registered_address, stored, later);
             }
         }
         self.official_recompute();

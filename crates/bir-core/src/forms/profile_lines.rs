@@ -31,9 +31,14 @@ pub(crate) fn clear<'a>(later: impl IntoIterator<Item = &'a mut String>) {
 }
 
 /// Put the later lines on `first`, a space between them, as the one text the
-/// filer typed over the lines. Lines `first` already ends with (a file whose
-/// lines were joined when it was read) are not added again.
-pub(crate) fn join<'a>(first: &mut String, later: impl IntoIterator<Item = &'a mut String>) {
+/// filer typed over the lines. `stored` is the line list's own first entry: a
+/// text that starts with it and every later line was joined when its file was
+/// read, and takes them no second time, whatever was typed after them.
+pub(crate) fn join<'a>(
+    first: &mut String,
+    stored: &str,
+    later: impl IntoIterator<Item = &'a mut String>,
+) {
     let rest = later
         .into_iter()
         .map(std::mem::take)
@@ -42,7 +47,7 @@ pub(crate) fn join<'a>(first: &mut String, later: impl IntoIterator<Item = &'a m
         .collect::<Vec<_>>()
         .join(" ");
     let letters = |text: &str| text.split_whitespace().collect::<String>().to_uppercase();
-    if rest.is_empty() || letters(first).ends_with(&letters(&rest)) {
+    if rest.is_empty() || letters(first).starts_with(&(letters(stored) + &letters(&rest))) {
         return;
     }
     first.truncate(first.trim_end().len());
@@ -78,17 +83,20 @@ pub(crate) fn keep_one<'a>(first: &mut String, later: impl IntoIterator<Item = &
 /// keeps its lines as they are.
 pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
     use serde_json::Value;
-    type Join = fn(&mut String, &mut [String]);
-    let cut: Join = |first, later| keep_one(first, later);
-    let whole: Join = |first, later| join(first, later);
-    let texts: &[(&str, &[&str], Join)] = match form_code {
+    type Join = fn(&mut String, &str, &mut [String]);
+    let cut: Join = |first, _, later| keep_one(first, later);
+    let whole: Join = |first, stored, later| join(first, stored, later);
+    // The box, the line list's first entry, the later lines.
+    let texts: &[(&str, &str, &[&str], Join)] = match form_code {
         "1702RT" => &[
             (
+                "/registered_name_lines/0",
                 "/registered_name_lines/0",
                 &["/registered_name_lines/1", "/registered_name_lines/2"],
                 cut,
             ),
             (
+                "/registered_address_lines/0",
                 "/registered_address_lines/0",
                 &["/registered_address_lines/1", "/registered_address_lines/2"],
                 cut,
@@ -97,16 +105,23 @@ pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
         "1702MX" => &[
             (
                 "/taxpayer_name",
+                "/registered_name_lines/0",
                 &["/registered_name_lines/1", "/registered_name_lines/2"],
                 whole,
             ),
             (
                 "/registered_address",
+                "/registered_address_lines/0",
                 &["/registered_address_lines/1", "/registered_address_lines/2"],
                 whole,
             ),
         ],
-        "1601C" => &[("/registered_address", &["/registered_address_2"], cut)],
+        "1601C" => &[(
+            "/registered_address",
+            "/registered_address",
+            &["/registered_address_2"],
+            cut,
+        )],
         _ => &[],
     };
     let read = |draft: &Value, path: &str| {
@@ -116,13 +131,13 @@ pub fn one_text(form_code: &str, draft: &mut serde_json::Value) {
             .unwrap_or_default()
             .to_string()
     };
-    for (first, later, join) in texts {
+    for (first, stored, later, join) in texts {
         let mut lines: Vec<String> = later.iter().map(|path| read(draft, path)).collect();
         if lines.iter().all(|line| line.trim().is_empty()) {
             continue;
         }
         let mut text = read(draft, first);
-        join(&mut text, &mut lines);
+        join(&mut text, &read(draft, stored), &mut lines);
         for (path, value) in std::iter::once((first, text)).chain(later.iter().zip(lines)) {
             if let Some(slot) = draft.pointer_mut(path) {
                 *slot = Value::String(value);
@@ -224,10 +239,45 @@ mod tests {
         assert_eq!(filed([accented.as_str(), "", ""])[1], "Ñ".repeat(50));
     }
 
-    fn joined(lines: [&str; 3]) -> [String; 3] {
-        let [mut first, mut second, mut third] = lines.map(str::to_string);
-        join(&mut first, [&mut second, &mut third]);
+    /// A 1702MX box over its stored lines, joined.
+    fn joined_over(first: &str, stored: [&str; 3]) -> [String; 3] {
+        let mut first = first.to_string();
+        let [stored, mut second, mut third] = stored.map(str::to_string);
+        join(&mut first, &stored, [&mut second, &mut third]);
         [first, second, third]
+    }
+
+    fn joined(lines: [&str; 3]) -> [String; 3] {
+        joined_over(lines[0], lines)
+    }
+
+    /// A barangay and a town of one name are two lines, and both stay.
+    #[test]
+    fn a_later_line_that_repeats_the_first_lines_last_words_stays() {
+        assert_eq!(
+            joined(["12 RIZAL ST SAN JUAN", "SAN JUAN", ""]),
+            ["12 RIZAL ST SAN JUAN SAN JUAN", "", ""]
+        );
+        // The same lines from a file, joined when it was read.
+        assert_eq!(
+            joined_over(
+                "12 RIZAL ST SAN JUAN SAN JUAN",
+                ["12 RIZAL ST SAN JUAN", "SAN JUAN", ""]
+            ),
+            ["12 RIZAL ST SAN JUAN SAN JUAN", "", ""]
+        );
+    }
+
+    /// Text typed after a file's joined lines does not bring them back.
+    #[test]
+    fn a_text_joined_from_a_file_and_added_to_takes_its_lines_once() {
+        assert_eq!(
+            joined_over(
+                "12 MABINI ST BARANGAY UNO MAKATI CITY 1200",
+                ["12 MABINI ST", "BARANGAY UNO", "MAKATI CITY"]
+            ),
+            ["12 MABINI ST BARANGAY UNO MAKATI CITY 1200", "", ""]
+        );
     }
 
     #[test]
@@ -244,7 +294,7 @@ mod tests {
         // A file's lines, joined when it was read.
         let whole = "12 MABINI ST BARANGAY UNO MAKATI CITY";
         assert_eq!(
-            joined([whole, "BARANGAY UNO", "MAKATI CITY"]),
+            joined_over(whole, ["12 MABINI ST", "BARANGAY UNO", "MAKATI CITY"]),
             [whole, "", ""]
         );
         // A hundred characters are no sign of a cut here.

@@ -491,6 +491,57 @@ fn a_stored_text_typed_over_its_lines_opens_as_one() {
     }
 }
 
+/// On 1702MX a later line that repeats the first line's last words stays, and
+/// text typed after a file's joined lines does not bring them back: on a draft
+/// with its profile baseline and on one without.
+#[test]
+fn a_1702mx_text_takes_its_stored_lines_once() {
+    for (first, list) in [
+        ("/registered_address", "/registered_address_lines"),
+        ("/taxpayer_name", "/registered_name_lines"),
+    ] {
+        for (text, lines, whole) in [
+            (
+                "12 RIZAL ST SAN JUAN",
+                ["12 RIZAL ST SAN JUAN", "SAN JUAN", ""],
+                "12 RIZAL ST SAN JUAN SAN JUAN",
+            ),
+            (
+                "12 MABINI ST BARANGAY UNO MAKATI CITY 1200",
+                ["12 MABINI ST", "BARANGAY UNO", "MAKATI CITY"],
+                "12 MABINI ST BARANGAY UNO MAKATI CITY 1200",
+            ),
+        ] {
+            for baseline in [true, false] {
+                setup();
+                let id = save("1702MX", &open("1702MX", 0)["draft"])["id"]
+                    .as_i64()
+                    .unwrap();
+                rewrite(id, |stored| {
+                    set_draft_path(stored, first, json!(text));
+                    set_draft_path(stored, list, json!(lines));
+                    if !baseline {
+                        stored["profile_baseline"] = json!({});
+                    }
+                });
+                let opened = open("1702MX", 0);
+                let drafts = [
+                    opened["draft"].clone(),
+                    save("1702MX", &opened["draft"])["draft"].clone(),
+                    open("1702MX", 0)["draft"].clone(),
+                ];
+                for draft in drafts {
+                    assert_eq!(
+                        draft.pointer(first),
+                        Some(&json!(whole)),
+                        "{first}, baseline {baseline}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// A profile's name or address of exactly 100 letters is whole on line 1:
 /// other text under it is not taken for the rest of a cut line, and the
 /// page says that it went.
