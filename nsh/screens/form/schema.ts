@@ -32,12 +32,20 @@ export function isTinItem(it: SchemaItem): boolean {
 }
 
 /**
- * The phone TIN grid's column weights (PR 8): every box an equal share of the row, but the last one 1.4 when it is the
- * 5-digit branch code — the 3-3-3-5 TIN's 1 : 1 : 1 : 1.4. A shape with no 5-digit last box (three boxes, a whole-TIN
- * box, a branch code of another length) gets equal columns.
+ * The phone TIN grid's column weights (PR 8): every box an equal share of the row, but the branch code 1.4 — the
+ * 3-3-3-5 TIN's 1 : 1 : 1 : 1.4. The branch code is the last of four boxes: the tax profile gives it five digits on
+ * every form, whatever length the form's own box names. Three boxes and a whole-TIN box get equal columns.
  */
 export function tinWeights(fs: readonly SchemaField[]): number[] {
-  return fs.map((f, i) => (i === fs.length - 1 && f.m === 5 ? 1.4 : 1));
+  return fs.map((f, i) => (i === fs.length - 1 && (fs.length === 4 || f.m === 5) ? 1.4 : 1));
+}
+
+/**
+ * The widths in points of a TIN row's boxes at 600 pt and wider: 58 for three digits, 76 for the branch code's five
+ * (the grid's 1.4 weight), and a lone whole-TIN box its own width (14 digits do not fit 58 pt).
+ */
+export function tinWidths(fs: readonly SchemaField[]): number[] {
+  return tinWeights(fs).map((weight, i) => (weight > 1 ? 76 : fs.length === 1 ? controlWidth(fs[i], 320) : 58));
 }
 
 /** Drops hidden fields, tables whose every column is hidden, and items left with no field (unless they carry a note). */

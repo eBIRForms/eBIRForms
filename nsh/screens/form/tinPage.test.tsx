@@ -1,5 +1,5 @@
 // PR 8 (Q8): the TIN row on the page — under 600 pt its boxes are one grid that fills the row (equal columns,
-// the last 1.4 only for the 5-digit branch code, 6 pt gaps, no dashes, 44 pt touch boxes, centred tabular digits);
+// the last 1.4 for the branch code, 6 pt gaps, no dashes, 44 pt touch boxes, centred tabular digits);
 // at 600 pt and wider it is the old fixed 58/58/58/76 boxes with the dashes. A profile TIN says "From the tax
 // profile" once under the boxes on both widths; a typed TIN (1801's executor) has no such line and takes typing.
 import { expect, open, test, type App } from "nsh/test";
@@ -89,9 +89,9 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("P8: a TIN that is not four boxes keeps the same rules with its own column count", async () => {
-  // 1601C Part I Item 6's TIN is four boxes whose branch code takes 3 digits, not 5: equal columns, no 1.4 (the
-  // weights are unit-tested in tinShapes.test.ts; here the row draws its four cells and no dashes on the phone).
+test("P8: 1601C's TIN draws as the same grid of four", async () => {
+  // 1601C Part I Item 6's own branch box names 3 digits and holds the profile's five: the 1.4 column as on every form
+  // (tinShapes.test.ts and tinBranch.test.ts check the widths; here the row draws its four cells and no dashes).
   const app = await open(ENTRY, {
     width: 390, height: 900, platform: "ios",
     host: { params: { formCode: "1601C", year: 2025, period: 3, mode: "return" } },
