@@ -13740,7 +13740,7 @@ mod tests {
         let (part, more) = q3_table("1601FQ", "frm1601FQ:txtAtcCode7").unwrap();
         assert_eq!(
             part,
-            "Additional ATC rows (attachment; the sheet prints six)"
+            "Added ATC rows (they print in the form's own table and continue on an extra page)"
         );
         assert_eq!(
             (more["rows"].clone(), more["start"].clone()),
