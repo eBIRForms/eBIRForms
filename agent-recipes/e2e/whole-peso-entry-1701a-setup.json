@@ -1,0 +1,77 @@
+{
+ "v": 1,
+ "name": "e2e-whole-peso-entry-1701a-setup",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "name",
+  "rdo",
+  "address",
+  "zip",
+  "year",
+  "period",
+  "code"
+ ],
+ "steps": [
+  {
+   "id": "profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "rdo_code": "$rdo",
+    "registered_address": "$address",
+    "zip_code": "$zip"
+   }
+  },
+  {
+   "id": "select",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "needs": [
+    "profile"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "$code",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   },
+   "needs": [
+    "select"
+   ]
+  },
+  {
+   "id": "fill",
+   "op": "invoke",
+   "name": "form.fill",
+   "args": {
+    "fields": {
+     "frm1701A:optTaxType_1": "true",
+     "frm1701A:optATC_1": "true",
+     "frm1701A:txt37A": "1234567.89"
+    }
+   },
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "form.save_draft",
+   "needs": [
+    "fill"
+   ]
+  }
+ ]
+}

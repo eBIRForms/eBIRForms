@@ -457,7 +457,7 @@ export function FormPage(props: FormPageProps) {
         if (fromPreview) s.pulsePreviewHighlight(row, scheduleRow, focusKey);
         // A preview click names the exact control (Item 17's specify box rather than the row's first,
         // a radio group); anything else focuses the row as a step does.
-        if (!(focusKey && s.focusFieldOnly(focusKey))) s.focusRow(row);
+        s.focusRevealed(row, focusKey, Boolean(fromPreview));
         return;
       }
       // A part: the parts that were open fold as this one opens and its own rows are still being laid out, so the card

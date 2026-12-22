@@ -853,6 +853,92 @@ for (const size of SIZES) {
     expect(readout(app, "WholeFive:")).toBe("WholeFive: 1234");
   });
 
+  test(`${size.name}: a digits-only amount: a typed point does nothing, the digits after it go on the number, and a line says so`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    await app.type("id:m-digits", ".6");
+    expect(app.value("id:m-digits")).toBe("12,3456");
+    expect(app.texts()).toContain("Whole pesos only.");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-digits")).toBe("123,456");
+    expect(readout(app, "Digits:")).toBe("Digits: 123456");
+    // It stays with the number it tells of, and goes when the box takes the keys again.
+    expect(app.texts()).toContain("Whole pesos only.");
+    await app.type("id:m-digits", "7");
+    expect(app.texts()).not.toContain("Whole pesos only.");
+  });
+
+  test(`${size.name}: a digits-only amount: a point or a comma typed over the selected amount changes nothing`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    for (const key of [".", ",", "-"]) {
+      await app.type("id:m-digits", "");
+      await app.keyboard.press("cmd+a");
+      await app.keyboard.press(key);
+      expect(app.value("id:m-digits")).toBe("12,345");
+      await app.type("id:m-other", " ");
+      expect(readout(app, "Digits:")).toBe("Digits: 12345");
+    }
+  });
+
+  test(`${size.name}: a digits-only amount: a pasted amount with centavos is not taken and the box says so; one with .00 is`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    for (const text of ["1,234.50", "1234,50"]) {
+      await app.clear("id:m-digits");
+      await app.paste("id:m-digits", { text });
+      expect(app.value("id:m-digits")).toBe("");
+      expect(app.texts()).toContain(`This box takes whole pesos. ${text} was not pasted.`);
+    }
+    await app.paste("id:m-digits", { text: "1,234.00" });
+    expect(app.texts().some((t) => t.includes("was not pasted"))).toBe(false);
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-digits")).toBe("1,234");
+    expect(readout(app, "Digits:")).toBe("Digits: 1234");
+  });
+
+  test(`${size.name}: a digits-only amount: a comma does nothing, and one typed before centavos is named on leaving`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    await app.clear("id:m-digits");
+    for (const key of "1,234") await app.type("id:m-digits", key);
+    await app.type("id:m-other", " ");
+    expect(readout(app, "Digits:")).toBe("Digits: 1234");
+    expect(app.texts()).not.toContain("Whole pesos only.");
+    await app.clear("id:m-digits");
+    for (const key of "1234,50") await app.type("id:m-digits", key);
+    await app.type("id:m-other", " ");
+    expect(readout(app, "Digits:")).toBe("Digits: 123450");
+    expect(app.texts()).toContain("Whole pesos only.");
+  });
+
+  test(`${size.name}: a rounding amount takes the point and rounds to whole pesos when left; a cutting one drops the centavos`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    await app.type("id:m-round", "1234.50");
+    expect(app.value("id:m-round")).toBe("1234.50");
+    await app.type("id:m-cut", "1234.50");
+    expect(app.value("id:m-round")).toBe("1,235");
+    expect(readout(app, "Round:")).toBe("Round: 1235");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-cut")).toBe("1,234");
+    expect(readout(app, "Cut:")).toBe("Cut: 1234");
+    expect(app.texts()).not.toContain("Whole pesos only.");
+  });
+
+  test(`${size.name}: a whole box with no entry rule reports a typed fraction as typed, for the host to refuse`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.type("id:m-whole-five", ".6");
+    await app.type("id:m-other", " ");
+    expect(readout(app, "WholeFive:")).toBe("WholeFive: 12345.6");
+  });
+
+  test(`${size.name}: a digits-only percent: a typed point does nothing and says so, a pasted fraction is not taken`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    await app.type("id:m-pct", ".");
+    expect(readout(app, "Pct:")).toBe("Pct: 4");
+    expect(app.texts()).toContain("Whole numbers only.");
+    await app.clear("id:m-pct");
+    await app.paste("id:m-pct", { text: "0.6" });
+    expect(app.value("id:m-pct")).toBe("");
+    expect(app.texts()).toContain("This box takes whole numbers. 0.6 was not pasted.");
+  });
+
   test(`${size.name}: group 5 commas: typing a comma into our grouping is unsure and strict`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.type("id:m-grouped", "");

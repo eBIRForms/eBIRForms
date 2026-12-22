@@ -47,8 +47,10 @@ export interface SchemaField {
   o?: string[];
   /** Filled from the tax profile by the extractor's guess (the host's ScreenFormOpened.profile is the truth). */
   a?: 1;
-  /** A peso box over a whole-number field: no centavos. */
+  /** A peso box over a whole-number field, or one the official page makes whole pesos in: no centavos. */
   w?: 1;
+  /** How the official box takes a decimal point: its keys take digits only, or leaving it rounds to whole pesos or cuts the centavos. */
+  e?: "digits" | "round" | "cut";
   /** A radio's one-answer group (host). */
   grp?: string;
   /** How many boxes the radio's group has (host). */
@@ -63,6 +65,7 @@ export interface SchemaColumn {
   t: FieldType | "hidden";
   c?: 1;
   w?: 1;
+  e?: SchemaField["e"];
   o?: string[];
 }
 
@@ -197,6 +200,8 @@ export interface FieldControlProps {
   onEdit(text: string): void;
   /** The box gained focus (the session tracks the focused box for the profile Edit look). */
   onFocus(): void;
+  /** The filer pressed the box or edited its text, whether or not it had the keyboard already (it reports no new focus then). */
+  onPicked?(): void;
   /** The box lost focus: the session marks it touched (its error may show now) and flushes. */
   onBlur(): void;
   /** Register the focusable view so a pill step can put the keyboard in this box. Call with the Input's ref. */

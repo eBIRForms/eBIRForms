@@ -1,12 +1,14 @@
 // computeHit's grouping: what the hover overlay draws for a mapped cell (union, multi, single),
 // and nothing for a cell with no counterpart on the form page. A fake bridge stands in for the
-// form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
+// form page; the sheet is two form pages' worth of cells on one sheet. A click makes a box the preview's one current
+// box of its preview, across pages, in place of the form's own outline: the focus the click's reveal causes keeps it (a
+// locked box's row hands its first open box the focus), any other focus ends it for good. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
-import { canvasFamily, clipCorners, computeHit, drawPage, isInk, layoutFieldLines, pageEdges, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, currentPreviewBox, drawPage, focusFromPress, formGuideShown, guidedRects, isInk, layoutFieldLines, pageEdges, pressedElsewhere, pressPreviewBox, releasePreviewBox, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
-import { registerFormBridge, type PreviewTarget } from "./focusBridge";
+import { registerFormBridge, type GuideFocus, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
 // The cells' form-page positions (the page's affine is identity, the sheet is its own size).
@@ -178,6 +180,295 @@ test("a Rule 6 cell and its continuation band share the cell id: the boxes' keys
     expect(new Set(keys).size).toBe(2);
     expect(keys).toEqual(["p1c187-0", "p1c187-1"]);
   } finally {
+    leave();
+  }
+});
+
+/**
+ * The click tests' form rows: the amount ("amt", computed, locked) shares its row with an open box ("atc1"); "0:4" is a
+ * schedule table whose row N ("amt1") is not added yet, so a click on it leads to Add row, and row M ("rate1") is.
+ */
+const GUIDE_ROWS: Record<string, string> = { tin1: "0:1", tin2: "0:1", tin3: "0:1", tinB: "0:1", cal: "0:2", fisc: "0:2", amt: "0:3", atc1: "0:3", amt1: "0:4", rate1: "0:4" };
+const GUIDE_LOCKED = new Set(["amt"]);
+
+/**
+ * A form page for the click tests: a box it can focus takes the page's focus, and Form guide follows the focus. A click
+ * on the locked amount reveals its row, and the row's first open box takes the focus (the page's focusRow). A click on
+ * schedule row N reveals its table and puts the keyboard on Add row, no field. The specify box has a note: no field
+ * shows it, and a click on it leaves the form as it is. `focusAtOnce` false: the reveal's focus comes later, when the
+ * test calls focusInForm(key, true), or never (a reveal the filer stopped by scrolling). focusInForm(key) alone is the
+ * filer's own focus. pickAgain(key) is a press on the field that has the keyboard already: as in the app it is no new
+ * focus, and the page reports the field once more only after a click on the preview that led to another field, or to
+ * none (FormSession.picked).
+ */
+function guideBridge(focusAtOnce = true): { leave: () => void; focusInForm: (key: string, reveal?: boolean) => void; pickAgain: (key: string) => void; focus: () => GuideFocus | null } {
+  const focus = signal<GuideFocus | null>(null);
+  let seq = 0;
+  let previewLeads = false;
+  let clicked: string | null = null;
+  const focusInForm = (key: string, reveal = false) => {
+    if (!reveal) previewLeads = false;
+    focus.set({ key, seq: ++seq, row: GUIDE_ROWS[key], ...(reveal ? { reveal } : {}) });
+  };
+  const pickAgain = (key: string) => {
+    if (focus()?.key !== key) throw new Error(`${key} has no keyboard to keep: focusInForm`);
+    if (previewLeads && clicked !== key) focusInForm(key);
+  };
+  const target = (writerKey: string): PreviewTarget =>
+    writerKey === "specify"
+      ? { groupId: "key:specify", mode: "union", rowId: "", note: "No field on the form shows this box." }
+      : writerKey === "amt1"
+        ? { groupId: "key:amt1", mode: "union", rowId: "0:4", focusKey: "add-row:0:4" }
+        : { groupId: `key:${writerKey}`, mode: "union", rowId: GUIDE_ROWS[writerKey], focusKey: writerKey };
+  const firstOpen = (row: string) => Object.keys(GUIDE_ROWS).find((key) => GUIDE_ROWS[key] === row && !GUIDE_LOCKED.has(key))!;
+  const leave = registerFormBridge({
+    formCode: "GUIDE",
+    resolveCell: (_cellId, writerKey) => target(writerKey),
+    focusTarget: (t) => {
+      if (t.note !== undefined) return false;
+      clicked = t.focusKey!;
+      if (focusAtOnce && !t.focusKey!.startsWith("add-row:")) focusInForm(GUIDE_LOCKED.has(t.focusKey!) ? firstOpen(t.rowId) : t.focusKey!, true);
+      return true;
+    },
+    previewClicked: () => {
+      previewLeads = true;
+      clicked = null;
+    },
+    guideFocus: () => focus(),
+    guideCell: (_cellId, writerKey) => focus()?.key === writerKey,
+  });
+  return { leave, focusInForm, pickAgain, focus: () => focus() };
+}
+
+/** What a page of the preview outlines: the current box (by its group) and the boxes of the field the form focused. */
+function outlined(page: SheetOpsPage, owner: object): string[] {
+  const current = currentPreviewBox("GUIDE", owner);
+  const guided = formGuideShown("GUIDE") ? guidedRects(page, SCALE_SIZE, "GUIDE").map((r) => r.key) : [];
+  return [...(current ? [`current ${current.groupId}`] : []), ...guided];
+}
+
+/** A click on a page of the preview `previewKey` at `pos`, as SheetCanvas makes it. */
+function click(page: SheetOpsPage, owner: object, pos: { x: number; y: number }, previewKey = "GUIDE") {
+  pressPreviewBox(previewKey, owner, computeHit(pos, page, SCALE_SIZE, previewKey));
+}
+
+const TIN1 = { x: 110, y: 105 };
+const AMOUNT = { x: 310, y: 205 };
+const FISCAL = { x: 165, y: 145 };
+const PAPER = { x: 500, y: 700 };
+const SPECIFY = { x: 110, y: 505 };
+const SCHEDULE_ROW_N = { x: 130, y: 305 };
+
+test("a click on a locked box after another box outlines the locked box alone", () => {
+  const { leave } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    click(page, owner, TIN1);
+    expect(outlined(page, owner)).toEqual(["current key:tin1"]);
+    // The amount can't take the form's focus; its row's open box does, and the amount stays the box outlined.
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a click on page 2 leaves no outline on page 1: the preview has one current box", () => {
+  const { leave } = guideBridge();
+  const [first, second] = [sheet(), sheet()];
+  const [one, two] = [{}, {}];
+  try {
+    click(first, one, TIN1);
+    expect(outlined(first, one)).toEqual(["current key:tin1"]);
+    click(second, two, FISCAL);
+    expect(outlined(first, one)).toEqual([]);
+    expect(outlined(second, two)).toEqual(["current key:fisc"]);
+    // Page 1 drops its hover fill too; page 2 keeps its own.
+    expect(pressedElsewhere("GUIDE", one)).toBe(true);
+    expect(pressedElsewhere("GUIDE", two)).toBe(false);
+    // A locked box on page 1 moves the current box back to page 1.
+    click(first, one, AMOUNT);
+    expect(outlined(first, one)).toEqual(["current key:amt"]);
+    expect(outlined(second, two)).toEqual([]);
+  } finally {
+    releasePreviewBox(one);
+    releasePreviewBox(two);
+    leave();
+  }
+});
+
+test("a click on empty paper outlines nothing on any page", () => {
+  const { leave } = guideBridge();
+  const [first, second] = [sheet(), sheet()];
+  const [one, two] = [{}, {}];
+  try {
+    click(first, one, TIN1);
+    click(second, two, PAPER);
+    expect(outlined(first, one)).toEqual([]);
+    expect(outlined(second, two)).toEqual([]);
+  } finally {
+    releasePreviewBox(one);
+    releasePreviewBox(two);
+    leave();
+  }
+});
+
+test("a clicked box keeps its outline when the field it leads to takes the form's focus a moment later", () => {
+  const { leave, focusInForm } = guideBridge(false);
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("cal");
+    click(page, owner, TIN1);
+    expect(outlined(page, owner)).toEqual(["current key:tin1"]);
+    // The form page's reveal focuses the TIN once its window is in front: still the clicked box alone.
+    focusInForm("tin1", true);
+    expect(outlined(page, owner)).toEqual(["current key:tin1"]);
+    // Then the filer focuses another field on the form page.
+    focusInForm("fisc");
+    expect(outlined(page, owner)).toEqual(["guide-p1c8"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a field the filer focuses on the form page is outlined again, in place of the box clicked on the preview", () => {
+  const { leave, focusInForm } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    expect(outlined(page, owner)).toEqual(["guide-p1c22"]);
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    focusInForm("cal");
+    expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
+    // Letting go of the page (Form guide off) leaves the form's own outline: the amount's row put its open box in focus.
+    click(page, owner, AMOUNT);
+    releasePreviewBox(owner);
+    expect(outlined(page, owner)).toEqual(["guide-p2c14"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a click on a locked box keeps its outline when its row's open box takes the focus a moment later; another row's focus ends it", () => {
+  const { leave, focusInForm, focus } = guideBridge(false);
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    // The page's reveal of the amount's row focuses the row's first open box (focusRow): the click's own focus.
+    focusInForm("atc1", true);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    expect(focusFromPress("GUIDE", focus()!)).toBe(true);
+    // The filer focuses a box of another row.
+    focusInForm("rate1");
+    expect(focusFromPress("GUIDE", focus()!)).toBe(false);
+    expect(outlined(page, owner)).toEqual(["guide-p2c18"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("after a click on a locked box, focusing the field focused before the click outlines it again, and the box is gone for good", () => {
+  const { leave, focusInForm } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    // The click moved the keyboard to the amount's row, so the same field again is a new focus, the filer's.
+    focusInForm("tin2");
+    expect(outlined(page, owner)).toEqual(["guide-p1c22"]);
+    // Gone for good: a later focus in the amount's row does not bring the amount back.
+    focusInForm("atc1");
+    expect(currentPreviewBox("GUIDE", owner)).toBe(null);
+    expect(outlined(page, owner)).toEqual(["guide-p2c14"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a click on an empty schedule row leads to Add row, no field: a cell of another row focused after Add row is outlined alone", () => {
+  const { leave, focusInForm } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    click(page, owner, SCHEDULE_ROW_N);
+    expect(outlined(page, owner)).toEqual(["current key:amt1"]);
+    // Add row is pressed (a button, no field's focus), and the filer focuses row M's cell in the same table.
+    focusInForm("rate1");
+    expect(currentPreviewBox("GUIDE", owner)).toBe(null);
+    expect(outlined(page, owner)).toEqual(["guide-p2c18"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("a reveal the filer stops by scrolling focuses nothing: their own focus in the clicked row is outlined", () => {
+  const { leave, focusInForm } = guideBridge(false);
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("tin2");
+    click(page, owner, AMOUNT);
+    expect(outlined(page, owner)).toEqual(["current key:amt"]);
+    focusInForm("atc1");
+    expect(outlined(page, owner)).toEqual(["guide-p2c14"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("after a click on a box with a note or on empty paper, picking the field that has the keyboard outlines it again", () => {
+  const { leave, focusInForm, pickAgain } = guideBridge();
+  const page = sheet();
+  const owner = {};
+  try {
+    focusInForm("cal");
+    click(page, owner, SPECIFY);
+    expect(outlined(page, owner)).toEqual(["current key:specify"]);
+    pickAgain("cal");
+    expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
+    click(page, owner, PAPER);
+    expect(outlined(page, owner)).toEqual([]);
+    pickAgain("cal");
+    expect(outlined(page, owner)).toEqual(["guide-p1c7"]);
+  } finally {
+    releasePreviewBox(owner);
+    leave();
+  }
+});
+
+test("each preview has its own current box: a click in one never clears the other's", () => {
+  const { leave } = guideBridge();
+  const page = sheet();
+  const [guide, other] = [{}, {}];
+  try {
+    click(page, guide, TIN1);
+    // A click in another preview window (its paper: no form page answers it).
+    click(page, other, PAPER, "OTHER");
+    expect(outlined(page, guide)).toEqual(["current key:tin1"]);
+    expect(pressedElsewhere("GUIDE", guide)).toBe(false);
+    // That preview's page going leaves this preview's box.
+    releasePreviewBox(other);
+    expect(outlined(page, guide)).toEqual(["current key:tin1"]);
+  } finally {
+    releasePreviewBox(guide);
+    releasePreviewBox(other);
     leave();
   }
 });

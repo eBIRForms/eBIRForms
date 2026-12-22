@@ -54,7 +54,7 @@
   {
    "id": "outline",
    "op": "wait_until",
-   "target": "print-hover-box",
+   "target": "print-hover-fill",
    "timeout_ms": 5000,
    "needs": [
     "travel"
@@ -81,6 +81,16 @@
    "id": "no-box-after",
    "op": "wait_until",
    "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "guide-off"
+   ]
+  },
+  {
+   "id": "no-fill-after",
+   "op": "wait_until",
+   "target": "print-hover-fill",
    "timeout_ms": 3000,
    "exists": false,
    "needs": [
