@@ -56,8 +56,9 @@ fn overflow_letters(index: usize) -> String {
 
 /// `text` with its "Page N" continued by `letters` ("Page 2" → "Page 2-A"),
 /// wherever in the caption it stands, and that label alone; `None` when it
-/// names no page.
-fn relabel(text: &str, letters: &str) -> Option<(String, String)> {
+/// names no page. The page is named by its place in the form, `number`: BIR's
+/// 2000 prints "Page 1" on its second page too.
+fn relabel(text: &str, number: usize, letters: &str) -> Option<(String, String)> {
     let mut from = 0;
     while let Some(at) = text[from..].find("Page ") {
         let start = from + at + "Page ".len();
@@ -65,8 +66,8 @@ fn relabel(text: &str, letters: &str) -> Option<(String, String)> {
         if digits > 0 {
             let end = start + digits;
             return Some((
-                format!("{}-{letters}{}", &text[..end], &text[end..]),
-                format!("Page {}-{letters}", &text[start..end]),
+                format!("{}{number}-{letters}{}", &text[..start], &text[end..]),
+                format!("Page {number}-{letters}"),
             ));
         }
         from = start;
@@ -400,30 +401,49 @@ impl Table {
     }
 
     /// The name of added row `n` in a label: its printed number, or for an
-    /// unnumbered table its place in the table counted from the first row.
-    fn row_name(&self, n: usize) -> String {
-        self.number(n).unwrap_or_else(|| {
-            let last = self.columns.first().map_or(0, |(_, added)| added.last);
-            (last + n).to_string()
-        })
+    /// unnumbered table its place under the anchor row.
+    fn row_name(&self, n: usize) -> RowName {
+        self.number(n).map_or_else(
+            || {
+                let last = self.columns.first().map_or(0, |(_, added)| added.last);
+                RowName::Under { n, last }
+            },
+            RowName::Printed,
+        )
     }
+}
+
+/// How a label names an added row.
+enum RowName {
+    /// The number the row prints.
+    Printed(String),
+    /// Row `n` under the anchor row, which its own label numbers (its keys
+    /// may count from 0); `last` is the anchor's number where it does not.
+    Under { n: usize, last: usize },
 }
 
 /// The label of an anchor cell's join, `printed`, renamed for the added row
 /// `row`: its row number (with the anchor row's own name in brackets after
 /// it) becomes the added row's, or the added row is named after it.
-fn added_row_label(printed: &str, row: &str) -> String {
-    let Some(at) = printed.find(" row ") else {
-        return format!("{printed}, row {row}");
+fn added_row_label(printed: &str, row: &RowName) -> String {
+    let name = |anchor: Option<usize>| match row {
+        RowName::Printed(number) => number.clone(),
+        RowName::Under { n, last } => (anchor.unwrap_or(*last) + n).to_string(),
     };
-    let after = &printed[at + 5..];
-    let digits = after.bytes().take_while(u8::is_ascii_digit).count();
-    if digits == 0 {
-        return format!("{printed}, row {row}");
-    }
-    let mut rest = &after[digits..];
+    let numbered = printed.find(" row ").and_then(|at| {
+        let after = &printed[at + 5..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        Some((at, after[..digits].parse().ok()?, &after[digits..]))
+    });
+    let Some((at, anchor, mut rest)) = numbered else {
+        return format!("{printed}, row {}", name(None));
+    };
+    let row = name(Some(anchor));
+    // A row's name holds a figure ("(XM060 other 2)"); a column's letter
+    // ("(C) Description") stays.
     if let Some(named) = rest.strip_prefix(" (")
         && let Some(close) = named.find(')')
+        && named[..close].bytes().any(|byte| byte.is_ascii_digit())
     {
         rest = &named[close + 1..];
     }
@@ -1185,7 +1205,7 @@ fn join_added_row(
     data: &mut SheetData,
     renamed: &BTreeMap<String, String>,
     rekey: &dyn Fn(&str) -> Option<String>,
-    row: Option<&str>,
+    row: Option<&RowName>,
 ) {
     let cells = &mut data.writer_cells;
     let id = |old: &String| renamed.get(old).cloned();
@@ -1386,11 +1406,7 @@ fn grow_slice(
         .collect();
     // Where the anchor row closes the table with a heavier line than the one
     // between its rows, that line goes under the last added row.
-    let (row_rules, last_rules) = if lead > 0.0 {
-        (row_rules.clone(), row_rules)
-    } else {
-        inner_lines(page, row_rules, (top, bottom))
-    };
+    let (row_rules, last_rules) = inner_lines(page, row_rules, (top, bottom));
     let row_texts: Vec<TextData> = page
         .captions
         .iter()
@@ -1973,7 +1989,7 @@ fn header_copy(
         .map(|text| {
             let mut copy = text.clone();
             copy.id = format!("{}{suffix}", text.id);
-            if let Some((text, label)) = relabel(&copy.text, letters) {
+            if let Some((text, label)) = relabel(&copy.text, page_number, letters) {
                 copy.text = text;
                 printed_label.get_or_insert(label);
             }
@@ -3184,7 +3200,7 @@ pub(crate) fn grow_sheet(
                                 .find(|(anchor, _)| anchor == key)
                                 .map(|(_, added)| added.key(n)),
                         },
-                        row.as_deref(),
+                        row.as_ref(),
                     );
                 }
                 if let Some(subtotal) = &table.subtotal {
@@ -3240,13 +3256,17 @@ mod tests {
         assert_eq!(overflow_letters(25), "Z");
         assert_eq!(overflow_letters(26), "AA");
         assert_eq!(
-            relabel("BIR Form 2550M - February 2007 (ENCS)   Page 2", "A"),
+            relabel("BIR Form 2550M - February 2007 (ENCS)   Page 2", 2, "A"),
             Some((
                 "BIR Form 2550M - February 2007 (ENCS)   Page 2-A".to_owned(),
                 "Page 2-A".to_owned()
             ))
         );
-        assert_eq!(relabel("Page", "A"), None);
+        assert_eq!(
+            relabel("Page 1", 2, "A"),
+            Some(("Page 2-A".to_owned(), "Page 2-A".to_owned()))
+        );
+        assert_eq!(relabel("Page", 1, "A"), None);
     }
 
     #[test]
@@ -3254,20 +3274,31 @@ mod tests {
         assert_eq!(
             added_row_label(
                 "Schedule 1 row 10 (XM060 other 2) Description (specify)",
-                "11"
+                &RowName::Under { n: 1, last: 10 }
             ),
             "Schedule 1 row 11 Description (specify)"
         );
         assert_eq!(
             added_row_label(
                 "Schedule 1 continuation row 10 (XM060 other 2) Description",
-                "12"
+                &RowName::Under { n: 2, last: 10 }
             ),
             "Schedule 1 continuation row 12 Description"
         );
         assert_eq!(
-            added_row_label("Part IV 42 Description", "42.2"),
+            added_row_label(
+                "Part IV 42 Description",
+                &RowName::Printed("42.2".to_owned())
+            ),
             "Part IV 42 Description, row 42.2"
+        );
+        // Keys that count from 0: the second row's end in 1.
+        assert_eq!(
+            added_row_label(
+                "Schedule 1 row 2 (C) Description",
+                &RowName::Under { n: 1, last: 1 }
+            ),
+            "Schedule 1 row 3 (C) Description"
         );
     }
 

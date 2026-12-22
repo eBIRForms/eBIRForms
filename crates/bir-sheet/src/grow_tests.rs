@@ -1277,6 +1277,22 @@ fn the_page_labels_asked_for_are_those_the_filled_form_prints() {
             .collect();
         let asked = crate::overflow_page_labels(slug, fields).expect("labels");
         assert_eq!(asked, printed, "{name}");
+        // Each is named after the form's own page it carries on.
+        let mut own = 0;
+        for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+            let label = page
+                .captions
+                .iter()
+                .find(|caption| overflow_page_label(&caption.text));
+            match label {
+                None => own += 1,
+                Some(label) => assert!(
+                    label.text.contains(&format!("Page {own}-")),
+                    "{name}: {:?} after page {own}",
+                    label.text
+                ),
+            }
+        }
         if asked.is_empty() {
             none += 1;
         } else {
@@ -1456,8 +1472,10 @@ fn printed_text(filled: &FilledSheet, ids: &[String]) -> String {
 }
 
 /// An added row prints a value as its table's anchor row prints the same
-/// value beside it, in every column of every table that grows: whole pesos,
-/// and an amount that keeps its centavos.
+/// value over it, in every column of every table that grows: the same text,
+/// on the same side of its box, starting or ending at the same place and in
+/// the same size. Whole pesos, an amount that keeps its centavos, a count and
+/// words.
 #[test]
 fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
     let (mut checked, mut sheets, mut failures) = (0usize, BTreeSet::new(), Vec::new());
@@ -1483,8 +1501,10 @@ fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
             })
             .filter(|(_, anchor, ..)| !dates.contains(anchor))
             .collect();
-        // The cells' text by cell id.
-        let text = |fields: &BTreeMap<String, String>| -> BTreeMap<String, String> {
+        // What each cell prints and where, by cell id: its text and, for each
+        // run, its side, the edge it stands on and its size, in 0.1 pt.
+        type Shown = (String, Vec<(String, i64, i64)>);
+        let shown = |fields: &BTreeMap<String, String>| -> BTreeMap<String, Shown> {
             crate::fill_sheet(&sheet, fields)
                 .unwrap_or_else(|error| panic!("{slug}: {error:?}"))
                 .papers
@@ -1493,22 +1513,41 @@ fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
                 .flat_map(|page| &page.cells)
                 .map(|cell| {
                     let runs = cell.runs.iter().map(|run| run.text.text.as_str());
-                    (cell.cell.id.clone(), runs.collect())
+                    let places = cell.runs.iter().map(|run| {
+                        let text = &run.text;
+                        let edge = match text.align {
+                            crate::TextAlign::Right => text.x + text.w,
+                            crate::TextAlign::Left => text.x,
+                            _ => text.x + text.w / 2.0,
+                        };
+                        let tenths = |value: f64| (value * 10.0).round() as i64;
+                        (
+                            format!("{:?}", text.align),
+                            tenths(edge + text.transform[4]),
+                            tenths(text.size),
+                        )
+                    });
+                    (cell.cell.id.clone(), (runs.collect(), places.collect()))
                 })
                 .collect()
         };
-        for raw in ["     500", "2005.20"] {
+        for raw in ["     500", "2005.20", "1,000.00", "1000", "SAMPLE"] {
             let mut fields = rows.clone();
             for (_, anchor, _, key) in &pairs {
                 fields.insert(anchor.to_string(), raw.to_string());
                 fields.insert(key.to_string(), raw.to_string());
             }
-            let text = text(&fields);
+            let cells = shown(&fields);
             for (source, _, copy, key) in &pairs {
-                let (wanted, shown) = (text.get(*source), text.get(*copy));
+                let (wanted, shown) = (cells.get(*source), cells.get(*copy));
                 checked += 1;
                 sheets.insert(slug);
-                if wanted != shown {
+                // 1702-MX's Schedule 6 prints the row's number in the box of its
+                // description, which starts after the added row's longer one.
+                let after_number = slug == "1702mx-2018c"
+                    && key.ends_with("Col1")
+                    && wanted.map(|(text, _)| text) == shown.map(|(text, _)| text);
+                if wanted != shown && !after_number {
                     failures.push(format!(
                         "{slug}: {raw:?} in {key} prints {shown:?}, its table's row {wanted:?}"
                     ));
@@ -2088,6 +2127,294 @@ fn added_rows_are_parted_by_the_tables_own_row_lines() {
         "heavy lines between rows:\n{}",
         heavy.join("\n")
     );
+}
+
+/// The weight of the heaviest line across at `y` over `x`; none where no line
+/// runs there.
+fn line_weight(page: &crate::model::FormPageData, x: f64, y: f64) -> Option<f64> {
+    page.rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let [a, _, _, d, e, f] = rect.matrix;
+            let (x0, y0, h) = (a * rect.x + e, d * rect.y + f, d * rect.h);
+            (crate::grow::is_dark(&rect.fill)
+                && h <= 2.5
+                && a * rect.w >= 40.0
+                && x0 <= x
+                && x0 + a * rect.w >= x
+                && (y0 + h / 2.0 - y).abs() <= 1.3)
+                .then_some(h)
+        })
+        .reduce(f64::max)
+}
+
+/// Every sheet with a table that grows, each table by three rows: the form as
+/// printed and as grown.
+fn every_grown_sheet() -> Vec<(&'static str, SheetData, SheetData)> {
+    crate::embedded_slugs()
+        .into_iter()
+        .filter_map(|slug| {
+            let data = crate::embedded_sheet(slug).expect("embedded sheet");
+            let (fields, _) = added_fields(&data, 3, &mut BTreeSet::new());
+            let grown = crate::grow::grow_sheet(&data, &fields)?.data;
+            Some((slug, data, grown))
+        })
+        .collect()
+}
+
+/// In every table that grows, the lines between the added rows, and the one
+/// under the row they follow, are no heavier than the line between the
+/// table's own rows; the last added row closes the table as its own last row
+/// does.
+#[test]
+fn every_tables_added_rows_are_parted_by_its_own_row_line() {
+    let mut faults = Vec::new();
+    let (mut tables, mut lines) = (BTreeSet::new(), 0);
+    let sheets = every_grown_sheet();
+    for (slug, data, grown) in &sheets {
+        let homes: BTreeMap<&str, (&crate::model::FormPageData, &crate::model::CellData)> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| {
+                page.cells
+                    .iter()
+                    .map(move |cell| (cell.id.as_str(), (page, cell)))
+            })
+            .collect();
+        for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
+            for cell in &page.cells {
+                let Some((source, slice, n)) = copied_from(&cell.id) else {
+                    continue;
+                };
+                let (home, own) = homes[source];
+                let x = own.x + own.w / 2.0;
+                let (Some(over), Some(under)) = (
+                    line_weight(home, x, own.y),
+                    line_weight(home, x, own.y + own.h),
+                ) else {
+                    continue;
+                };
+                let last = !page
+                    .cells
+                    .iter()
+                    .any(|other| other.id == format!("{source}+{slice}-{}", n + 1));
+                // The last row on a cut page closes the page's frame.
+                if last && !page.cells.iter().any(|other| other.y > cell.y + 1.0) {
+                    continue;
+                }
+                let allowed = if last {
+                    over.max(under)
+                } else {
+                    over.min(under)
+                };
+                tables.insert(format!("{slug} {slice}"));
+                lines += 1;
+                match line_weight(page, x, cell.y + cell.h) {
+                    Some(weight) if weight <= allowed + 0.2 || (last && n < 3) => {}
+                    weight => faults.push(format!(
+                        "{slug} {}: under added row {n} {weight:?}, between its own rows {allowed:.2}",
+                        cell.id
+                    )),
+                }
+                // The row the added rows follow.
+                if n == 1
+                    && let Some(anchor) = page.cells.iter().find(|other| other.id == source)
+                    && let Some(weight) = line_weight(page, x, anchor.y + anchor.h)
+                    && weight > over.min(under) + 0.2
+                {
+                    faults.push(format!(
+                        "{slug} {source}: under the row added to {weight:.2}, between its own rows {:.2}",
+                        over.min(under)
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{lines} lines in {} tables on {} forms",
+        tables.len(),
+        sheets.len()
+    );
+    eprintln!(
+        "{:?}",
+        sheets.iter().map(|(slug, ..)| *slug).collect::<Vec<_>>()
+    );
+    assert!(
+        faults.is_empty(),
+        "{} lines out of keeping with their table:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// The keyed cell standing right over `cell`, in its column.
+fn cell_above<'a>(
+    cells: impl Iterator<Item = &'a crate::model::CellData>,
+    cell: &crate::model::CellData,
+    keyed: impl Fn(&str) -> bool,
+) -> Option<&'a crate::model::CellData> {
+    let middle = cell.x + cell.w / 2.0;
+    cells
+        .filter(|other| other.x <= middle && other.x + other.w >= middle)
+        .filter(|other| other.y + other.h <= cell.y + 1.0 && keyed(&other.id))
+        .max_by(|a, b| (a.y + a.h).total_cmp(&(b.y + b.h)))
+}
+
+/// Every total on a page that rows are carried on to is the one filed for its
+/// own table: each total of a form is given an amount no other has, and
+/// prints it under the last row of the table it closes. No total prints a
+/// second time on an additional sheet.
+#[test]
+fn a_total_carried_on_to_another_page_is_its_own_tables() {
+    let (mut faults, mut carried, mut sheets) = (Vec::new(), 0, BTreeSet::new());
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let own = every_cell_key(&data);
+        for extra in [3, 10, 40] {
+            let (mut fields, _) = added_fields(&data, extra, &mut BTreeSet::new());
+            if crate::grow::grow_sheet(&data, &fields).is_none() {
+                continue;
+            }
+            let names: BTreeSet<&String> = own
+                .values()
+                .filter(|key| key.to_ascii_lowercase().contains("tot"))
+                .filter(|key| !fields.contains_key(*key))
+                .collect();
+            let totals: BTreeMap<String, String> = names
+                .into_iter()
+                .enumerate()
+                .map(|(at, key)| (key.clone(), (571_003 + at * 1_009).to_string()))
+                .collect();
+            for (key, whole) in &totals {
+                let (thousands, rest) = whole.split_at(whole.len() - 3);
+                fields.insert(key.clone(), format!("{thousands},{rest}.00"));
+            }
+            let filled = crate::fill_sheet(&data, &fields).expect("fill");
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                let lettered = page
+                    .captions
+                    .iter()
+                    .any(|text| overflow_page_label(&text.text));
+                if !lettered {
+                    continue;
+                }
+                let mut shown: BTreeMap<&str, String> = BTreeMap::new();
+                for cell in &page.cells {
+                    let Some(key) = own
+                        .get(&cell.cell.id)
+                        .filter(|key| totals.contains_key(*key))
+                    else {
+                        continue;
+                    };
+                    let text: String = cell.runs.iter().map(|run| run.text.text.as_str()).collect();
+                    shown.entry(key).or_default().push_str(&digits(&text));
+                    // It stands under the row it stood under, or a copy of it.
+                    let home = data
+                        .papers
+                        .iter()
+                        .flat_map(|paper| &paper.pages)
+                        .find(|page| page.cells.iter().any(|other| other.id == cell.cell.id))
+                        .expect("the total's own page");
+                    let first = home
+                        .cells
+                        .iter()
+                        .find(|other| other.id == cell.cell.id)
+                        .expect("the total's cell");
+                    let keyed = |id: &str| own.contains_key(id.split('+').next().unwrap_or(id));
+                    let over = cell_above(home.cells.iter(), first, keyed);
+                    let now =
+                        cell_above(page.cells.iter().map(|cell| &cell.cell), &cell.cell, keyed);
+                    if let (Some(over), Some(now)) = (over, now)
+                        && !now.id.contains('@')
+                        && now.id.split('+').next() != Some(over.id.as_str())
+                    {
+                        faults.push(format!(
+                            "{slug} +{extra}: {key} stands under {}, on the form under {}",
+                            now.id, over.id
+                        ));
+                    }
+                }
+                for (key, text) in shown {
+                    carried += 1;
+                    sheets.insert(slug);
+                    if !text.starts_with(&totals[key]) {
+                        faults.push(format!(
+                            "{slug} +{extra}: {key} prints {text:?}, filed {}",
+                            totals[key]
+                        ));
+                    }
+                }
+            }
+            let strips = filled.papers.iter().flat_map(|paper| &paper.strips);
+            for run in strips
+                .flat_map(|strip| &strip.cells)
+                .flat_map(|cell| &cell.runs)
+            {
+                let text = digits(&run.text.text);
+                if let Some((key, _)) = totals.iter().find(|(_, whole)| text.starts_with(*whole)) {
+                    faults.push(format!(
+                        "{slug} +{extra}: {key} prints on a sheet of its own"
+                    ));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{carried} totals carried on, on {} forms: {sheets:?}",
+        sheets.len()
+    );
+    assert!(carried > 50, "only {carried} totals were carried on");
+    assert!(
+        faults.is_empty(),
+        "{} totals out of place:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// What an additional sheet calls a value of an added row names that row: the
+/// anchor row's label, counted on by as many rows as it stands under it.
+#[test]
+fn an_added_rows_label_counts_on_from_its_anchors() {
+    let row_of = |label: &str| -> Option<(usize, usize)> {
+        let at = label.find(" row ")? + 5;
+        let digits = label[at..].bytes().take_while(u8::is_ascii_digit).count();
+        // A dotted number (4.1) is the row's own.
+        let dotted = label[at + digits..].starts_with('.');
+        (!dotted).then(|| Some((at, label[at..at + digits].parse().ok()?)))?
+    };
+    let (mut faults, mut checked) = (Vec::new(), 0);
+    for (slug, data, grown) in every_grown_sheet() {
+        let own: BTreeMap<&str, &str> = data
+            .writer_cells
+            .joins
+            .iter()
+            .flat_map(|join| join.html_ids.iter().zip(std::iter::repeat(&join.printed)))
+            .filter_map(|(id, printed)| Some((id.as_str(), printed.as_deref()?)))
+            .collect();
+        for join in &grown.writer_cells.joins {
+            let Some((source, _, n)) = join.html_ids.first().and_then(|id| copied_from(id)) else {
+                continue;
+            };
+            let (Some(anchor), Some(label)) = (own.get(source), join.printed.as_deref()) else {
+                continue;
+            };
+            let (Some((_, from)), Some((_, to))) = (row_of(anchor), row_of(label)) else {
+                continue;
+            };
+            checked += 1;
+            if to != from + n {
+                faults.push(format!("{slug}: added row {n} of {anchor:?} is {label:?}"));
+            }
+        }
+    }
+    eprintln!("{checked} labels of added rows");
+    assert!(checked > 100, "only {checked} labels of added rows");
+    assert!(faults.is_empty(), "labels:\n{}", faults.join("\n"));
 }
 
 /// The page a lettered page follows ends as the form's own pages do: its

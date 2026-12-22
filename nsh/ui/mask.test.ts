@@ -2,7 +2,7 @@
 import { expect, test } from "nsh/test";
 import {
   applyMask, DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTin, formatTinDigits, intMask,
-  insertOnly, isPlainAmount, isZeroAmount, MONEY_MASK, moneyEntryMask, moneyMask, moneyPlain, parseTypedDate, PERCENT_MASK, settleWhole, WHOLE_PERCENT_MASK, wholeEntryMask, wholeEntryNote, readAmount, readAmountWithCommas, reconcile, sameAmount, shownDate, shownMoney, validAmountText,
+  insertOnly, isPlainAmount, isZeroAmount, minusEntryNote, MONEY_MASK, moneyEntryMask, moneyMask, moneyPlain, parseTypedDate, PERCENT_MASK, settleWhole, WHOLE_PERCENT_MASK, wholeEntryMask, wholeEntryNote, readAmount, readAmountWithCommas, reconcile, sameAmount, shownDate, shownMoney, validAmountText,
   TIN_MASK, initialCommaState, nextCommaState,
 } from "./mask";
 
@@ -627,6 +627,46 @@ test("whole entry note: a typed point and a refused paste are said, nothing else
   expect(wholeEntryNote("1.50\n2.50", m, false, "pesos")).toBe("This box takes whole pesos. 1.50 2.50 was not pasted.");
   for (const [text, typed] of [["5", true], [",", true], ["", false], ["1,234.00", false], ["5000", false]] as const) {
     expect(wholeEntryNote(text, m, typed, "pesos")).toBeNull();
+  }
+});
+
+test("no minus: a typed minus does nothing and a pasted negative is refused, in a box with centavos and in a digits-only one", () => {
+  for (const mask of [moneyEntryMask({ negative: true, noMinus: true }), wholeEntryMask({ negative: true, noMinus: true })]) {
+    // Typed: nothing goes in, and a selection it was typed over stays selected.
+    for (const key of ["-", "−", "–", "—", "(", ")", String.fromCharCode(0xff0d), String.fromCharCode(0xff08)]) {
+      expect(insertOnly("500", `${key}500`, mask, true, { start: 0, end: 0 }).text).toBe("500");
+      expect(insertOnly("500", key, mask, true, { start: 0, end: 3 })).toEqual({ text: "500", caret: 0, end: 3, rejected: true });
+    }
+    // The digits typed with it go in.
+    expect(insertOnly("", "-500", mask, true, { start: 0, end: 0 }).text).toBe("500");
+    // Pasted: refused whole, never made positive.
+    for (const text of ["-500", "−500", "–500", "₱ -500", "PHP -1,234.00", "500-", "(500)", "(1,234.00)", " (₱500) ", `${String.fromCharCode(0xff0d)}500`, `${String.fromCharCode(0xff08)}500${String.fromCharCode(0xff09)}`, "-"]) {
+      expect(insertOnly("7", text, mask, false, { start: 0, end: 1 })).toMatchObject({ text: "7", rejected: true });
+    }
+    // What is no negative goes in as before.
+    expect(insertOnly("", "1234", mask, false, { start: 0, end: 0 }).text).toBe("1234");
+    // A negative that is there stays while it is edited, and its minus can be deleted.
+    expect(insertOnly("-500", "-5001", mask, true, { start: 4, end: 4 }).text).toBe("-5001");
+    expect(insertOnly("-500", "500", mask, true, { start: 1, end: 1 }).text).toBe("500");
+  }
+  // Without the rule a minus is typed and pasted, the parentheses too.
+  expect(insertOnly("500", "-500", moneyEntryMask({ negative: true }), true, { start: 0, end: 0 }).text).toBe("-500");
+  expect(insertOnly("", "(500)", moneyEntryMask({ negative: true }), false, { start: 0, end: 0 }).text).toBe("-500");
+});
+
+test("no minus: a box with centavos takes every other paste as it did", () => {
+  const mask = moneyEntryMask({ negative: true, noMinus: true });
+  for (const text of ["1,234.50", "1.234,56", "1234,5", "abc", "1.2.3"]) {
+    expect(insertOnly("", text, mask, false, { start: 0, end: 0 }).text).toBe(text);
+  }
+});
+
+test("no minus note: a refused negative paste is named, a typed minus is not", () => {
+  expect(minusEntryNote("-500", false, "amount")).toBe("This box takes no negative amount. -500 was not pasted.");
+  expect(minusEntryNote("(1,234.00)", false, "number")).toBe("This box takes no negative number. (1,234.00) was not pasted.");
+  expect(minusEntryNote("-123456789012345678901234567890", false, "amount")).toBe("This box takes no negative amount. -12345678901234567890123456789… was not pasted.");
+  for (const [text, typed] of [["-", true], ["500", false], ["1,234.50", false], ["", false]] as const) {
+    expect(minusEntryNote(text, typed, "amount")).toBeNull();
   }
 });
 

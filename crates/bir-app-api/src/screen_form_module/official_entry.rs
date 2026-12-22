@@ -10,6 +10,11 @@
 //! kinds: a whole box shows no centavos (`w`), and `e` says how it takes a
 //! point ([`OfficialEntry::flag`]). A value saved with centavos still loads and
 //! shows as it is: the binding, not the box, decides what the draft holds.
+//!
+//! The same filters decide a minus: `wholenumber` and `numbersonly` never let
+//! one in, and `setToZeroIfEmpty` and `checkNumValue` put 0 for it when the
+//! box is left. Those boxes are drawn with `n`: a minus is not typed there
+//! ([`takes_minus`]). A negative saved in one still loads and shows.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -49,6 +54,8 @@ struct EntryKinds {
     rounds: BTreeSet<String>,
     cuts: BTreeSet<String>,
     centavos: BTreeSet<String>,
+    /// The boxes of any kind above that let a minus stay.
+    minus: BTreeSet<String>,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +89,13 @@ pub(super) fn official_entry(code: &str, key: &str) -> Option<OfficialEntry> {
     .find_map(|(keys, entry)| keys.contains(key).then_some(entry))
 }
 
+/// Whether the official page lets a minus typed in `key` of form `code` stay;
+/// `None` as in [`official_entry`].
+pub(super) fn takes_minus(code: &str, key: &str) -> Option<bool> {
+    official_entry(code, key)?;
+    Some(entry_kinds().get(code)?.minus.contains(key))
+}
+
 /// Whether `key` of form `code` holds whole numbers once the official page is
 /// done with it; `None` as in [`official_entry`].
 #[cfg(test)]
@@ -102,10 +116,19 @@ fn mark(drawn: &mut Value, entry: OfficialEntry) {
     }
 }
 
+/// Draw an amount (a field or a column) as a box that takes no minus. A count
+/// and a rate never take one.
+fn mark_no_minus(drawn: &mut Value) {
+    if matches!(drawn["t"].as_str(), Some("money" | "num")) {
+        drawn["n"] = Value::Bool(true);
+    }
+}
+
 /// Mark `w` and `e` on every number box, field or schedule column, the official
-/// page makes whole numbers of. A column has one kind when every row key the
-/// official page types in it has that kind.
-pub(super) fn mark_whole_entries(form: &mut Value, code: &str) {
+/// page makes whole numbers of, and `n` on every amount it takes no minus in. A
+/// column has one kind when every row key the official page types in it has that
+/// kind.
+pub(super) fn mark_official_entries(form: &mut Value, code: &str) {
     if !entry_kinds().contains_key(code) {
         return;
     }
@@ -123,6 +146,9 @@ pub(super) fn mark_whole_entries(form: &mut Value, code: &str) {
                 && number_kind(&field["t"])
             {
                 mark(field, entry);
+            }
+            if field["k"].as_str().and_then(|key| takes_minus(code, key)) == Some(false) {
+                mark_no_minus(field);
             }
         }
         let keys = item["keys"].clone();
@@ -145,6 +171,16 @@ pub(super) fn mark_whole_entries(form: &mut Value, code: &str) {
                 && typed.all(|other| other == entry)
             {
                 mark(col, entry);
+            }
+            let mut minus = keys
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| row.get(c)?.as_str())
+                .filter_map(|key| takes_minus(code, key))
+                .peekable();
+            if minus.peek().is_some() && minus.all(|takes| !takes) {
+                mark_no_minus(col);
             }
         }
     }

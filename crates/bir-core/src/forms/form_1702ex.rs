@@ -1695,7 +1695,7 @@ impl Form1702ExDraft {
                     &format!("special_rows[{index}]"),
                     &format!("You have an empty data on Page 3 Part VI Schedule 2 Item {n}."),
                 );
-            } else if desc && basis && !positive {
+            } else if desc && basis && (0.0..=0.01).contains(&row.amount) {
                 err(
                     &format!("special_rows[{index}]"),
                     &format!(
@@ -1721,7 +1721,7 @@ impl Form1702ExDraft {
                             "You have an empty data on Page 3 Part VI Schedule 3 Item {item}."
                         ),
                     );
-                } else if !row.description.is_empty() && row.amount < 0.01 {
+                } else if !row.description.is_empty() && (0.0..0.01).contains(&row.amount) {
                     err(
                         &format!("{field}[{index}]"),
                         &format!(
@@ -1729,6 +1729,53 @@ impl Form1702ExDraft {
                         ),
                     );
                 }
+            }
+        }
+        // The page's amount boxes take no minus.
+        let mut negative = |field: String, label: String, amount: f64| {
+            if amount < 0.0 {
+                err(&field, &format!("Enter a non-negative amount on {label}."));
+            }
+        };
+        for (index, row) in self.other_credits.iter().enumerate() {
+            negative(
+                format!("other_credits[{index}].amount"),
+                format!("Page 2 Part 4 Item {}", 48 + index),
+                row.amount,
+            );
+        }
+        for (index, row) in self.special_rows.iter().enumerate() {
+            negative(
+                format!("special_rows[{index}].amount"),
+                format!(
+                    "Page 3 Part VI Schedule 2 Item {}",
+                    (index + 1).min(FORM_1702EX_SPECIAL_DEDUCTION_ROWS)
+                ),
+                row.amount,
+            );
+        }
+        for (rows, items, field) in [
+            (
+                &self.other_deductions,
+                ["17D", "17E", "17F", "17G", "17H", "17I"].as_slice(),
+                "other_deductions",
+            ),
+            (&self.non_deductible, &["2", "3"], "non_deductible"),
+            (&self.non_taxable_income, &["5", "6"], "non_taxable_income"),
+            (
+                &self.special_deductions_s3,
+                &["7", "8"],
+                "special_deductions_s3",
+            ),
+        ] {
+            let schedule = if field == "other_deductions" { 1 } else { 3 };
+            for (index, row) in rows.iter().enumerate() {
+                let item = items[index.min(items.len() - 1)];
+                negative(
+                    format!("{field}[{index}].amount"),
+                    format!("Page 3 Part VI Schedule {schedule} Item {item}"),
+                    row.amount,
+                );
             }
         }
         self.validate_popups(&mut err);
