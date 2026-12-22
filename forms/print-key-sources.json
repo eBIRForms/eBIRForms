@@ -559,6 +559,8 @@
   },
   "1702RT": {
     "derived:tin_digits": "frm1702RT:txtPg1Pt1I6TIN1",
+    "frm1702RT:txtPg1Pt1I8Name2": "frm1702RT:txtPg1Pt1I8Name1",
+    "frm1702RT:txtPg1Pt1I8Name3": "frm1702RT:txtPg1Pt1I8Name1",
     "frm1702RT:txtPg2RegisteredName": "frm1702RT:txtPg1Pt1I8Name1",
     "frm1702RT:txtPg3RegisteredName": "frm1702RT:txtPg1Pt1I8Name1",
     "frm1702RT:txtPg4RegisteredName": "frm1702RT:txtPg1Pt1I8Name1"
@@ -575,6 +577,10 @@
   },
   "1702MX": {
     "derived:tin_digits": "frm1702MX:txtPg1Pt1I6TINC1",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress2": "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress3": "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+    "frm1702MX:txtPg1Pt1I9RegisteredName2": "frm1702MX:txtPg1Pt1I9RegisteredName",
+    "frm1702MX:txtPg1Pt1I9RegisteredName3": "frm1702MX:txtPg1Pt1I9RegisteredName",
     "frm1702MX:txtPg2RegisteredName": "frm1702MX:txtPg1Pt1I9RegisteredName",
     "frm1702MX:txtPg3RegisteredName": "frm1702MX:txtPg1Pt1I9RegisteredName",
     "frm1702MX:txtPg4RegisteredName": "frm1702MX:txtPg1Pt1I9RegisteredName"

@@ -104,6 +104,29 @@ pub fn blank_unset_date_parts(fields: &mut BTreeMap<String, String>, keys: &[&st
     }
 }
 
+/// Prints the listed date keys with two digits a month and a day, one for
+/// each box: a month or a day alone (`3`), or a whole date (`3/05/2025`).
+/// Upload XML is unaffected.
+pub fn two_digit_date_parts<'a>(
+    fields: &mut BTreeMap<String, String>,
+    keys: impl IntoIterator<Item = &'a str>,
+) {
+    for key in keys {
+        if let Some(value) = fields.get_mut(key) {
+            let parts: Vec<String> = value
+                .split('/')
+                .map(|part| match part.trim() {
+                    digit if digit.len() == 1 && digit.bytes().all(|b| b.is_ascii_digit()) => {
+                        format!("0{digit}")
+                    }
+                    _ => part.to_string(),
+                })
+                .collect();
+            *value = parts.join("/");
+        }
+    }
+}
+
 /// What a whole-peso amount comb prints for the upload amount `text` (as
 /// `formatCurrency` writes it: `600,000.50`, `-1,000.00`, `(26,000)`): the
 /// same figure without separators, its sign kept, and its centavos kept
@@ -352,6 +375,27 @@ mod tests {
             digits_of(&fields, &["a", "b", "c", "missing"]),
             "12345600000"
         );
+    }
+
+    #[test]
+    fn two_digit_date_parts_fill_every_box_of_a_month_and_a_day() {
+        let mut fields: BTreeMap<String, String> = [
+            ("mm", "3"),
+            ("dd", "25"),
+            ("date", "3/05/2025"),
+            ("blank", ""),
+            ("other", "3"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        two_digit_date_parts(&mut fields, ["mm", "dd", "date", "blank", "absent"]);
+        assert_eq!(fields["mm"], "03");
+        assert_eq!(fields["dd"], "25");
+        assert_eq!(fields["date"], "03/05/2025");
+        assert_eq!(fields["blank"], "");
+        assert_eq!(fields["other"], "3");
+        assert!(!fields.contains_key("absent"));
     }
 
     #[test]

@@ -445,6 +445,61 @@ fn official_matches_print(official: &str, printed: &str, kind: Kind) -> bool {
     }
 }
 
+/// Whether `printed` is the upload's date in two digits a month and a day:
+/// `1/5/2021` prints `01/05/2021`. Only for a key that names a date, and only
+/// that one text: another day, month or year is another date.
+pub(crate) fn prints_the_date(key: &str, official: &str, printed: &str) -> bool {
+    let name = key.rsplit(':').next().unwrap_or(key).to_ascii_lowercase();
+    if !name.contains("date") {
+        return false;
+    }
+    let part = |text: &str, most: usize| {
+        (!text.is_empty() && text.len() <= most && text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse::<u32>().ok())
+            .flatten()
+    };
+    let mut parts = official.trim().split('/');
+    let (Some(month), Some(day), Some(year), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    let (Some(month), Some(day), Some(year_number)) = (part(month, 2), part(day, 2), part(year, 4))
+    else {
+        return false;
+    };
+    year.len() == 4
+        && chrono::NaiveDate::from_ymd_opt(year_number as i32, month, day).is_some()
+        && printed.trim() == format!("{month:02}/{day:02}/{year}")
+}
+
+/// A date prints in two digits a month and a day; any other text, another
+/// date and a key that names no date do not pass for it.
+#[test]
+fn an_uploads_date_prints_in_two_digits_and_as_no_other_date() {
+    let key = "frm2550qv2024:txtDatePurchase10";
+    assert!(prints_the_date(key, "1/15/2021", "01/15/2021"));
+    assert!(prints_the_date(key, "6/3/2020", "06/03/2020"));
+    assert!(prints_the_date(key, "12/30/2020", "12/30/2020"));
+    for printed in [
+        "01/16/2021",
+        "02/15/2021",
+        "01/15/2020",
+        "15/01/2021",
+        "1/15/2021",
+        "01/15/21",
+        "",
+    ] {
+        assert!(!prints_the_date(key, "1/15/2021", printed), "{printed:?}");
+    }
+    assert!(!prints_the_date(key, "2/30/2021", "02/30/2021"));
+    assert!(!prints_the_date(
+        "frm2550qv2024:txtDescription10",
+        "1/15/2021",
+        "01/15/2021"
+    ));
+}
+
 /// Every official sample (`<stem>.official.xml`) with the print field map of
 /// the draft that uploads it byte for byte: what the app prints for it.
 pub(crate) fn official_samples() -> Vec<(&'static str, std::collections::BTreeMap<String, String>)>
@@ -775,7 +830,8 @@ pub(crate) fn official_samples() -> Vec<(&'static str, std::collections::BTreeMa
 /// non-empty value in `<stem>.official.xml` must appear in the form's print
 /// field map: an amount as the same signed number (the print groups
 /// thousands and may show a negative in parentheses), a TIN by the same
-/// digits (the print may dash it), anything else exactly (case-sensitive;
+/// digits (the print may dash it), a date by the same day in two digits a
+/// month and a day, anything else exactly (case-sensitive;
 /// checkbox truth marks aside).
 #[test]
 fn every_official_sample_joined_key_matches_official_xml_exact() {
@@ -876,6 +932,7 @@ fn every_official_sample_joined_key_matches_official_xml_exact() {
             total_checked += 1;
             let prt_val = print_map.get(key).map(String::as_str).unwrap_or("");
             if official_matches_print(off_trim, prt_val, kind_of(key, off_trim, amounts))
+                || prints_the_date(key, off_trim, prt_val)
                 || is_allowed_exception(key, off_trim, prt_val)
                 || address_split(key, &official, print_map)
             {

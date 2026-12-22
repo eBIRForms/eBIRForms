@@ -2362,9 +2362,13 @@ fn typed_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String, String>
             && shown == "true";
         ((bound && !computed) || host_text_box(kind, key)) || gated_answer
     };
-    map.into_iter()
+    let mut typed: BTreeMap<String, String> = map
+        .into_iter()
         .filter(|(key, shown)| typed_box(key, shown))
-        .collect()
+        .collect();
+    // 1701A's added rows, from the draft: the upload leaves a single one out.
+    typed.extend(super::added_rows::row_entries(kind, draft));
+    typed
 }
 
 /// The radio group of a box: its group key, or itself.
@@ -2461,7 +2465,7 @@ pub(super) fn removes(
     }
     if !(cleared.is_empty() && replaced.is_empty()) {
         // A row that moved (1700's Item 4 to row 4_1) is still in the return.
-        let moved = super::added_rows::moved(kind, before, after);
+        let moved = super::added_rows::moved(kind, before, after, edits);
         cleared.retain(|key| !moved.contains(key));
         replaced.retain(|key| !moved.contains(key));
     }
