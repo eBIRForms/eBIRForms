@@ -7766,13 +7766,14 @@ mod row_size_tests {
         }
     }
 
-    /// A TIN squeezed into a narrow column keeps the size it needs and
-    /// leaves the other values of its row at theirs.
+    /// A TIN too long for its narrow column prints on two lines, its branch
+    /// on the second, and leaves the other values of its row at their size.
     #[test]
     fn a_squeezed_tin_does_not_set_the_size_of_its_row() {
         let form = filled("1600PT-062025");
         let (tin, tin_size) = printed(&form, "p2c16");
-        assert_eq!(tin, "987654321000");
+        assert_eq!(tin, "987654321\n000");
+        assert!(tin_size > 6.8, "{tin_size}");
         for (id, text) in [("p2c17", "SAMPLE SUPPLIER INC"), ("p2c19", "100,000.00")] {
             let (printed_text, size) = printed(&form, id);
             assert_eq!(printed_text, text);
