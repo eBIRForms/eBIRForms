@@ -125,13 +125,13 @@ fn the_corporate_returns_name_and_address_are_one_locked_box() {
     }
 }
 
-/// What the native print puts in `cells`, in their order, what each other box
-/// of its pages prints, and what its added pages print, spaces aside.
+/// What the native print puts in `cells`, in their order, and what each other
+/// box of its pages prints, spaces aside.
 fn on_paper(
     slug: &str,
     fields: &BTreeMap<String, String>,
     cells: &[String],
-) -> (String, Vec<String>, String) {
+) -> (String, Vec<String>) {
     let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
     let filled = bir_sheet::fill_sheet(&sheet, fields).expect("prints");
     let runs = |cell: &bir_sheet::FilledCell| -> String {
@@ -157,24 +157,14 @@ fn on_paper(
         .filter(|cell| !cells.contains(&cell.cell.id))
         .map(|cell| squeezed(&runs(cell)))
         .collect();
-    let added: String = filled
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.strips)
-        .flat_map(|strip| {
-            let captions = strip.captions.iter().map(|caption| caption.text.clone());
-            captions.chain(strip.cells.iter().map(runs))
-        })
-        .collect();
-    (squeezed(&lines), others, squeezed(&added))
+    (squeezed(&lines), others)
 }
 
 /// A name or address of the profile longer than the paper's lines is filed
 /// under BIR's keys, 100 letters a line on 1702RT and whole on line 1 of
 /// 1702MX as BIR's page loads it, and the check takes it. The paper prints
-/// every letter: whole over the lines, or on the additional sheet. A smaller
-/// box that repeats it on a later page prints it whole too, or ends in "..."
-/// with the whole text on the additional sheet; no box cuts it unsaid.
+/// every letter over the lines of page 1. A smaller box that repeats it on a
+/// later page prints it whole too, or ends in "..."; no box cuts it unsaid.
 #[test]
 fn a_long_name_or_address_is_filed_and_printed_whole() {
     setup();
@@ -203,6 +193,11 @@ fn a_long_name_or_address_is_filed_and_printed_whole() {
             let text = address_of(length);
             let mut draft = opened["draft"].clone();
             set_draft_path(&mut draft, path, json!(text));
+            // The later pages' small boxes take the same name.
+            let is_name = path.contains("name");
+            if is_name {
+                set_draft_path(&mut draft, "/taxpayer_name", json!(text));
+            }
             agent::compute(kind, &mut draft).unwrap();
             assert_eq!(
                 validated(code, &draft)["errors"],
@@ -218,34 +213,20 @@ fn a_long_name_or_address_is_filed_and_printed_whole() {
             };
             assert_eq!(filed, expected, "{case}");
             let (fields, _, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
-            let (printed, others, added) = on_paper(slug, &fields, &cells);
+            let (printed, others) = on_paper(slug, &fields, &cells);
             let whole = squeezed(&text);
+            assert_eq!(printed, whole, "{case}: page 1's lines");
             let repeats: Vec<&String> = others
                 .iter()
                 .filter(|other| other.starts_with(&whole[..12]))
                 .collect();
+            assert_eq!(repeats.len(), if is_name { 3 } else { 0 }, "{case}");
             for repeat in &repeats {
                 assert!(
                     **repeat == whole || repeat.ends_with("..."),
                     "{case}: a later page cuts it to {repeat}"
                 );
             }
-            let shortened = printed != whole || repeats.iter().any(|repeat| **repeat != whole);
-            let on_added = added.matches(&whole).count();
-            println!(
-                "{case}: over the lines {}, repeated on later pages {}, in full on the added pages {on_added}",
-                if printed == whole {
-                    "whole"
-                } else {
-                    "shortened"
-                },
-                repeats.len(),
-            );
-            assert_eq!(
-                on_added > 0,
-                shortened,
-                "{case}: the lines print {printed}, later pages {repeats:?}, the added pages {added}"
-            );
         }
     }
 }
@@ -274,13 +255,9 @@ fn a_long_1601c_address_is_filed_and_printed_whole() {
         slug,
         &["derived:address_line1", "derived:line:address_line2"].map(str::to_string),
     );
-    let (printed, _, added) = on_paper(slug, &fields, &cells);
+    let (printed, _) = on_paper(slug, &fields, &cells);
     let whole = squeezed(&text);
-    let on_added = added.matches(&whole).count();
-    assert!(
-        (printed == whole && on_added == 0) || (printed != whole && on_added == 1),
-        "the lines print {printed}, the added pages {added}"
-    );
+    assert_eq!(printed, whole, "item 9's lines");
 }
 
 /// A stored draft with other text on a later line keeps the profile's name
