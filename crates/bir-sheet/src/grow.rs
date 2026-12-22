@@ -1728,14 +1728,32 @@ fn inner_lines(
             && (f64::midpoint(y0, y1) - y).abs() <= reach)
             .then_some(y1 - y0)
     };
-    let inner = page
+    let at_top: Vec<&RuleData> = page
         .rules
         .iter()
-        .filter_map(|rule| line_at(rule, top, 0.8).map(|weight| (rule.clone(), weight)))
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((mut inner, weight)) = inner else {
+        .filter(|rule| line_at(rule, top, 0.8).is_some())
+        .collect();
+    let thickness = |rule: &RuleData| {
+        let (y0, y1) = rule_extent(rule);
+        y1 - y0
+    };
+    let Some(thinnest) = at_top
+        .iter()
+        .min_by(|a, b| thickness(a).total_cmp(&thickness(b)))
+    else {
         return (row_rules.clone(), row_rules);
     };
+    // A line drawn as more than one stroke is all of them.
+    let (y0, y1) = rule_extent(thinnest);
+    let mut inner: Vec<RuleData> = at_top
+        .iter()
+        .filter(|rule| {
+            let (top, bottom) = rule_extent(rule);
+            top <= y1 && bottom >= y0
+        })
+        .map(|rule| (*rule).clone())
+        .collect();
+    let weight = inner.iter().map(thickness).fold(0.0, f64::max);
     let heavier = |rule: &RuleData| {
         rule_extent(rule).1 <= bottom + 1.0
             && line_at(rule, bottom, 2.0).is_some_and(|own| own > weight + 0.2)
@@ -1748,7 +1766,9 @@ fn inner_lines(
     else {
         return (row_rules.clone(), row_rules);
     };
-    shift_rule(&mut inner, bottom - top);
+    inner
+        .iter_mut()
+        .for_each(|rule| shift_rule(rule, bottom - top));
     let open = |rules: &[RuleData]| -> Vec<RuleData> {
         let mut open: Vec<RuleData> = rules
             .iter()
@@ -1767,7 +1787,7 @@ fn inner_lines(
                 rule
             })
             .collect();
-        open.push(inner.clone());
+        open.extend(inner.iter().cloned());
         open
     };
     let rows = open(&row_rules);

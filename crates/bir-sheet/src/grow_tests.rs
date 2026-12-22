@@ -2162,8 +2162,8 @@ fn every_grown_sheet() -> Vec<(&'static str, SheetData, SheetData)> {
 }
 
 /// In every table that grows, the lines between the added rows, and the one
-/// under the row they follow, are no heavier than the line between the
-/// table's own rows; the last added row closes the table as its own last row
+/// under the row they follow, are as heavy as the line between the table's own
+/// rows; the last added row closes the table as its own last row
 /// does.
 #[test]
 fn every_tables_added_rows_are_parted_by_its_own_row_line() {
@@ -2210,7 +2210,9 @@ fn every_tables_added_rows_are_parted_by_its_own_row_line() {
                 tables.insert(format!("{slug} {slice}"));
                 lines += 1;
                 match line_weight(page, x, cell.y + cell.h) {
-                    Some(weight) if weight <= allowed + 0.2 || (last && n < 3) => {}
+                    Some(weight)
+                        if weight >= over.min(under) - 0.2
+                            && (weight <= allowed + 0.2 || (last && n < 3)) => {}
                     weight => faults.push(format!(
                         "{slug} {}: under added row {n} {weight:?}, between its own rows {allowed:.2}",
                         cell.id
@@ -2220,7 +2222,7 @@ fn every_tables_added_rows_are_parted_by_its_own_row_line() {
                 if n == 1
                     && let Some(anchor) = page.cells.iter().find(|other| other.id == source)
                     && let Some(weight) = line_weight(page, x, anchor.y + anchor.h)
-                    && weight > over.min(under) + 0.2
+                    && (weight - over.min(under)).abs() > 0.2
                 {
                     faults.push(format!(
                         "{slug} {source}: under the row added to {weight:.2}, between its own rows {:.2}",
