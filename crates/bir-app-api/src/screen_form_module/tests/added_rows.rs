@@ -354,13 +354,13 @@ fn a_1700_message_names_the_added_row() {
     let mut draft = open("1700", 0)["draft"].clone();
     let row = |name: &str| json!({"name": name, "tin": "", "regular": 1000.0});
     draft["employers"] = json!([row("A"), row("B"), row("C"), row("D"), row("E")]);
-    let validated = validate("1700", &draft);
+    let checked = validated("1700", &draft);
     assert!(
-        validated["errors"]
+        checked["errors"]
             .to_string()
             .contains("Please enter Employer's TIN on Part VI Item 4.2B"),
         "{}",
-        validated["errors"]
+        checked["errors"]
     );
 }
 
