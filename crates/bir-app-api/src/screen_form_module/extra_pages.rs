@@ -15,7 +15,7 @@ use bir_core::forms::FilingStatus;
 use bir_core::forms::agent::AgentFormKind;
 
 /// The box of each form where the filer types how many sheets are attached.
-/// 0619E, 0619F, 2307 and 2550Q print none.
+/// 0619E, 0619F, 2307 and 2550Q print none, and 1701MS files 00 in its own.
 const COUNT_BOXES: &[(&str, &str)] = &[
     ("0605", "frm0605:txtNoOfSheets"),
     ("1600PT", "frm1600PT:txtPg1I4NoOfSheets"),
@@ -33,7 +33,6 @@ const COUNT_BOXES: &[(&str, &str)] = &[
     ("1700", "frm1700:txtPg1I37NumberOfAttachments"),
     ("1701", "frm1701:txtPg1I33NumberOfAttachments"),
     ("1701A", "frm1701A:txtNumberAttachments"),
-    ("1701MS", "frm1701MS:txtPg1I33NumberOfAttachments"),
     ("1701Q", "frm1701q:txtSheets"),
     ("1702EX", "frm1702EX:txtPg1P2I23NumOfAttachments"),
     ("1702MX", "frm1702MX:txtPg1P2I23NumOfAttachments"),

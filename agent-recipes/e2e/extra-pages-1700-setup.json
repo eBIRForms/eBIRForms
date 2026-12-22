@@ -1,0 +1,101 @@
+{
+ "v": 1,
+ "name": "e2e-extra-pages-1700-setup",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "name",
+  "rdo",
+  "address",
+  "zip",
+  "year",
+  "period",
+  "code"
+ ],
+ "steps": [
+  {
+   "id": "profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "rdo_code": "$rdo",
+    "registered_address": "$address",
+    "zip_code": "$zip"
+   }
+  },
+  {
+   "id": "select",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "needs": [
+    "profile"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "$code",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   },
+   "needs": [
+    "select"
+   ]
+  },
+  {
+   "id": "fill",
+   "op": "invoke",
+   "name": "form.fill",
+   "args": {
+    "fields": {
+     "frm1700:rdoPg2I1PartVIEmployeeT": "true",
+     "frm1700:txtPg2I1PartVIEmployerName1": "ALPHA MANUFACTURING CORP",
+     "frm1700:txtPg2ISched1c_1REG": "100000",
+     "frm1700:rdoPg2I2PartVIEmployeeT": "true",
+     "frm1700:txtPg2I2PartVIEmployerName1": "BETA LOGISTICS INC",
+     "frm1700:txtPg2ISched1c_2REG": "100000",
+     "frm1700:rdoPg2I3PartVIEmployeeT": "true",
+     "frm1700:txtPg2I3PartVIEmployerName1": "GAMMA FOODS INC",
+     "frm1700:txtPg2ISched1c_3REG": "100000",
+     "frm1700:rdoPg2I4PartVIEmployeeT": "true",
+     "frm1700:txtPg2I4PartVIEmployerName1": "DELTA RETAIL CORP",
+     "frm1700:txtPg2ISched1c_4REG": "100000"
+    }
+   },
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "fill-fifth",
+   "op": "invoke",
+   "name": "form.fill",
+   "args": {
+    "fields": {
+     "frm1700:rdoPg2I4_2PartVIEmployeeT": "true",
+     "frm1700:txtPg2I4_2PartVIEmployerName1": "EPSILON SERVICES CORP",
+     "frm1700:txtPg2ISched1c_4_2REG": "100000"
+    }
+   },
+   "needs": [
+    "fill"
+   ]
+  },
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "form.save_draft",
+   "needs": [
+    "fill-fifth"
+   ]
+  }
+ ]
+}
