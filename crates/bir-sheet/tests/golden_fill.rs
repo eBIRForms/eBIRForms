@@ -604,12 +604,27 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
 /// text and size native prints: (sample, cell, native text, size pt, why).
 /// Samples whose native print has a different page count from the oracle's:
 /// form, sample, native pages, reason.
-const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[(
-    "2200an-2018",
-    "2200AN-06302025",
-    2,
-    "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
-)];
+const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[
+    (
+        "2200an-2018",
+        "2200AN-06302025",
+        2,
+        "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
+    ),
+    (
+        "1602q-2019",
+        "1602Q-2025Q3",
+        2,
+        "the third page carries only its header, so it is not printed",
+    ),
+];
+
+/// The boxes of the last pages that carry only their header, which are not
+/// printed: the TIN and the name, which print on the form's other pages.
+const HEADER_ONLY_PAGE_CELLS: &[(&str, &[&str])] = &[
+    ("1601eq-2019", &["p2c5", "p2c6"]),
+    ("1602q-2019", &["p3c5", "p3c6"]),
+];
 
 const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
@@ -1543,6 +1558,14 @@ fn sheet_fill_matches_html_oracle_goldens() {
             oracle_cells
                 .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
             actual.retain(|id, _| !id.contains('+') && !id.contains('@'));
+        }
+        for (slug, cells) in HEADER_ONLY_PAGE_CELLS {
+            for cell in cells.iter().filter(|_| *slug == sample.slug) {
+                assert!(
+                    oracle_cells.remove(*cell).is_some(),
+                    "{slug}: the oracle prints no {cell}"
+                );
+            }
         }
         let expected_cells = with_native_departures(
             &sample.sample,

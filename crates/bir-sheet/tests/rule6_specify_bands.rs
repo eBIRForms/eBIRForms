@@ -244,9 +244,11 @@ fn native_generated_boxes(
         .collect()
 }
 
-/// The page's rectangles are the oracle's. A peso sign's strike is the one
-/// exception: the sheet places it on its P as the P prints
-/// (`ops::place_peso_strikes`), so only its left edge and width differ.
+/// The page's rectangles are the oracle's, with two exceptions. The sheet
+/// places a peso sign's strike on its P as the P prints
+/// (`ops::place_peso_strikes`), so only its left edge and width differ. And it
+/// closes a frame as thick as its sides (`page_shape::close_frames`), so its
+/// thin closing line and the lower ends of its sides differ.
 fn assert_rects_match_oracle(
     native: &[(i64, i64, i64, i64, String)],
     oracle: &[(i64, i64, i64, i64, String)],
@@ -264,17 +266,29 @@ fn assert_rects_match_oracle(
     let by_row = |rect: &(i64, i64, i64, i64, String)| (rect.1, rect.0);
     only_native.sort_by_key(by_row);
     only_oracle.sort_by_key(by_row);
-    let strikes = only_native.len() == only_oracle.len()
-        && only_native.iter().zip(&only_oracle).all(|(placed, drawn)| {
-            placed.1 == drawn.1
-                && placed.3 == drawn.3
-                && placed.4 == drawn.4
-                && placed.3 <= 100
-                && placed.2.max(drawn.2) <= 1200
-                && (placed.0 - drawn.0).abs() <= 700
+    type Rect = (i64, i64, i64, i64, String);
+    let strike = |placed: &Rect, drawn: &Rect| {
+        placed.1 == drawn.1
+            && placed.3 == drawn.3
+            && placed.3 <= 100
+            && placed.2.max(drawn.2) <= 1200
+            && (placed.0 - drawn.0).abs() <= 700
+    };
+    let closing = |thick: &Rect, thin: &Rect| {
+        let line = thick.2 > 25_000 && thin.3 < thick.3 && thick.3 == 144;
+        let side = thick.2 == 144 && thick.1 == thin.1 && thick.3 > thin.3;
+        thick.0 == thin.0
+            && thick.2 == thin.2
+            && (line || side)
+            && (thin.1 - thick.1).abs() <= 100
+            && (thick.1 + thick.3 - thin.1 - thin.3).abs() <= 150
+    };
+    let named = only_native.len() == only_oracle.len()
+        && only_native.iter().zip(&only_oracle).all(|(native, drawn)| {
+            native.4 == drawn.4 && (strike(native, drawn) || closing(native, drawn))
         });
     assert!(
-        strikes,
+        named,
         "page rectangle geometry: only native {only_native:?}, only the oracle {only_oracle:?}"
     );
 }
