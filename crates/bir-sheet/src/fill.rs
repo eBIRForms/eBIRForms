@@ -2787,6 +2787,13 @@ impl<'a> FillPass<'a> {
         }
     }
 
+    /// The key of the printed cell that an added row's cell copies.
+    fn copied_cell_key(&self, cell_id: &str) -> Option<String> {
+        let (source, _) = cell_id.rsplit_once('+')?;
+        let key = &self.cell(source)?.cell.writer_key;
+        (!key.is_empty()).then(|| key.clone())
+    }
+
     fn fill_plain_cell(
         &mut self,
         key: &str,
@@ -2802,6 +2809,12 @@ impl<'a> FillPass<'a> {
         let Some(input) = cell.inputs.first().cloned() else {
             return;
         };
+        // What the value is (an amount, a count, a rate) follows its column:
+        // an added row's is that of the row it was added under, whatever its
+        // own key is named.
+        let own_key = key;
+        let column_key = self.copied_cell_key(cell_id);
+        let key = column_key.as_deref().unwrap_or(key);
         let is_rate = via_cell && is_rate_cell(key, caption);
         let is_pct_rate = is_rate && is_percentage_rate_cell(key, caption);
         // A market value typed without separators prints like the amounts
@@ -2869,7 +2882,7 @@ impl<'a> FillPass<'a> {
                 self.fit_plain_text(peso_width, 12.0, &fitting_input, &peso_text, false, true);
             if let Some(fit) = &peso_fit {
                 self.record_fit(
-                    key,
+                    own_key,
                     cell_id,
                     print,
                     print,
@@ -2957,7 +2970,7 @@ impl<'a> FillPass<'a> {
             self.row_amounts.insert(
                 cell_id.to_string(),
                 RowAmount {
-                    key: key.to_string(),
+                    key: own_key.to_string(),
                     print: typed.to_string(),
                     caption: caption.map(str::to_string),
                     right: right_align_numeric,
@@ -2999,7 +3012,7 @@ impl<'a> FillPass<'a> {
                 self.shortened.insert(
                     cell_id.to_string(),
                     ShortenedText {
-                        key: key.to_string(),
+                        key: own_key.to_string(),
                         text: display.to_string(),
                         caption: caption.map(str::to_string),
                         input: fit_input.clone(),
@@ -3019,7 +3032,7 @@ impl<'a> FillPass<'a> {
                 crate::continuation::TruncationKind::Shrunk
             };
             self.record_fit(
-                key,
+                own_key,
                 cell_id,
                 display,
                 &fit.text,
