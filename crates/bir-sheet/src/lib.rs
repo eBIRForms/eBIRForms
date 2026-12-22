@@ -45,6 +45,7 @@ pub use continuation::*;
 pub use error::SheetDataError;
 pub use fill::fill as fill_sheet;
 pub use flow::*;
+pub use grow::overflow_page_labels;
 pub use model::*;
 pub use ops::*;
 pub use print_keys::*;

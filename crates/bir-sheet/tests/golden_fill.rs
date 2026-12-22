@@ -1123,7 +1123,7 @@ const TYPED_AMOUNT_CELLS: &[(&str, bool, &[&str])] = &[
         true,
         &[
             "p2c179", "p2c180", "p2c184", "p2c185", "p2c189", "p2c190", "p2c194", "p2c195",
-            "p2c199", "p2c200",
+            "p2c199", "p2c200", "p2c204", "p2c205", "p2c209", "p2c210",
         ],
     ),
     (
@@ -1343,6 +1343,145 @@ fn diff_cells(
     out
 }
 
+/// Keys a grown sample fills that no cell prints under that key: the sheet,
+/// the key with its numbers left open, and what prints the value instead (or
+/// why it is no value of the paper).
+const GROWN_UNPRINTED: &[(&str, &str, &str)] = &[
+    ("1600-pt-2018", "AtcCode{n}", "a tick of the ATC popup"),
+    ("1600-vt-2018", "AtcCode{n}", "a tick of the ATC popup"),
+    ("1600wp-2010", "AtcCd{n}", "a tick of the ATC popup"),
+    ("1600wp-2010", "SchedIIAtcCde{n}", "a tick of the ATC popup"),
+    ("1601eq-2019", "AtcCode{n}", "a tick of the ATC popup"),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}ISched{n}c_{n}_{n}REG",
+        "derived:amount_sched1_4_{n}c",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}ISched{n}d_{n}_{n}CIFR",
+        "derived:amount_sched1_4_{n}d",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}ISched{n}e_{n}_{n}TW",
+        "derived:amount_sched1_4_{n}e",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}PartVIEmployerBranchCode",
+        "the derived employer TIN",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}PartVIEmployerTIN{n}",
+        "the derived employer TIN",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}_{n}PartVIEmployerBranchCode",
+        "derived:employer4_{n}_tin",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}I{n}_{n}PartVIEmployerTIN{n}",
+        "derived:employer4_{n}_tin",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}Pt{n}I{n}SubtotalC",
+        "the popup's subtotal: row 4's own amount",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}Pt{n}I{n}SubtotalD",
+        "the popup's subtotal: row 4's own amount",
+    ),
+    (
+        "1700-2018",
+        "frm{n}:txtPg{n}Pt{n}I{n}SubtotalE",
+        "the popup's subtotal: row 4's own amount",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtCtrmodalPartIVA",
+        "how many rows the popup holds",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtCtrmodalPartIVB",
+        "how many rows the popup holds",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtDisabledInputs",
+        "the state of the page",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtEnabledLinks",
+        "the state of the page",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVA_C{n}",
+        "the popup's subtotal: item 42's own amount",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVA_{n}C{n}",
+        "derived:amount:txtmodalPartIVA_{n}C{n}",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVB_C{n}",
+        "the popup's subtotal: item 51's own amount",
+    ),
+    (
+        "1701a-2018",
+        "frm{n}A:txtmodalPartIVB_{n}C{n}",
+        "derived:amount:txtmodalPartIVB_{n}C{n}",
+    ),
+    (
+        "2000-ot-2018",
+        "frm{n}OT:txtTransactionDate",
+        "the date's own parts",
+    ),
+    (
+        "2200s-2018",
+        "frm{n}S:sched{n}Chk{n}",
+        "the box that marks a row for removal",
+    ),
+    ("2550q-2024", "dateFiled", "when the return was filed"),
+    (
+        "2552-2018",
+        "Pg{n}Pt{n}Sch{n}PopLength",
+        "how many rows the popup holds",
+    ),
+    (
+        "2552-2018",
+        "Pg{n}Pt{n}Sch{n}SubTotal",
+        "the popup's subtotal: row 5's own tax due",
+    ),
+];
+
+/// `key` with each of its numbers left open: `txtAtcCd6` is `txtAtcCd{n}`.
+fn with_row_open(key: &str) -> String {
+    let mut open = String::new();
+    let mut in_number = false;
+    for c in key.chars() {
+        if c.is_ascii_digit() {
+            if !in_number {
+                open.push_str("{n}");
+            }
+        } else {
+            open.push(c);
+        }
+        in_number = c.is_ascii_digit();
+    }
+    open
+}
+
 #[test]
 fn sheet_fill_matches_html_oracle_goldens() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
@@ -1355,6 +1494,8 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_typed_amounts = BTreeSet::new();
     let mut matched_row_sizes = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
+    let mut matched_unprinted = BTreeSet::new();
+    let mut unnamed_unprinted = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1432,11 +1573,26 @@ fn sheet_fill_matches_html_oracle_goldens() {
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
         // A grown sample prints its added rows' keys, which the oracle left
         // to its extra sheet: it leaves no key unprinted that the oracle
-        // printed.
+        // printed, and one the oracle left out as well is no reason to: each
+        // is named in GROWN_UNPRINTED with what prints its value.
         let coverage_diff = if grown {
-            !unprinted
+            let unnamed: Vec<&String> = unprinted
                 .iter()
-                .all(|key| expected.unprinted_keys.contains(key))
+                .filter(|key| {
+                    let row_left_open = with_row_open(key);
+                    let named = GROWN_UNPRINTED.iter().find(|(slug, template, _)| {
+                        *slug == sample.slug && *template == row_left_open
+                    });
+                    if let Some((slug, template, _)) = named {
+                        matched_unprinted.insert((*slug, *template));
+                    }
+                    named.is_none()
+                })
+                .collect();
+            for key in &unnamed {
+                unnamed_unprinted.insert(format!("{} {}", sample.slug, with_row_open(key)));
+            }
+            !unnamed.is_empty()
         } else {
             unprinted != expected.unprinted_keys
         };
@@ -1479,6 +1635,23 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_departures.is_empty(),
         "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
+    );
+    assert!(
+        unnamed_unprinted.is_empty(),
+        "keys of grown samples print nowhere:\n{}",
+        unnamed_unprinted
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let stale_unprinted: Vec<_> = GROWN_UNPRINTED
+        .iter()
+        .filter(|(slug, template, _)| !matched_unprinted.contains(&(*slug, *template)))
+        .collect();
+    assert!(
+        stale_unprinted.is_empty(),
+        "stale GROWN_UNPRINTED entries matched no sample: {stale_unprinted:?}"
     );
     let unmatched_typed_amounts: Vec<_> = TYPED_AMOUNT_CELLS
         .iter()

@@ -329,7 +329,7 @@ fn continuation_pages_keep_the_forms_frames() {
     }
     assert_eq!(
         (samples, continuation_pages),
-        (25, 27),
+        (29, 35),
         "samples and continuation pages checked"
     );
     assert!(

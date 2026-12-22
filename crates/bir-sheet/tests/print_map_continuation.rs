@@ -36,11 +36,12 @@ fn v2_print_map_fixtures_drive_continuation_counts_and_contents() {
         ("1701A-122025-joint-more", 1, 0),
         ("1701A-122025-more", 1, 0),
         ("1702EX-122025-popups", 0, 2),
+        ("1702MX-1225-sched6", 0, 1),
+        ("1702RT-122025-more", 1, 2),
         ("1707-07152025", 1, 1),
         ("1707-08292025", 1, 1),
         ("1707A-12312023", 0, 2),
         ("1707A-12312024", 0, 1),
-        ("1800-03112025", 2, 0),
         ("1801-09152025", 2, 0),
         ("1801-09162025", 6, 0),
         ("2000-062025", 2, 0),
@@ -50,8 +51,10 @@ fn v2_print_map_fixtures_drive_continuation_counts_and_contents() {
         ("2200M-03142025", 0, 1),
         ("2200P-03132025", 0, 1),
         ("2200S-06292025", 0, 1),
+        ("2550Q-122025Q1-schedules", 3, 0),
     ];
 
+    let (mut miscounted, mut missing) = (Vec::new(), Vec::new());
     for sample in v2_samples {
         let data = embedded_sheet(sample.slug).expect("embedded sheet");
         let report = detect_overflow(&data, &sample.fields)
@@ -71,22 +74,13 @@ fn v2_print_map_fixtures_drive_continuation_counts_and_contents() {
             first_page.width,
             first_page.height,
         );
-        if let Some((_, expected_band, expected_plain)) = expected_pages
+        let expected = expected_pages
             .iter()
             .find(|(name, _, _)| *name == sample.sample)
-        {
-            assert_eq!(
-                (output.strips.len(), plain.len()),
-                (*expected_band, *expected_plain),
-                "{} continuation page count",
-                sample.sample
-            );
-        } else {
-            assert!(
-                output.strips.is_empty() && plain.is_empty(),
-                "{} unexpectedly produced continuation pages",
-                sample.sample
-            );
+            .map_or((0, 0), |(_, band, plain)| (*band, *plain));
+        let pages = (output.strips.len(), plain.len());
+        if pages != expected {
+            miscounted.push(format!("{}: {pages:?}, not {expected:?}", sample.sample));
         }
 
         let mut strips = output.strips;
@@ -130,12 +124,17 @@ fn v2_print_map_fixtures_drive_continuation_counts_and_contents() {
                             && value.split_once('.').is_some_and(|(whole, _)| {
                                 corpus_no_commas.contains(&whole.replace(',', ""))
                             }))
-                        || prints_number(&corpus, value);
-                    assert!(
-                        present,
-                        "{} missing schedule value {value:?} from row {}",
-                        sample.sample, row.row_number
-                    );
+                        || prints_number(&corpus, value)
+                        // Shortened in its box, and listed whole.
+                        || output.truncated_entries.iter().any(|entry| {
+                            entry.original_text == value && entry.prints_on_additional_sheet()
+                        });
+                    if !present {
+                        missing.push(format!(
+                            "{} {}: {value:?} from row {}",
+                            sample.sample, schedule.heading, row.row_number
+                        ));
+                    }
                 }
             }
         }
@@ -147,6 +146,12 @@ fn v2_print_map_fixtures_drive_continuation_counts_and_contents() {
                 .unwrap_or_else(|error| panic!("{} flow strips validate: {error}", sample.sample));
         }
     }
+    assert!(
+        miscounted.is_empty() && missing.is_empty(),
+        "continuation page counts (band, plain):\n{}\nvalues left out:\n{}",
+        miscounted.join("\n"),
+        missing.join("\n")
+    );
 }
 
 /// Whether `corpus` prints the number `value` holds, in any of the sheet's
@@ -436,11 +441,45 @@ fn cells_for_key(strips: &[FlowStrip], key: &str) -> Vec<String> {
     cells.into_iter().map(|(_, text)| text).collect()
 }
 
+/// The texts the filled form prints in its added rows and under its pages,
+/// left to right, one line each: comb characters joined to their cell's text.
+fn added_lines(filled: &bir_sheet::FilledSheet) -> Vec<Vec<String>> {
+    let mut lines: BTreeMap<(usize, String), Vec<(f64, String)>> = BTreeMap::new();
+    let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+    for (page, cells) in pages.map(|page| &page.cells).enumerate() {
+        for cell in cells.iter().filter(|cell| cell.cell.id.contains('+')) {
+            let text: String = cell.runs.iter().map(|run| run.text.text.as_str()).collect();
+            if !text.trim().is_empty() {
+                let line = format!("{:06.0}", cell.cell.y * 2.0);
+                lines
+                    .entry((page, line))
+                    .or_default()
+                    .push((cell.cell.x, text));
+            }
+        }
+    }
+    let mut rows: Vec<Vec<String>> = lines
+        .into_values()
+        .map(|mut cells| {
+            cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+            cells.into_iter().map(|(_, text)| text).collect()
+        })
+        .collect();
+    let strips: Vec<FlowStrip> = filled
+        .papers
+        .iter()
+        .flat_map(|paper| paper.strips.clone())
+        .collect();
+    rows.extend(continuation_rows(&strips));
+    rows
+}
+
 /// Every value a sample holds past a printed schedule's last row, in every
-/// column the sheet prints for that schedule, is printed in its own row of
-/// the continuation pages (1601EQ's Part II rows 7 and 8: ATC, tax base, tax
-/// rate and tax withheld): in the cells written for its key, or, on a plain
-/// strip, in the line that prints the most of its row's values. A zero counts
+/// column the sheet prints for that schedule, is printed: in a row added to
+/// the form, whole under its pages where the row shortens it, or in its own
+/// row of the continuation pages (1601EQ's Part II rows 7 and 8: ATC, tax
+/// base, tax rate and tax withheld): in the cells written for its key, or, on
+/// a plain strip, in the line that prints the most of its row's values. A zero counts
 /// as nothing to print only in a column the sheet itself leaves blank for zero,
 /// and a row holding only zeros is a blank row with nothing to continue.
 #[test]
@@ -487,6 +526,8 @@ fn continued_rows_print_every_printed_column() {
         continued += 1;
         let strips = strips_for_sample(&sample, &[]);
         let plain = continuation_rows(&strips);
+        let filled = bir_sheet::fill_sheet(&data, &sample.fields).expect("sample fill");
+        let added = added_lines(&filled);
         for values in rows.values() {
             let own = plain.iter().max_by_key(|row| {
                 values
@@ -501,7 +542,7 @@ fn continued_rows_print_every_printed_column() {
                 } else {
                     row_prints(&cells, value)
                 };
-                if !printed {
+                if !printed && !added.iter().any(|line| row_prints(line, value)) {
                     dropped
                         .entry(sample.sample.clone())
                         .or_default()

@@ -268,6 +268,7 @@ pub fn fill(
         &mut filled,
         truncated_entries,
         grown_headings,
+        sheet,
     )?;
     filled.validate()?;
     validate_joined_values_reached(sheet, fields, &filled, &entries)?;
@@ -398,6 +399,7 @@ fn append_continuation_strips(
     filled: &mut FilledSheet,
     fit_entries: Vec<crate::continuation::TruncatedEntry>,
     grown_headings: &BTreeSet<String>,
+    printed: &SheetData,
 ) -> Result<(), SheetDataError> {
     let mut report =
         crate::continuation::detect_overflow(data, fields).map_err(SheetDataError::Validation)?;
@@ -431,9 +433,9 @@ fn append_continuation_strips(
             fields,
             &fallback_report,
             &truncated_entries,
-            first_page.width,
-            first_page.height,
+            (first_page.width, first_page.height),
             &page_sides,
+            printed,
         )
         .map_err(SheetDataError::Validation)?,
     );

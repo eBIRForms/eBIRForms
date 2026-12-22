@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::added_rows::{AddedRows, added_rows_on_sheet};
 use crate::continuation::{POPUP_SCHEDULES, PopupScheduleDef, discover_schedules};
+use crate::grow::AddedKey;
 use crate::model::{FilledSheet, FlowStripKind, RuleData, SheetData};
 
 /// How a value prints: as written, or as its digits (an amount, a date, a
@@ -57,6 +58,16 @@ fn date_value(schedule: usize, row: usize, column: usize, month_only: bool) -> S
         format!("{:02}/{year}", k % 12 + 1)
     } else {
         format!("{month:02}/{day:02}/{year}")
+    }
+}
+
+/// A text unique to its schedule, row and column, as long in a row past the
+/// hundredth as in the others.
+fn text_value(prefix: &str, schedule: usize, row: usize, column: usize) -> String {
+    if row < 100 {
+        format!("{prefix}{schedule}R{row:02}C{column}")
+    } else {
+        format!("{prefix}{schedule}{row}C{column}")
     }
 }
 
@@ -121,11 +132,13 @@ fn added_fields(
         .collect();
     let mut fields = BTreeMap::new();
     let mut added = Vec::new();
+    let captioned: BTreeSet<String> = crate::grow::captioned_tables(data)
+        .into_iter()
+        .map(|table| table.heading)
+        .collect();
     for (index, spec) in discover_schedules(&parsed).iter().enumerate() {
-        if popups
-            .iter()
-            .any(|popup| popup.heading.eq_ignore_ascii_case(&spec.heading))
-        {
+        // The registry's and the mapped tables follow below.
+        if !captioned.contains(&spec.heading) {
             continue;
         }
         let first = spec.columns.iter().map(|c| c.start_idx).min().unwrap_or(1);
@@ -146,11 +159,33 @@ fn added_fields(
                 } else if heading.contains("date") || heading.contains("month") {
                     date_value(index, row, column_index, false)
                 } else {
-                    format!("S{index}R{row:02}C{column_index}")
+                    text_value("S", index, row, column_index)
                 };
                 let key = format!("{}{raw}", column.stem);
                 fields.insert(key.clone(), value.clone());
-                if raw > last && column.stem != crate::continuation::SPLIT_RATE_STEM {
+                if raw <= last {
+                    continue;
+                }
+                if column.stem == crate::continuation::SPLIT_RATE_STEM {
+                    // The print map splits the rate over its two cells.
+                    for (part, digits) in
+                        [("whole", (70 + row).to_string()), ("tenths", "5".into())]
+                    {
+                        let anchor = format!("derived:rate{last}_{part}");
+                        let key = format!("derived:rate{raw}_{part}");
+                        fields.insert(key.clone(), digits.clone());
+                        added.push(AddedValue {
+                            schedule: spec.heading.clone(),
+                            key,
+                            kind: Kind::Digits,
+                            row: raw - last,
+                            column: 100 + column_index * 2 + usize::from(part == "tenths"),
+                            value: digits,
+                            column_cells: cells_of(data, &keys, &BTreeSet::from([anchor])),
+                            anchor_value: None,
+                        });
+                    }
+                } else {
                     let printed = (column.start_idx..=column.end_idx)
                         .map(|idx| format!("{}{idx}", column.stem))
                         .collect();
@@ -197,7 +232,7 @@ fn added_fields(
                 } else if heading.contains("date") || heading.contains("month") {
                     date_value(index + 10, n, column_index, false)
                 } else {
-                    format!("P{index}R{n:02}C{column_index}")
+                    text_value("P", index, n, column_index)
                 };
                 let key = column.key_template.replace("{n}", &n.to_string());
                 // A column two parts of one table share (2200-P's tax code)
@@ -269,7 +304,89 @@ fn added_fields(
             }
         }
     }
+    // The cells no caption or registry entry names: every other keyed cell of
+    // an anchor row, and the tables the form numbers as its items.
+    for (table, (heading, first, rows, columns)) in
+        unnamed_columns(data, extra).into_iter().enumerate()
+    {
+        for (column, (anchor, key)) in columns.iter().enumerate() {
+            for n in first..first + rows {
+                let key = key.key(n);
+                if fields.contains_key(&key) {
+                    continue;
+                }
+                let value = unnamed_value(&key, table, n, column);
+                fields.insert(key.clone(), value.clone());
+                added.push(AddedValue {
+                    schedule: heading.clone(),
+                    key,
+                    kind: Kind::Digits,
+                    row: n,
+                    column: 200 + column,
+                    value,
+                    column_cells: cells_of(data, &keys, &BTreeSet::from([anchor.clone()])),
+                    anchor_value: None,
+                });
+            }
+        }
+    }
     (fields, added)
+}
+
+type UnnamedColumns = Vec<(String, usize, usize, Vec<(String, AddedKey)>)>;
+
+/// Each growing table's columns that neither a caption nor the registry
+/// names: its heading, its first added row, how many it adds, and each
+/// anchor cell with its added rows' keys.
+fn unnamed_columns(data: &SheetData, extra: usize) -> UnnamedColumns {
+    let slug = data.slug.as_str();
+    let captioned = crate::grow::captioned_tables(data)
+        .into_iter()
+        .map(|table| (table.heading, 1, extra, table.columns));
+    let items = crate::grow::ITEM_TABLES
+        .iter()
+        .filter(|table| table.slug == slug)
+        .map(|table| (table.heading.to_string(), 1, extra, table.columns()));
+    let popups = added_rows_on_sheet(slug)
+        .filter(|rows| {
+            !POPUP_SCHEDULES
+                .iter()
+                .any(|entry| entry.slug == slug && entry.heading == rows.heading)
+        })
+        .map(|rows| {
+            let columns = rows
+                .print_cells
+                .iter()
+                .map(|(anchor, template)| (anchor.to_string(), AddedKey::new(*template, 0)))
+                .collect();
+            (
+                rows.heading.to_string(),
+                1,
+                extra + usize::from(rows.seeded),
+                columns,
+            )
+        });
+    captioned.chain(items).chain(popups).collect()
+}
+
+/// A value of the kind an added row's key holds, short enough for its cell.
+fn unnamed_value(key: &str, table: usize, n: usize, column: usize) -> String {
+    let name = key.to_ascii_lowercase();
+    if name.ends_with("_whole") {
+        (10 + n % 80).to_string()
+    } else if name.ends_with("_tenths") {
+        (n % 10).to_string()
+    } else if name.contains("rate") {
+        format!("{}.5", 1 + n % 9)
+    } else if name.contains("period") {
+        format!("01/{:02}/26-03/{:02}/26", n % 28 + 1, n % 28 + 1)
+    } else if name.contains("date") {
+        date_value(table, n, column, false)
+    } else if name.contains("seq") || name.contains("atc") {
+        n.to_string()
+    } else {
+        format!("{}.00", 10_000 + table * 1000 + n * 13 + column)
+    }
 }
 
 /// Whether a cell prints `value`: in one run, or one character per slot of
@@ -478,6 +595,12 @@ fn grow_failures(
     }
     let grown =
         crate::grow::grow_sheet(data, &fields).map_or_else(|| data.clone(), |grown| grown.data);
+    failures.extend(
+        anchor_row_gaps(data, &grown)
+            .into_iter()
+            .chain(cut_failures(data, &grown))
+            .map(|gap| format!("{slug} +{extra}: {gap}")),
+    );
     let cells_by_key = key_cells(&grown);
     let mut last: BTreeMap<(String, usize), (usize, usize, f64)> = BTreeMap::new();
     for value in &added {
@@ -564,6 +687,277 @@ fn grow_failures(
     (added.len(), failures)
 }
 
+/// A copied cell's source, slice and added row (`{id}+{slice}-{n}`); none for
+/// a cell of the form's own and for a total line's (row 0).
+fn copied_from(id: &str) -> Option<(&str, &str, usize)> {
+    let (source, copy) = id.rsplit_once('+')?;
+    let (slice, n) = copy.split_once('-')?;
+    let n = n.parse().ok().filter(|n| *n > 0)?;
+    Some((source, slice, n))
+}
+
+/// The number of a table's row: `4`, `4.1`, `42.12`, `i.2`.
+fn is_row_number(text: &str) -> bool {
+    let text = text.trim();
+    let (head, tail) = text.split_once('.').unwrap_or((text, "0"));
+    let short = |part: &str| (1..=3).contains(&part.len());
+    short(head)
+        && short(tail)
+        && tail.bytes().all(|byte| byte.is_ascii_digit())
+        && (head.bytes().all(|byte| byte.is_ascii_digit()) || head == "i")
+}
+
+/// Every added row's number that runs into a value of its row, or past the
+/// cell it stands in.
+fn numbers_on_values(grown: &SheetData) -> Vec<String> {
+    let mut faults = Vec::new();
+    for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
+        for text in &page.captions {
+            if copied_from(&text.id).is_none() || !is_row_number(&text.text) {
+                continue;
+            }
+            let left = text.x + text.transform[4];
+            let right = left
+                + crate::continuation::arimo_width_pt_weight(&text.text, text.size, text.weight)
+                    * text.transform[0];
+            let middle =
+                text.y * text.transform[3] + text.transform[5] + text.line_height.max(text.h) / 2.0;
+            for cell in &page.cells {
+                if middle < cell.y || middle > cell.y + cell.h || cell.x + cell.w <= left {
+                    continue;
+                }
+                let value = if cell.comb_slots.is_empty() {
+                    cell.inputs
+                        .iter()
+                        .filter(|input| input.style.align == crate::TextAlign::Left)
+                        .map(|input| cell.x + input.inset[3])
+                        .reduce(f64::min)
+                } else {
+                    Some(cell.x)
+                };
+                if value.is_some_and(|value| value < right - 0.05) {
+                    faults.push(format!(
+                        "number {:?} runs {:.1} pt into the value of {}",
+                        text.text,
+                        right - value.unwrap_or(right),
+                        cell.id
+                    ));
+                }
+            }
+        }
+    }
+    faults
+}
+
+/// Every cell of a table's anchor row that prints a value has a copy in each
+/// added row, which prints a value of that row's own. No column is excused.
+/// Nor is the row's number: an added row has one of its own.
+fn anchor_row_gaps(data: &SheetData, grown: &SheetData) -> Vec<String> {
+    let mut gaps = numbers_on_values(grown);
+    let own = every_cell_key(data);
+    let captions: BTreeMap<&str, &str> = grown
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.captions)
+        .map(|text| (text.id.as_str(), text.text.trim()))
+        .collect();
+    let keys = every_cell_key(grown);
+    let homes = home_pages(data);
+    // Each slice's rows: what each added row copies. Slices are numbered
+    // page by page.
+    let mut slices: BTreeMap<(usize, String), BTreeMap<usize, BTreeMap<String, String>>> =
+        BTreeMap::new();
+    for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
+        for id in page.cells.iter().flat_map(own_ids) {
+            if let Some((source, slice, n)) = copied_from(id) {
+                slices
+                    .entry((homes[source], slice.to_string()))
+                    .or_default()
+                    .entry(n)
+                    .or_default()
+                    .insert(source.to_string(), id.to_string());
+            }
+        }
+    }
+    for ((_, slice), rows) in &slices {
+        let sources: BTreeSet<&String> = rows.values().flat_map(BTreeMap::keys).collect();
+        // The anchor row as the form prints it: every cell in the band of
+        // those the added rows copy.
+        let mut anchors: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut numbers: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for page in data.papers.iter().flat_map(|paper| &paper.pages) {
+            let copied: Vec<_> = page
+                .cells
+                .iter()
+                .filter(|cell| sources.contains(&cell.id))
+                .collect();
+            for cell in &page.cells {
+                let middle = cell.y + cell.h / 2.0;
+                if copied
+                    .iter()
+                    .any(|row| middle > row.y && middle < row.y + row.h)
+                {
+                    anchors
+                        .extend(own_ids(cell).filter_map(|id| Some((id, own.get(id)?.as_str()))));
+                }
+            }
+            numbers.extend(
+                page.captions
+                    .iter()
+                    .filter(|text| is_row_number(&text.text))
+                    .filter(|text| {
+                        let middle = text.y * text.transform[3]
+                            + text.transform[5]
+                            + text.line_height.max(text.h) / 2.0;
+                        copied
+                            .iter()
+                            .any(|row| middle > row.y && middle < row.y + row.h)
+                    })
+                    .map(|text| (text.id.as_str(), text.text.trim())),
+            );
+        }
+        if anchors.is_empty() {
+            gaps.push(format!("slice {slice} copies a row that prints no value"));
+        }
+        // One key over several cells of a row (a comb, a split amount) is
+        // one value; over two rows it is a value printed twice.
+        let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+        // The number each row prints, by the caption it copies.
+        let mut counted: BTreeSet<(&str, &str)> = BTreeSet::new();
+        for (n, copies) in rows {
+            for (id, number) in &numbers {
+                match captions.get(format!("{id}+{slice}-{n}").as_str()) {
+                    None => gaps.push(format!("added row {n} has no number under {number} ({id})")),
+                    Some(own) => {
+                        if (own == number && *n == 1) || !counted.insert((id, own)) {
+                            gaps.push(format!("added row {n} is numbered {own} again ({id})"));
+                        }
+                    }
+                }
+            }
+            for (id, anchor) in &anchors {
+                match copies.get(*id).and_then(|copy| keys.get(copy)) {
+                    None => gaps.push(format!("added row {n} leaves {anchor} ({id}) blank")),
+                    Some(key) if key == anchor => {
+                        gaps.push(format!("added row {n} repeats the anchor row's {anchor}"));
+                    }
+                    Some(key) => {
+                        if seen.insert(key, *n).is_some_and(|row| row != *n) {
+                            gaps.push(format!("{key} is in two added rows"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    gaps
+}
+
+/// A cell's id and those of its tick boxes.
+fn own_ids(cell: &crate::model::CellData) -> impl Iterator<Item = &str> {
+    std::iter::once(cell.id.as_str()).chain(cell.inputs.iter().map(|input| input.id.as_str()))
+}
+
+/// The form page each cell stands on, counted through its papers.
+fn home_pages(data: &SheetData) -> BTreeMap<&str, usize> {
+    data.papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .enumerate()
+        .flat_map(|(index, page)| {
+            page.cells
+                .iter()
+                .flat_map(own_ids)
+                .map(move |id| (id, index))
+        })
+        .collect()
+}
+
+/// The print key of every keyed cell, whatever joins it: its text, an
+/// amount's pesos and centavos, a date's parts, a tick box.
+fn every_cell_key(data: &SheetData) -> BTreeMap<String, String> {
+    let mut keys: BTreeMap<String, String> = key_cells(data)
+        .into_iter()
+        .flat_map(|(key, ids)| ids.into_iter().map(move |id| (id, key.clone())))
+        .collect();
+    keys.extend(cell_keys(data));
+    keys
+}
+
+/// How far the line closing a cut table runs under the page's last row.
+const CLOSING_LINE: f64 = 2.0;
+
+/// Where a page is cut between two added rows: no row is parted, nothing
+/// runs under the page's end, and the page keeps every row that fits.
+fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
+    let mut failures = Vec::new();
+    let homes = home_pages(data);
+    let limit = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .map(bottom_of)
+        .fold(0.0, f64::max);
+    for (paper_index, paper) in grown.papers.iter().enumerate() {
+        let mut row_pages: BTreeMap<(usize, &str, usize), BTreeSet<usize>> = BTreeMap::new();
+        for (index, page) in paper.pages.iter().enumerate() {
+            for cell in &page.cells {
+                if let Some((source, slice, n)) = copied_from(&cell.id) {
+                    row_pages
+                        .entry((homes[source], slice, n))
+                        .or_default()
+                        .insert(index);
+                }
+            }
+            let bottom = bottom_of(page);
+            let grew = page.cells.iter().any(|cell| cell.id.contains('+'));
+            // The line closing the table at a cut stands under its last row.
+            if grew && bottom > limit + CLOSING_LINE {
+                failures.push(format!(
+                    "paper {paper_index} page {} runs to {bottom:.1}, past {limit:.1}",
+                    index + 1
+                ));
+            }
+        }
+        for ((home, slice, n), pages) in &row_pages {
+            if pages.len() > 1 {
+                failures.push(format!(
+                    "added row {n} of slice {slice} is on {} pages",
+                    pages.len()
+                ));
+            }
+            // The row that opens a page would not have fitted on the one
+            // before, where the row above it is.
+            let (Some(&page), Some(above)) =
+                (pages.first(), row_pages.get(&(*home, *slice, n - 1)))
+            else {
+                continue;
+            };
+            if above.contains(&page) || !above.contains(&(page.wrapping_sub(1))) {
+                continue;
+            }
+            let height = paper.pages[page]
+                .cells
+                .iter()
+                .filter(|cell| {
+                    copied_from(&cell.id).is_some_and(|(source, s, row)| {
+                        homes[source] == *home && s == *slice && row == *n
+                    })
+                })
+                .map(|cell| cell.h)
+                .fold(0.0, f64::max);
+            let free = limit - bottom_of(&paper.pages[page - 1]);
+            if free > height + 1.0 {
+                failures.push(format!(
+                    "paper {paper_index} page {page} keeps {free:.1} free, added row {n} of slice {slice} is {height:.1} tall"
+                ));
+            }
+        }
+    }
+    failures
+}
+
 /// The keys of the added rows the fields fill.
 fn added_keys(fields: &BTreeMap<String, String>, added: &[AddedValue]) -> BTreeSet<String> {
     let values: BTreeSet<&str> = added.iter().map(|value| value.value.as_str()).collect();
@@ -635,6 +1029,16 @@ fn guide_failures(
     failures
 }
 
+/// The most rows the app adds to a form's table, where that is over forty.
+fn most_added(slug: &str) -> Option<usize> {
+    match slug {
+        "2000-dst-2018" | "2000-ot-2018" => Some(50),
+        "1700-2018" | "1702ex-2018" | "2552-2018" => Some(100),
+        _ if slug.starts_with("2200m") || slug.starts_with("2200p") => Some(200),
+        _ => None,
+    }
+}
+
 #[test]
 fn every_added_row_prints_inside_its_table() {
     let mut failures = Vec::new();
@@ -643,7 +1047,11 @@ fn every_added_row_prints_inside_its_table() {
     let mut sheets = BTreeSet::new();
     for slug in crate::embedded_slugs() {
         let data = crate::embedded_sheet(slug).expect("embedded sheet");
-        for extra in [1, 3, 40] {
+        let (fields, _) = added_fields(&data, 1, &mut BTreeSet::new());
+        if let Some(grown) = crate::grow::grow_sheet(&data, &fields) {
+            eprintln!("{slug} grows: {:?}", grown.headings);
+        }
+        for extra in [1, 3, 10, 15, 27, 40].into_iter().chain(most_added(slug)) {
             let (values, found) = grow_failures(&data, extra, &mut waiting);
             if values > 0 {
                 sheets.insert(slug);
@@ -826,6 +1234,215 @@ fn overflow_pages_are_lettered_after_their_source_page() {
     assert!(overflow_page_label("BIR Form 2550M (ENCS)   Page 2-A"));
 }
 
+/// The labels asked for before printing are those the filled form prints: on
+/// every sample, and on all sheets with no, a few and many rows added.
+#[test]
+fn the_page_labels_asked_for_are_those_the_filled_form_prints() {
+    let mut cases: Vec<(String, &str, BTreeMap<String, String>)> =
+        bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .map(|sample| (sample.sample.clone(), sample.slug, sample.fields))
+            .collect();
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("sheet");
+        for extra in [0, 1, 10, 40] {
+            let (fields, _) = added_fields(&sheet, extra, &mut BTreeSet::new());
+            cases.push((format!("{slug} +{extra}"), slug, fields));
+        }
+    }
+    let (mut lettered, mut none) = (BTreeSet::new(), 0usize);
+    for (name, slug, fields) in &cases {
+        let sheet = crate::embedded_sheet(slug).expect("sheet");
+        let filled = crate::fill_sheet(&sheet, fields).expect("fill");
+        // The whole label, wherever in its caption it stands; a page names
+        // itself once.
+        let printed: Vec<String> = filled
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .filter_map(|page| {
+                page.captions
+                    .iter()
+                    .find(|caption| overflow_page_label(&caption.text))
+                    .map(|caption| {
+                        let words: Vec<&str> = caption.text.split_whitespace().collect();
+                        let number = words
+                            .iter()
+                            .position(|word| *word == "Page")
+                            .and_then(|at| words.get(at + 1))
+                            .expect("a page number");
+                        format!("Page {number}")
+                    })
+            })
+            .collect();
+        let asked = crate::overflow_page_labels(slug, fields).expect("labels");
+        assert_eq!(asked, printed, "{name}");
+        if asked.is_empty() {
+            none += 1;
+        } else {
+            lettered.insert(*slug);
+        }
+    }
+    assert!(lettered.len() > 20, "lettered pages on {lettered:?}");
+    assert!(none > 44, "{none} forms keep to their own pages");
+}
+
+/// Gives every box the lettered pages of a grown sheet repeat a value.
+fn fill_header(sheet: &SheetData, fields: &mut BTreeMap<String, String>) {
+    let Some(grown) = crate::grow::grow_sheet(sheet, fields) else {
+        return;
+    };
+    let cells = || {
+        grown
+            .data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+    };
+    let repeated: BTreeSet<&str> = cells()
+        .filter_map(|cell| Some(cell.id.split_once('@')?.0))
+        .collect();
+    let holds = |ids: &[String]| ids.iter().any(|id| repeated.contains(id.as_str()));
+    let writer = &sheet.writer_cells;
+    let mut values: Vec<(&str, &str)> = Vec::new();
+    values.extend(
+        writer
+            .date_joins
+            .iter()
+            .filter(|join| repeated.contains(join.mm_html_id.as_str()))
+            .map(|join| (join.writer_key.as_str(), "06/15/2025")),
+    );
+    values.extend(
+        writer
+            .joins
+            .iter()
+            .filter(|join| holds(&join.html_ids))
+            .map(|join| (join.writer_key.as_str(), "123456789")),
+    );
+    for cell in cells().filter(|cell| repeated.contains(cell.id.as_str())) {
+        values.extend(cell.inputs.iter().map(|input| (input.name.as_str(), "123")));
+    }
+    for (key, value) in values {
+        fields
+            .entry(key.to_string())
+            .or_insert_with(|| value.to_string());
+    }
+}
+
+/// The cells of a sheet a value prints in.
+fn value_cells(sheet: &SheetData) -> BTreeSet<&str> {
+    let writer = &sheet.writer_cells;
+    let joined = writer
+        .joins
+        .iter()
+        .map(|join| &join.html_ids)
+        .chain(writer.xbox_joins.iter().map(|join| &join.html_ids))
+        .flatten()
+        .chain(writer.date_joins.iter().map(|join| &join.mm_html_id))
+        .chain(writer.derived_joins.iter().map(|join| &join.html_id))
+        .map(String::as_str);
+    let own = sheet
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .filter(|cell| !cell.inputs.is_empty())
+        .map(|cell| cell.id.as_str());
+    joined.chain(own).collect()
+}
+
+/// A lettered page's header prints what its source page's prints, in every
+/// box; an entry shortened on a lettered page is listed under that page's
+/// printed name.
+#[test]
+fn a_lettered_page_repeats_every_header_value_and_is_listed_by_its_name() {
+    let mut faults = Vec::new();
+    let (mut repeated, mut listed) = (0usize, 0usize);
+    let (mut lettered, mut repeating) = (BTreeSet::new(), BTreeSet::new());
+    let mut cases: Vec<(String, &'static str, BTreeMap<String, String>)> =
+        bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .map(|sample| (sample.sample.clone(), sample.slug, sample.fields))
+            .collect();
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("sheet");
+        let (mut fields, _) = added_fields(&sheet, 40, &mut BTreeSet::new());
+        fill_header(&sheet, &mut fields);
+        cases.push((format!("{slug} +40"), slug, fields));
+    }
+    for (name, slug, fields) in &cases {
+        let sheet = crate::embedded_sheet(slug).expect("sheet");
+        let filled = crate::fill_sheet(&sheet, fields).expect("fill");
+        let pages: Vec<_> = filled
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .collect();
+        let text = |cell: &crate::model::FilledCell| -> String {
+            cell.runs.iter().map(|run| run.text.text.as_str()).collect()
+        };
+        let printed: BTreeMap<&str, String> = pages
+            .iter()
+            .flat_map(|page| &page.cells)
+            .map(|cell| (cell.cell.id.as_str(), text(cell)))
+            .collect();
+        let takes_value = value_cells(&sheet);
+        for (id, copy) in &printed {
+            let Some((source, _)) = id.split_once('@') else {
+                continue;
+            };
+            // A header of captions alone (2550M's and 2552's page 2) repeats
+            // no value.
+            if takes_value.contains(source) {
+                lettered.insert(*slug);
+            }
+            if !copy.is_empty() {
+                repeated += 1;
+                repeating.insert(*slug);
+            }
+            if printed.get(source) != Some(copy) {
+                faults.push(format!(
+                    "{name}: {source} prints {:?}, {id} {copy:?}",
+                    printed.get(source)
+                ));
+            }
+        }
+        let labels = crate::overflow_page_labels(slug, fields).expect("labels");
+        for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+            for cell in &strip.cells {
+                let page = text(cell);
+                if !cell.cell.id.contains("-truncated-r") || !cell.cell.id.ends_with("-c0") {
+                    continue;
+                }
+                listed += usize::from(labels.contains(&page));
+                let number = page
+                    .strip_prefix("Page ")
+                    .and_then(|n| n.parse::<usize>().ok());
+                let own = pages.len() - labels.len();
+                if !labels.contains(&page) && number.is_none_or(|n| n == 0 || n > own) {
+                    faults.push(format!("{name}: an entry listed under {page:?}"));
+                }
+            }
+        }
+    }
+    eprintln!(
+        "{repeated} header values repeated on {} forms",
+        repeating.len()
+    );
+    assert_eq!(
+        repeating, lettered,
+        "a form's repeated header boxes stay blank"
+    );
+    assert!(listed > 0, "no entry of a lettered page is listed");
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
 /// The text of every printed cell `ids` names, in page order.
 fn printed_text(filled: &FilledSheet, ids: &[String]) -> String {
     filled
@@ -838,33 +1455,119 @@ fn printed_text(filled: &FilledSheet, ids: &[String]) -> String {
         .collect()
 }
 
+/// An added row prints a value as its table's anchor row prints the same
+/// value beside it, in every column of every table that grows: whole pesos,
+/// and an amount that keeps its centavos.
 #[test]
 fn an_added_rows_amount_prints_as_its_tables_own_rows_print_the_same_amount() {
-    let sample = bir_sheet_test_fixtures::print_map_samples()
-        .into_iter()
-        .find(|sample| sample.sample == "1701A-122025-joint-many")
-        .expect("the 1701-A sample with twelve item 42 rows");
-    let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
-    let added = "derived:amount:txtmodalPartIVA_2C2";
-    let own = "derived:amount_41A";
-    // Whole pesos, and an amount that keeps its centavos.
-    for raw in ["     500", "2005.20"] {
-        let mut fields = sample.fields.clone();
-        fields.insert(added.to_string(), raw.to_string());
-        fields.insert(own.to_string(), raw.to_string());
-        let grown = crate::grow::grow_sheet(&sheet, &fields)
-            .expect("item 42 grows")
-            .data;
-        let cells = key_cells(&grown);
-        let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
-        let own_text = printed_text(&filled, &cells[own]);
-        assert!(!own_text.trim().is_empty(), "{own} prints {raw:?}");
-        assert_eq!(
-            printed_text(&filled, &cells[added]),
-            own_text,
-            "{raw:?} in an added row and in item 41"
-        );
+    let (mut checked, mut sheets, mut failures) = (0usize, BTreeSet::new(), Vec::new());
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("sheet");
+        let (rows, _) = added_fields(&sheet, 2, &mut BTreeSet::new());
+        let Some(grown) = crate::grow::grow_sheet(&sheet, &rows) else {
+            continue;
+        };
+        let (own, copied) = (every_cell_key(&sheet), every_cell_key(&grown.data));
+        let dates: BTreeSet<&str> = sheet
+            .writer_cells
+            .date_joins
+            .iter()
+            .map(|join| join.writer_key.as_str())
+            .collect();
+        // Each anchor cell with its copies: (anchor id, its key, copy id, its key).
+        let pairs: Vec<(&str, &str, &str, &str)> = copied
+            .iter()
+            .filter_map(|(id, key)| {
+                let (source, ..) = copied_from(id)?;
+                Some((source, own.get(source)?.as_str(), id.as_str(), key.as_str()))
+            })
+            .filter(|(_, anchor, ..)| !dates.contains(anchor))
+            .collect();
+        // The cells' text by cell id.
+        let text = |fields: &BTreeMap<String, String>| -> BTreeMap<String, String> {
+            crate::fill_sheet(&sheet, fields)
+                .unwrap_or_else(|error| panic!("{slug}: {error:?}"))
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .map(|cell| {
+                    let runs = cell.runs.iter().map(|run| run.text.text.as_str());
+                    (cell.cell.id.clone(), runs.collect())
+                })
+                .collect()
+        };
+        for raw in ["     500", "2005.20"] {
+            let mut fields = rows.clone();
+            for (_, anchor, _, key) in &pairs {
+                fields.insert(anchor.to_string(), raw.to_string());
+                fields.insert(key.to_string(), raw.to_string());
+            }
+            let text = text(&fields);
+            for (source, _, copy, key) in &pairs {
+                let (wanted, shown) = (text.get(*source), text.get(*copy));
+                checked += 1;
+                sheets.insert(slug);
+                if wanted != shown {
+                    failures.push(format!(
+                        "{slug}: {raw:?} in {key} prints {shown:?}, its table's row {wanted:?}"
+                    ));
+                }
+            }
+        }
     }
+    assert!(
+        checked > 1000,
+        "only {checked} values on {} sheets",
+        sheets.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} added values print another way:\n  {}",
+        failures.len(),
+        failures.join("\n  ")
+    );
+}
+
+/// An amount and a text of an added row that are too long for their cells
+/// are shortened there and listed whole on the additional sheet.
+#[test]
+fn an_added_rows_shortened_values_are_listed_whole() {
+    let sheet = crate::embedded_sheet("2000-ot-2018").expect("sheet");
+    let amount = "123456789012345678901234567890123456789012345678901234567890.00";
+    let whole =
+        "123,456,789,012,345,678,901,234,567,890,123,456,789,012,345,678,901,234,567,890.00";
+    let title = "TCT-2026-006-EXTRAORDINARILY-LONG-OVERFLOW-IDENTIFIER";
+    let mut fields = BTreeMap::new();
+    for index in 0..6 {
+        let (number, value) = if index == 5 {
+            (title.to_string(), amount.to_string())
+        } else {
+            (
+                format!("TCT-2026-{:03}", index + 1),
+                "1000000.00".to_string(),
+            )
+        };
+        fields.insert(format!("frm2000OT:sched1A:txtOCTNo{index}"), number);
+        fields.insert(format!("frm2000OT:sched1A:txtFMVSubTot{index}"), value);
+    }
+    let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
+    let listed: Vec<String> = filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .flat_map(|strip| {
+            strip.cells.iter().map(|cell| {
+                cell.runs
+                    .iter()
+                    .map(|run| run.text.text.as_str())
+                    .collect::<String>()
+            })
+        })
+        .collect();
+    let joined = listed.concat();
+    assert!(joined.contains(whole), "the whole amount: {listed:?}");
+    assert!(joined.contains(title), "the whole number: {listed:?}");
 }
 
 #[test]
@@ -1106,12 +1809,31 @@ fn bottom_of(page: &crate::model::FormPageData) -> f64 {
     rules.chain(texts).chain(cells).fold(0.0, f64::max)
 }
 
+/// Lists the first seven items of the 1800's Schedules A and B once more
+/// after them, so both hold more items than their ten printed rows.
+fn donor_rows_twice(fields: &mut BTreeMap<String, String>) {
+    let again: Vec<(String, String)> = fields
+        .iter()
+        .filter(|(key, _)| key.starts_with("frm1800v2018:sched"))
+        .filter_map(|(key, value)| {
+            let stem = key.trim_end_matches(|c: char| c.is_ascii_digit());
+            let row: usize = key[stem.len()..].parse().ok()?;
+            let total = stem.ends_with("txtTotalPayment");
+            (row < 7 && !total).then(|| (format!("{stem}{}", row + 7), value.clone()))
+        })
+        .collect();
+    fields.extend(again);
+}
+
 /// Each lettered page with what moved onto it: (sample, page before it,
 /// the lettered page, the top of the moved rows).
 fn lettered_pages(
     mut each: impl FnMut(&str, f64, &crate::model::FormPageData, &crate::model::FormPageData, f64),
 ) {
-    for sample in bir_sheet_test_fixtures::print_map_samples() {
+    for mut sample in bir_sheet_test_fixtures::print_map_samples() {
+        if sample.sample == "1800-03112025" {
+            donor_rows_twice(&mut sample.fields);
+        }
         let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
         let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
             continue;
@@ -1434,4 +2156,195 @@ fn a_page_before_its_lettered_page_closes_its_frame_under_its_last_row() {
     });
     assert!(checked.len() >= 14, "samples checked: {checked:?}");
     assert!(faults.is_empty(), "page feet:\n{}", faults.join("\n"));
+}
+
+/// 1800 prints ten rows in Schedule A and in both parts of Schedule B: items
+/// 6 to 10 print in them, and only an eleventh adds a row.
+#[test]
+fn donor_items_fill_the_ten_printed_rows_before_a_row_is_added() {
+    let sheet = crate::embedded_sheet("1800-2018").expect("sheet");
+    let columns = [
+        ("schedA:txtParticulars", false),
+        ("schedA:txtFairMarketValue", true),
+        ("schedB1:txtOCT", false),
+        ("schedB1:txtTaxDecNo", false),
+        ("schedB1:txtLocation", false),
+        ("schedB1:txtLotImprovement", false),
+        ("schedB1:txtClassification", false),
+        ("schedB2:txtArea", false),
+        ("schedB2:txtFTD", true),
+        ("schedB2:txtFMVperTDperBIRZonalValue", true),
+        ("schedB2:txtFairMarketValue", true),
+    ];
+    let items = |count: usize| -> BTreeMap<String, String> {
+        (0..count)
+            .flat_map(|row| {
+                columns
+                    .iter()
+                    .enumerate()
+                    .map(move |(column, (stem, amount))| {
+                        let value = if *amount {
+                            format!("{}.00", 100 + row * 20 + column)
+                        } else {
+                            format!("R{row}C{column}")
+                        };
+                        (format!("frm1800v2018:{stem}{row}"), value)
+                    })
+            })
+            .collect()
+    };
+    assert!(
+        crate::grow::grow_sheet(&sheet, &items(10)).is_none(),
+        "ten items add no row"
+    );
+    let filled = crate::fill_sheet(&sheet, &items(10)).expect("fill");
+    assert_eq!(filled.papers.len(), sheet.papers.len());
+    // A cell keyed both itself and by its join counts once.
+    let own_cells = |data: &SheetData| -> BTreeMap<String, Vec<String>> {
+        key_cells(data)
+            .into_iter()
+            .map(|(key, ids)| {
+                let ids: BTreeSet<String> = ids.into_iter().collect();
+                (key, ids.into_iter().collect())
+            })
+            .collect()
+    };
+    let printed = own_cells(&sheet);
+    for (key, value) in items(10) {
+        let ids = &printed[&key];
+        assert_eq!(ids.len(), 1, "{key} prints once");
+        assert_eq!(
+            printed_text(&filled, ids).replace(',', ""),
+            value,
+            "{key} in {ids:?}"
+        );
+    }
+    // The rows of a column stand under each other, one row apart.
+    let place: BTreeMap<&str, (f64, f64)> = sheet
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), (cell.x, cell.y)))
+        .collect();
+    for (stem, _) in columns {
+        let rows: Vec<(f64, f64)> = (0..10)
+            .map(|row| place[printed[&format!("frm1800v2018:{stem}{row}")][0].as_str()])
+            .collect();
+        for pair in rows.windows(2) {
+            let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+            assert!(
+                (x0 - x1).abs() < 0.1 && y1 - y0 > 5.0 && y1 - y0 < 15.0,
+                "{stem}: {rows:?}"
+            );
+        }
+    }
+
+    let grown = crate::grow::grow_sheet(&sheet, &items(11)).expect("an eleventh item adds a row");
+    let cells = own_cells(&grown.data);
+    for (stem, _) in columns {
+        let added = &cells[&format!("frm1800v2018:{stem}10")];
+        assert!(
+            added.len() == 1 && added[0].contains('+'),
+            "{stem}10 prints in an added row: {added:?}"
+        );
+        assert!(!cells.contains_key(&format!("frm1800v2018:{stem}11")));
+    }
+}
+
+/// A table's last keyed row is the last one the form prints, so an added row
+/// never stands under rows left blank. The form named here prints rows its
+/// official page has no field for and no way to add.
+#[test]
+fn no_table_that_grows_leaves_a_printed_row_blank_under_its_last() {
+    let mut blank = BTreeSet::new();
+    let mut tables = 0;
+    for slug in bir_sheet_test_fixtures::print_map_samples()
+        .iter()
+        .map(|sample| sample.slug)
+        .collect::<BTreeSet<_>>()
+    {
+        let data = crate::embedded_sheet(slug).expect("sheet");
+        let keys = cell_keys(&data);
+        let printed = key_cells(&data);
+        let parsed: Value = serde_json::to_value(&data.writer_cells).unwrap();
+        for spec in discover_schedules(&parsed) {
+            tables += 1;
+            for column in &spec.columns {
+                let last = format!("{}{}", column.stem, column.end_idx);
+                let ids: BTreeSet<&String> = printed.get(&last).into_iter().flatten().collect();
+                for page in data.papers.iter().flat_map(|paper| &paper.pages) {
+                    for cell in page.cells.iter().filter(|cell| ids.contains(&cell.id)) {
+                        let under = page.cells.iter().any(|other| {
+                            other.fillable()
+                                && !keys.contains_key(&other.id)
+                                && (other.x - cell.x).abs() < 1.0
+                                && (other.w - cell.w).abs() < 1.0
+                                && (other.y - cell.y - cell.h).abs() < 2.0
+                        });
+                        if under {
+                            blank.insert(slug);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(tables >= 40, "tables checked: {tables}");
+    assert_eq!(
+        blank,
+        BTreeSet::from(["1602q-2019"]),
+        "forms with a printed row no item fills"
+    );
+}
+
+/// Added rows a cut takes off the label cell merged over their group show
+/// its label again, beside the first row of the lettered page.
+#[test]
+fn rows_carried_on_show_the_label_of_their_group() {
+    let mut labelled = BTreeMap::new();
+    let mut faults = Vec::new();
+    lettered_pages(|sample, _, _, page, start| {
+        for text in page
+            .captions
+            .iter()
+            .filter(|text| text.id.ends_with("-label"))
+        {
+            labelled.insert(sample.to_string(), text.text.trim().to_string());
+            let (y0, y1) = extent_of(text);
+            let row = page
+                .cells
+                .iter()
+                .filter(|cell| cell.id.contains('+') && (cell.y - start).abs() < 1.0)
+                .map(|cell| (cell.x, cell.y + cell.h))
+                .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+            let beside = row.is_some_and(|(x, bottom)| {
+                y0 >= start && y1 <= bottom && crate::grow::caption_middle(text) < x
+            });
+            if !beside {
+                faults.push(format!(
+                    "{sample}: {:?} at {y0:.2}, rows from {start:.2}",
+                    text.text
+                ));
+            }
+            let over = page.captions.iter().any(|other| {
+                let (top, bottom) = extent_of(other);
+                other.id != text.id
+                    && top < y1 - 0.5
+                    && bottom > y0 + 0.5
+                    && (crate::grow::caption_middle(other) - crate::grow::caption_middle(text))
+                        .abs()
+                        < 20.0
+            });
+            if over {
+                faults.push(format!("{sample}: {:?} over another caption", text.text));
+            }
+        }
+    });
+    assert_eq!(
+        labelled,
+        BTreeMap::from([("2200M-03132025".to_string(), "XM060".to_string())]),
+        "samples whose rows carry a group's label on"
+    );
+    assert!(faults.is_empty(), "labels:\n{}", faults.join("\n"));
 }

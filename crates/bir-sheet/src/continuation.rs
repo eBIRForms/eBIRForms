@@ -3548,22 +3548,24 @@ pub fn plain_continuation_strips(
         fields,
         report,
         truncated_entries,
-        width,
-        height,
+        (width, height),
         &page_sides,
+        data,
     )
 }
 
 /// The plain extra sheets of a draft, each schedule column on the side
-/// `page_sides` read for it from the form's own filled pages.
+/// `page_sides` read for it from the form's own filled pages; `printed` is
+/// the sheet those pages are, whose names the shortened entries are listed
+/// under.
 pub(crate) fn plain_continuation_strips_beside(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
     report: &OverflowReport,
     truncated_entries: &[TruncatedEntry],
-    width: f64,
-    height: f64,
+    (width, height): (f64, f64),
     page_sides: &PageColumnSides,
+    printed: &SheetData,
 ) -> Result<Vec<FlowStrip>, String> {
     let named = with_rows_named(listed_once(truncated_entries), &joined_writer_keys(data));
     let truncated_entries: Vec<&TruncatedEntry> = named.iter().collect();
@@ -3832,7 +3834,7 @@ pub(crate) fn plain_continuation_strips_beside(
             for (entry_index, entry) in page.truncated_entries.iter().enumerate() {
                 let row_height = truncated_entry_row_height(entry);
                 let values = [
-                    format!("Page {}", entry.page_number),
+                    crate::grow::printed_page_name(printed, entry.page_number),
                     entry.label.clone(),
                     entry.original_text.clone(),
                 ];
@@ -5595,7 +5597,7 @@ mod entries_table_tests {
                 }
             }
         }
-        assert_eq!(checked, 166, "lines measured");
+        assert_eq!(checked, 169, "lines measured");
         assert!(
             touching.is_empty(),
             "texts within the inner pad: {touching:#?}"
