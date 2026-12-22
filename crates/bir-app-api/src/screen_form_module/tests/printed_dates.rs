@@ -120,8 +120,23 @@ fn a_one_digit_month_or_day_fills_both_boxes_on_every_form() {
             .collect();
         let opened = open(code, page_period_of(code));
         pairs.push([EARLY, LATE].map(|date| {
-            let edits = Value::Object(typed_dates(kind, date));
-            fill(code, &opened["draft"], edits)["draft"].clone()
+            let edits = typed_dates(kind, date);
+            let filled = fill(code, &opened["draft"], Value::Object(edits.clone()));
+            let mut draft = filled["draft"].clone();
+            // A date the page only shows, set when the return is made
+            // (2000-OT item 1), is moved in the draft.
+            for (key, text) in &edits {
+                if filled["rejected"].get(key).is_some()
+                    && text.as_str().is_some_and(|text| text.contains('/'))
+                    && let Some(Binding::Text {
+                        path, part: None, ..
+                    }) = kind.definition().bindings.get(key).map(|b| &b.binding)
+                    && draft.pointer(path).is_some_and(Value::is_string)
+                {
+                    set_draft_path(&mut draft, path, text.clone());
+                }
+            }
+            draft
         }));
         let mut dated = BTreeSet::new();
         for [early, late] in &pairs {

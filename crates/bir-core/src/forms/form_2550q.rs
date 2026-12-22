@@ -2184,6 +2184,16 @@ impl Form2550QDraft {
         for (key, value) in derived {
             fields.insert(format!("derived:{key}"), value);
         }
+        // Schedule 1's column A, every row's date.
+        let purchase_dates: Vec<String> = fields
+            .keys()
+            .filter(|key| key.starts_with("txtDatePurchase1"))
+            .cloned()
+            .collect();
+        super::print_map::two_digit_date_parts(
+            &mut fields,
+            purchase_dates.iter().map(String::as_str),
+        );
         fields
     }
 

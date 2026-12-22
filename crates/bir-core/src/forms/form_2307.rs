@@ -448,16 +448,15 @@ impl Form2307Draft {
     /// months and days in two digits, one for each of the MM and DD boxes.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.stored_field_map();
-        for key in [
-            "frm2307:txtPeriodFromMonth",
-            "frm2307:txtPeriodFromDay",
-            "frm2307:txtPeriodToMonth",
-            "frm2307:txtPeriodToDay",
-        ] {
-            if let Some(part) = fields.get_mut(key) {
-                *part = format!("{part:0>2}");
-            }
-        }
+        super::print_map::two_digit_date_parts(
+            &mut fields,
+            [
+                "frm2307:txtPeriodFromMonth",
+                "frm2307:txtPeriodFromDay",
+                "frm2307:txtPeriodToMonth",
+                "frm2307:txtPeriodToDay",
+            ],
+        );
         fields
     }
 
