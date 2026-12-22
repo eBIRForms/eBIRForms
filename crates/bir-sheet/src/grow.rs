@@ -2498,7 +2498,31 @@ fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f
 
 /// The paper a page that grows leaves blank at its foot, at least: more than
 /// any printer's own margin.
-const PAPER_FOOT_PT: f64 = 24.0;
+pub(crate) const PAPER_FOOT_PT: f64 = 24.0;
+
+/// How far down a grown page fills: to [`PAPER_FOOT_PT`] over the paper's
+/// edge, or as far as the sheet's fullest page does where that is lower.
+pub(crate) fn fill_limit(data: &SheetData) -> f64 {
+    let pages = || {
+        data.papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter().map(move |page| (paper.height, page)))
+    };
+    let foot = pages()
+        .map(|(height, page)| {
+            let foot = (height - PAPER_FOOT_PT - page.transform[5]) / page.transform[3];
+            foot.min(page.height)
+        })
+        .fold(f64::INFINITY, f64::min);
+    let fullest = pages()
+        .map(|(_, page)| content_bottom(page))
+        .fold(0.0, f64::max);
+    if foot.is_finite() {
+        fullest.max(foot)
+    } else {
+        fullest
+    }
+}
 
 /// Moves what no longer fits on the page at `paper.pages[index]` onto new
 /// pages right after it, each with the page's header and, where a table is
@@ -2553,13 +2577,6 @@ fn paginate(
     while overflow < MAX_OVERFLOW_PAGES {
         let page = &data.papers[paper_index].pages[index];
         let limit = if index == page_index {
-            // A page that grows a little keeps all it holds on the paper left
-            // under it.
-            let scale = page.transform[3];
-            let foot = (paper_height - PAPER_FOOT_PT - page.transform[5]) / scale;
-            if content_bottom(page) + footer_height <= foot.min(page.height) {
-                break;
-            }
             limit - footer_height
         } else {
             limit
@@ -3236,13 +3253,7 @@ pub(crate) fn grow_rows(
     }
     let keys = keyed_ids(data);
     let checks = crate::fill::x_mark_boxes(data);
-    // A grown page fills down as far as the sheet's fullest page does.
-    let limit = data
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.pages)
-        .map(content_bottom)
-        .fold(0.0, f64::max);
+    let limit = fill_limit(data);
     let mut grown = data.clone();
     // Its pages are no longer the form's own, which these name by number.
     for page in grown.papers.iter_mut().flat_map(|paper| &mut paper.pages) {

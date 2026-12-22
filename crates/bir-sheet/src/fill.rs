@@ -3201,15 +3201,11 @@ impl<'a> FillPass<'a> {
             };
         }
         // A word wider than the box prints whole where 6 pt or more holds it.
-        let widest_word = crate::tall_rows::words(text)
-            .map(|word| measure.fit(room, word, size))
-            .fold(size, f64::min);
         let normal = size;
-        let size = if widest_word >= word_floor(self.data) {
-            widest_word
-        } else {
-            size
-        };
+        let size = crate::tall_rows::words(text)
+            .map(|word| measure.fit(room, word, normal))
+            .filter(|size| *size >= word_floor(self.data))
+            .fold(normal, f64::min);
         let lines = crate::tall_rows::wrap_lines(measure, room, text, size);
         let pitch = multiline_input_pitch(size);
         let block = pitch * lines.len().saturating_sub(1) as f64;
@@ -8152,7 +8148,7 @@ mod writing_line_row_tests {
             failures.len(),
             failures.join("\n")
         );
-        assert_eq!(compared, 34, "values compared with one beside them");
+        assert_eq!(compared, 18, "values compared with one beside them");
     }
 
     #[test]

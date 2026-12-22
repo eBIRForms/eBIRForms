@@ -889,12 +889,7 @@ const CLOSING_LINE: f64 = 2.0;
 fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
     let mut failures = Vec::new();
     let homes = home_pages(data);
-    let limit = data
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.pages)
-        .map(bottom_of)
-        .fold(0.0, f64::max);
+    let limit = crate::grow::fill_limit(data);
     for (paper_index, paper) in grown.papers.iter().enumerate() {
         let mut row_pages: BTreeMap<(usize, &str, usize), BTreeSet<usize>> = BTreeMap::new();
         for (index, page) in paper.pages.iter().enumerate() {
@@ -1364,8 +1359,16 @@ fn fill_header(sheet: &SheetData, fields: &mut BTreeMap<String, String>) {
             .filter(|join| holds(&join.html_ids))
             .map(|join| (join.writer_key.as_str(), "123456789")),
     );
+    let checks = crate::fill::x_mark_boxes(sheet);
     for cell in cells().filter(|cell| repeated.contains(cell.id.as_str())) {
-        values.extend(cell.inputs.iter().map(|input| (input.name.as_str(), "123")));
+        let value = if checks.contains(cell.id.as_str()) {
+            "X"
+        } else if cell.w < 20.0 {
+            "1"
+        } else {
+            "123"
+        };
+        values.extend(cell.inputs.iter().map(|input| (input.name.as_str(), value)));
     }
     for (key, value) in values {
         fields
@@ -1808,17 +1811,7 @@ fn extent_of(text: &crate::model::TextData) -> (f64, f64) {
 }
 
 fn bottom_of(page: &crate::model::FormPageData) -> f64 {
-    let rules = page.rules.iter().filter_map(|rule| match rule {
-        RuleData::Rect(rect) => {
-            let y0 = rect.matrix[3] * rect.y + rect.matrix[5];
-            let y1 = rect.matrix[3] * (rect.y + rect.h) + rect.matrix[5];
-            Some(y0.max(y1))
-        }
-        _ => None,
-    });
-    let texts = page.captions.iter().map(|text| extent_of(text).1);
-    let cells = page.cells.iter().map(|cell| cell.y + cell.h);
-    rules.chain(texts).chain(cells).fold(0.0, f64::max)
+    crate::grow::content_bottom(page)
 }
 
 /// Lists the first seven items of the 1800's Schedules A and B once more
@@ -1856,12 +1849,7 @@ fn lettered_pages(
         let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
             continue;
         };
-        let limit = sheet
-            .papers
-            .iter()
-            .flat_map(|paper| &paper.pages)
-            .map(bottom_of)
-            .fold(0.0, f64::max);
+        let limit = crate::grow::fill_limit(&sheet);
         for paper in &grown.data.papers {
             for (index, page) in paper.pages.iter().enumerate().skip(1) {
                 if !page

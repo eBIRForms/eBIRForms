@@ -63,6 +63,7 @@ fn boxes_of<'a>(data: &'a SheetData, key: &str) -> Vec<&'a str> {
 #[test]
 fn every_long_text_prints_whole_and_once_in_its_own_box() {
     const NO_LIMIT_LETTERS: usize = 120;
+    const LONGEST_NAME_LETTERS: usize = 300;
     let text_fields = text_fields();
     let (mut faults, mut texts, mut forms) = (Vec::new(), 0, 0);
     for slug in crate::embedded_slugs() {
@@ -81,10 +82,12 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
             .filter(|(key, _)| !later.contains(key.as_str()))
             .enumerate()
             .map(|(number, (key, limit))| {
-                let letters = if *limit == 0 {
-                    NO_LIMIT_LETTERS
-                } else {
-                    *limit
+                // The tax profile takes a name or an address of any length.
+                let low = key.to_ascii_lowercase();
+                let letters = match *limit {
+                    0 if low.contains("name") || low.contains("addr") => LONGEST_NAME_LETTERS,
+                    0 => NO_LIMIT_LETTERS,
+                    limit => limit,
                 };
                 (key.clone(), long_text(number + 1, letters))
             })
@@ -321,7 +324,6 @@ fn a_long_company_name_prints_whole_on_page_one() {
 /// paper, but where BIR's own page does.
 #[test]
 fn texts_keep_clear_of_their_side_lines_and_pages_of_the_papers_foot() {
-    const FOOT_PT: f64 = 24.0;
     let text_fields = text_fields();
     let mut cases: Vec<(String, &'static str, BTreeMap<String, String>)> =
         bir_sheet_test_fixtures::print_map_samples()
@@ -350,7 +352,7 @@ fn texts_keep_clear_of_their_side_lines_and_pages_of_the_papers_foot() {
             .iter()
             .flat_map(|paper| paper.pages.iter().map(move |page| (paper.height, page)))
             .map(|(height, page)| foot(height, page))
-            .fold(FOOT_PT, f64::min);
+            .fold(crate::grow::PAPER_FOOT_PT, f64::min);
         let filled = crate::fill_sheet(&data, &fields).expect("fill");
         for (index, (height, page)) in filled
             .papers
@@ -387,10 +389,15 @@ fn texts_keep_clear_of_their_side_lines_and_pages_of_the_papers_foot() {
                     continue;
                 }
                 texts += 1;
+                let measure = crate::metrics::TextMeasure {
+                    face: crate::metrics::Face::of_name(&text.face),
+                    word_spacing_pt: text.word_spacing,
+                    letter_spacing_pt: text.letter_spacing,
+                };
                 let widest = text
                     .text
                     .lines()
-                    .map(|line| crate::arimo_width_pt(line, text.size))
+                    .map(|line| measure.width(line, text.size))
                     .fold(0.0, f64::max);
                 let left = text.x - cell.cell.x;
                 let right = cell.cell.x + cell.cell.w - text.x - widest;
