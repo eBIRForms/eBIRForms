@@ -928,6 +928,56 @@ impl Form1702RTDraft {
             }
         }
 
+        // The amounts typed on Page 4 Schedules 3A, 4 and 5 take no minus.
+        let mut negative = |amount: WholePeso, field: String, label: String| {
+            if amount.0 < 0 {
+                err(&field, &format!("Enter a non-negative amount on {label}."));
+            }
+        };
+        // Item 4 is this return's own loss, computed.
+        for (index, row) in self.schedule_3.rows.iter().enumerate().skip(1) {
+            for (name, column, amount) in [
+                ("amount", 'A', row.amount),
+                ("applied_previous_years", 'B', row.applied_previous_years),
+                ("expired", 'C', row.expired),
+                ("applied_current_year", 'D', row.applied_current_year),
+            ] {
+                negative(
+                    amount,
+                    format!("schedule_3.rows[{index}].{name}"),
+                    format!("Page 4 Schedule 3A Item {}{column}", index + 4),
+                );
+            }
+        }
+        for (index, row) in self.schedule_4.rows.iter().enumerate() {
+            for (name, column, amount) in [
+                ("normal_income_tax", 'A', row.normal_income_tax),
+                ("mcit", 'B', row.mcit),
+                ("applied_previous_years", 'D', row.applied_previous_years),
+                ("expired", 'E', row.expired),
+                ("applied_current_year", 'F', row.applied_current_year),
+            ] {
+                negative(
+                    amount,
+                    format!("schedule_4.rows[{index}].{name}"),
+                    format!("Page 4 Schedule 4 Item {}{column}", index + 1),
+                );
+            }
+        }
+        for (rows, first, field) in [
+            (&self.schedule_5.additions, 2, "additions"),
+            (&self.schedule_5.non_taxable_income, 5, "non_taxable_income"),
+            (&self.schedule_5.special_deductions, 7, "special_deductions"),
+        ] {
+            for (index, row) in rows.iter().enumerate() {
+                negative(
+                    row.amount,
+                    format!("schedule_5.{field}[{index}].amount"),
+                    format!("Page 4 Schedule 5 Item {}", first + index),
+                );
+            }
+        }
+
         // Amounts the filer types (checkNumValue turns a negative into 0).
         let p4 = &self.part_iv;
         if p4.item_40_income_tax_rate_percent == 0 || p4.item_40_income_tax_rate_percent >= 100 {

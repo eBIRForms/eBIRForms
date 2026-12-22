@@ -78,3 +78,25 @@ test("a box the official page rounds when left takes the point, on the forms tha
     s.dispose();
   }
 }, 240_000);
+
+test("1701A item 36 takes no minus and 1701Q item 42A does; a negative saved in item 36 loads and shows as it is", async () => {
+  const flag = (schema: FormSchema | null | undefined, key: string) =>
+    (schema?.parts ?? []).flatMap((p) => p.items).flatMap((i) => i.f ?? []).find((f) => f.k === key)?.n;
+  const q = await opened(at("1701Q", 2025, 1));
+  expect(!!flag(q.schema, "frm1701q:txt42A")).toBe(false);
+  expect(!!flag(q.schema, "frm1701q:txt36A")).toBe(true);
+  q.dispose();
+  const s = await opened(at("1701A", 2024, 1));
+  const k = "frm1701A:txt36A";
+  expect(!!flag(s.schema, k)).toBe(true);
+  s.choose({ "frm1701A:optTaxType_1": "true" });
+  s.choose({ "frm1701A:optATC_1": "true" });
+  await s.idle();
+  s.edit(k, "-5000");
+  s.flush();
+  await s.idle();
+  s.blur(k);
+  await s.idle();
+  expect(s.shownOf(k)).toBe("-5,000");
+  s.dispose();
+}, 120_000);

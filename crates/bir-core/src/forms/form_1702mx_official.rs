@@ -951,6 +951,48 @@ impl Form1702MXDraft {
             );
         }
 
+        // The amounts typed on Schedules 7, 8.1 and 9 take no minus.
+        let mut negative = |amount: i64, field: String, label: String| {
+            if amount < 0 {
+                err(&field, format!("Enter a non-negative amount on {label}."));
+            }
+        };
+        for (table, field, schedule) in [
+            (&self.schedule_7_1, "schedule_7_1", "7"),
+            (&self.schedule_8_1, "schedule_8_1", "8.1"),
+        ] {
+            // Item 7 is this return's own loss, computed.
+            for (index, row) in table.rows.iter().enumerate().take(3) {
+                for (name, column, amount) in [
+                    ("amount", 'A', &row.amount),
+                    ("applied_previous_years", 'B', &row.applied_previous_years),
+                    ("expired", 'C', &row.expired),
+                    ("applied_current_year", 'D', &row.applied_current_year),
+                ] {
+                    negative(
+                        v(amount),
+                        format!("{field}.rows[{index}].{name}"),
+                        format!("Page 4 Schedule {schedule} Item {}{column}", index + 4),
+                    );
+                }
+            }
+        }
+        for (index, row) in self.schedule_9.rows.iter().enumerate() {
+            for (name, column, amount) in [
+                ("normal_income_tax", 'A', &row.normal_income_tax),
+                ("mcit", 'B', &row.mcit),
+                ("applied_previous_years", 'D', &row.applied_previous_years),
+                ("expired", 'E', &row.expired),
+                ("applied_current_year", 'F', &row.applied_current_year),
+            ] {
+                negative(
+                    v(amount),
+                    format!("schedule_9.rows[{index}].{name}"),
+                    format!("Page 4 Schedule 9 Item {}{column}", index + 1),
+                );
+            }
+        }
+
         // Checks the page makes while typing.
         for (index, row) in self.schedule_9.rows.iter().enumerate() {
             if v(&row.balance) < 0 {

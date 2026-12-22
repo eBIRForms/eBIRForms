@@ -1304,6 +1304,9 @@ impl Form1701Draft {
         {
             // Part IX applies with business income only; nothing to check.
         }
+        for (field, label) in self.negative_entries() {
+            err(&field, &format!("Enter a non-negative amount on {label}."));
+        }
         // Derived items must be what the official chain produces.
         let mut expected = self.clone();
         expected.official_recompute();
@@ -1314,6 +1317,148 @@ impl Form1701Draft {
             );
         }
         errors
+    }
+
+    /// The entries holding a negative in a box the official page takes no
+    /// minus in: the draft field, and the item as the page names it.
+    /// Schedule 6 Item 1 and Part IX Item 1 may be negative there, and
+    /// computed items are not entries.
+    fn negative_entries(&self) -> Vec<(String, String)> {
+        use Form1701AmountSection::*;
+        let sections: [(_, &str, &str, &[u8]); 10] = [
+            (PartIi, "part_ii", "Page 1 Part II", &[25]),
+            (Schedule2, "schedule_2", "Page 2 Part V Schedule 2", &[5]),
+            (
+                Schedule3,
+                "schedule_3",
+                "Page 2 Part V Schedule 3.A",
+                &[8, 9, 11, 19, 20, 21],
+            ),
+            (
+                Schedule3,
+                "schedule_3",
+                "Page 3 Part V Schedule 3.B",
+                &[26, 27, 29],
+            ),
+            (
+                Schedule4,
+                "schedule_4",
+                "Page 3 Part V Schedule 4",
+                &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+            ),
+            (
+                Schedule6,
+                "schedule_6_summary",
+                "Page 3 Part V Schedule 6",
+                &[2],
+            ),
+            (PartVi, "part_vi", "Page 4 Part VI", &[2, 3]),
+            (
+                PartVii,
+                "part_vii",
+                "Page 4 Part VII",
+                &[1, 2, 3, 4, 6, 7, 8, 9],
+            ),
+            (
+                PartViii,
+                "part_viii",
+                "Page 4 Part VIII",
+                &[1, 2, 4, 6, 8, 9],
+            ),
+            (PartIx, "part_ix", "Page 4 Part IX", &[2, 3, 4, 6, 7, 8, 9]),
+        ];
+        let mut found = Vec::new();
+        let mut check = |amount: f64, field: String, label: String| {
+            if amount < 0.0 {
+                found.push((field, label));
+            }
+        };
+        let computations = &self.computations;
+        for (index, row) in self.employers.iter().enumerate() {
+            let label = format!("Page 2 Part V Schedule 1 row {}", index + 1);
+            for (name, amount) in [
+                ("compensation_income", row.compensation_income),
+                ("tax_withheld", row.tax_withheld),
+            ] {
+                check(
+                    amt(amount),
+                    format!("employers[{index}].{name}"),
+                    label.clone(),
+                );
+            }
+        }
+        for party in PARTIES {
+            let (who, penalty, special, nolco, nolco_page) = match party {
+                Form1701Party::Taxpayer => (
+                    "taxpayer",
+                    ("penalty", &self.penalty),
+                    (&computations.schedule_5_taxpayer, 1),
+                    (&computations.schedule_6_taxpayer_nolco, 4),
+                    3,
+                ),
+                Form1701Party::Spouse if self.spouse_column_active() => (
+                    "spouse",
+                    ("spouse_penalty", &self.spouse_penalty),
+                    (&computations.schedule_5_spouse, 4),
+                    (&computations.schedule_6_spouse_nolco, 9),
+                    4,
+                ),
+                Form1701Party::Spouse => continue,
+            };
+            let overrides = &penalty.1.penalty_overrides;
+            for (item, name, amount) in [
+                (27, "interest", overrides.interest),
+                (28, "surcharge", overrides.surcharge),
+                (29, "compromise", overrides.compromise),
+            ] {
+                check(
+                    amt(amount),
+                    format!("{}.penalty_overrides.{name}", penalty.0),
+                    format!("Page 1 Part II Item {item} ({who})"),
+                );
+            }
+            for (section, field, label, items) in sections {
+                for &item in items {
+                    check(
+                        self.get(section, item, party),
+                        format!("computations.{field}.{item}.{who}"),
+                        format!("{label} Item {item} ({who})"),
+                    );
+                }
+            }
+            for (index, letter) in ['a', 'b', 'c', 'd'].into_iter().enumerate() {
+                check(
+                    amt(computations.schedule_4_item_17[index].value(party)),
+                    format!("computations.schedule_4_item_17[{index}].{who}"),
+                    format!("Page 3 Part V Schedule 4 Item 17{letter} ({who})"),
+                );
+            }
+            for (index, row) in special.0.iter().enumerate() {
+                check(
+                    amt(row.amount),
+                    format!("computations.schedule_5_{who}[{index}].amount"),
+                    format!("Page 3 Schedule 5 Item #{}", special.1 + index),
+                );
+            }
+            for (index, row) in nolco.0.iter().enumerate() {
+                let item = nolco.1 + index;
+                // The last row's amount is this return's own loss, computed.
+                let loss = if index < 3 { row.amount } else { None };
+                for (name, column, amount) in [
+                    ("amount", 'A', loss),
+                    ("applied_previous_years", 'B', row.applied_previous_years),
+                    ("expired", 'C', row.expired),
+                    ("applied_current_year", 'D', row.applied_current_year),
+                ] {
+                    check(
+                        amt(amount),
+                        format!("computations.schedule_6_{who}_nolco[{index}].{name}"),
+                        format!("Page {nolco_page} Part V Schedule 6 Item {item}{column}"),
+                    );
+                }
+            }
+        }
+        found
     }
 
     fn employer_row_allowed(&self, owner: Form1701Party) -> bool {

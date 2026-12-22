@@ -581,7 +581,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     }
     hide_repeated_occurrences(form);
     retype_by_binding(form, code);
-    official_entry::mark_whole_entries(form, code);
+    official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
     }
@@ -9225,6 +9225,9 @@ mod tests {
     // The decimal-drop fault: count-labelled decimal amounts are never the
     // digits-only box, and a whole box refuses a decimal part.
     mod input_decimal;
+    // An amount the official page takes no minus in: none is typed on the
+    // page, and Check refuses one that is in the draft.
+    mod minus_entry;
     // Form fields PR 1 handoff 2: a code off a select's list is refused
     // on every form (bug B17).
     mod sel_lists;

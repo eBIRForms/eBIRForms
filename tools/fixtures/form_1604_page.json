@@ -425,7 +425,8 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Adjustment",
@@ -433,7 +434,8 @@
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -1534,11 +1536,13 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -1633,11 +1637,13 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -1732,11 +1738,13 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",

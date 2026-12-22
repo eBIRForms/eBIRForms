@@ -1,0 +1,130 @@
+{
+ "v": 1,
+ "name": "e2e-minus-entry-1701",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "open-p7",
+   "op": "click",
+   "target": "fp-part-13-toggle",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "wait-1a",
+   "op": "wait_until",
+   "target": "fp-frm1701:txtPg4IPart7_1A",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-p7"
+   ]
+  },
+  {
+   "id": "saved-1a",
+   "op": "assert",
+   "target": "fp-frm1701:txtPg4IPart7_1A",
+   "value": "-5,000",
+   "screenshot": true,
+   "needs": [
+    "wait-1a"
+   ]
+  },
+  {
+   "id": "type-2a",
+   "op": "type",
+   "target": "fp-frm1701:txtPg4IPart7_2A",
+   "text": "-1234",
+   "key_delay_ms": 80,
+   "needs": [
+    "saved-1a"
+   ]
+  },
+  {
+   "id": "typed-2a",
+   "op": "assert",
+   "target": "fp-frm1701:txtPg4IPart7_2A",
+   "value": "1234",
+   "screenshot": true,
+   "needs": [
+    "type-2a"
+   ]
+  },
+  {
+   "id": "leave-2a",
+   "op": "key",
+   "target": "fp-frm1701:txtPg4IPart7_2A",
+   "key": "Tab",
+   "needs": [
+    "typed-2a"
+   ]
+  },
+  {
+   "id": "check",
+   "op": "click",
+   "target": "fp-check",
+   "needs": [
+    "leave-2a"
+   ]
+  },
+  {
+   "id": "checked",
+   "op": "wait_until",
+   "target": "fp-pill-count",
+   "timeout_ms": 12000,
+   "needs": [
+    "check"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "needs": [
+    "checked"
+   ],
+   "timeout_ms": 2500
+  },
+  {
+   "id": "to-p7",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 900,
+   "needs": [
+    "settle"
+   ]
+  },
+  {
+   "id": "at-p7",
+   "op": "wait",
+   "needs": [
+    "to-p7"
+   ],
+   "timeout_ms": 1500
+  },
+  {
+   "id": "refused-1a",
+   "op": "assert",
+   "target": "fp-frm1701:txtPg4IPart7_1A",
+   "value": "-5,000",
+   "screenshot": true,
+   "needs": [
+    "at-p7"
+   ]
+  },
+  {
+   "id": "shown-2a",
+   "op": "assert",
+   "target": "fp-frm1701:txtPg4IPart7_2A",
+   "value": "1,234",
+   "needs": [
+    "refused-1a"
+   ]
+  }
+ ]
+}
