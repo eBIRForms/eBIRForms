@@ -31,60 +31,13 @@ use serde_json::{Map, Value, json};
 
 use super::{schema_entry, values_json};
 
-/// The printed rows of each schedule a continuation table goes on from.
-const PRINTED_ROWS: usize = 4;
-
-/// 1700 Schedule 1's row boxes (`{n}` the row: 4, or 4_k in the "(add
-/// more...)" table).
-const FORM_1700_BOXES: [&str; 11] = [
-    "rdoPg2I{n}PartVIEmployeeT",
-    "rdoPg2I{n}PartVIEmployeeS",
-    "txtPg2I{n}PartVIEmployerName1",
-    "txtPg2I{n}PartVIEmployerName2",
-    "txtPg2I{n}PartVIEmployerTIN1",
-    "txtPg2I{n}PartVIEmployerTIN2",
-    "txtPg2I{n}PartVIEmployerTIN3",
-    "txtPg2I{n}PartVIEmployerBranchCode",
-    "txtPg2ISched1c_{n}REG",
-    "txtPg2ISched1d_{n}CIFR",
-    "txtPg2ISched1e_{n}TW",
-];
-
-/// 1707A's Schedule 1 and 2 row boxes (`{n}` is `I4` printed, `_k` in the
-/// continuation table).
-const FORM_1707A_GAINS: [&str; 6] = [
-    "txtS1C1DateOfTransaction{n}",
-    "txtS1C2NameOfCorporateStock{n}",
-    "txtS1C3SellingPrice{n}",
-    "txtS1C4Cost{n}",
-    "txtS1C5CapitalGains{n}",
-    "txtS1C6TaxPaid{n}",
-];
-const FORM_1707A_LOSSES: [&str; 5] = [
-    "txtS2C1DateOfTransaction{n}",
-    "txtS2C2NameOfCorporateStock{n}",
-    "txtS2C3SellingPrice{n}",
-    "txtS2C4Cost{n}",
-    "txtS2C5CapitalLoss{n}",
-];
-
-/// 1707's Schedule 2 and 3 printed row 4 boxes, each with the box of the
-/// continuation table's row 1 that shows the same.
-const FORM_1707_SHARES: [(&str, &str); 4] = [
-    ("txtPg2P4Sch2NameOfCorpStock4", "txtPg2Pt4S2_1Col1"),
-    ("txtPg2P4Sch2NoOfShares4", "txtPg2Pt4S2_1Col2"),
-    ("txtPg2P4Sch2StockCertNo4", "txtPg2Pt4S2_1Col3"),
-    ("txtPg2P4Sch2TaxBaseSellPrice4", "txtPg2Pt4S2_1Col4"),
-];
-const FORM_1707_EXPENSES: [(&str, &str); 2] = [
-    ("txtPg2P4Sch3Particulars4", "txtPg2Pt4S3_1Col1"),
-    ("txtPg2P4Sch3Amount4", "txtPg2Pt4S3_1Col2"),
-];
-
 /// A printed schedule's last row and the continuation table's first row,
-/// which hold the same draft row (`rows` its array).
+/// which hold the same draft row (`rows` its array), from the table the
+/// print reads too (`bir_sheet::added_rows`).
 struct Mirror {
     rows: &'static str,
+    /// The rows the form prints, the last of them mirrored.
+    printed_rows: usize,
     /// Whether the page locks the printed row: the filer writes rows 4 on in
     /// the continuation table, so the printed row only ever shows them.
     printed_locked: bool,
@@ -93,56 +46,23 @@ struct Mirror {
 }
 
 fn mirror_pairs(kind: AgentFormKind) -> Vec<Mirror> {
-    let templated =
-        |prefix: &str, fields: &[&str], printed: &str, more: &str| -> Vec<(String, String)> {
-            fields
+    bir_sheet::added_rows::added_rows(kind.form_code())
+        .map(|rows| Mirror {
+            rows: rows.rows,
+            printed_rows: rows.printed_rows,
+            printed_locked: rows.anchor_locked,
+            boxes: rows
+                .boxes
                 .iter()
-                .map(|field| {
+                .map(|(printed, added)| {
                     (
-                        format!("{prefix}{}", field.replace("{n}", printed)),
-                        format!("{prefix}{}", field.replace("{n}", more)),
+                        (*printed).to_string(),
+                        bir_sheet::added_rows::added_key(added, 1),
                     )
                 })
-                .collect()
-        };
-    let listed = |prefix: &str, pairs: &[(&str, &str)]| -> Vec<(String, String)> {
-        pairs
-            .iter()
-            .map(|(printed, more)| (format!("{prefix}{printed}"), format!("{prefix}{more}")))
-            .collect()
-    };
-    match kind.form_code() {
-        "1700" => vec![Mirror {
-            rows: "employers",
-            printed_locked: false,
-            boxes: templated("frm1700:", &FORM_1700_BOXES, "4", "4_1"),
-        }],
-        "1707" => vec![
-            Mirror {
-                rows: "shares",
-                printed_locked: false,
-                boxes: listed("frm1707:", &FORM_1707_SHARES),
-            },
-            Mirror {
-                rows: "expenses",
-                printed_locked: false,
-                boxes: listed("frm1707:", &FORM_1707_EXPENSES),
-            },
-        ],
-        "1707A" => vec![
-            Mirror {
-                rows: "gains",
-                printed_locked: true,
-                boxes: templated("frm1707Av2021:", &FORM_1707A_GAINS, "I4", "_1"),
-            },
-            Mirror {
-                rows: "losses",
-                printed_locked: true,
-                boxes: templated("frm1707Av2021:", &FORM_1707A_LOSSES, "I4", "_1"),
-            },
-        ],
-        _ => Vec::new(),
-    }
+                .collect(),
+        })
+        .collect()
 }
 
 fn rows_in(draft: &Value, field: &str) -> usize {
@@ -156,7 +76,7 @@ fn rows_in(draft: &Value, field: &str) -> usize {
 /// printed last row, while the printed table is exactly full.
 pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
     for mirror in mirror_pairs(kind) {
-        if rows_in(draft, mirror.rows) != PRINTED_ROWS {
+        if rows_in(draft, mirror.rows) != mirror.printed_rows {
             continue;
         }
         for (printed, more) in mirror.boxes {
@@ -177,9 +97,9 @@ fn form_filled(kind: AgentFormKind, draft: &Value) -> BTreeSet<String> {
     for mirror in mirror_pairs(kind) {
         let rows = rows_in(draft, mirror.rows);
         for (printed, more) in mirror.boxes {
-            if mirror.printed_locked || rows > PRINTED_ROWS {
+            if mirror.printed_locked || rows > mirror.printed_rows {
                 filled.insert(printed);
-            } else if rows == PRINTED_ROWS {
+            } else if rows == mirror.printed_rows {
                 filled.insert(more);
             }
         }

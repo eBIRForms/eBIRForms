@@ -1017,7 +1017,8 @@ impl Form1700Draft {
     ///   combs, split at a word break.
     /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's nine
     ///   TIN slots),
-    ///   `derived:employer<n>_tin`, `derived:attachments`,
+    ///   `derived:employer<n>_tin` (`n` a row 1–4 or a popup row `4_k`,
+    ///   as `derived:amount_sched1_<row>` is), `derived:attachments`,
     ///   `derived:spouse_rdo` (joint only).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         const AMOUNT_SLOTS: usize = 8;
@@ -1083,9 +1084,13 @@ impl Form1700Draft {
         }
 
         // Schedule 1 rows 1-4 as the return files them (Item 4 folded into
-        // OTHERS when the popup holds rows), then 5A/5B.
+        // OTHERS when the popup holds rows), the popup's own rows 4_1, 4_2,
+        // … (each printed under Item 4 as part of it), then 5A/5B.
         let mut schedule = Vec::new();
-        for n in 1..=FORM_1700_EMPLOYER_ROWS {
+        let rows = (1..=FORM_1700_EMPLOYER_ROWS)
+            .map(|n| n.to_string())
+            .chain((1..=self.popup_rows().len()).map(|k| format!("4_{k}")));
+        for n in rows {
             let amount = |column: &str| {
                 fields
                     .get(&format!("frm1700:txtPg2ISched1{column}"))
@@ -1093,7 +1098,7 @@ impl Form1700Draft {
                     .unwrap_or(0.0)
             };
             schedule.push((
-                n.to_string(),
+                n.clone(),
                 [
                     amount(&format!("c_{n}REG")),
                     amount(&format!("d_{n}CIFR")),
@@ -2066,6 +2071,23 @@ mod tests {
         assert_eq!(p["derived:amount_sched1_5Ae"], "  48500");
         assert_eq!(p["derived:employer1_tin"], "12345678800000");
         assert!(!p.contains_key("derived:employer4_tin"));
+        // Each popup row prints under Item 4 from its own keys (4_1 is the
+        // original Item 4).
+        for (k, employer) in d.popup_rows().iter().enumerate() {
+            let row = format!("4_{}", k + 1);
+            let (t1, t2, t3, branch) = split_tin(&employer.tin);
+            assert_eq!(
+                p.get(&format!("derived:employer{row}_tin")),
+                Some(&format!("{t1}{t2}{t3}{branch}")).filter(|tin| !tin.is_empty()),
+                "{row}"
+            );
+            assert_eq!(
+                p.get(&format!("derived:amount_sched1_{row}c")).is_some(),
+                employer.regular != 0.0,
+                "{row}"
+            );
+        }
+        assert!(!d.popup_rows().is_empty());
         assert_eq!(p["derived:tin_digits"], "123456788");
         assert_eq!(p["derived:birth_yyyy"], "1980");
         assert_eq!(p["frm1700:txtPg2I4PartVIEmployerName1"], "OTHERS");

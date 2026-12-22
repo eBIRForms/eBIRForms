@@ -348,8 +348,8 @@ mod tests {
         form_1800_band_rows_stay_inside_page,
         "1800-2018",
         &[
-            "frm1800v2018:schedA:txtParticulars5",
-            "frm1800v2018:schedA:txtParticulars6",
+            "frm1800v2018:schedA:txtParticulars10",
+            "frm1800v2018:schedA:txtParticulars11",
         ]
     );
     band_rows_stay_inside_page!(

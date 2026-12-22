@@ -9438,7 +9438,13 @@ mod tests {
                 "1701q-2018" => key == "frm1701q:txtAddress2",
                 "1702q-2018" => key == "frm1702q:txtTelNum",
                 "1800-2018" => {
-                    key == "frm1800v2018:txtRegAddress2" || key == "frm1800v2018:txtResAddress2"
+                    // The page lists five items in Schedules A and B and adds
+                    // the sixth to the tenth, which print in the form's rows.
+                    let added_item = key.starts_with("frm1800v2018:sched")
+                        && key.ends_with(['5', '6', '7', '8', '9']);
+                    added_item
+                        || key == "frm1800v2018:txtRegAddress2"
+                        || key == "frm1800v2018:txtResAddress2"
                 }
                 "2000-dst-2018" => key == "frm2000:txtAddress2",
                 "2000-ot-2018" => key == "frm2000OT:txtAddress2",
@@ -15820,7 +15826,7 @@ no bundle
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
-        assert_eq!(total, 1540, "band boxes");
+        assert_eq!(total, 1563, "band boxes");
         if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
             || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {
@@ -16281,7 +16287,7 @@ mod donor_estate_print_tests {
             ),
             (
                 "1800-2018",
-                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
+                "d36b83adb691939b921f8f13b946f741a56cfcb897c006f588ff3092a29ef9ed",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
