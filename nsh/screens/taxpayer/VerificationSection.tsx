@@ -1,10 +1,10 @@
 // The optional "Verify this TIN" section of New tax profile: its paper tiles, phone camera path,
 // desktop file picker and phone hand-off QR. The draft object owns the bytes; this component only drives pickers.
 import type { JSX, ViewRef } from "nsh";
-import { cleanup, Clipboard, Image, Picker, platform, signal, View } from "nsh";
+import { cleanup, Clipboard, Image, platform, signal, View } from "nsh";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { systemCameraAvailable, takeSystemCameraPhoto, toast } from "../../shell";
+import { ownScreens, systemCameraAvailable, toast } from "../../shell";
 import { AppButton, Dialog, Icon, PressCard, PressCell, Segmented, Text } from "../../ui";
 import { TOUCH } from "../../ui/look";
 import {
@@ -152,12 +152,12 @@ export function VerifyTinSection(props: {
     methodFor.set(null);
     try {
       if (kind === "selfie") {
-        const images = await Picker.pickImages({ maxDimension: 2048, quality: 0.88 });
+        const images = await ownScreens.pickImages({ maxDimension: 2048, quality: 0.88 });
         const first = images[0];
         if (first?.file) await acceptFile(kind, first.file, "selfie.jpg");
         return;
       }
-      const files = await Picker.pickFiles({
+      const files = await ownScreens.pickFiles({
         maxSize: MAX_PAPER_BYTES,
         filters: [{ name: "Photos and PDFs", extensions: ["jpg", "jpeg", "png", "webp", "heic", "pdf"] }],
       });
@@ -177,7 +177,7 @@ export function VerifyTinSection(props: {
     methodFor.set(null);
     try {
       if (await systemCameraAvailable()) {
-        const photo = await takeSystemCameraPhoto({ maxDimension: 2048, quality: 0.88 });
+        const photo = await ownScreens.takePhoto({ maxDimension: 2048, quality: 0.88 });
         if (photo?.file) {
           await acceptFile(kind, photo.file, `${kind}.jpg`);
           return;
