@@ -84,31 +84,13 @@
    ]
   },
   {
-   "id": "scroll-p3",
-   "op": "scroll_until",
-   "target": "print-sheet",
-   "until": "print-sheet-3-visible",
-   "dy": 300,
+   "id": "no-page-3",
+   "op": "wait_until",
+   "target": "print-sheet-3",
+   "timeout_ms": 5000,
+   "exists": false,
    "needs": [
     "page-2"
-   ]
-  },
-  {
-   "id": "page-3",
-   "op": "wait_until",
-   "target": "print-sheet-3-visible",
-   "timeout_ms": 10000,
-   "needs": [
-    "scroll-p3"
-   ]
-  },
-  {
-   "id": "shot-p3",
-   "op": "screenshot",
-   "path": "preview-clip-1702Q-2025Q2-page-3.png",
-   "screenshot": true,
-   "needs": [
-    "page-3"
    ]
   },
   {
@@ -118,7 +100,7 @@
    "name": "",
    "timeout_ms": 5000,
    "needs": [
-    "page-3"
+    "no-page-3"
    ]
   }
  ]
