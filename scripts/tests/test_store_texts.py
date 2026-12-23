@@ -265,14 +265,15 @@ class StoreTextTests(unittest.TestCase):
         self.assertNotIn("copied by account sync to the devices", policy.lower())
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
-    def test_mail_is_in_the_notes_the_answers_and_the_policy_and_not_yet_in_the_listings(self):
-        """Reviewers see Mail with test letters. The listings name it in a change of their own, once it is on for everybody."""
+    def test_mail_is_in_the_notes_the_answers_the_policy_and_the_listings(self):
+        """Mail is on for everybody, and reviewers see it with test letters."""
         for store in ("apple", "google", "microsoft"):
             notes = text(f"docs/stores/{store}/review-notes.md")
             self.assertIn('"Mail"', notes, store)
             self.assertRegex(notes, "(three|3) test letters", store)
+            self.assertRegex(notes, "Every account with a (verified TIN|TIN that Buwiz has verified) has Mail", store)
             for name in ("listing", "whats-new"):
-                self.assertNotRegex(text(f"docs/stores/{store}/{name}.md"), r"\bMail\b", f"{store}: {name}")
+                self.assertRegex(text(f"docs/stores/{store}/{name}.md"), r"\bMail\b", f"{store}: {name}")
         for path in ("apple/privacy-answers", "google/data-safety", "microsoft/data-safety"):
             answers = text(f"docs/stores/{path}.md")
             for phrase in ("the BIR's confirmation letters that came to", "at most 400 days", '"Can read mail"', "the person opened"):

@@ -4,7 +4,7 @@ Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3
 
 ## Listing
 
-The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing. Of the account features it names the sign-in and account sync: that a profile's registration details are also kept in the account once its TIN is on it. It says what filing needs: a TIN that Buwiz approved from papers, or one shared for filing. It leaves out how TIN verification and sharing work, Mail, the Buwiz confirmation address and the copy of a confirmation.
+The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing. Of the account features it names the sign-in and account sync: that a profile's registration details are also kept in the account once its TIN is on it. It says what filing needs: a TIN that Buwiz approved from papers, or one shared for filing. It names Mail: the BIR's letters, with a mail box and an address for each approved TIN. It leaves out how TIN verification and sharing work, and the copy of a confirmation.
 
 | Claim | Evidence | Verdict |
 |---|---|---|
@@ -36,7 +36,7 @@ The full description opens with the disclaimer and ends with the BIR pages the f
 | Print preview opens Android's own print screen with the finished PDF; Save as PDF is one of its choices | `sheets/` holds 44 forms; `nsh/src/print_android.rs` hands the finished PDF to Android's print manager, whose own list has Save as PDF. The emulator recipe is `agent-recipes/e2e/android-native-print-suite.json`. | TRUE for the repository; re-check on the release artifact |
 | Added rows and long texts print in full inside the form, and a full page goes on to page 2-A, 2-B and so on | `crates/bir-sheet/src/grow.rs` with `grow_tests.rs`; for long texts `tall_rows.rs`, `long_text_tests.rs` and `ops/whole_text_tests.rs`. | TRUE |
 
-The What's New text names no account feature: no sync, verification, sharing, Mail, Buwiz confirmation address or copy.
+Apart from Mail the What's New text names no account feature: no sync, verification, sharing or copy.
 
 ## Forbidden/brand wording
 
@@ -77,7 +77,7 @@ The What's New text names no account feature: no sync, verification, sharing, Ma
 | “Mail” shows the BIR's confirmation letters of a person's verified TINs, as the last button at the bottom of the screen | `nsh/screens/mail/`; `PRIVACY_POLICY.md` section 4 | TRUE for the app side; PROTOCOL for the account server |
 | In the review account Mail holds three test letters, each marked as a test letter | The account server makes them for practice accounts. | PROTOCOL; look at them on the final build before the notes are pasted |
 | Nobody can write, answer, send or delete in Mail | The page has no such button; the app's calls read letters and mark them as opened (`crates/bir-submit/src/confirmations.rs`). | TRUE |
-| Only the review account has Mail until this version is in the store | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER for the day it is turned on for everybody |
+| Every account with a verified TIN has Mail | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER turned it on for everybody before these texts were entered |
 | Fixed review email/code | Play Console/server provisioning. | OWNER |
 
 ## Data safety and content-rating consistency

@@ -26,7 +26,9 @@ To file, the TIN must first be approved on your Buwiz account, or shared with yo
 
 The app encrypts the return on your device for Buwiz's filing service. That service opens it in memory to check it and send it to the BIR, and does not keep its contents after the send. Buwiz then gives the app its own signed record of the send. This is not a receipt from the BIR: the BIR sends its confirmation by email to the address given on the return. Buwiz also keeps a record of the send until you delete your account: the TIN, the form, the period, the times and the email address for the confirmation.
 
-Receipt tracking is optional. If you turn it on, Buwiz Forms looks in your mailbox for BIR confirmation mail while the app is open, so a return can move to Confirmed. It connects with an app password from your mail provider. Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used. The mailbox is read from your device, not through Buwiz.
+Mail shows the letters in which the BIR confirms by email that it received a return. Each TIN approved on your Buwiz account has its own mail box and address, and new returns carry that address unless you give another one. You can read, print and share a letter. It stays for 400 days.
+
+Receipt tracking is optional. If you turn it on, Buwiz Forms looks in a mailbox of your own for BIR confirmation mail while the app is open, so a return can move to Confirmed. It connects with an app password from your mail provider. Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used. The mailbox is read from your device, not through Buwiz.
 
 The app has its own lock: a 4-digit PIN that you set on each device.
 

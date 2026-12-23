@@ -1,6 +1,6 @@
 # Google Play Data safety answers
 
-> **When to apply these answers.** They are for 1.0.3, the first build of `com.buwiz.forms`, with account sync, verification, sharing, the Buwiz confirmation address and Mail. They cover Mail from the start, also while only the review account has it. Submit them only once the live page at `https://forms.buwiz.com/privacy` shows the same text as `PRIVACY_POLICY.md`. Publishing that page is the owner's step.
+> **When to apply these answers.** They are for 1.0.3, the first build of `com.buwiz.forms`, with account sync, verification, sharing, the Buwiz confirmation address and Mail. Submit them only once the live page at `https://forms.buwiz.com/privacy` shows the same text as `PRIVACY_POLICY.md`. Publishing that page is the owner's step.
 
 Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google asks per data type whether data is collected, shared, processed ephemerally, required or optional, and why; server-side retention details are owner-confirmed service facts, not claims this app repository can prove.
 

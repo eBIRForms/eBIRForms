@@ -19,7 +19,11 @@ Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3
 | Papers are encrypted for storage and deleted when the review or the later staff check ends; unsent drafts are deleted after 30 days | Verification-server protocol behavior. | PROTOCOL |
 | Sharing is owner-controlled: the owner answers an Ask to file; view cannot send, file can send while approved | Owner actions are in `nsh/screens/home/AccessRequests.tsx`; ask/grant semantics are the A4 protocol. Neither the app nor the Buwiz account website offers an invitation, so no text names one. | TRUE for visible owner actions; PROTOCOL for full enforcement |
 | Asking does not show the owner's email address | A4 sharing protocol. | PROTOCOL |
-| The listing makes no claim about Mail, the Buwiz confirmation address or the confirmation copy | Those parts are in the app and show only where the account service turns them on: first for the practice account that reviewers use, after the release for everybody. The listing and the What's New text name Mail then, in a change of their own. The reviewer notes, the data answers and the privacy policy name it from the start. | TRUE for omission |
+| Each approved TIN has its own mail box and address, and new returns carry that address unless the person gives another one | The account server gives the address; `confirmation_email` and `reresolve_confirmation_email` in `crates/bir-core/src/profile.rs`; `PRIVACY_POLICY.md` section 4. | TRUE for the app side; PROTOCOL for the account server |
+| The BIR's letters come into the app by themselves, and the return a letter belongs to turns to Confirmed | `crates/bir-core/src/confirmation_sync.rs` and `crates/bir-core/src/confirmations.rs`; the page is `nsh/screens/mail/`. | TRUE for the app side; PROTOCOL for the account server |
+| A letter stays for 400 days, and someone the TIN is shared with reads it only when the owner allows it | `PRIVACY_POLICY.md` section 4. | PROTOCOL |
+| Mail only remembers which letters the person opened | `crates/bir-submit/src/confirmations.rs`; the data answers declare it. | TRUE |
+| The listing makes no claim about the optional copy of a confirmation | It is set on the website. The privacy policy describes it. | TRUE for omission |
 | Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used | `nsh/screens/taxpayer/mailProviders.ts` switches that provider off. | TRUE |
 | Receipt tracking can still read a user-chosen mailbox from the device | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | Preparing, checking and printing work offline after signing in | Forms, checks and sheets are in the app (`crates/bir-core`, `crates/bir-sheet`); only the background worker, sign-in, sync and mail use the network. | TRUE |
@@ -35,7 +39,7 @@ Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3
 | Added rows print inside their table, a long text prints whole in its own box, and a full page goes on to a lettered page (2-A, 2-B) | `crates/bir-sheet/src/grow.rs` with `grow_tests.rs`; for long texts `tall_rows.rs`, `long_text_tests.rs` and `ops/whole_text_tests.rs`. | TRUE |
 | New return asks for the date, month or quarter on the forms that are named by one | `nsh/shell/NewReturn.tsx`; merged #1326. | TRUE |
 | The registered name and address are one box each, and peso boxes show amounts the way the form files them | `crates/bir-app-api/src/screen_form_module.rs`; merged #1328 and #1337. | TRUE |
-| The text names no account feature: no account sync, verification, sharing, Buwiz confirmation address or copy | The text itself; `test_store_texts.py` refuses “confirmation” and “copy” in it. | TRUE |
+| Apart from Mail the text names no account feature: no account sync, verification, sharing or copy | The text itself; `test_store_texts.py` refuses “confirmation” and “copy” in it. | TRUE |
 
 ## Forbidden/brand wording
 
@@ -67,7 +71,7 @@ Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3
 | “Mail” shows the BIR's confirmation letters of a person's verified TINs, in the menu on the left | `nsh/screens/mail/`; `PRIVACY_POLICY.md` section 4 | TRUE for the app side; PROTOCOL for the account server |
 | In the review account Mail holds three test letters, each marked as a test letter | The account server makes them for practice accounts. | PROTOCOL; look at them on the final build before the notes are pasted |
 | Nobody can write, answer, send or delete in Mail | The page has no such button; the app's calls read letters and mark them as opened (`crates/bir-submit/src/confirmations.rs`). | TRUE |
-| Only the review account has Mail until this version is in the store | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER for the day it is turned on for everybody |
+| Every account with a verified TIN has Mail | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER turned it on for everybody before these texts were entered |
 | Fixed review email/code | Partner Center/server provisioning. | OWNER |
 | Certification/review notes are plain text and under 2,000 characters | `docs/stores/microsoft/review-notes.md` is paste-ready plain text and is guarded by `scripts/tests/test_store_texts.py`. | TRUE |
 

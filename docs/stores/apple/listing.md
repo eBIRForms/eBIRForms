@@ -18,9 +18,11 @@ Verification is optional for preparing returns; a TIN must be approved before fi
 
 Sharing is controlled by the TIN owner. When another account asks to file for a TIN, the owner can decline, allow viewing or allow filing. A view share can prepare and print but cannot send; a file share can prepare and file while the owner's TIN stays approved. Asking does not show the owner's email address.
 
-The app can read a mailbox you choose for BIR confirmations when a return uses that mailbox. Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used. That connection uses an app password from your mail provider and runs from your device, not through Buwiz.
+Mail shows the letters in which the BIR confirms by email that it received a return. Each approved TIN has its own mail box and address, and new returns carry that address unless you give another one. The letters come into the app by themselves, and the return a letter belongs to turns to Confirmed. A letter stays for 400 days. Someone you share the TIN with reads its letters only when you allow it.
 
-Receipts, filing state and amendment state stay visible in the app. Print a clean return sheet before filing or for your records. Buwiz Forms has no analytics, advertising, crash reporting or usage tracking. The camera and photos are used only when you choose to provide verification papers.
+The app can also read a mailbox of your own for BIR confirmations when a return uses that mailbox. Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used. That connection uses an app password from your mail provider and runs from your device, not through Buwiz.
+
+Receipts, filing state and amendment state stay visible in the app. Print a clean return sheet before filing or for your records. Buwiz Forms has no analytics, advertising, crash reporting or usage tracking; Mail only remembers which letters you opened. The camera and photos are used only when you choose to provide verification papers.
 
 Privacy policy: https://ebirforms.buwiz.com/privacy
 

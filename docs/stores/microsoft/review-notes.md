@@ -7,4 +7,4 @@ Filing practice: on Home open the reserved test TIN 111-111-114, marked "Test TI
 
 Please skip "Verify this TIN"; it is optional. On Windows it uses no camera: it offers "Choose files" or a phone link ("Use my phone"). On this account Buwiz refuses papers and sharing: "This is a practice account: Buwiz never reviews its papers."
 
-"Mail" in the menu on the left shows the BIR's confirmation letters; here it holds three test letters made by Buwiz. Nobody can write or send there. It is planned for everybody after this version is in the Store.
+"Mail" in the menu on the left shows the BIR's confirmation letters; here it holds three test letters made by Buwiz. Nobody can write or send there. Every account with a verified TIN has Mail.
