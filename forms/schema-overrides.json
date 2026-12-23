@@ -35727,6 +35727,17 @@
       ],
       "evidence": "PR 4 (2000 R2.2, preview.0, manual-0): the agent binds frm2000:txtRDOCode to /rdo_code with the profile lock (probe.rs PRINTED_NOT_IN_CORPUS: rules/forms/2000-v2018/validations.json 2000-val-006-rdo asks \"Please enter a valid RDO Code on Item 5.\" and html-frozen/2000-dst-2018/writer-cells.json joins it at \"5 RDO Code\"), but the extracted schema had no control for it; the layout puts it at item 5. The RDO list comes from the catalog."
     },
+    "add:3:5": {
+      "fields": [
+        {
+          "k": "frm2000:numOfDays",
+          "l": "Number of days",
+          "t": "int",
+          "m": 3
+        }
+      ],
+      "evidence": "DS106 on a debt instrument with a term of less than a year is taxed by the day (rules/forms/2000-v2018/calculations.json 2000-atc-ds106: \"if modified, multiply by days / 365\"). The official page takes the days in the question's popup: rules/forms/2000-v2018/fixtures/runtime-control-inventory-v796.json lists frm2000:numOfDays, a text box of 3 characters, disabled until the answer is Yes (source line 1721, after ds106modYes and ds106modNo at 1696 and 1702). form_2000.rs keeps them as ds106_term_days and asks for 1 to 365. The sheet has no box for them: they print in the row's Tax Rate."
+    },
     "layout": {
       "evidence": "PR 4: show the printed sheet's parts and item numbers. Structure and captions from html-frozen/2000-dst-2018/index.html (BIR Form 2000-DST January 2018: items 1-3, Part I 4-13, Part II 14-19, Part III 20-23, page 2 Schedules 1-4 with three printed rows each) and html-frozen/2000-dst-2018/writer-cells.json joins (which box prints at which item and column; Schedule 4's columns left to right: RCO Code, Remittance Date, Agent Bank, Amount Remitted, From, To). Part III's boxes are disabled at load in the official program (runtime-control-inventory-v796.json) and never written by this app, so each printed item shows a note. Field keys, values, the official XML and the print map are unchanged. The tax agent's Accreditation No., Date of Issue and Date of Expiry (txtTaxAgentNo, txtDateIssue, txtDateExpiry; disabled at load, inventory source lines 964, 977, 990) show their printed caption with a note after item 19, where the sheet prints them, as PR 3 does for 1601C.",
       "rest": "Not on the printed sheet",
@@ -36042,7 +36053,8 @@
               "l": "DS106 (Schedule 1): Is the term of the debt instrument less than a year?",
               "k": [
                 "ds106modYes",
-                "ds106modNo"
+                "ds106modNo",
+                "frm2000:numOfDays"
               ]
             }
           ]

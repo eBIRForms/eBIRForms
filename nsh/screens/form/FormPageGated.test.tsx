@@ -88,4 +88,27 @@ for (const size of SIZES) {
     await app.waitFor("id:fp-frm2551Qv2018:txtTaxReliefSpecify", { state: "gone", timeout: 15000 });
     expect(app.count("id:fp-frm2551Qv2018:txtTaxReliefSpecify")).toBe(0);
   });
+
+  test(`G1 ${size.name}: 2000's number of days follows the DS106 question's Yes, and the tax due follows the days`, async () => {
+    // Schedule 1's first row is DS106 (the seventh ATC of the list); item 14 is published as `probe <value>`.
+    const app = await page(size.options, {
+      formCode: "2000", year: 2025, period: 11, openParts: [8], probeKey: "frm2000:txtTax14",
+      setup: [{ edits: { drpATCCode0: "catalog:6", "frm2000:sched1:txtTaxBase0": "1000000" } }],
+    });
+    const DAYS = "id:fp-frm2000:numOfDays";
+    const taxDue = (amount: string) => app.waitUntil(() => app.texts().includes(`probe ${amount}`), { timeout: 15000 });
+    await taxDue("7,500.00");
+    await reach(app, "id:fp-ds106modYes");
+    expect(app.count(DAYS)).toBe(0);
+    await app.press("id:fp-ds106modYes");
+    await app.waitFor(DAYS, { timeout: 15000 });
+    // Blank until typed, so three digits go in as typed.
+    expect(app.value(DAYS)).toBe("");
+    await app.type(DAYS, "120");
+    await taxDue("2,465.75");
+    expect(app.value(DAYS)).toBe("120");
+    await app.press("id:fp-ds106modNo");
+    await app.waitFor(DAYS, { state: "gone", timeout: 15000 });
+    await taxDue("7,500.00");
+  });
 }

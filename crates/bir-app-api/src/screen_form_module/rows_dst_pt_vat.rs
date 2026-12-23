@@ -43,6 +43,11 @@
 //!   which the official page's `computeSched1TaxDue` leaves enabled). The
 //!   box opens and shuts with the row's ATC (bir-core's
 //!   `draft_locks::dst_pt_vat`).
+//! - 2000 Schedule 1's DS106 on a term of less than a year is taxed by the
+//!   day: the filer types the number of days under the question's Yes
+//!   (the official popup's `frm2000:numOfDays`). The box is there while the
+//!   answer is Yes, `recompute` clears it otherwise, and the row's rate and
+//!   tax due follow it.
 //!
 //! Field keys, the official XML and the print map are the forms' own and
 //! unchanged.
@@ -63,6 +68,9 @@ use bir_core::forms::agent::{self, AgentFormKind};
 use bir_core::forms::form_2000::Form2000Draft;
 use bir_core::forms::form_2553::{FORM_2553_ATC_OPTIONS, Form2553AtcOption, Form2553Draft};
 use serde_json::{Map, Value, json};
+
+/// The number of days of 2000's DS106 (the official popup's box).
+const DS106_DAYS: &str = "frm2000:numOfDays";
 
 /// A box this module writes or closes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -208,8 +216,16 @@ pub(super) fn host_writes(kind: AgentFormKind, key: &str) -> bool {
     cell(kind, key).is_some_and(|cell| !matches!(cell, Cell::DstSchedule(_) | Cell::PtOverpayment))
 }
 
-/// A row's ATC is chosen, or its amount typed, before its rate.
+/// A row's ATC is chosen, or its amount typed, before its rate; DS106's
+/// question comes after its row's ATC, and its days after the answer.
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
+    if kind.form_code() == "2000" {
+        match key {
+            "ds106mod" | "ds106modYes" | "ds106modNo" => return Some(1),
+            DS106_DAYS => return Some(2),
+            _ => {}
+        }
+    }
     match cell(kind, key)? {
         Cell::PtAmount(_) => Some(1),
         Cell::PtRate(_) | Cell::DstTaxDue(_) => Some(2),
@@ -543,6 +559,19 @@ pub(super) fn mark_calendar_tables(form: &mut Value, code: &str) {
         if dated {
             item["calendar"] = Value::Bool(true);
         }
+    }
+}
+
+/// What the page shows where the return's own value is not what the filer
+/// typed (display only; the field map, the upload and the print are
+/// unchanged): DS106's number of days files the official `0` until it is
+/// typed, and its box is blank until then.
+pub(super) fn values(kind: AgentFormKind, map: &mut std::collections::BTreeMap<String, String>) {
+    if kind.form_code() == "2000"
+        && let Some(days) = map.get_mut(DS106_DAYS)
+        && days == "0"
+    {
+        days.clear();
     }
 }
 

@@ -3260,6 +3260,8 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
+    // 2000's DS106 number of days shows blank until it is typed.
+    rows_dst_pt_vat::values(kind, &mut map);
     added_rows::values(kind, draft, &mut map);
     // A box the form fixes shows the value it files (1600WP item 11: No); the field map, XML and print are unchanged.
     for (form, key, shown) in rows_withholding::FIXED_BY_FORM {
@@ -20890,7 +20892,7 @@ mod tests {
         // Ours whole where the official box takes a decimal point, each for
         // its reason: 1702RT's model is whole pesos (`WholePeso`) and its
         // sheet says "DO NOT enter Centavos"; the others are counts or a year.
-        const WHOLE_ANYWAY: [(&str, &str); 9] = [
+        const WHOLE_ANYWAY: [(&str, &str); 10] = [
             ("0605", "frm0605:txtNumOfInstallment"),
             ("1702RT", "frm1702RT:txtPg1I2Year"),
             ("1702RT", "frm1702RT:txtPg2Pt4I27Sales"),
@@ -20900,6 +20902,7 @@ mod tests {
             ("1702RT", "frm1702RT:txtPg2Pt4I42MinimumCorporate"),
             ("1702RT", "frm1702RT:txtPg2Pt5I57SpecialAllowable"),
             ("1702RT", "frm1702RT:txtPg2Pt5I58AddSpecialTax"),
+            ("2000", "frm2000:numOfDays"),
         ];
         let (mut whole_boxes, mut centavo_boxes) = (0, 0);
         let mut wrong = Vec::new();
@@ -23374,6 +23377,9 @@ mod tests {
                 // item 15D's four frequency boxes and its Others (specify)
                 // while 15D is not Yes.
                 ("1801", 7),
+                // The days of a DS106 debt instrument wait for the Yes to a
+                // term of less than a year.
+                ("2000", 1),
                 ("2000OT", 2),
                 // PR 11's host gates on the excise returns (rows_excise.rs):
                 // plus 1 for 2200A (item 15), plus 2 each for 2200AN,

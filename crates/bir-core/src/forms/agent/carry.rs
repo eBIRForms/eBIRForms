@@ -48,10 +48,17 @@ pub const ONE_OFF_FORMS: &[&str] = &[
     "2200C", "2200M", "2200P", "2200S", "2200T",
 ];
 
-/// Items the app leaves unanswered on a new return on purpose, so the user
-/// answers them each time: 1601C Items 3 (Any Taxes Withheld?) and 11
-/// (Category of Withholding Agent), 2551Q Item 13 (the 8% choice).
-pub const LEFT_OPEN: &[(&str, &str)] = &[("1601C", "3"), ("1601C", "11"), ("2551Q", "13")];
+/// Answers the app leaves blank on a new return on purpose, so the user
+/// gives them each time, by item number, or by key for a box without one:
+/// 1601C Items 3 (Any Taxes Withheld?) and 11 (Category of Withholding
+/// Agent), 2551Q Item 13 (the 8% choice), and 2000's days of a DS106 debt
+/// instrument, which are that month's own and go into its tax.
+pub const LEFT_OPEN: &[(&str, &str)] = &[
+    ("1601C", "3"),
+    ("1601C", "11"),
+    ("2551Q", "13"),
+    ("2000", "frm2000:numOfDays"),
+];
 
 /// Draft fields the profile's tax facts fill on a new return (decisions 4,
 /// 9 and 11): the profile wins for them, so they never carry. Matched by
@@ -317,7 +324,7 @@ pub fn carry_of(kind: AgentFormKind, key: &str) -> Carry {
     }
     if LEFT_OPEN
         .iter()
-        .any(|(form, item)| *form == code && entry.item == *item)
+        .any(|(form, name)| *form == code && (entry.item == *name || entry.key == *name))
     {
         return Carry::LeftOpen;
     }
@@ -608,6 +615,7 @@ mod tests {
             ("1601C", "frm1601c:AmendedRtn", Carry::Amended),
             // Left open on purpose, and the 8% choice.
             ("1601C", "frm1601c:TaxWithheld", Carry::LeftOpen),
+            ("2000", "frm2000:numOfDays", Carry::LeftOpen),
             ("2551Q", "frm2551Qv2018:taxRate", Carry::Election),
             ("1701Q", "frm1701q:optTaxRate", Carry::Election),
             ("1701Q", "frm1701q:optMethodOfDeduction", Carry::Election),

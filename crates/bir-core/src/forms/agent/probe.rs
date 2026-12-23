@@ -94,7 +94,16 @@ const USER_CHOSEN: &[(&str, &str)] = &[
 /// 1701MS's marks Part IV item 2 computed, an input of its own item 3
 /// calculation. The probe never bound them, so the page could not type a
 /// 1701 filer's sales or most of Schedule 4.
+/// 2000's DS106 day count is in a popup the page opens with the ATC, so the
+/// corpus calls it hidden; the filer types it there once the answer is Yes.
 const FILER_TYPED: &[(&str, &str)] = &[
+    (
+        "frm2000:numOfDays",
+        "DS106's number of days: a text box of three digits, shut at load \
+         (inventory source line 1721) and beside the question's Yes and No \
+         (lines 1696 and 1702); calculations.json 2000-atc-ds106 multiplies by \
+         days / 365, and form_2000.rs keeps it as ds106_term_days",
+    ),
     (
         "frm1601FQ:txtTax23",
         "Item 23 Remittances Made, 1st Month: enabled at load (inventory source line 784)",
@@ -1047,6 +1056,12 @@ const GATED_ENTRY: &[(&str, &str)] = &[
     ("frm1702q:Sched4:txtOthrTxCrdts1", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt0", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt1", GATED_1702Q_SCHEDULE),
+    (
+        "frm2000:numOfDays",
+        "DS106's number of days: the filer types it under the question's Yes; \
+         form_2000.rs `recompute` clears it when the answer is not Yes or no \
+         row holds DS106 (the official page's ds106BtnFunc resets it)",
+    ),
     (
         "frm1702RT:txtPg4Sc4I1C1",
         "Schedule IV item 1 Year: typed by the filer like items 2 and 3; \

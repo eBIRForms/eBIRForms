@@ -790,6 +790,7 @@
    "rounds": [],
    "cuts": [],
    "centavos": [
+    "frm2000:numOfDays",
     "frm2000:sched1:txtTaxBase0",
     "frm2000:sched1:txtTaxBase1",
     "frm2000:sched1:txtTaxBase10",

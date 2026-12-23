@@ -390,13 +390,19 @@ fn pr4_form_2000_tax_agent_boxes_show_their_caption_and_a_note() {
 
 /// Everything the printed layout leaves out goes to one last part, "Not on
 /// the printed sheet", and only these boxes of it are drawn: 2000's Line
-/// of Business and DS106 question, 2553's email; 2550M draws none there.
+/// of Business, DS106 question and its days, 2553's email; 2550M draws none
+/// there.
 #[test]
 fn pr4_only_named_boxes_are_drawn_off_the_printed_sheet() {
     for (code, expected) in [
         (
             "2000",
-            vec!["frm2000:txtLineBus", "ds106modYes", "ds106modNo"],
+            vec![
+                "frm2000:txtLineBus",
+                "ds106modYes",
+                "ds106modNo",
+                "frm2000:numOfDays",
+            ],
         ),
         ("2553", vec!["txtEmail"]),
         ("2550M", vec![]),
@@ -2649,6 +2655,19 @@ fn dst_2000_disabled_item_15a_is_kept_through_reopen_print_and_payload() {
     assert_eq!(filing["errors"], json!([]), "the screen-edited draft files");
 }
 
+/// The value the page sends to choose `code` in a 2000 Schedule 1 row.
+fn schedule_1_atc(opened: &Value, code: &str) -> String {
+    opened["options"]["drpATCCode0"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|option| option["label"].as_str().unwrap().starts_with(code))
+        .unwrap_or_else(|| panic!("{code} is offered"))["value"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
 /// Schedule 1's tax due is the filer's to type for ATC DS010 and the form's
 /// for every other ATC: the box opens and shuts with the row's ATC, the
 /// typed amount passes Check, counts in the total, is saved, reopened and
@@ -2663,17 +2682,7 @@ fn form_2000_a_ds010_rows_tax_due_is_typed() {
     ];
     let computed = "computed by BIR's own formulas";
     let opened = open("2000", 11);
-    let choice = |code: &str| -> String {
-        opened["options"][atc]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|option| option["label"].as_str().unwrap().starts_with(code))
-            .unwrap_or_else(|| panic!("{code} is offered"))["value"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
+    let choice = |code: &str| schedule_1_atc(&opened, code);
     let asks = |draft: &Value| -> Vec<Value> {
         validate("2000", draft)["errors"]
             .as_array()
@@ -2733,4 +2742,177 @@ fn form_2000_a_ds010_rows_tax_due_is_typed() {
         json!({ "drpATCCode13": choice("DS010"), "frm2000:sched1:txtTaxBase13": "1", "frm2000:sched1:txtTaxDue13": "10" }),
     );
     assert_eq!(amount(&last["values"], "frm2000:txtTax14"), 1244.5);
+}
+
+/// A DS106 debt instrument with a term of less than a year is taxed by the
+/// day, so its Yes shows a box for the number of days: 1 to 365, a part of
+/// the row's rate and tax due, saved, reopened, printed in the row's rate
+/// and in the file under BIR's own name.
+#[test]
+fn form_2000_a_ds106_term_of_less_than_a_year_takes_its_days() {
+    setup();
+    let [atc, base, rate, due, days] = [
+        "drpATCCode0",
+        "frm2000:sched1:txtTaxBase0",
+        "frm2000:sched1:txtTaxRate0",
+        "frm2000:sched1:txtTaxDue0",
+        "frm2000:numOfDays",
+    ];
+    let question = ["ds106modYes", "ds106modNo"];
+    // The official page's own controls: the question's two radios, then the
+    // days, a text box of three digits that is shut until the answer is Yes.
+    let page: Value = serde_json::from_str(include_str!(
+        "../../../../../rules/forms/2000-v2018/fixtures/runtime-control-inventory-v796.json"
+    ))
+    .expect("the official page's controls");
+    let controls: Vec<&Value> = page["controls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|control| {
+            control["id"]
+                .as_str()
+                .is_some_and(|id| id == days || question.contains(&id))
+        })
+        .collect();
+    assert_eq!(
+        controls
+            .iter()
+            .map(|control| control["id"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [question[0], question[1], days]
+    );
+    assert_eq!(controls[2]["control_kind"], "text");
+    assert_eq!(controls[2]["maxlength"], "3");
+    assert_eq!(controls[2]["disabled"], true);
+    // The page asks them together, the days last.
+    let form = schema_entry("2000").unwrap();
+    let asked = form["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|part| part["items"].as_array().unwrap())
+        .find(|item| item["l"].as_str().unwrap().starts_with("DS106"))
+        .expect("the DS106 question");
+    let boxes: Vec<&str> = asked["f"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|field| field["k"].as_str().unwrap())
+        .collect();
+    assert_eq!(boxes, [question[0], question[1], days]);
+    assert_eq!(asked["f"][2]["l"], "Number of days");
+    assert_eq!(asked["f"][2]["t"], "int");
+    assert_eq!(asked["f"][2]["m"], 3);
+
+    let take = |draft: &Value, edits: Value| -> Value {
+        let filled = fill("2000", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        filled
+    };
+    // The messages about the question, each with its boxes.
+    let asks = |draft: &Value| -> Vec<(String, Value)> {
+        validate("2000", draft)["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|error| error["field"].as_str().unwrap().starts_with("ds106"))
+            .map(|error| {
+                (
+                    error["message"].as_str().unwrap().to_string(),
+                    error["keys"].clone(),
+                )
+            })
+            .collect()
+    };
+    let out_of_range = vec![(
+        "Number of days should be from 1 to 365 only.".to_string(),
+        json!([days]),
+    )];
+    let tag = "Needs the DS106 question = Yes";
+
+    let opened = open("2000", 11);
+    let choice = |code: &str| schedule_1_atc(&opened, code);
+    assert_eq!(opened["off"][days], tag, "no DS106 row");
+    let mode = take(&opened["draft"], pick(&MODE, "frm2000:optMode_2"));
+    let chosen = take(
+        &mode["draft"],
+        json!({ atc: choice("DS106"), base: "1000000" }),
+    );
+    assert_eq!(
+        asks(&chosen["draft"]),
+        [(
+            "Please select an option for the Debt Instrument.".to_string(),
+            json!(question)
+        )]
+    );
+    assert_eq!(validate("2000", &chosen["draft"])["off"][days], tag);
+    let early = fill("2000", &chosen["draft"], json!({ days: "90" }));
+    assert_eq!(early["rejected"], json!({ days: tag }));
+
+    // Yes opens the box, blank, and Check asks for the days there.
+    let yes = take(&chosen["draft"], pick(&question, question[0]));
+    assert_eq!(validate("2000", &yes["draft"])["off"].get(days), None);
+    assert_eq!(yes["values"][days], "");
+    assert_eq!(asks(&yes["draft"]), out_of_range);
+    for (typed, held) in [("366", "366"), ("0", "")] {
+        let filled = take(&yes["draft"], json!({ days: typed }));
+        assert_eq!(filled["values"][days], held);
+        assert_eq!(asks(&filled["draft"]), out_of_range, "{typed} days");
+    }
+    let halved = fill("2000", &yes["draft"], json!({ days: "1.5" }));
+    assert!(halved["rejected"][days].is_string(), "whole days only");
+    for edge in ["1", "365"] {
+        let filled = take(&yes["draft"], json!({ days: edge }));
+        assert!(asks(&filled["draft"]).is_empty(), "{edge} days");
+    }
+
+    let typed = take(&yes["draft"], json!({ days: "90" }));
+    assert_eq!(typed["values"][days], "90");
+    assert_eq!(typed["values"][rate], "P1.5/200 * 90/365 days");
+    for total in [due, "frm2000:sched1:txtTotalDue1", "frm2000:txtTax14"] {
+        assert_eq!(amount(&typed["values"], total), 1849.32, "{total}");
+    }
+    let saved = save("2000", &typed["draft"]);
+    let reopened = open("2000", 11);
+    assert_eq!(reopened["values"][days], "90");
+    assert_eq!(reopened["off"].get(days), None);
+    assert!(asks(&reopened["draft"]).is_empty());
+    // The next month's return asks for its own days.
+    let next = open("2000", 12);
+    let next = take(
+        &next["draft"],
+        json!({ atc: choice("DS106"), base: "1000000" }),
+    );
+    let next = take(&next["draft"], pick(&question, question[0]));
+    assert_eq!(next["values"][days], "");
+    assert_eq!(asks(&next["draft"]), out_of_range);
+    let kind = kind_of("2000").unwrap();
+    let (printed, _, _) = with_database(|db| print_map(db, kind, &saved["draft"])).unwrap();
+    assert_eq!(printed[rate], "P1.5/200 * 90/365 days");
+    let filed = agent::field_map(kind, &saved["draft"]).unwrap();
+    assert_eq!(
+        [question[0], question[1], days].map(|key| filed[key].as_str()),
+        ["true", "false", "90"]
+    );
+
+    // No, or no DS106 row, has no days to ask for; the file keeps BIR's 0.
+    for (edits, taxed) in [
+        (pick(&question, question[1]), 7500.0),
+        (json!({ atc: choice("DS102") }), 7500.0),
+    ] {
+        let without = take(&reopened["draft"], edits);
+        assert_eq!(validate("2000", &without["draft"])["off"][days], tag);
+        assert_eq!(amount(&without["values"], due), taxed);
+        assert!(asks(&without["draft"]).is_empty());
+        let filed = agent::field_map(kind, &without["draft"]).unwrap();
+        assert_eq!(filed[days], "0");
+    }
+
+    // One fill with the row, the answer and the days takes all three.
+    let whole = take(
+        &mode["draft"],
+        json!({ days: "90", question[0]: "true", base: "1000000", atc: choice("DS106") }),
+    );
+    assert_eq!(amount(&whole["values"], due), 1849.32);
 }
