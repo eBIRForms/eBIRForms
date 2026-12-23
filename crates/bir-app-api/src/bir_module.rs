@@ -4393,14 +4393,34 @@ pub(crate) fn reset_database() -> Result<(), HostError> {
 /// and answers through [`crate::hooks::PathAnswer`], on the thread that owns
 /// the database slot, outside any UI borrow; `work` runs in that answer. The
 /// promise answers `{ kind: "cancelled" }` when the panel is dismissed.
+///
+/// On Android the panel is another app's screen: the room can lock, and open
+/// again, before the path arrives. The page counted its request as dismissed at
+/// that lock (`nsh/lib/ownScreen.ts`), so the path is not used either.
 pub(crate) fn after_path_prompt(
+    prompt: impl FnOnce(crate::hooks::PathAnswer) -> bool,
+    work: impl FnOnce(std::path::PathBuf) -> HostResult + 'static,
+) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
+    let asked_at = cfg!(target_os = "android").then(crate::account_gate::room_lock_generation);
+    after_path_prompt_asked_at(asked_at, prompt, work)
+}
+
+/// [`after_path_prompt`] with the room's lock generation at the request. With
+/// one, a path that arrives after any later lock is answered as cancelled.
+pub(crate) fn after_path_prompt_asked_at(
+    asked_at: Option<u64>,
     prompt: impl FnOnce(crate::hooks::PathAnswer) -> bool,
     work: impl FnOnce(std::path::PathBuf) -> HostResult + 'static,
 ) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
     use crate::hooks::PathChoice;
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
     let answer: crate::hooks::PathAnswer = Box::new(move |choice| {
+        let locked_since =
+            asked_at.is_some_and(|locks| locks != crate::account_gate::room_lock_generation());
         let result = match choice {
+            PathChoice::Picked(_) if locked_since => {
+                Ok(HostObject::new().field("kind", "cancelled").into())
+            }
             PathChoice::Picked(path) => {
                 let done = work(path);
                 if let Err(error) = &done {
