@@ -183,6 +183,19 @@ pub fn split_bir_filename(filename: &str) -> Option<(String, String, String)> {
     Some((tin, form, period))
 }
 
+/// The live BIR confirmation of 11 September 2026 (PR #41 / 68f773c5 session):
+/// its time is unpadded, and its `File name:` line leaves out the `#email#`
+/// the return was filed under.
+#[cfg(test)]
+pub(crate) const LIVE_1601C_RECEIPT_MAIL: &str = r#"ebirforms-noreply@bir.gov.ph
+
+This confirms receipt of your submission with the following details subject to validation by BIR:
+
+File name: 00000000000000-1601Cv2018-102026.xml
+Date received by BIR: 11 September 2026
+Time received by BIR: 3:13 PM
+"#;
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -305,18 +318,7 @@ Penalties may be imposed for any violation of the provisions of the NIRC and iss
 
     #[test]
     fn parses_live_1601c_october_receipt_email_shape() {
-        // Live BIR confirmation (PR #41 / 68f773c5 session, 11 September 2026).
-        // Transport PUT is empirically PASS. This proves the matcher can read
-        // the unpadded time and the `#email#`-stripped filename BIR emailed.
-        let raw = r#"ebirforms-noreply@bir.gov.ph
-
-This confirms receipt of your submission with the following details subject to validation by BIR:
-
-File name: 00000000000000-1601Cv2018-102026.xml
-Date received by BIR: 11 September 2026
-Time received by BIR: 3:13 PM
-"#;
-        let receipt = parse_bir_receipt_email(raw, None).unwrap();
+        let receipt = parse_bir_receipt_email(LIVE_1601C_RECEIPT_MAIL, None).unwrap();
         assert_eq!(receipt.filename, "00000000000000-1601Cv2018-102026.xml");
         assert_eq!(
             receipt.date_received,

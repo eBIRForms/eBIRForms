@@ -5,6 +5,7 @@
 //! confirm, so an original and an amendment sharing one filename never confirm
 //! each other.
 
+use crate::db::receipts::receipt_file_base;
 use crate::db::{Database, DbError, ReceiptConfirmationOutcome, SubmittedRelayDraft};
 use crate::receipt::BirReceiptConfirmation;
 
@@ -38,6 +39,15 @@ fn digits(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
 }
 
+/// Whether the `File name:` line of the BIR's mail names the file sent as
+/// `filename`. The feed carries that line as the mail wrote it, and the BIR
+/// leaves the `#address#` part out. A line that does carry an address must be
+/// the whole name.
+fn bir_line_names_file(line: &str, filename: &str) -> bool {
+    line == filename
+        || (!line.contains('#') && receipt_file_base(line) == receipt_file_base(filename))
+}
+
 /// The feed item's metadata must describe the exact draft its ticket matched.
 /// It is not a second identity match — it is the guard that keeps an original
 /// and an amendment sharing one filename from confirming each other. The row
@@ -60,7 +70,10 @@ fn item_describes_draft(
         && item_tin[..9] == draft_tin[..9]
         && item.form_type.as_deref() == Some(parts.form.as_str())
         && item.period.as_deref() == Some(parts.period.as_str())
-        && item.file_name.as_deref() == Some(filename)
+        && item
+            .file_name
+            .as_deref()
+            .is_some_and(|line| bir_line_names_file(line, filename))
 }
 
 fn receipt_for_match(
@@ -211,6 +224,8 @@ pub fn match_account_confirmations(
 pub struct AccountConfirmationEmailParts {
     pub subject: Option<String>,
     pub from: Option<String>,
+    /// The sender's bare address, without the display name `from` carries.
+    pub from_address: Option<String>,
     pub to: Option<String>,
     pub date: Option<String>,
     pub body_text: String,
@@ -269,6 +284,10 @@ pub fn parse_account_confirmation_raw(raw: &[u8]) -> Result<AccountConfirmationE
     Ok(AccountConfirmationEmailParts {
         subject: parsed.subject().map(str::to_owned),
         from: address_line(parsed.from()),
+        from_address: parsed
+            .from()
+            .and_then(|from| from.first()?.address())
+            .map(|address| address.trim().to_owned()),
         to: address_line(parsed.to()),
         date: parsed.date().map(|date| date.to_rfc3339()),
         body_text,
@@ -302,6 +321,10 @@ mod tests {
             parts.from.as_deref(),
             Some("BIR <ebirforms-noreply@bir.gov.ph>")
         );
+        assert_eq!(
+            parts.from_address.as_deref(),
+            Some("ebirforms-noreply@bir.gov.ph")
+        );
         assert_eq!(parts.to.as_deref(), Some("filer@example.test"));
         let html = parts.body_html.expect("html body");
         assert!(html.contains("File name"), "{html}");
@@ -321,6 +344,7 @@ mod tests {
     }
     use crate::db::ReceiptConfirmationOutcome;
     use crate::forms::FilingStatus;
+    use crate::forms::form_1601c::Form1601CDraft;
     use crate::forms::queueable::QueueableForm;
 
     fn feed_item(
@@ -344,12 +368,15 @@ mod tests {
         }
     }
 
-    fn submit_relay_1601c(db: &Database, jti: &str) -> crate::forms::form_1601c::Form1601CDraft {
+    fn submit_relay_1601c(db: &Database, jti: &str) -> Form1601CDraft {
+        submit_relay(db, crate::filing_queue::mandatory_lab_1601c_draft(), jti)
+    }
+
+    fn submit_relay(db: &Database, mut queued: Form1601CDraft, jti: &str) -> Form1601CDraft {
         use crate::db::Claim1601CSubmissionResult;
 
         let profile = crate::filing_queue::mandatory_lab_1601c_profile();
         db.save_profile(profile).unwrap();
-        let mut queued = crate::filing_queue::mandatory_lab_1601c_draft();
         queued.transition_to_queued().unwrap();
         db.save_queued_1601c_draft(&queued).unwrap();
         let claim = db
@@ -426,6 +453,40 @@ mod tests {
 
         let second = match_account_confirmations(&db, "server", "account").unwrap();
         assert_eq!(second, ConfirmationMatchReport::default());
+    }
+
+    /// relay-protocol.md 12.1: "`file_name` is the BIR's `File name:` line as
+    /// it read". The BIR's own mail leaves out the `#address#` the return was
+    /// filed under.
+    #[test]
+    fn the_file_name_line_of_the_birs_live_mail_confirms_the_send() {
+        let line = crate::receipt::LIVE_1601C_RECEIPT_MAIL
+            .lines()
+            .find_map(|line| line.strip_prefix("File name:"))
+            .unwrap()
+            .trim();
+        assert_eq!(line, "00000000000000-1601Cv2018-102026.xml");
+
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let october = crate::filing_queue::mandatory_lab_1601c_october_2026_draft();
+        let submitted = submit_relay(&db, october, "jti-live-mail");
+        let filed_as = "00000000000000-1601Cv2018-102026#filer@example.com#.xml";
+        assert_eq!(submitted.submission_filename.as_deref(), Some(filed_as));
+        let unix = chrono::Utc::now().timestamp() + 120;
+        let mut item = feed_item("live-mail", Some("jti-live-mail"), Some(unix));
+        item.period = Some("102026".to_owned());
+        item.file_name = Some(line.to_owned());
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.confirmed, 1);
+        let confirmed = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(confirmed.status, FilingStatus::Confirmed);
+        assert_eq!(confirmed.submission_filename.as_deref(), Some(filed_as));
     }
 
     #[test]
@@ -584,6 +645,7 @@ mod tests {
 
         let db = Database::open_in_memory_for_tests().unwrap();
         let filename = "12345678800000-TESTQv1-06152025#sample@example.com#.xml";
+        let bir_name = "12345678800000-TESTQv1-06152025.xml";
         let mut ids = Vec::new();
         for jti in ["original-jti", "amendment-jti"] {
             let mut form = TestForm::new(6, 10.0);
@@ -611,7 +673,7 @@ mod tests {
         ] {
             let mut item = feed_item(id, Some(ticket), Some(unix));
             item.tin = "123-456-788-00000".to_owned();
-            item.file_name = Some(filename.to_owned());
+            item.file_name = Some(bir_name.to_owned());
             item.form_type = Some("TESTQv1".to_owned());
             item.period = Some("06152025".to_owned());
             db.insert_account_confirmation("server", "account", &item)
@@ -646,7 +708,7 @@ mod tests {
 
     #[test]
     fn an_item_whose_metadata_disagrees_with_the_ticketed_draft_stays_unmatched() {
-        for mutate in ["tin", "form", "period", "file_name"] {
+        for mutate in ["tin", "form", "period", "file_name", "file_address"] {
             let db = Database::open_in_memory_for_tests().unwrap();
             let submitted = submit_relay_1601c(&db, "metadata-jti");
             let unix = chrono::Utc::now().timestamp() + 120;
@@ -657,8 +719,11 @@ mod tests {
                 "form" => item.form_type = Some("1601EQv2018".to_owned()),
                 "period" => item.period = Some("082026".to_owned()),
                 "file_name" => {
+                    item.file_name = Some("00000000000000-1601Cv2018-082026.xml".to_owned())
+                }
+                "file_address" => {
                     item.file_name =
-                        Some("12345678900000-1601Cv2018-092026#other@example.test#.xml".to_owned())
+                        Some("00000000000000-1601Cv2018-092026#other@example.test#.xml".to_owned())
                 }
                 _ => unreachable!(),
             }
@@ -686,14 +751,16 @@ mod tests {
     fn another_ticket_or_a_dry_run_confirms_nothing() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let mut submitted = submit_relay_1601c(&db, "jti-real");
+        let named_item = |id, ticket, seconds| {
+            let unix = chrono::Utc::now().timestamp() + seconds;
+            let mut item = feed_item(id, Some(ticket), Some(unix));
+            item.file_name = Some("00000000000000-1601Cv2018-092026.xml".to_owned());
+            item
+        };
         db.insert_account_confirmation(
             "server",
             "account",
-            &feed_item(
-                "wrong-ticket",
-                Some("jti-other"),
-                Some(chrono::Utc::now().timestamp() + 120),
-            ),
+            &named_item("wrong-ticket", "jti-other", 120),
         )
         .unwrap();
         let report = match_account_confirmations(&db, "server", "account").unwrap();
@@ -710,11 +777,7 @@ mod tests {
         db.insert_account_confirmation(
             "server",
             "account",
-            &feed_item(
-                "dry-run-ticket",
-                Some("jti-real"),
-                Some(chrono::Utc::now().timestamp() + 180),
-            ),
+            &named_item("dry-run-ticket", "jti-real", 180),
         )
         .unwrap();
         let report = match_account_confirmations(&db, "server", "account").unwrap();
