@@ -125,7 +125,7 @@
       ]
     },
     "p1c40": {
-      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE, Q",
+      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
       "font_size_pt": 9.96,
       "slots": [
         "1",
@@ -164,14 +164,15 @@
         "L",
         "E",
         ",",
-        " ",
-        "Q"
+        "",
+        ""
       ]
     },
     "p1c41": {
-      "text": "UEZON CITY",
+      "text": "QUEZON CITY",
       "font_size_pt": 9.96,
       "slots": [
+        "Q",
         "U",
         "E",
         "Z",
@@ -182,7 +183,6 @@
         "I",
         "T",
         "Y",
-        "",
         "",
         "",
         "",

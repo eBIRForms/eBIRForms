@@ -4,8 +4,8 @@
   "slug": "1604e-2018",
   "writer": "screen_form_module::print_map + bir_module::preview_document",
   "print_map_fields": {
-    "derived:address1": "123 Sample Street, Barangay Example, Que",
-    "derived:address2": "zon City",
+    "derived:address1": "123 Sample Street, Barangay Example,",
+    "derived:address2": "Quezon City",
     "derived:tin_digits": "12345678800000",
     "frm1604e:AmendedRtn_1": "false",
     "frm1604e:AmendedRtn_2": "true",

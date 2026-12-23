@@ -46,10 +46,11 @@ const TILE_GAP = 8;
 
 // ---------------------------------------------------------------- welcome
 
+// The number is written out: the form library's list is built only after the first screen shows (warmLibrary). home.test.tsx holds it to that list.
 const STEPS: { icon: IconName; title: string; line: string }[] = [
   { icon: "user", title: "New tax profile", line: "TIN, registered name and head-office address" },
   { icon: "calendar", title: "Add a tax year", line: "Any year up to next year, per branch" },
-  { icon: "file-text", title: "Choose its forms", line: "All 43 BIR forms, or start from a pack" },
+  { icon: "file-text", title: "Choose its forms", line: "All 44 BIR forms, or start from a setup" },
 ];
 
 /** A fresh install: what to do first, in three numbered steps, and the button for the first. */
@@ -77,6 +78,18 @@ function Welcome() {
             </If>
           </ListRow>
         </ListGroup>
+      </View>
+    </View>
+  );
+}
+
+/** The taxpayers could not be read: nobody knows yet whether this is a fresh install. The store also asks again by itself. */
+function Unread() {
+  return (
+    <View testID="home-unread" class="w-full">
+      <PageHeader title="Your tax profiles could not be read" lede="Nothing was changed or deleted. Try again in a moment." />
+      <View class="mt-5 flex-row">
+        <AppButton testID="home-unread-retry" label="Try again" variant="primary" onPress={() => store.forget("taxpayers")} />
       </View>
     </View>
   );
@@ -231,7 +244,9 @@ export function Home() {
     <View testID="home" class="w-full" onLayout={(e) => e.bounds.size.width > 0 && width.set(Math.min(Math.round(e.bounds.size.width), column()))}>
       <WelcomeNote />
       <If when={app.isFresh()} else={<Dashboard width={width} />}>
-        <Welcome />
+        <If when={app.taxpayersUnread()} else={<Welcome />}>
+          <Unread />
+        </If>
       </If>
     </View>
   );

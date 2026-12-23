@@ -8,10 +8,10 @@
     "schema_version": 1,
     "slug": "1702ex-2018",
     "revision": 21,
-    "envelope_hash": "6050ff14f50aed2b886b47eee5bafe081f2409bc8f6cc194b84af0471bb22fe0",
+    "envelope_hash": "fca8ce19b7a27e0209b11b357857e01b96608f5e4736e6715ca217060a861021",
     "print_map": {
-      "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE, Q",
-      "derived:address_line2": "UEZON CITY",
+      "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+      "derived:address_line2": "QUEZON CITY",
       "derived:address_line3": "",
       "derived:amount:txtPg1Pt2I19TotalTaxCrPmt": "           0",
       "derived:amount:txtPg1Pt2I20TotalOverpmt": "           0",
@@ -253,8 +253,8 @@
     "test_send": false
   },
   "print_map_fields": {
-    "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE, Q",
-    "derived:address_line2": "UEZON CITY",
+    "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+    "derived:address_line2": "QUEZON CITY",
     "derived:address_line3": "",
     "derived:amount:txtPg1Pt2I19TotalTaxCrPmt": "           0",
     "derived:amount:txtPg1Pt2I20TotalOverpmt": "           0",

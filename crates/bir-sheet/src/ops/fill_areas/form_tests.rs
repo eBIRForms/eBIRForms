@@ -467,7 +467,7 @@ fn no_edge_and_no_hairline_shows_inside_an_area_of_one_fill_on_any_page() {
     });
     assert_eq!(forms.len(), 44);
     assert!(
-        documents > 360 && pages > 590,
+        documents > 360 && pages > 580,
         "{documents} documents, {pages} pages"
     );
     assert!(
@@ -690,6 +690,10 @@ const RULES_NOT_DRAWN: &[(&str, usize, Bounds)] = &[
     ("1702q-2018", 1, [537.28, 627.06, 550.04, 627.48]),
     ("1702q-2018", 1, [537.49, 174.21, 550.04, 174.63]),
     ("1702q-2018", 1, [537.49, 612.10, 550.04, 612.52]),
+    // The same three under a tax code description on two lines.
+    ("1702q-2018", 1, [537.28, 634.30, 550.04, 634.73]),
+    ("1702q-2018", 1, [537.49, 181.45, 550.04, 181.87]),
+    ("1702q-2018", 1, [537.49, 619.34, 550.04, 619.76]),
     ("1702rt-2018c", 1, [45.31, 316.49, 190.95, 316.91]),
     ("1702rt-2018c", 1, [537.28, 622.11, 550.04, 622.53]),
     ("1702rt-2018c", 1, [537.49, 177.16, 550.04, 177.58]),

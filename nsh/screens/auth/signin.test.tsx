@@ -153,7 +153,7 @@ test("desktop: the account lock leaves a focused amount first, and unlocking hol
 }, 60_000);
 
 test("desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with the recovery key", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true } } });
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true, macLogin: true } } });
   await app.waitFor("id:auth-card");
   await app.press("id:auth-forgot");
   await app.waitFor("text:The admin can open your account with their PIN.");
@@ -250,3 +250,28 @@ test("desktop: Lock app leaves a focused amount first, and unlocking holds the t
   await app.waitFor(box, { timeout: 10_000 });
   expect(app.value(box)).toBe("500.25");
 }, 40_000);
+
+test("windows: the admin's Forgot PIN? names this computer's login, never a Mac", async () => {
+  const app = await open(ENTRY, { ...WIDE, platform: "windows", host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", readout: true, macLogin: true } } });
+  await app.waitFor("id:auth-card");
+  await app.press("id:auth-forgot");
+  await app.type("id:auth-tin", "000000000");
+  await app.waitFor("id:auth-recovery");
+  expect(app.texts()).toContain("Use your recovery key, or this computer's login.");
+  expect(app.texts()).toContain("Use this computer's login instead");
+  await app.press("id:auth-mac-login");
+  // A test environment never asks the OS: the host answers no.
+  await app.waitFor("text:This computer's login was cancelled or did not match.");
+  expect(app.texts().filter((t) => /\bMac\b/.test(t))).toEqual([]);
+}, 30_000);
+
+test("linux: the admin's Forgot PIN? names the recovery key alone, where no login can be asked", async () => {
+  const app = await open(ENTRY, { ...WIDE, platform: "linux", host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", readout: true, macLogin: false } } });
+  await app.waitFor("id:auth-card");
+  await app.press("id:auth-forgot");
+  await app.type("id:auth-tin", "000000000");
+  await app.waitFor("id:auth-recovery");
+  expect(app.texts()).toContain("Use your recovery key.");
+  expect(app.shows("id:auth-mac-login")).toBe(false);
+  expect(app.texts().filter((t) => /\bMac\b|computer's login/.test(t))).toEqual([]);
+}, 30_000);

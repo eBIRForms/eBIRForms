@@ -23,6 +23,7 @@
 //! runs compute, validation and the field map off the main thread without
 //! touching the database (it is thread-local and not `Send`).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -603,6 +604,25 @@ impl FormSchema {
     }
 }
 
+/// `forms/schema-overrides.json` in this system's words. Its captions and
+/// notes give the BIR's own program its name; Android's say what it is, as
+/// Settings does there (`nsh/lib/oldProgram.ts`).
+fn override_texts(is_android: bool) -> Cow<'static, str> {
+    let named = include_str!("../../../forms/schema-overrides.json");
+    if !is_android {
+        return Cow::Borrowed(named);
+    }
+    let words = [
+        ("The BIR's own eBIRForms program", "The BIR's own program"),
+        ("The official eBIRForms program", "The official program"),
+        ("(the eBIRForms page", "(the BIR's page"),
+        ("\"eBIRForms keeps", "\"The BIR's own program keeps"),
+    ];
+    Cow::Owned(words.iter().fold(named.to_owned(), |texts, (name, said)| {
+        texts.replace(name, said)
+    }))
+}
+
 /// The on-screen form schema as its files hold it: one entry per form of
 /// `forms/forms-schema.json`, each with its reviewed corrections from
 /// `forms/schema-overrides.json`, none built yet.
@@ -619,9 +639,8 @@ fn parse_form_schemas() -> Vec<FormSchema> {
     for form in forms.iter_mut().filter(|form| form["c"] == "1700") {
         *form = form_1700.clone();
     }
-    let mut overrides: Value =
-        serde_json::from_str(include_str!("../../../forms/schema-overrides.json"))
-            .expect("forms/schema-overrides.json is a JSON object");
+    let mut overrides: Value = serde_json::from_str(&override_texts(cfg!(target_os = "android")))
+        .expect("forms/schema-overrides.json is a JSON object");
     forms
         .into_iter()
         .map(|form| {
@@ -1921,7 +1940,8 @@ fn screen_forms_index() -> HostResult {
 fn kind_of(form_code: &str) -> Result<AgentFormKind, HostError> {
     AgentFormKind::from_code(form_code).ok_or_else(|| {
         host_error(format!(
-            "unknown form `{form_code}`; use one of the 43 BIR form codes, e.g. 1601C"
+            "unknown form `{form_code}`; use one of the {} BIR form codes, e.g. 1601C",
+            AgentFormKind::all().len()
         ))
     })
 }
@@ -11228,6 +11248,41 @@ mod tests {
         }
     }
 
+    #[test]
+    fn android_forms_say_what_the_old_program_is_and_the_others_name_it() {
+        /// Every text of a form file but `evidence`, which no page shows.
+        fn shown(value: &Value, texts: &mut Vec<String>) {
+            match value {
+                Value::Object(fields) => fields
+                    .iter()
+                    .filter(|(key, _)| *key != "evidence")
+                    .for_each(|(_, value)| shown(value, texts)),
+                Value::Array(values) => values.iter().for_each(|value| shown(value, texts)),
+                Value::String(text) => texts.push(text.clone()),
+                _ => {}
+            }
+        }
+        let naming = |file: &str| {
+            let mut texts = Vec::new();
+            shown(&serde_json::from_str(file).unwrap(), &mut texts);
+            texts.retain(|text| {
+                let text = text.to_lowercase();
+                text.contains("ebirforms") || text.contains("electronic bir")
+            });
+            texts
+        };
+        let none = Vec::<String>::new();
+        assert_eq!(naming(&override_texts(true)), none);
+        assert_ne!(naming(&override_texts(false)), none);
+        for file in [
+            include_str!("../../../forms/forms-schema.json"),
+            include_str!("../../../forms/screen-1700-v2018.json"),
+            include_str!("../../../forms/print-box-notes.json"),
+        ] {
+            assert_eq!(naming(file), none);
+        }
+    }
+
     /// Queue and Cancel queue wake the submission worker, through both the
     /// page verbs and the period verbs, so a queued return is sent now
     /// rather than on the worker's next tick. A refused queue wakes nothing.
@@ -15476,6 +15531,20 @@ mod tests {
             );
         }
         assert!(rows.iter().any(|row| row["c"] == "0619E"));
+    }
+
+    /// An unknown form code is refused with the number of forms the form
+    /// library lists.
+    #[test]
+    fn an_unknown_form_code_is_refused_with_the_number_of_forms() {
+        use_ephemeral_database();
+        let index = call("screen_forms_index", vec![]).expect("index");
+        let listed = index.as_array().expect("array").len();
+        let refused = kind_of("9999").expect_err("no such form");
+        assert_eq!(
+            refused.message(),
+            format!("unknown form `9999`; use one of the {listed} BIR form codes, e.g. 1601C")
+        );
     }
 
     /// The Form library's list is served without building a form: what it

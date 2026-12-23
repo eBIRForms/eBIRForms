@@ -5,6 +5,7 @@
 //! official page overflow rectangles and wrapped/truncated text are part of
 //! this fill.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
@@ -20,9 +21,18 @@ use crate::model::{
 
 const PLAIN_MAX_PT: f64 = 9.0;
 const PLAIN_TEXT_MIN_PT: f64 = 7.5;
-const PLAIN_WRAP_MIN_HEIGHT_PT: f64 = 15.55;
 const PLAIN_TWO_LINE_HEIGHT_FACTOR: f64 = 2.08;
 pub(crate) const FIT_EPSILON_PT: f64 = 0.02;
+/// The gap an amount in a plain box keeps from each side of it.
+const AMOUNT_GAP_PT: f64 = 1.5;
+/// The smallest an amount prints on the paper to keep that gap.
+const AMOUNT_MIN_PT: f64 = 6.0;
+
+/// The narrowest the digits of an amount get before it prints under
+/// [`AMOUNT_MIN_PT`]: BIR sets its own long captions as narrow.
+const AMOUNT_WIDTH_MIN: f64 = 0.8;
+/// The rounds in which rows and columns settle on their sizes.
+const SIZE_ROUNDS_MAX: usize = 4;
 const XBOX_CHECKED_GLYPH: &str = "X";
 /// The height of the X of a checked box, in ems: Arimo's capital height.
 const X_MARK_HEIGHT_EMS: f64 = 1409.0 / 2048.0;
@@ -147,7 +157,6 @@ fn validate_joined_values_reached(
     data: &SheetData,
     original_fields: &BTreeMap<String, String>,
     filled: &FilledSheet,
-    entries: &[crate::continuation::TruncatedEntry],
 ) -> Result<(), SheetDataError> {
     let fields = rewritten_fields(data, original_fields);
     let targets = writer_keys_by_target(data);
@@ -183,9 +192,6 @@ fn validate_joined_values_reached(
             }
         }
         if value_shape_failure {
-            continue;
-        }
-        if entries.iter().any(|entry| entry.writer_key == key) {
             continue;
         }
         let reached = targets.iter().any(|(target, keys)| {
@@ -224,7 +230,7 @@ fn validate_joined_values_reached(
         .collect::<Vec<_>>()
         .join(", ");
     Err(SheetDataError::Validation(format!(
-        "{} joined print value(s) reached neither the sheet nor an additional-sheet entry: {shown}",
+        "{} joined print value(s) reached no box of the sheet: {shown}",
         missing.len()
     )))
 }
@@ -233,46 +239,115 @@ pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
-    let original = fields;
-    // Added rows print inside their own table: the sheet grows by them
-    // before it is filled.
-    let grown = crate::grow::grow_sheet(data, fields);
-    let (sheet, grown_headings) = match &grown {
-        Some(grown) => (&grown.data, &grown.headings),
-        None => (data, &BTreeSet::new()),
-    };
+    // Added rows print inside their own table and a long text in its own box:
+    // the sheet grows by them before it is filled.
+    let (grown, output) = lay_out(data, fields)?;
+    let sheet = grown.as_ref().map_or(data, |grown| &grown.data);
     // The grown sheet's own values (each "Other Selected ATC" total) print
-    // with the return's; the extra sheet reads the return's alone.
-    let with_totals;
-    let printed = match &grown {
-        Some(grown) if !grown.fields.is_empty() => {
-            with_totals = fields
-                .iter()
-                .chain(&grown.fields)
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect::<BTreeMap<_, _>>();
-            &with_totals
-        }
-        _ => fields,
-    };
-    let fields = printed;
-    let output = fill_pages(sheet, fields)?;
+    // with the return's.
+    let printed = printed_fields(grown.as_ref(), fields);
     let mut filled = output.sheet;
-    let mut truncated_entries = output.truncated_entries;
-    crate::rule6::apply_rule6_specify_bands(sheet, &mut filled, fields, &mut truncated_entries);
     centre_x_marks(sheet, &mut filled);
-    let entries = truncated_entries.clone();
-    append_continuation_strips(
-        data,
-        original,
-        &mut filled,
-        truncated_entries,
-        grown_headings,
-        sheet,
-    )?;
     filled.validate()?;
-    validate_joined_values_reached(sheet, fields, &filled, &entries)?;
+    validate_joined_values_reached(sheet, &printed, &filled)?;
     Ok(filled)
+}
+
+/// The return's values with those the grown sheet adds.
+fn printed_fields<'a>(
+    grown: Option<&crate::grow::GrownSheet>,
+    fields: &'a BTreeMap<String, String>,
+) -> Cow<'a, BTreeMap<String, String>> {
+    match grown {
+        Some(grown) if !grown.fields.is_empty() => {
+            let mut all = fields.clone();
+            all.extend(grown.fields.clone());
+            Cow::Owned(all)
+        }
+        _ => Cow::Borrowed(fields),
+    }
+}
+
+/// The smallest a typed text prints: 7 pt on the paper.
+pub(crate) fn text_floor(data: &SheetData) -> f64 {
+    const TEXT_MIN_PT: f64 = 7.0;
+    a4_min_text_pt_for_sheet(data) * TEXT_MIN_PT / PLAIN_TEXT_MIN_PT
+}
+
+/// The smallest a text prints whose longest word would not fit its box else:
+/// 6 pt on the paper.
+pub(crate) fn word_floor(data: &SheetData) -> f64 {
+    const WORD_MIN_PT: f64 = 6.0;
+    a4_min_text_pt_for_sheet(data) * WORD_MIN_PT / PLAIN_TEXT_MIN_PT
+}
+
+/// The boxes in the headers of the form's pages after the first: the TIN and
+/// name there repeat page 1's, which has them whole. A long name takes one
+/// line there, cut short under 7 pt.
+pub(crate) fn later_header_cells(data: &SheetData) -> BTreeSet<&str> {
+    data.papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .skip(1)
+        .flat_map(|page| {
+            let content = crate::grow::content_bottom(page);
+            let bottom = crate::grow::page_header_bottom(page, content);
+            page.cells.iter().filter(move |cell| cell.y < bottom)
+        })
+        .map(|cell| cell.id.as_str())
+        .collect()
+}
+
+/// The cells of each text that goes over several lines, with their keys.
+#[cfg(test)]
+pub(crate) fn line_group_cells(data: &SheetData) -> Vec<Vec<(String, String)>> {
+    let fields = BTreeMap::new();
+    let groups = FillPass::new(data, &fields).line_groups();
+    groups
+        .into_iter()
+        .map(|group| {
+            group
+                .into_iter()
+                .map(|line| (line.cell, line.key))
+                .collect()
+        })
+        .collect()
+}
+
+/// How often a sheet is laid out again for texts that still do not fit: a row
+/// takes its height in the first, one more settles a box that covers two of
+/// them, and two more a text parted over several pages.
+const LAYOUTS_MAX: usize = 6;
+
+/// The sheet with its added rows, each row as tall as its texts need, and its
+/// pages filled.
+pub(crate) fn lay_out(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+) -> Result<(Option<crate::grow::GrownSheet>, FilledPages), SheetDataError> {
+    let own = OwnPages::of(data);
+    let mut taller = crate::tall_rows::TallerCells::new();
+    for _ in 1..LAYOUTS_MAX {
+        let grown = crate::grow::grow_rows(data, fields, &taller);
+        let sheet = grown.as_ref().map_or(data, |grown| &grown.data);
+        let output = fill_pages(sheet, &printed_fields(grown.as_ref(), fields), &own)?;
+        if output.taller.is_empty() {
+            return Ok((grown, output));
+        }
+        for (cell, need) in &output.taller {
+            taller
+                .entry(cell.clone())
+                .and_modify(|known| {
+                    known.by += need.by;
+                    known.block = need.block;
+                })
+                .or_insert(*need);
+        }
+    }
+    let grown = crate::grow::grow_rows(data, fields, &taller);
+    let sheet = grown.as_ref().map_or(data, |grown| &grown.data);
+    let output = fill_pages(sheet, &printed_fields(grown.as_ref(), fields), &own)?;
+    Ok((grown, output))
 }
 
 /// The ids of the cells and inputs a sheet prints an X in when checked.
@@ -390,77 +465,11 @@ fn centre_x_marks(data: &SheetData, filled: &mut FilledSheet) {
 
 pub(crate) struct FilledPages {
     sheet: FilledSheet,
-    truncated_entries: Vec<crate::continuation::TruncatedEntry>,
-}
-
-fn append_continuation_strips(
-    data: &SheetData,
-    fields: &BTreeMap<String, String>,
-    filled: &mut FilledSheet,
-    fit_entries: Vec<crate::continuation::TruncatedEntry>,
-    grown_headings: &BTreeSet<String>,
-    printed: &SheetData,
-) -> Result<(), SheetDataError> {
-    let mut report =
-        crate::continuation::detect_overflow(data, fields).map_err(SheetDataError::Validation)?;
-    // A schedule whose added rows print in its own table prints nowhere else.
-    report
-        .schedules
-        .retain(|schedule| !grown_headings.contains(&schedule.heading));
-    let Some(first_page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
-        return Ok(());
-    };
-    let band_output =
-        crate::band_continuation::build_band_continuation_strips(data, fields, &report)
-            .map_err(SheetDataError::Validation)?;
-    let mut fit_entries = fit_entries;
-    fit_entries.extend(band_output.truncated_entries.clone());
-    let truncated_entries: Vec<_> = fit_entries
-        .into_iter()
-        .filter(crate::continuation::TruncatedEntry::prints_on_additional_sheet)
-        .collect();
-    if report.is_empty() && truncated_entries.is_empty() {
-        return Ok(());
-    }
-    let fallback_report = crate::continuation::OverflowReport {
-        schedules: band_output.fallback_schedules,
-    };
-    let mut strips = band_output.strips;
-    let page_sides = crate::continuation::PageColumnSides::read(data, filled);
-    strips.extend(
-        crate::continuation::plain_continuation_strips_beside(
-            data,
-            fields,
-            &fallback_report,
-            &truncated_entries,
-            (first_page.width, first_page.height),
-            &page_sides,
-            printed,
-        )
-        .map_err(SheetDataError::Validation)?,
-    );
-    for strip in &mut strips {
-        // A comb cell that prints as one plain rectangle on a continuation
-        // strip drops its interior separators, as on a form page.
-        let boxes: Vec<_> = strip
-            .cells
-            .iter()
-            .filter(|cell| {
-                !cell.cell.comb_slots.is_empty()
-                    && cell
-                        .runs
-                        .iter()
-                        .any(|run| run.input_id.is_none() && run.slot_index.is_none())
-            })
-            .map(|cell| (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h))
-            .collect();
-        strip_rect_separators(&mut strip.rules, &mut strip.captions, &boxes);
-    }
-    keep_strip_text_off_ink(&mut strips, &data.slug);
-    if let Some(paper) = filled.papers.last_mut() {
-        paper.strips.extend(strips);
-    }
-    Ok(())
+    /// The boxes whose text needs more height than they have.
+    pub(crate) taller: crate::tall_rows::TallerCells,
+    /// The boxes whose text prints a little smaller to stay on one line.
+    #[cfg(test)]
+    pub(crate) smaller: BTreeSet<String>,
 }
 
 /// The side of every schedule column on the form's own filled pages, for an
@@ -469,17 +478,61 @@ pub(crate) fn page_column_sides(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> crate::continuation::PageColumnSides {
-    fill_pages(data, fields)
+    fill_pages(data, fields, &OwnPages::of(data))
         .map(|pages| crate::continuation::PageColumnSides::read(data, &pages.sheet))
         .unwrap_or_default()
+}
+
+/// What the form's own pages say of their boxes, for the pages they grow to.
+pub(crate) struct OwnPages<'a> {
+    data: &'a SheetData,
+    /// See [`later_header_cells`].
+    headers: BTreeSet<&'a str>,
+    /// The amount columns: one a page cut parts stays one.
+    columns: Vec<Vec<String>>,
+}
+
+impl<'a> OwnPages<'a> {
+    fn of(data: &'a SheetData) -> Self {
+        Self {
+            data,
+            headers: later_header_cells(data),
+            columns: amount_column_groups(data),
+        }
+    }
+
+    /// The amount columns of `data`, the form or what it grew to: its groups,
+    /// those with boxes of one of the form's own columns taken together.
+    fn columns_of(&self, data: &SheetData) -> Vec<Vec<String>> {
+        let mut groups = amount_column_groups(data);
+        for own in &self.columns {
+            let own: BTreeSet<&String> = own.iter().collect();
+            let (parts, mut others): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|group| group.iter().any(|id| own.contains(id)));
+            if !parts.is_empty() {
+                others.push(parts.concat());
+            }
+            groups = others;
+        }
+        groups
+    }
 }
 
 pub(crate) fn fill_pages(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
+    own: &OwnPages<'_>,
 ) -> Result<FilledPages, SheetDataError> {
     data.validate()?;
-    let first = FillPass::new(data, fields).run(&BTreeSet::new());
+    let columns = own.columns_of(data);
+    let pass = || FillPass {
+        headers: own.headers.clone(),
+        columns: columns.clone(),
+        own: own.data,
+        ..FillPass::new(data, fields)
+    };
+    let first = pass().run(&BTreeSet::new());
     let converted = first
         .cells
         .values()
@@ -495,30 +548,18 @@ pub(crate) fn fill_pages(
         .map(|cell| cell.cell.id.clone())
         .collect::<BTreeSet<_>>();
     if converted.is_empty() {
-        let (sheet, truncated_entries) = first.finish()?;
-        return Ok(FilledPages {
-            sheet,
-            truncated_entries,
-        });
+        return first.into_pages();
     }
     let mut forced = BTreeSet::new();
-    for table in amount_tables(data, amount_column_groups(data)) {
+    for table in amount_tables(data, columns.clone()) {
         if table.iter().any(|id| converted.contains(id)) {
             forced.extend(table.into_iter().filter(|id| !converted.contains(id)));
         }
     }
     if forced.is_empty() {
-        let (sheet, truncated_entries) = first.finish()?;
-        return Ok(FilledPages {
-            sheet,
-            truncated_entries,
-        });
+        return first.into_pages();
     }
-    let (sheet, truncated_entries) = FillPass::new(data, fields).run(&forced).finish()?;
-    Ok(FilledPages {
-        sheet,
-        truncated_entries,
-    })
+    pass().run(&forced).into_pages()
 }
 
 /// The coverage gate: non-empty writer values that reach neither a stamped
@@ -901,6 +942,10 @@ fn rewritten_fields(
     let get = |key: &str| fields.get(key).map(|v| v.trim()).unwrap_or("");
     for join in &data.writer_cells.derived_joins {
         let printed = match &join.op {
+            // The copy a lettered page's header repeats has a key of its own.
+            DerivedJoinOp::Key { source } if *source != join.writer_key => {
+                out.get(source).cloned().unwrap_or_default()
+            }
             DerivedJoinOp::Key { .. }
             | DerivedJoinOp::Tick { .. }
             | DerivedJoinOp::ShortDate { .. } => {
@@ -979,16 +1024,6 @@ struct RowAmount {
     quantity: bool,
 }
 
-/// A text value that `fill_plain_cell` shortened to fit its box on one
-/// line: what it needs to print again at the size of its table row.
-#[derive(Clone)]
-struct ShortenedText {
-    key: String,
-    text: String,
-    caption: Option<String>,
-    input: InputData,
-}
-
 impl fmt::Debug for CellWork {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CellWork")
@@ -1003,34 +1038,29 @@ impl fmt::Debug for CellWork {
     }
 }
 
-struct RecordedFit {
-    cell_id: String,
-    entry: crate::continuation::TruncatedEntry,
-}
-
-struct LineGroupFit {
-    writer_key: String,
-    original_text: String,
-    font_size_pt: f64,
-    caption: String,
-}
-
 struct FillPass<'a> {
     data: &'a SheetData,
     fields: BTreeMap<String, String>,
     cells: BTreeMap<String, CellWork>,
     input_cells: BTreeMap<String, String>,
-    printed_labels: BTreeMap<String, String>,
-    target_writer_keys: BTreeMap<String, Vec<String>>,
-    recorded_fits: Vec<RecordedFit>,
     /// Peso amounts in plain cells, by cell, as last printed.
     row_amounts: BTreeMap<String, RowAmount>,
     /// Cells whose amount prints on the right because its row's amounts do.
     right_cells: BTreeSet<String>,
     /// Typed numbers that follow a column of amounts with centavos.
     centavo_cells: BTreeSet<String>,
-    /// Text shortened to fit its box on one line, by cell.
-    shortened: BTreeMap<String, ShortenedText>,
+    /// The boxes whose text needs more height than they have.
+    taller: crate::tall_rows::TallerCells,
+    /// The boxes of tables whose text prints a little smaller to stay on one
+    /// line.
+    smaller: BTreeSet<String>,
+    /// See [`later_header_cells`].
+    headers: BTreeSet<&'a str>,
+    /// The amount columns, each its boxes ([`OwnPages::columns_of`]).
+    columns: Vec<Vec<String>>,
+    /// The form before it grew: a column is judged on its own page, wherever
+    /// its rows print.
+    own: &'a SheetData,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -1170,14 +1200,21 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
     data: &SheetData,
     cell: &CellData,
 ) -> Option<(f64, f64)> {
-    if cell.w < 30.0 {
-        return None;
-    }
     let page = data
         .papers
         .iter()
         .flat_map(|paper| &paper.pages)
         .find(|page| page.cells.iter().any(|candidate| candidate.id == cell.id))?;
+    decimal_mark_on_page(page, cell)
+}
+
+/// The decimal point `page` prints in the box of `cell`, from the box's left
+/// edge, and the box's width. A mark that moved with its row counts where it
+/// prints.
+fn decimal_mark_on_page(page: &crate::model::FormPageData, cell: &CellData) -> Option<(f64, f64)> {
+    if cell.w < 30.0 {
+        return None;
+    }
     let in_decimal_zone = |cx: f64, cy: f64| -> bool {
         let right_gap = (cell.x + cell.w) - cx;
         cx >= cell.x + cell.w * 0.5
@@ -1190,6 +1227,9 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
         if let RuleData::Path(path) = rule {
             for subpath in path.d.split('M').filter(|part| !part.is_empty()) {
                 if let Some((x0, x1, y0, y1)) = parse_svg_path_bbox(subpath) {
+                    let m = path.matrix;
+                    let (x0, x1) = (m[0] * x0 + m[4], m[0] * x1 + m[4]);
+                    let (y0, y1) = (m[3] * y0 + m[5], m[3] * y1 + m[5]);
                     let bw = x1 - x0;
                     let bh = y1 - y0;
                     if (0.4..=4.0).contains(&bw) && (0.4..=4.0).contains(&bh) {
@@ -1220,11 +1260,22 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
 /// A table row of amounts: one page, one row top and height (to 0.5 pt).
 type AmountRow = (usize, usize, i64, i64);
 
-/// The table column of a cell: one page, one left edge and width (to 0.5 pt).
+/// The box of the form that a box of a grown page is, or was copied from.
+fn own_id(id: &str) -> &str {
+    id.split(['+', '~', '@']).next().unwrap_or(id)
+}
+
+/// The table column of a cell: one page of the form, one left edge and width
+/// (to 0.5 pt). Rows that go on on a lettered page stay in it: a box keeps the
+/// name its own page gives it (`p2c17`).
 fn amount_column(work: &CellWork) -> AmountRow {
+    let own_page = work.cell.id.strip_prefix('p').and_then(|id| {
+        let digits = id.split(|ch: char| !ch.is_ascii_digit()).next()?;
+        digits.parse::<usize>().ok()
+    });
     (
         work.paper,
-        work.page,
+        own_page.map_or(work.page, |page| page.saturating_sub(1)),
         (work.cell.x * 2.0).round() as i64,
         (work.cell.w * 2.0).round() as i64,
     )
@@ -1250,6 +1301,11 @@ fn amount_row(work: &CellWork) -> Option<(AmountRow, f64)> {
 /// The row and size of a cell printed as one single-line value in a plain
 /// box.
 fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
+    row_text(work).filter(|_| !work.runs[0].text.text.contains('\n'))
+}
+
+/// A text of any number of lines, with the row it stands in and its size.
+fn row_text(work: &CellWork) -> Option<(AmountRow, f64)> {
     let [run] = work.runs.as_slice() else {
         return None;
     };
@@ -1258,8 +1314,7 @@ fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
         && work.cell.comb.is_none()
         && work.cell.comb_slots.is_empty()
         && text.transform == crate::model::IDENTITY_MATRIX
-        && !text.text.trim().is_empty()
-        && !text.text.contains('\n');
+        && !text.text.trim().is_empty();
     plain.then(|| {
         let row = (
             work.paper,
@@ -1269,6 +1324,46 @@ fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
         );
         (row, text.size)
     })
+}
+
+/// The right edge of an amount in `cell`, clear of the side of the cell.
+fn amount_right(cell: &CellData, text: &TextData) -> f64 {
+    (text.x + text.w).min(cell.x + cell.w - AMOUNT_GAP_PT)
+}
+
+/// What `cell` leaves an amount with its gap on both sides, its right edge
+/// where it is.
+fn amount_room(cell: &CellData, text: &TextData) -> f64 {
+    match text.align {
+        TextAlign::Right => amount_right(cell, text) - cell.x - AMOUNT_GAP_PT,
+        _ => cell.w - 2.0 * AMOUNT_GAP_PT,
+    }
+}
+
+/// The measure of an amount as it is drawn.
+fn amount_measure(text: &TextData) -> TextMeasure {
+    TextMeasure {
+        face: Face::Arimo,
+        word_spacing_pt: text.word_spacing,
+        letter_spacing_pt: text.letter_spacing,
+    }
+}
+
+/// The clear space a text keeps from the lines on both sides of its box, pt.
+pub(crate) const TEXT_SIDE_PT: f64 = 2.0;
+
+/// The space at the sides of a box `width` wide: a box of a few letters has
+/// no room for all of it.
+pub(crate) fn side_space(width: f64) -> f64 {
+    TEXT_SIDE_PT.min(width * 0.08)
+}
+
+/// `input` with the clear space of a text on both sides.
+fn with_side_space(mut input: InputData, width: f64) -> InputData {
+    for side in [1, 3] {
+        input.inset[side] = input.inset[side].max(side_space(width));
+    }
+    input
 }
 
 pub(crate) fn input_without_encoded_writer_value_padding(
@@ -1521,171 +1616,21 @@ impl<'a> FillPass<'a> {
             fields,
             cells,
             input_cells,
-            printed_labels: printed_label_map(data),
-            target_writer_keys: writer_keys_by_target(data),
-            recorded_fits: Vec::new(),
             row_amounts: BTreeMap::new(),
             right_cells: BTreeSet::new(),
             centavo_cells: BTreeSet::new(),
-            shortened: BTreeMap::new(),
+            taller: crate::tall_rows::TallerCells::new(),
+            smaller: BTreeSet::new(),
+            headers: BTreeSet::new(),
+            columns: Vec::new(),
+            own: data,
         }
-    }
-
-    fn print_page_number(&self, work: &CellWork) -> usize {
-        self.data
-            .papers
-            .iter()
-            .take(work.paper)
-            .map(|paper| paper.pages.len())
-            .sum::<usize>()
-            + work.page
-            + 1
-    }
-
-    fn writer_key_for_cell(&self, cell_id: &str) -> String {
-        if let Some(keys) = self.target_writer_keys.get(cell_id)
-            && let Some(key) = keys.first()
-        {
-            return key.clone();
-        }
-        self.cell(cell_id)
-            .map(|work| {
-                work.cell
-                    .inputs
-                    .iter()
-                    .chain(
-                        work.cell
-                            .comb_slots
-                            .iter()
-                            .filter_map(|slot| slot.input.as_ref()),
-                    )
-                    .find(|input| self.fields.contains_key(&input.name))
-                    .map(|input| input.name.clone())
-                    .unwrap_or_default()
-            })
-            .unwrap_or_default()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn record_fit(
-        &mut self,
-        writer_key: &str,
-        cell_id: &str,
-        original_text: &str,
-        rendered_text: &str,
-        kind: crate::continuation::TruncationKind,
-        font_size_pt: f64,
-        caption: Option<&str>,
-    ) {
-        if original_text.trim().is_empty() {
-            return;
-        }
-        let Some(work) = self.cell(cell_id).cloned() else {
-            return;
-        };
-        let label = caption
-            .map(format_printed_label)
-            .or_else(|| {
-                self.printed_labels
-                    .get(cell_id)
-                    .map(|label| format_printed_label(label))
-            })
-            .or_else(|| {
-                nearest_printed_caption(
-                    &self.data.papers[work.paper].pages[work.page].captions,
-                    &work.cell,
-                )
-            })
-            .unwrap_or_else(|| "Form entry".to_string());
-        self.recorded_fits.retain(|fit| fit.cell_id != cell_id);
-        self.recorded_fits.push(RecordedFit {
-            cell_id: cell_id.to_string(),
-            entry: crate::continuation::TruncatedEntry {
-                writer_key: writer_key.to_string(),
-                page_number: self.print_page_number(&work),
-                label,
-                original_text: original_text.to_string(),
-                rendered_text: rendered_text.to_string(),
-                kind,
-                font_size_pt,
-            },
-        });
-    }
-
-    /// A rate whose boxes hold one decimal but whose value has a digit other
-    /// than 0 past the tenths (`12.55`) leaves its boxes blank
-    /// ([`crate::derived::rate_parts`]) and is listed in full on the extra
-    /// sheet, like any other value that does not fit its box.
-    fn list_rates_beyond_tenths(&mut self) {
-        let rates: Vec<_> = self
-            .data
-            .writer_cells
-            .derived_joins
-            .iter()
-            .filter_map(|join| match &join.op {
-                DerivedJoinOp::Whole { source } => {
-                    let value = self.fields.get(source)?.trim().to_string();
-                    crate::derived::rate_beyond_tenths(&value).then(|| {
-                        let caption = join.printed.as_deref().map(|printed| {
-                            printed
-                                .strip_suffix(" (whole)")
-                                .unwrap_or(printed)
-                                .to_string()
-                        });
-                        (source.clone(), join.html_id.clone(), value, caption)
-                    })
-                }
-                _ => None,
-            })
-            .collect();
-        for (source, cell_id, value, caption) in rates {
-            self.record_fit(
-                &source,
-                &cell_id,
-                &value,
-                "",
-                crate::continuation::TruncationKind::Truncated,
-                PLAIN_MAX_PT,
-                caption.as_deref(),
-            );
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn record_overflow_text(
-        &mut self,
-        writer_key: &str,
-        cell_id: &str,
-        original_text: &str,
-        rendered_text: &str,
-        font_size_pt: f64,
-        truncated: bool,
-        caption: Option<&str>,
-    ) {
-        let kind = if truncated {
-            crate::continuation::TruncationKind::Truncated
-        } else if rendered_text.contains('\n') {
-            crate::continuation::TruncationKind::Wrapped
-        } else if font_size_pt + FIT_EPSILON_PT < PLAIN_MAX_PT {
-            crate::continuation::TruncationKind::Shrunk
-        } else {
-            return;
-        };
-        self.record_fit(
-            writer_key,
-            cell_id,
-            original_text,
-            rendered_text,
-            kind,
-            font_size_pt,
-            caption,
-        );
     }
 
     fn run(mut self, forced: &BTreeSet<String>) -> Self {
         self.fill_derived_short_dates();
-        let (plan, line_fits) = self.line_group_plan();
-        self.fill_direct_and_text_joins(&plan, &line_fits, forced);
+        let plan = self.line_group_plan();
+        self.fill_direct_and_text_joins(&plan, forced);
         self.fill_money_joins(forced);
         self.fill_peso_joins(forced);
         self.fill_date_joins();
@@ -1696,28 +1641,76 @@ impl<'a> FillPass<'a> {
         self.align_row_amounts();
         self.keep_converted_text_off_ink();
         self.unify_group_font_sizes();
-        self.unify_row_value_sizes();
+        self.fit_low_rows();
+        // The texts of a row take its size too, and may lower its amounts.
+        self.unify_amount_sizes();
+        for _ in 0..SIZE_ROUNDS_MAX {
+            self.unify_row_value_sizes();
+            let columns = self.unify_smaller_columns();
+            if !self.unify_amount_sizes() && !columns {
+                break;
+            }
+        }
+        self.narrow_small_amounts();
         self.continue_printed_prefixes();
+        self.continue_long_texts();
         self
     }
 
+    /// A value on one line in a row too low for its type prints smaller, so
+    /// that its ink keeps clear of the lines over and under the row; no text
+    /// under 7 pt on the paper for it and no amount under 6 pt.
+    fn fit_low_rows(&mut self) {
+        let text_floor = self.one_line_floor();
+        let amount_floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
+        let data = self.data;
+        let lines_of = |paper: &'a crate::model::SheetPaperData| -> Vec<Vec<&'a RectRule>> {
+            let pages = paper.pages.iter();
+            pages
+                .map(|page| crate::ops::row_lines(&page.rules))
+                .collect()
+        };
+        let lines: Vec<_> = data.papers.iter().map(lines_of).collect();
+        for work in self.cells.values_mut() {
+            let lines = &lines[work.paper][work.page];
+            let amount = amount_row(work).is_some();
+            if !amount && row_value(work).is_none() {
+                continue;
+            }
+            let (Some(over), Some(under)) = (
+                crate::ops::line_over(lines, &work.cell),
+                crate::ops::line_under_box(lines, &work.cell),
+            ) else {
+                continue;
+            };
+            let text = &mut work.runs[0].text;
+            let largest = crate::ops::largest_type_between_lines(text, under - over);
+            let floor = if amount { amount_floor } else { text_floor };
+            if largest < text.size {
+                text.size = floor_size(largest).max(floor).min(text.size);
+            }
+        }
+    }
+
     /// The typed values of one table row print at one size: the smallest
-    /// that a text or an amount of the row needs. A value that is repeated
-    /// on the additional sheet because it is too small to read, and a TIN or
-    /// code squeezed into a narrow box, do not set the size of their row.
-    /// Text that was shortened to fit prints again at the row's size, whole
-    /// where it now fits.
+    /// that a text or an amount of the row needs, texts never under 7 pt on
+    /// the paper. A value too small to read, a text on several lines and a
+    /// TIN or code squeezed into a narrow box do not set the size of their
+    /// row.
     fn unify_row_value_sizes(&mut self) {
         let prefixed = self.printed_code_prefixes();
+        let text_size = self.one_line_floor();
         let mut rows: BTreeMap<AmountRow, Vec<(String, f64, bool)>> = BTreeMap::new();
         for (cell_id, work) in &self.cells {
             if prefixed.contains_key(cell_id) {
                 continue;
             }
-            let Some((row, size)) = row_value(work) else {
+            let Some((row, size)) = row_text(work) else {
                 continue;
             };
-            let sets_size = size >= crate::continuation::LEGIBLE_MIN_PT
+            // A text on several lines follows its row.
+            let sets_size = row_value(work).is_some()
+                && size >= crate::continuation::LEGIBLE_MIN_PT
                 && !is_identifier_cell(&work.cell.writer_key, None);
             rows.entry(row)
                 .or_default()
@@ -1733,51 +1726,274 @@ impl<'a> FillPass<'a> {
                 continue;
             };
             for (cell_id, size, _) in values {
-                if size > row_size + FIT_EPSILON_PT {
-                    self.print_at_row_size(&cell_id, row_size);
+                // A text keeps a readable size beside a smaller amount.
+                let amount = self
+                    .cells
+                    .get(&cell_id)
+                    .is_some_and(|work| amount_row(work).is_some());
+                let row_size = if amount {
+                    row_size
+                } else {
+                    row_size.max(text_size)
+                };
+                if size > row_size + FIT_EPSILON_PT
+                    && let Some(run) = self.work(&cell_id).and_then(|work| work.runs.first_mut())
+                {
+                    run.text.size = row_size;
                 }
             }
         }
     }
 
-    /// Prints the one-line value of `cell_id` at `size`, the size of its
-    /// table row. Text shortened to fit its box is fitted again at that size.
-    fn print_at_row_size(&mut self, cell_id: &str, size: f64) {
-        let refit = self.shortened.get(cell_id).cloned().and_then(|value| {
-            let cell = &self.cell(cell_id)?.cell;
-            let measure = self.measure(&value.input);
-            let room = shrunk_room(cell.w - value.input.inset[1] - value.input.inset[3]);
-            let whole = measure.width(&value.text, size) <= room + FIT_EPSILON_PT;
-            let print = if whole {
-                value.text.clone()
-            } else {
-                truncate_with_ellipsis_mode(&measure, room, &value.text, size, true)?
+    /// Where a text of a table prints a little smaller to stay on one line,
+    /// its whole column prints at that size, the texts of its row with it,
+    /// and their columns in turn. The amounts keep their own rule. Whether
+    /// any text changed its size.
+    fn unify_smaller_columns(&mut self) -> bool {
+        struct Text {
+            cell: String,
+            row: AmountRow,
+            column: Option<usize>,
+            sets_row: bool,
+            size: f64,
+            smaller: bool,
+        }
+        if self.smaller.is_empty() {
+            return false;
+        }
+        let columns = plain_value_columns(self.own);
+        let prefixed = self.printed_code_prefixes();
+        let mut texts: Vec<Text> = self
+            .cells
+            .iter()
+            .filter(|(cell_id, work)| {
+                !prefixed.contains_key(*cell_id) && amount_row(work).is_none()
+            })
+            .filter_map(|(cell_id, work)| {
+                let (row, size) = row_text(work)?;
+                let source = own_id(cell_id);
+                Some(Text {
+                    cell: cell_id.clone(),
+                    row,
+                    column: columns.get(source).copied(),
+                    sets_row: row_value(work).is_some()
+                        && !is_identifier_cell(&work.cell.writer_key, None),
+                    size,
+                    smaller: self.smaller.contains(cell_id),
+                })
+            })
+            .collect();
+        let mut changed = false;
+        loop {
+            let mut rows: BTreeMap<AmountRow, f64> = BTreeMap::new();
+            let mut of_columns: BTreeMap<usize, f64> = BTreeMap::new();
+            for text in texts.iter().filter(|text| text.smaller) {
+                if let Some(column) = text.column {
+                    let column = of_columns.entry(column).or_insert(text.size);
+                    *column = column.min(text.size);
+                }
+                if text.sets_row {
+                    let row = rows.entry(text.row).or_insert(text.size);
+                    *row = row.min(text.size);
+                }
+            }
+            let mut settled = true;
+            for text in &mut texts {
+                let row = rows.get(&text.row).copied().unwrap_or(f64::INFINITY);
+                let column = text
+                    .column
+                    .and_then(|column| of_columns.get(&column).copied())
+                    .unwrap_or(f64::INFINITY);
+                let size = row.min(column);
+                if text.size > size + FIT_EPSILON_PT {
+                    text.size = size;
+                    text.smaller = true;
+                    settled = false;
+                } else if !text.smaller && (text.size - size).abs() <= FIT_EPSILON_PT {
+                    text.smaller = true;
+                    settled = false;
+                }
+            }
+            if settled {
+                break;
+            }
+        }
+        for text in texts.into_iter().filter(|text| text.smaller) {
+            if let Some(run) = self.work(&text.cell).and_then(|work| work.runs.first_mut())
+                && run.text.size > text.size + FIT_EPSILON_PT
+            {
+                run.text.size = text.size;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// The amounts of a table that would print under 6 pt on the paper get
+    /// narrower digits first, down to 80% of their width: the whole table
+    /// takes one size and one width.
+    fn narrow_small_amounts(&mut self) {
+        struct Amount {
+            cell: String,
+            row: AmountRow,
+            column: Option<usize>,
+            table: usize,
+            /// The part of its width that keeps the gap on both sides at 6 pt.
+            width: f64,
+            size: f64,
+        }
+        let columns = plain_value_columns(self.own);
+        let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
+        let mut amounts: Vec<Amount> = Vec::new();
+        for (cell_id, work) in &self.cells {
+            let Some((row, size)) = amount_row(work) else {
+                continue;
             };
-            Some((value, print, whole))
-        });
-        let Some(run) = self.work(cell_id).and_then(|work| work.runs.first_mut()) else {
-            return;
-        };
-        run.text.size = size;
-        let Some((value, print, whole)) = refit else {
-            return;
-        };
-        run.text.text.clone_from(&print);
-        let kind = if whole {
-            self.shortened.remove(cell_id);
-            crate::continuation::TruncationKind::Shrunk
-        } else {
-            crate::continuation::TruncationKind::Truncated
-        };
-        self.record_fit(
-            &value.key,
-            cell_id,
-            &value.text,
-            &print,
-            kind,
-            html_font_size(size),
-            value.caption.as_deref(),
-        );
+            let source = own_id(cell_id);
+            let text = &work.runs[0].text;
+            let width = amount_measure(text).width(&text.text, floor);
+            amounts.push(Amount {
+                cell: cell_id.clone(),
+                row,
+                column: columns.get(source).copied(),
+                table: amounts.len(),
+                width: (amount_room(&work.cell, text) / width).min(1.0),
+                size,
+            });
+        }
+        // The rows and columns amounts share make one table of them.
+        loop {
+            let mut rows: BTreeMap<AmountRow, usize> = BTreeMap::new();
+            let mut of_columns: BTreeMap<usize, usize> = BTreeMap::new();
+            for amount in &amounts {
+                let row = rows.entry(amount.row).or_insert(amount.table);
+                *row = (*row).min(amount.table);
+                if let Some(column) = amount.column {
+                    let column = of_columns.entry(column).or_insert(amount.table);
+                    *column = (*column).min(amount.table);
+                }
+            }
+            let mut settled = true;
+            for amount in &mut amounts {
+                let column = amount
+                    .column
+                    .map_or(usize::MAX, |column| of_columns[&column]);
+                let table = rows[&amount.row].min(column);
+                settled &= table == amount.table;
+                amount.table = table;
+            }
+            if settled {
+                break;
+            }
+        }
+        let mut tables: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+        for amount in &amounts {
+            let table = tables
+                .entry(amount.table)
+                .or_insert((amount.width, amount.size));
+            *table = (table.0.min(amount.width), table.1.min(amount.size));
+        }
+        for amount in amounts {
+            let (width, size) = tables[&amount.table];
+            if size >= floor - FIT_EPSILON_PT {
+                continue;
+            }
+            let (size, width) = if width >= AMOUNT_WIDTH_MIN {
+                (floor, width)
+            } else {
+                ((size / AMOUNT_WIDTH_MIN).min(floor), AMOUNT_WIDTH_MIN)
+            };
+            let Some(run) = self
+                .work(&amount.cell)
+                .and_then(|work| work.runs.first_mut())
+            else {
+                continue;
+            };
+            // The text's own box is as much wider, about the same middle.
+            let text = &mut run.text;
+            let wide = text.w / width;
+            text.x -= (wide - text.w) / 2.0;
+            text.w = wide;
+            text.pivot[0] = wide / 2.0;
+            text.transform[0] = width;
+            text.size = size;
+        }
+    }
+
+    /// The amounts of one table row and of one table column, those of the
+    /// column's added rows with them, print at one size: the largest at which
+    /// each keeps a small gap from both sides of its box, and not under 6 pt
+    /// on the paper for the gap's sake. Whether any amount changed its size.
+    fn unify_amount_sizes(&mut self) -> bool {
+        struct Amount {
+            cell: String,
+            row: AmountRow,
+            column: Option<usize>,
+            right: f64,
+            size: f64,
+        }
+        let columns = plain_value_columns(self.own);
+        let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
+        let mut amounts: Vec<Amount> = Vec::new();
+        for (cell_id, work) in &self.cells {
+            let Some((row, _)) = amount_row(work) else {
+                continue;
+            };
+            let source = own_id(cell_id);
+            let text = &work.runs[0].text;
+            let room = amount_room(&work.cell, text);
+            let clear = amount_measure(text).fit(room, &text.text, text.size);
+            amounts.push(Amount {
+                cell: cell_id.clone(),
+                row,
+                column: columns.get(source).copied(),
+                right: amount_right(&work.cell, text),
+                size: clear.max(floor.min(text.size)),
+            });
+        }
+        // A row's size lowers its columns, and theirs their other rows.
+        loop {
+            let mut rows: BTreeMap<AmountRow, f64> = BTreeMap::new();
+            let mut of_columns: BTreeMap<usize, f64> = BTreeMap::new();
+            for amount in &amounts {
+                let row = rows.entry(amount.row).or_insert(amount.size);
+                *row = row.min(amount.size);
+                if let Some(column) = amount.column {
+                    let column = of_columns.entry(column).or_insert(amount.size);
+                    *column = column.min(amount.size);
+                }
+            }
+            let mut settled = true;
+            for amount in &mut amounts {
+                let column = amount
+                    .column
+                    .map_or(f64::INFINITY, |column| of_columns[&column]);
+                let size = rows[&amount.row].min(column);
+                settled &= size >= amount.size;
+                amount.size = size;
+            }
+            if settled {
+                break;
+            }
+        }
+        let mut changed = false;
+        for amount in amounts {
+            let Some(run) = self
+                .work(&amount.cell)
+                .and_then(|work| work.runs.first_mut())
+            else {
+                continue;
+            };
+            let text = &mut run.text;
+            if text.size > amount.size + FIT_EPSILON_PT {
+                text.size = amount.size;
+                changed = true;
+            }
+            if text.align == TextAlign::Right && text.x + text.w > amount.right {
+                text.w = amount.right - text.x;
+            }
+        }
+        changed
     }
 
     /// The cells whose code the form starts itself: a caption of two or
@@ -1854,11 +2070,6 @@ impl<'a> FillPass<'a> {
                 text.anchor = TextAnchor::Baseline;
                 text.anchor_y = baseline;
                 text.size = size;
-            }
-            for fit in &mut self.recorded_fits {
-                if fit.cell_id == cell_id {
-                    fit.entry.font_size_pt = html_font_size(size);
-                }
             }
         }
     }
@@ -1952,29 +2163,25 @@ impl<'a> FillPass<'a> {
         }
     }
 
-    fn finish(
-        self,
-    ) -> Result<(FilledSheet, Vec<crate::continuation::TruncatedEntry>), SheetDataError> {
+    fn into_pages(mut self) -> Result<FilledPages, SheetDataError> {
+        let taller = std::mem::take(&mut self.taller);
+        #[cfg(test)]
+        let smaller = std::mem::take(&mut self.smaller);
+        Ok(FilledPages {
+            sheet: self.finish()?,
+            taller,
+            #[cfg(test)]
+            smaller,
+        })
+    }
+
+    fn finish(self) -> Result<FilledSheet, SheetDataError> {
         let mut filled = FilledSheet::empty(self.data);
-        // Amounts in one table row print at one size (the smallest any of
-        // them needs), so the row reads as one line on one baseline.
-        let mut row_sizes: HashMap<AmountRow, f64> = HashMap::new();
-        for work in self.cells.values() {
-            if let Some((row, size)) = amount_row(work) {
-                row_sizes
-                    .entry(row)
-                    .and_modify(|min| *min = min.min(size))
-                    .or_insert(size);
-            }
-        }
         for (paper_index, paper) in filled.papers.iter_mut().enumerate() {
             for (page_index, page) in paper.pages.iter_mut().enumerate() {
                 for cell in &mut page.cells {
                     if let Some(work) = self.cells.get(&cell.cell.id) {
                         cell.runs = work.runs.clone();
-                        if let Some((row, _)) = amount_row(work) {
-                            cell.runs[0].text.size = row_sizes[&row];
-                        }
                     }
                 }
                 let boxes: Vec<_> = self
@@ -1990,26 +2197,7 @@ impl<'a> FillPass<'a> {
             }
         }
         filled.validate()?;
-        let mut ordered: Vec<(usize, &RecordedFit)> =
-            self.recorded_fits.iter().enumerate().collect();
-        ordered.sort_by(|(first_index, first), (second_index, second)| {
-            let key = |fit: &RecordedFit| {
-                self.cells
-                    .get(&fit.cell_id)
-                    .map_or((usize::MAX, usize::MAX, 0.0, 0.0), |work| {
-                        (work.paper, work.page, work.cell.y, work.cell.x)
-                    })
-            };
-            key(first)
-                .partial_cmp(&key(second))
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then(first_index.cmp(second_index))
-        });
-        let entries = ordered
-            .into_iter()
-            .map(|(_, fit)| fit.entry.clone())
-            .collect();
-        Ok((filled, entries))
+        Ok(filled)
     }
 
     fn work(&mut self, id: &str) -> Option<&mut CellWork> {
@@ -2024,8 +2212,8 @@ impl<'a> FillPass<'a> {
             work.rect_box = None;
             work.plain_amount = false;
         }
-        self.shortened.remove(id);
-        self.recorded_fits.retain(|fit| fit.cell_id != id);
+        self.taller.remove(id);
+        self.smaller.remove(id);
     }
 
     fn cell(&self, id: &str) -> Option<&CellWork> {
@@ -2053,9 +2241,6 @@ impl<'a> FillPass<'a> {
             })
     }
 
-    fn print_floor(&self) -> f64 {
-        print_floor_for_sheet(self.data)
-    }
     fn default_size(&self, input: &InputData) -> f64 {
         default_input_size(self.data, input)
     }
@@ -2171,7 +2356,6 @@ impl<'a> FillPass<'a> {
     fn fill_direct_and_text_joins(
         &mut self,
         plan: &BTreeMap<String, CellFill>,
-        line_fits: &BTreeMap<String, LineGroupFit>,
         forced: &BTreeSet<String>,
     ) {
         // Oracle order fills stamped/raw targets first and then lets the
@@ -2258,7 +2442,6 @@ impl<'a> FillPass<'a> {
                 override_fill.as_ref(),
             );
         }
-        self.list_rates_beyond_tenths();
         for (cell_id, fill) in plan.clone() {
             self.clear_cell_runs(&cell_id);
             match fill {
@@ -2266,17 +2449,6 @@ impl<'a> FillPass<'a> {
                     self.fill_text_cell(&key, &cell_id, &line, true, None, forced, None);
                 }
                 CellFill::Plain(text, size) => {
-                    if let Some(fit) = line_fits.get(&cell_id) {
-                        self.record_fit(
-                            &fit.writer_key,
-                            &cell_id,
-                            &fit.original_text,
-                            &text,
-                            crate::continuation::TruncationKind::Shrunk,
-                            html_font_size(fit.font_size_pt),
-                            Some(&fit.caption),
-                        );
-                    }
                     if let Some((rect, input)) = self.cell_input_geometry(&cell_id) {
                         self.amountless_text_rect(&cell_id, &text, size, rect, input.as_ref());
                     }
@@ -2435,7 +2607,7 @@ impl<'a> FillPass<'a> {
             && (print.is_empty() || is_amount_comb_value(print))
         {
             let formatted = format_comb_amount_for_rect(print, self.data.negative_style);
-            self.amount_rect(key, cell_id, &formatted, ordered.first(), caption);
+            self.amount_rect(cell_id, &formatted, ordered.first());
             return;
         }
         if is_attachment_count_key(key)
@@ -2458,7 +2630,7 @@ impl<'a> FillPass<'a> {
                     return;
                 }
                 MoneyComb::Rect(text) => {
-                    self.amount_rect(key, cell_id, &text, ordered.first(), caption);
+                    self.amount_rect(cell_id, &text, ordered.first());
                     return;
                 }
                 MoneyComb::NotMoney => {}
@@ -2495,25 +2667,20 @@ impl<'a> FillPass<'a> {
         let centavos_in_peso_comb = is_amount_comb_key(key) && print.contains('.');
         if amount_comb && (chars.len() > ordered.len() || centavos_in_peso_comb) {
             let formatted = format_comb_amount_for_rect(print, self.data.negative_style);
-            self.amount_rect(key, cell_id, &formatted, ordered.first(), caption);
+            self.amount_rect(cell_id, &formatted, ordered.first());
             return;
         }
         if chars.len() > ordered.len() {
             let identifier = is_identifier_cell(key, caption);
             let generated_input = Self::generated_plain_input(ordered[0].input.as_ref());
             let measure = self.plain_measure(generated_input.as_ref());
-            let size = if identifier || is_amount_comb_value(print) {
-                measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
-            } else {
-                fit_line(&measure, cell.w, print, self.print_floor())
-            };
             let fitted = if identifier || is_amount_comb_value(print) {
+                let size = measure.fit(plain_room(cell.w), print, PLAIN_MAX_PT);
                 (print.to_string(), size, false)
             } else {
-                self.overflow_text_fit(cell.w, cell.h, print, size, generated_input.as_ref())
+                self.fit_long_box_text(cell_id, &cell, print, generated_input.as_ref())
             };
             let rect = (cell.x, cell.y, cell.w, cell.h);
-            self.record_overflow_text(key, cell_id, print, &fitted.0, fitted.1, fitted.2, caption);
             self.amountless_text_rect(cell_id, &fitted.0, fitted.1, rect, generated_input.as_ref());
             if amount_comb && let Some(work) = self.work(cell_id) {
                 work.converted_amount = true;
@@ -2602,14 +2769,7 @@ impl<'a> FillPass<'a> {
         );
     }
 
-    fn amount_rect(
-        &mut self,
-        writer_key: &str,
-        cell_id: &str,
-        text: &str,
-        first_slot: Option<&CombSlotData>,
-        caption: Option<&str>,
-    ) {
+    fn amount_rect(&mut self, cell_id: &str, text: &str, first_slot: Option<&CombSlotData>) {
         let Some(work) = self.cell(cell_id) else {
             return;
         };
@@ -2621,17 +2781,6 @@ impl<'a> FillPass<'a> {
             Self::generated_plain_input(first_slot.and_then(|slot| slot.input.clone()).as_ref());
         let measure = self.plain_measure(input.as_ref());
         let size = measure.fit((cell.w - 4.0).max(1.0), text, PLAIN_MAX_PT);
-        if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
-            self.record_fit(
-                writer_key,
-                cell_id,
-                text,
-                text,
-                crate::continuation::TruncationKind::Shrunk,
-                html_font_size(size),
-                caption,
-            );
-        }
         self.add_generated_run(
             cell_id,
             None,
@@ -2730,17 +2879,12 @@ impl<'a> FillPass<'a> {
             let identifier = is_identifier_cell(key, caption);
             let input = Self::generated_plain_input(cell.inputs.first());
             let measure = self.plain_measure(input.as_ref());
-            let size = if identifier || is_amount_comb_value(print) {
-                measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
-            } else {
-                fit_line(&measure, cell.w, print, self.print_floor())
-            };
             let fitted = if identifier || is_amount_comb_value(print) {
+                let size = measure.fit(plain_room(cell.w), print, PLAIN_MAX_PT);
                 (print.to_string(), size, false)
             } else {
-                self.overflow_text_fit(cell.w, cell.h, print, size, input.as_ref())
+                self.fit_long_box_text(cell_id, &cell, print, input.as_ref())
             };
-            self.record_overflow_text(key, cell_id, print, &fitted.0, fitted.1, fitted.2, caption);
             self.amountless_text_rect(
                 cell_id,
                 &fitted.0,
@@ -2853,26 +2997,21 @@ impl<'a> FillPass<'a> {
             let peso_right = (cell_width - dot_rel_x + 1.8).max(10.0);
             let peso_width = (dot_rel_x - 3.0).max(10.0);
             let cents_left = (dot_rel_x + 1.8).min(cell_width - 8.0);
+            // From a point after the mark to the side of the box.
+            let cents_width = (cell_width - cents_left - 1.0).max(1.0);
             let fitting_input =
                 input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
                     .unwrap_or_else(|| input.clone());
             let peso_fit =
                 self.fit_plain_text(peso_width, 12.0, &fitting_input, &peso_text, false, true);
-            if let Some(fit) = &peso_fit {
-                self.record_fit(
-                    own_key,
-                    cell_id,
-                    print,
-                    print,
-                    crate::continuation::TruncationKind::Shrunk,
-                    html_font_size(fit.font_size_pt),
-                    caption,
-                );
-            }
             let size = peso_fit
                 .as_ref()
                 .map(|fit| fit.font_size_pt)
                 .unwrap_or_else(|| self.default_size(&input));
+            let size = size.min(
+                self.measure(&input)
+                    .fit(cents_width, &cents_text, size + 0.01),
+            );
             let input_id = input.id.clone();
             self.add_generated_run(
                 cell_id,
@@ -2898,7 +3037,7 @@ impl<'a> FillPass<'a> {
                 (
                     cell.x + cents_left + 1.0,
                     cell.y + 0.75,
-                    (cell_width - cents_left - 2.0).max(1.0),
+                    cents_width,
                     (cell.h - 1.5).max(1.0),
                 ),
                 Some(&input),
@@ -2970,6 +3109,7 @@ impl<'a> FillPass<'a> {
         let unpadded_input =
             input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
                 .unwrap_or_else(|| input.clone());
+        let unpadded_input = with_side_space(unpadded_input, cell.w);
         // An amount fits the box it is drawn in (with its right value padding),
         // so it never runs past its cell's left edge.
         let drawn_amount_input = right_align_numeric.then(|| {
@@ -2984,41 +3124,36 @@ impl<'a> FillPass<'a> {
         // A value written on the field's own line stays on that line: two
         // lines would run over the line and out of the cell.
         let allow_wrap = !right_align_numeric && !self.writes_on_a_line(&cell);
-        let fit = self.fit_plain_text(cell.w, cell.h, fit_input, display, allow_wrap, figure);
-        match &fit {
-            Some(fit) if fit.truncated && !fit.two_lines => {
-                self.shortened.insert(
-                    cell_id.to_string(),
-                    ShortenedText {
-                        key: own_key.to_string(),
-                        text: display.to_string(),
-                        caption: caption.map(str::to_string),
-                        input: fit_input.clone(),
-                    },
-                );
-            }
-            _ => {
-                self.shortened.remove(cell_id);
-            }
-        }
-        if let Some(fit) = &fit {
-            let kind = if fit.truncated {
-                crate::continuation::TruncationKind::Truncated
-            } else if fit.two_lines {
-                crate::continuation::TruncationKind::Wrapped
-            } else {
-                crate::continuation::TruncationKind::Shrunk
-            };
-            self.record_fit(
-                own_key,
-                cell_id,
-                display,
-                &fit.text,
-                kind,
-                html_font_size(fit.font_size_pt),
-                caption,
-            );
-        }
+        // A TIN that its box cannot hold on one line at a readable size prints
+        // on more lines, each ending after a hyphen; one filed without hyphens
+        // ends its first line before the branch.
+        let bare_tin = is_identifier_cell(key, caption)
+            && (12..=14).contains(&display.len())
+            && display.bytes().all(|byte| byte.is_ascii_digit());
+        let parted = (bare_tin || is_identifier_cell(key, caption) && display.contains('-')) && {
+            let room = shrunk_room(cell.w - fit_input.inset[1] - fit_input.inset[3]);
+            let size = self.default_size(fit_input);
+            self.measure(fit_input).fit(room, display, size) < self.one_line_floor()
+        };
+        let before_branch =
+            (bare_tin && parted).then(|| format!("{} {}", &display[..9], &display[9..]));
+        let display = before_branch.as_deref().unwrap_or(display);
+        let fit = if figure && !parted {
+            self.fit_plain_text(cell.w, cell.h, fit_input, display, allow_wrap, true)
+        } else {
+            let measure = self.measure(fit_input);
+            let room = cell.w - fit_input.inset[1] - fit_input.inset[3];
+            let size = self.default_size(fit_input);
+            (measure.width(display, size) > room + FIT_EPSILON_PT).then(|| {
+                // Over a writing line, down to the line itself.
+                let height = self
+                    .writing_line_of(&cell)
+                    .map_or(cell.h - fit_input.inset[0] - fit_input.inset[2], |line| {
+                        line - cell.y
+                    });
+                self.fit_long_text(cell_id, &measure, shrunk_room(room), height, display, size)
+            })
+        };
         let (text, raw_size, line_height) = match &fit {
             Some(fit) => (
                 fit.text.as_str(),
@@ -3037,9 +3172,11 @@ impl<'a> FillPass<'a> {
             raw_size
         };
         // A box that takes one character (the tenths digit after a rate's
-        // printed point) holds it in its middle, as a comb slot does.
-        let one_character_box =
-            cell.comb_slots.is_empty() && cell.inputs.len() == 1 && input.max_length == Some(1);
+        // printed point, a digit of an attachment count) holds it in its
+        // middle, as a comb slot does.
+        let one_character_box = cell.comb_slots.is_empty()
+            && cell.inputs.len() == 1
+            && (input.max_length == Some(1) || is_attachment_digit_key(key));
         let align = if ((is_rate || center_short_code || one_character_box) && !display.is_empty())
             || column_side == Some(TextAlign::Center)
         {
@@ -3161,102 +3298,231 @@ impl<'a> FillPass<'a> {
         fit_plain_text_for_input(self.data, width, height, input, text, allow_wrap, amount)
     }
 
-    fn overflow_text_fit(
-        &self,
-        width: f64,
-        height: f64,
-        text: &str,
-        proposed_size: f64,
-        input: Option<&InputData>,
-    ) -> (String, f64, bool) {
-        let min_pt = self.print_floor();
-        if text.is_empty() {
-            return (String::new(), proposed_size.max(min_pt), false);
-        }
-        if proposed_size >= min_pt {
-            return (text.to_string(), proposed_size, false);
-        }
-        let measure = self.plain_measure(input);
-        let room = (width - 4.0).max(4.0);
-        let default_inner_height = (height - 1.5).max(0.0);
-        let inner_height = if default_inner_height >= PLAIN_WRAP_MIN_HEIGHT_PT {
-            default_inner_height
-        } else if height - 0.80 >= PLAIN_TWO_LINE_HEIGHT_FACTOR * min_pt {
-            height - 0.80
-        } else {
-            default_inner_height
-        };
-        if inner_height >= PLAIN_WRAP_MIN_HEIGHT_PT {
-            let max_two_line =
-                floor_size((inner_height / PLAIN_TWO_LINE_HEIGHT_FACTOR).min(PLAIN_MAX_PT));
-            if max_two_line >= min_pt {
-                if let Some((l1, l2, sz)) =
-                    fit_two_lines(&measure, room, text, max_two_line, min_pt)
-                {
-                    return (format!("{l1}\n{l2}"), sz, false);
-                }
-                if let Some((l1, l2)) =
-                    wrap_and_truncate_two_lines_mode(&measure, room, text, min_pt, true)
-                {
-                    return (format!("{l1}\n{l2}"), min_pt, true);
-                }
-            }
-        }
-        let cut = truncate_with_ellipsis_mode(&measure, room, text, min_pt, true)
-            .unwrap_or_else(|| "...".to_string());
-        (cut, min_pt, true)
+    /// The smallest a text prints on one line to keep its row's height: 7 pt
+    /// on the paper.
+    fn one_line_floor(&self) -> f64 {
+        text_floor(self.data)
     }
 
-    /// Whether the page draws a writing line inside the cell: a dark rule at
-    /// most 1 pt thick, clear of the cell's top and bottom edges, under at
-    /// least half the cell's width.
+    /// The heights of the boxes `cell_id` goes on in on the next pages.
+    fn continued_heights(&self, cell_id: &str) -> Vec<f64> {
+        (1..)
+            .map_while(|part| self.cell(&crate::grow::continued_box(cell_id, part)))
+            .map(|work| work.cell.h)
+            .collect()
+    }
+
+    /// Parts each text whose box goes on on the next pages over its boxes,
+    /// each filled with the lines it holds.
+    fn continue_long_texts(&mut self) {
+        let parted: Vec<String> = self
+            .cells
+            .keys()
+            .filter_map(|id| id.strip_suffix("~1").map(str::to_owned))
+            .collect();
+        for cell_id in parted {
+            let Some(run) = self
+                .cell(&cell_id)
+                .and_then(|work| work.runs.iter().find(|run| run.text.text.contains('\n')))
+                .cloned()
+            else {
+                continue;
+            };
+            let pitch = run.text.line_height;
+            let lines: Vec<&str> = run.text.text.split('\n').collect();
+            let mut rest = lines.as_slice();
+            for part in 0.. {
+                let id = if part == 0 {
+                    cell_id.clone()
+                } else {
+                    crate::grow::continued_box(&cell_id, part)
+                };
+                let last = part > 0
+                    && !self
+                        .cells
+                        .contains_key(&crate::grow::continued_box(&cell_id, part + 1));
+                let Some(work) = self.work(&id) else {
+                    break;
+                };
+                let count = if last {
+                    rest.len()
+                } else {
+                    lines_held(work.cell.h, pitch).min(rest.len())
+                };
+                let (own, after) = rest.split_at(count);
+                rest = after;
+                work.runs.retain(|other| other.text.text != run.text.text);
+                if own.is_empty() {
+                    continue;
+                }
+                let mut run = run.clone();
+                run.text.text = own.join("\n");
+                run.text.y = work.cell.y + LINES_CLEAR_PT / 2.0;
+                run.text.h = pitch * own.len() as f64;
+                run.text.anchor_y = run.text.y + run.text.h / 2.0;
+                run.text.pivot[1] = run.text.h / 2.0;
+                work.runs.push(run);
+            }
+        }
+    }
+
+    /// A text that does not fit its box at `size` on one line, whole. Outside
+    /// a table it stays on one line down to 7 pt; in a table a text a little
+    /// too wide does, and one of a single word. A number is never parted: it
+    /// takes the size that holds it on one line. Else the text prints at
+    /// `size` on the lines it takes, and its box grows by what they need
+    /// beyond `height`.
+    fn fit_long_text(
+        &mut self,
+        cell_id: &str,
+        measure: &TextMeasure,
+        room: f64,
+        height: f64,
+        text: &str,
+        size: f64,
+    ) -> PlainTextFit {
+        let in_header = self.headers.contains(cell_id) || cell_id.contains('@');
+        if in_header {
+            self.taller.remove(cell_id);
+            let one_line = measure.fit(room, text, size).max(self.one_line_floor());
+            let print = if measure.width(text, one_line) <= room + FIT_EPSILON_PT {
+                None
+            } else {
+                truncate_with_ellipsis_mode(measure, room, text, one_line, true)
+            };
+            return PlainTextFit {
+                text: print.unwrap_or_else(|| text.to_string()),
+                font_size_pt: one_line,
+                two_lines: false,
+                truncated: false,
+            };
+        }
+        // A text a little wider than its box, or of one word such as a title
+        // number, prints smaller on one line before it is parted.
+        const LITTLE_SMALLER: f64 = 0.88;
+        let one_line = measure.fit(room, text, size);
+        let one_word = !text
+            .trim()
+            .contains(crate::metrics::is_breakable_whitespace);
+        self.smaller.remove(cell_id);
+        let readable = one_line >= self.one_line_floor();
+        if is_amount_text(text) || readable && (one_word || one_line >= size * LITTLE_SMALLER) {
+            self.taller.remove(cell_id);
+            if readable && self.stands_in_table(cell_id) {
+                self.smaller.insert(cell_id.to_string());
+            }
+            return PlainTextFit {
+                text: text.to_string(),
+                font_size_pt: one_line,
+                two_lines: false,
+                truncated: false,
+            };
+        }
+        // A word wider than the box prints whole where 6 pt or more holds it.
+        let normal = size;
+        let size = crate::tall_rows::words(text)
+            .map(|word| measure.fit(room, word, normal))
+            .filter(|size| *size >= word_floor(self.data))
+            .fold(normal, f64::min);
+        let lines = crate::tall_rows::wrap_lines(measure, room, text, size);
+        let pitch = multiline_input_pitch(size);
+        let block = pitch * lines.len().saturating_sub(1) as f64;
+        let parts = self.continued_heights(cell_id);
+        let by = if parts.is_empty() {
+            block + LINES_CLEAR_PT - (height - pitch).max(0.0)
+        } else {
+            let held: usize = parts
+                .into_iter()
+                .chain([height])
+                .map(|height| lines_held(height, pitch))
+                .sum();
+            pitch * lines.len().saturating_sub(held) as f64
+        };
+        let grows = lines.len() > 1 && by > FIT_EPSILON_PT;
+        if lines.len() == 1 || (grows && !self.stands_in_table(cell_id)) {
+            let one_line = measure.fit(room, text, normal);
+            if one_line >= self.one_line_floor() {
+                self.taller.remove(cell_id);
+                return PlainTextFit {
+                    text: text.to_string(),
+                    font_size_pt: one_line,
+                    two_lines: false,
+                    truncated: false,
+                };
+            }
+        }
+        if grows {
+            let need = crate::tall_rows::Taller { by, block };
+            self.taller.insert(cell_id.to_string(), need);
+        } else {
+            self.taller.remove(cell_id);
+        }
+        PlainTextFit {
+            two_lines: lines.len() > 1,
+            text: lines.join("\n"),
+            font_size_pt: size,
+            truncated: false,
+        }
+    }
+
+    /// A text with more letters than its box has places, as plain text over
+    /// the whole box.
+    fn fit_long_box_text(
+        &mut self,
+        cell_id: &str,
+        cell: &CellData,
+        text: &str,
+        input: Option<&InputData>,
+    ) -> (String, f64, bool) {
+        let measure = self.plain_measure(input);
+        let room = (cell.w - 4.0).max(4.0);
+        let fit = self.fit_long_text(cell_id, &measure, room, cell.h - 1.5, text, PLAIN_MAX_PT);
+        (fit.text, fit.font_size_pt, false)
+    }
+
+    /// Whether the cell is one of a table's: a box like it stands right over
+    /// or under it, and each of the two has another box beside it.
+    fn stands_in_table(&self, cell_id: &str) -> bool {
+        let Some((paper, page)) = self.location(cell_id) else {
+            return false;
+        };
+        let page = &self.data.papers[paper].pages[page];
+        let Some(cell) = page.cells.iter().find(|cell| cell.id == cell_id) else {
+            return false;
+        };
+        let takes_value = |cell: &CellData| !cell.inputs.is_empty() || !cell.comb_slots.is_empty();
+        let beside = |own: &CellData| {
+            page.cells.iter().any(|peer| {
+                peer.id != own.id
+                    && takes_value(peer)
+                    && (peer.y - own.y).abs() < 2.0
+                    && (peer.y + peer.h - own.y - own.h).abs() < 2.0
+            })
+        };
+        beside(cell)
+            && page.cells.iter().any(|peer| {
+                peer.id != cell.id
+                    && takes_value(peer)
+                    && (peer.x - cell.x).abs() < 1.0
+                    && (peer.w - cell.w).abs() < 1.0
+                    && ((peer.y + peer.h - cell.y).abs() < 4.0
+                        || (cell.y + cell.h - peer.y).abs() < 4.0)
+                    && beside(peer)
+            })
+    }
+
     fn writes_on_a_line(&self, cell: &CellData) -> bool {
-        self.location(&cell.id).is_some_and(|(paper, page_index)| {
-            writing_line(&self.data.papers[paper].pages[page_index], cell).is_some()
-        })
+        self.writing_line_of(cell).is_some()
+    }
+
+    fn writing_line_of(&self, cell: &CellData) -> Option<f64> {
+        let (paper, page) = self.location(&cell.id)?;
+        writing_line(&self.data.papers[paper].pages[page], cell)
     }
 
     fn preprinted_decimal_mark(&self, cell: &CellData) -> Option<(f64, f64)> {
-        if cell.w < 30.0 {
-            return None;
-        }
-        let (paper, page_index) = self.location(&cell.id)?;
-        let page = &self.data.papers[paper].pages[page_index];
-        let in_decimal_zone = |cx: f64, cy: f64| -> bool {
-            let right_gap = (cell.x + cell.w) - cx;
-            cx >= cell.x + cell.w * 0.5
-                && cx <= cell.x + cell.w - 8.0
-                && (8.0..=38.0).contains(&right_gap)
-                && cy >= cell.y + cell.h * 0.35
-                && cy <= cell.y + cell.h + 1.0
-        };
-        for rule in &page.rules {
-            if let RuleData::Path(path) = rule {
-                for subpath in path.d.split('M').filter(|part| !part.is_empty()) {
-                    if let Some((x0, x1, y0, y1)) = parse_svg_path_bbox(subpath) {
-                        let bw = x1 - x0;
-                        let bh = y1 - y0;
-                        if (0.4..=4.0).contains(&bw) && (0.4..=4.0).contains(&bh) {
-                            let cx = (x0 + x1) * 0.5;
-                            let cy = (y0 + y1) * 0.5;
-                            if in_decimal_zone(cx, cy) {
-                                return Some((cx - cell.x, cell.w));
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        for caption in &page.captions {
-            if caption.text.trim() == "." {
-                let cx = caption.x + 1.0;
-                let cy = caption.y + 3.0;
-                if in_decimal_zone(cx, cy) {
-                    return Some((cx - cell.x, cell.w));
-                }
-            }
-        }
-        None
+        let (paper, page) = self.location(&cell.id)?;
+        decimal_mark_on_page(&self.data.papers[paper].pages[page], cell)
     }
 
     fn has_preprinted_percent_beside(&self, cell: &CellData) -> bool {
@@ -3279,8 +3545,11 @@ impl<'a> FillPass<'a> {
     /// that column that take no entry. `None` where it prints none there, or
     /// prints them on more than one side.
     fn column_figure_side(&self, cell: &CellData) -> Option<TextAlign> {
-        let (paper, page) = self.location(&cell.id)?;
-        let page = &self.data.papers[paper].pages[page];
+        let mut pages = self.own.papers.iter().flat_map(|paper| &paper.pages);
+        let (page, cell) = pages.find_map(|page| {
+            let own = page.cells.iter().find(|own| own.id == own_id(&cell.id))?;
+            Some((page, own))
+        })?;
         let boxes: Vec<&CellData> = page
             .cells
             .iter()
@@ -3397,17 +3666,6 @@ impl<'a> FillPass<'a> {
                 );
                 let measure = self.plain_measure(input.as_ref());
                 let size = measure.fit((rect.2 - 4.0).max(1.0), &rect_text, PLAIN_MAX_PT);
-                if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
-                    self.record_fit(
-                        &join.writer_key,
-                        decimal_id,
-                        &rect_text,
-                        &rect_text,
-                        crate::continuation::TruncationKind::Shrunk,
-                        html_font_size(size),
-                        join.printed.as_deref(),
-                    );
-                }
                 self.add_generated_run(
                     decimal_id,
                     None,
@@ -3477,13 +3735,7 @@ impl<'a> FillPass<'a> {
                     }
                     PesoPrint::Rect(text) => text.clone(),
                 };
-                self.amount_rect(
-                    &join.writer_key,
-                    html_id,
-                    &text,
-                    ordered.first(),
-                    join.printed.as_deref(),
-                );
+                self.amount_rect(html_id, &text, ordered.first());
             }
         }
     }
@@ -3698,7 +3950,17 @@ impl<'a> FillPass<'a> {
             "2550m-2007" => &[("p1c3", true), ("p1c130", false), ("p1c21", false)],
             _ => &[],
         };
-        for (cell_id, right) in cells {
+        // The copies in the headers of lettered pages print as their box does.
+        let own_and_copies: Vec<(String, bool)> = self
+            .cells
+            .keys()
+            .filter_map(|id| {
+                let own = id.split('@').next();
+                let (_, right) = cells.iter().find(|(cell, _)| own == Some(*cell))?;
+                Some((id.clone(), *right))
+            })
+            .collect();
+        for (cell_id, right) in &own_and_copies {
             let Some(work) = self.cell(cell_id).cloned() else {
                 continue;
             };
@@ -3924,8 +4186,7 @@ impl<'a> FillPass<'a> {
     }
 
     fn unify_group_font_sizes(&mut self) {
-        let groups = amount_column_groups(self.data);
-        for group in groups {
+        for group in std::mem::take(&mut self.columns) {
             let mut minimum: Option<f64> = None;
             for cell_id in &group {
                 let Some(work) = self.cell(cell_id) else {
@@ -3943,31 +4204,6 @@ impl<'a> FillPass<'a> {
             let Some(minimum) = minimum else {
                 continue;
             };
-            let mut shrunk_by_group = Vec::new();
-            for cell_id in &group {
-                let Some(work) = self.cell(cell_id) else {
-                    continue;
-                };
-                if !work.converted_amount {
-                    continue;
-                }
-                let generated = work
-                    .runs
-                    .iter()
-                    .filter(|run| run.input_id.is_none() && run.slot_index.is_none())
-                    .map(|run| run.text.size)
-                    .collect::<Vec<_>>();
-                if generated
-                    .iter()
-                    .any(|size| *size > minimum + FIT_EPSILON_PT)
-                {
-                    shrunk_by_group.push((
-                        cell_id.clone(),
-                        self.writer_key_for_cell(cell_id),
-                        work.rect_value.clone(),
-                    ));
-                }
-            }
             for cell_id in &group {
                 if let Some(work) = self.work(cell_id)
                     && work.converted_amount
@@ -3978,17 +4214,6 @@ impl<'a> FillPass<'a> {
                         }
                     }
                 }
-            }
-            for (cell_id, writer_key, value) in shrunk_by_group {
-                self.record_fit(
-                    &writer_key,
-                    &cell_id,
-                    &value,
-                    &value,
-                    crate::continuation::TruncationKind::Shrunk,
-                    minimum,
-                    None,
-                );
             }
         }
     }
@@ -4094,8 +4319,16 @@ pub(crate) fn print_floor_for_sheet(data: &SheetData) -> f64 {
     }
 }
 
+/// 2550-Q page 2 rules the rows of Schedules 1 and 4 8.00 to 8.11 pt apart:
+/// how low the line of such a row is, and the largest type whose brackets and
+/// commas keep clear of the lines over and under it.
+const LOW_ROW_LINE_PT: f64 = 7.7;
+const LOW_ROW_TYPE_PT: f64 = 7.9;
+
 pub(crate) fn default_input_size(data: &SheetData, input: &InputData) -> f64 {
-    if PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
+    if data.slug == "2550q-2024" && input.style.line_height < LOW_ROW_LINE_PT {
+        input.style.size.max(LOW_ROW_TYPE_PT)
+    } else if PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
         input.style.size.max(print_floor_for_sheet(data))
     } else {
         input.style.size
@@ -4297,6 +4530,25 @@ pub(crate) fn is_formatted_money_amount(value: &str) -> bool {
     !whole.is_empty()
         && whole.bytes().any(|b| b.is_ascii_digit())
         && whole.bytes().all(|b| b.is_ascii_digit() || b == b',')
+}
+
+/// Whether `text` is a number as an amount or a quantity is written: digits
+/// with commas and a point, after a minus or in brackets. A longer row of
+/// digits is a reference.
+fn is_amount_text(text: &str) -> bool {
+    const DIGITS_MAX: usize = 18;
+    let text = text.trim();
+    let body = text
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or(text)
+        .trim();
+    let body = body.strip_prefix('-').unwrap_or(body).trim_start();
+    let digits = body.bytes().filter(u8::is_ascii_digit).count();
+    (1..=DIGITS_MAX).contains(&digits)
+        && body
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b',' | b'.'))
 }
 
 fn conversion_money_amount(value: &str) -> bool {
@@ -5279,16 +5531,28 @@ pub(crate) fn is_attachment_count_key(key: &str) -> bool {
     )
 }
 
+/// The box of one digit of an attachment count printed over two boxes.
+fn is_attachment_digit_key(key: &str) -> bool {
+    matches!(
+        key,
+        "derived:attachments_tens" | "derived:attachments_units"
+    )
+}
+
 pub(crate) fn shrunk_room(room: f64) -> f64 {
     (room - 1.0).max(room.min(1.0))
 }
 
+/// The size at which `text` stands on one line in a box `width` wide, as far
+/// from both its sides as every other text set over letter boxes.
 fn fit_line(measure: &TextMeasure, width: f64, text: &str, min_pt: f64) -> f64 {
-    measure.fit(
-        (width - 2.0).max((width - 1.0).min(1.0)),
-        text,
-        PLAIN_MAX_PT.max(min_pt),
-    )
+    measure.fit(plain_room(width), text, PLAIN_MAX_PT.max(min_pt))
+}
+
+/// What a box `width` wide leaves a text set over its letter boxes, clear of
+/// both its sides (`amountless_text_rect` draws it there).
+fn plain_room(width: f64) -> f64 {
+    (width - 2.0 * TEXT_OFF_INK_PT).max(1.0)
 }
 
 fn fit_two_lines(
@@ -5718,47 +5982,6 @@ fn keep_text_off_ink(
     }
 }
 
-/// `keep_text_off_ink` for the cells of an extra sheet, after their
-/// separators left. A column of converted amounts keeps one size: the
-/// smallest any of them needs.
-fn keep_strip_text_off_ink(strips: &mut [crate::model::FlowStrip], slug: &str) {
-    let mut column_sizes: BTreeMap<(i64, i64), f64> = BTreeMap::new();
-    let column = |cell: &CellData| {
-        (
-            (cell.x * 100.0).round() as i64,
-            (cell.w * 100.0).round() as i64,
-        )
-    };
-    let converted = |run: &FilledTextRun| run.input_id.is_none() && run.slot_index.is_none();
-    for strip in strips.iter_mut() {
-        let uprights = ink_uprights(&strip.rules);
-        for cell in strip
-            .cells
-            .iter_mut()
-            .filter(|cell| !cell.cell.comb_slots.is_empty())
-        {
-            let before: Vec<f64> = cell.runs.iter().map(|run| run.text.size).collect();
-            let bounds = (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h);
-            keep_text_off_ink(&uprights, bounds, &mut cell.runs, slug);
-            for (run, size) in cell.runs.iter().zip(before) {
-                if converted(run) && run.text.size < size {
-                    let entry = column_sizes.entry(column(&cell.cell)).or_insert(size);
-                    *entry = entry.min(run.text.size);
-                }
-            }
-        }
-    }
-    for strip in strips.iter_mut() {
-        for cell in strip.cells.iter_mut() {
-            if let Some(size) = column_sizes.get(&column(&cell.cell)) {
-                for run in cell.runs.iter_mut().filter(|run| converted(run)) {
-                    run.text.size = run.text.size.min(*size);
-                }
-            }
-        }
-    }
-}
-
 /// Interior separators of every cell whose value prints as one plain
 /// rectangle (`boxes`: x, y, w, h) leave the page: comb ticks, group marks,
 /// grey decimal blocks, preprinted dots and centavo dividers. Outer borders and
@@ -5892,6 +6115,14 @@ pub(crate) fn html_font_size(size: f64) -> f64 {
     (size * 100.0).round() / 100.0
 }
 
+/// What stays free over and under a text of more than one line.
+const LINES_CLEAR_PT: f64 = 1.5;
+
+/// How many lines `pitch` apart a box `height` tall holds.
+fn lines_held(height: f64, pitch: f64) -> usize {
+    ((height - LINES_CLEAR_PT) / pitch + 1e-6).floor().max(0.0) as usize
+}
+
 /// The effective pitch of a browser-rendered multiline form-control value.
 /// Print HTML writes `line-height: 1.04`. WebKit's painted pitch matches the
 /// resulting fractional CSS-pixel line box floored to a whole CSS pixel: at
@@ -5915,9 +6146,8 @@ impl<'a> FillPass<'a> {
     /// Split repeated multi-cell joins into their lines, as the HTML fill does.
     /// A group is the joined cells of one writer key sharing width and total
     /// comb capacity; single-line joins and single-cell groups are untouched.
-    fn line_group_plan(&self) -> (BTreeMap<String, CellFill>, BTreeMap<String, LineGroupFit>) {
+    fn line_group_plan(&self) -> BTreeMap<String, CellFill> {
         let mut plan = BTreeMap::new();
-        let mut line_fits = BTreeMap::new();
         for group in self.line_groups() {
             let values: Vec<String> = group
                 .iter()
@@ -5962,23 +6192,37 @@ impl<'a> FillPass<'a> {
                     word_spacing_pt: self.word_spacing(),
                     letter_spacing_pt: 0.0,
                 });
-            let (parts, size) = plain_lines(&text, &widths, &measure, self.print_floor());
-            for (line, (part, original)) in group.iter().zip(parts.into_iter().zip(&values)) {
-                if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
-                    line_fits.insert(
-                        line.cell.clone(),
-                        LineGroupFit {
-                            writer_key: line.key.clone(),
-                            original_text: original.clone(),
-                            font_size_pt: size,
-                            caption: line.caption.clone(),
-                        },
-                    );
+            let floor = self.one_line_floor();
+            let (parts, size) = plain_lines(&text, &widths, &measure, floor);
+            let whole = size + FIT_EPSILON_PT >= floor
+                && parts
+                    .iter()
+                    .zip(&widths)
+                    .all(|(part, width)| fit_line(&measure, *width, part, 0.0) >= floor);
+            if !whole {
+                // The lines fill at the normal size, and the last one grows
+                // to hold the rest.
+                let mut rest = text;
+                let last = group.len() - 1;
+                for (index, (line, width)) in group.iter().zip(&widths).enumerate() {
+                    if index == last {
+                        let fill = CellFill::Boxes(line.key.clone(), std::mem::take(&mut rest));
+                        plan.insert(line.cell.clone(), fill);
+                        break;
+                    }
+                    let room = (width - 4.0).max(4.0);
+                    let lines = crate::tall_rows::wrap_lines(&measure, room, &rest, PLAIN_MAX_PT);
+                    let first = lines.into_iter().next().unwrap_or_default();
+                    rest = rest[first.len()..].trim_start().to_string();
+                    plan.insert(line.cell.clone(), CellFill::Plain(first, PLAIN_MAX_PT));
                 }
+                continue;
+            }
+            for (line, part) in group.iter().zip(parts) {
                 plan.insert(line.cell.clone(), CellFill::Plain(part, size));
             }
         }
-        (plan, line_fits)
+        plan
     }
 
     fn line_groups(&self) -> Vec<Vec<LineCell>> {
@@ -6018,7 +6262,6 @@ impl<'a> FillPass<'a> {
                         .as_ref()
                         .map(|input| self.measure(input))
                         .unwrap_or_else(|| self.measure(input)),
-                    caption: caption.to_string(),
                 },
             );
         }
@@ -6213,6 +6456,43 @@ fn comb_geometries(data: &SheetData) -> Vec<CombGeom> {
     out
 }
 
+/// The table column each plain box of the form's own rows belongs to, by a
+/// number: boxes of one place and width across, one under the other, with at
+/// most a label row between two of them.
+pub(crate) fn plain_value_columns(data: &SheetData) -> BTreeMap<&str, usize> {
+    const LABEL_ROW_PT: f64 = 40.0;
+    const SAME_COLUMN_PT: f64 = 1.0;
+    let mut columns = BTreeMap::new();
+    let mut last = 0;
+    for page in data.papers.iter().flat_map(|paper| &paper.pages) {
+        let mut open: Vec<(&CellData, usize)> = Vec::new();
+        let mut cells: Vec<&CellData> = page
+            .cells
+            .iter()
+            .filter(|cell| !cell.inputs.is_empty() && cell.comb_slots.is_empty())
+            .filter(|cell| !cell.id.contains(['+', '@']))
+            .collect();
+        cells.sort_by(|a, b| a.y.total_cmp(&b.y));
+        for cell in cells {
+            let over = open.iter_mut().find(|(over, _)| {
+                (over.x - cell.x).abs() <= SAME_COLUMN_PT
+                    && (over.w - cell.w).abs() <= SAME_COLUMN_PT
+                    && cell.y - over.y - over.h <= LABEL_ROW_PT
+            });
+            let column = if let Some((over, column)) = over {
+                *over = cell;
+                *column
+            } else {
+                last += 1;
+                open.push((cell, last));
+                last
+            };
+            columns.insert(cell.id.as_str(), column);
+        }
+    }
+    columns
+}
+
 fn amount_column_groups(data: &SheetData) -> Vec<Vec<String>> {
     let geoms = comb_geometries(data);
     let headings = section_headings(data);
@@ -6349,7 +6629,6 @@ struct LineCell {
     slots: usize,
     width: f64,
     measure: TextMeasure,
-    caption: String,
 }
 
 fn caption_line(caption: &str) -> (String, usize) {
@@ -6570,7 +6849,7 @@ mod tests {
             letter_spacing_pt: 0.0,
         };
         let text = "aa aaaaaaaaa aaaaaaaaaa";
-        let widths = vec![55.51, 92.84];
+        let widths = vec![57.51, 94.84];
         let expected = plain_lines_exhaustive_reference(text, &widths, &measure, 4.5);
         let actual = plain_lines(text, &widths, &measure, 4.5);
         assert_eq!(actual, expected);
@@ -7067,6 +7346,166 @@ mod amount_row_tests {
             problems.join("\n")
         );
     }
+
+    /// Every column of amounts in a plain box, on every form, with one long
+    /// amount among short ones: all of them print at one size and stand
+    /// clear of both sides of their box, or at 6 pt where the box is too
+    /// narrow for that.
+    /// 2200-P's three narrow volume columns hold any volume whole on one
+    /// line: digits down to 80% of their width come before type under 6 pt, and the
+    /// whole table prints alike.
+    #[test]
+    fn long_volumes_narrow_their_digits_before_they_print_under_six_points() {
+        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
+        let floor = super::a4_min_text_pt_for_sheet(&sheet) * super::AMOUNT_MIN_PT
+            / super::PLAIN_TEXT_MIN_PT;
+        for (value, at_floor, full_width) in [
+            ("999.99", true, true),
+            ("10,000.00", true, false),
+            ("25,000,000.00", false, false),
+        ] {
+            let mut fields = BTreeMap::new();
+            for (number, column) in ["Imported", "UnderBond", "Exports"].iter().enumerate() {
+                fields.insert(
+                    format!("frm2200P:txtSched1{column}{}", number + 1),
+                    value.to_string(),
+                );
+                fields.insert(
+                    format!("frm2200P:txtSched1TotTaxPaid{}", number + 1),
+                    "12.50".to_string(),
+                );
+            }
+            let filled = crate::fill_sheet(&sheet, &fields).expect("filled sheet");
+            let mut printed = Vec::new();
+            for (key, value) in &fields {
+                let cell = filled
+                    .papers
+                    .iter()
+                    .flat_map(|paper| &paper.pages)
+                    .flat_map(|page| &page.cells)
+                    .find(|cell| cell.cell.writer_key == *key)
+                    .expect("the volume's box");
+                let [run] = cell.runs.as_slice() else {
+                    panic!("{key} prints {} texts", cell.runs.len());
+                };
+                let text = &run.text;
+                assert_eq!(text.text, *value, "{key}");
+                let measure = TextMeasure {
+                    face: Face::of_name(&text.face),
+                    word_spacing_pt: text.word_spacing,
+                    letter_spacing_pt: text.letter_spacing,
+                };
+                let width = measure.width(&text.text, text.size) * text.transform[0];
+                let right = text.x + text.w * f64::midpoint(1.0, text.transform[0]);
+                assert!(
+                    right - width >= cell.cell.x && right <= cell.cell.x + cell.cell.w,
+                    "{key} {value}: {:.2} to {right:.2} in {:?}",
+                    right - width,
+                    (cell.cell.x, cell.cell.w)
+                );
+                printed.push((text.size, text.transform[0]));
+            }
+            let (size, width) = printed[0];
+            assert!(
+                printed.iter().all(|other| *other == printed[0]),
+                "one size and one width: {printed:?}"
+            );
+            assert_eq!(size >= floor - 0.01, at_floor, "{value} at {size:.2} pt");
+            assert_eq!(
+                width == 1.0,
+                full_width,
+                "{value} at {width:.2} of its width"
+            );
+            assert!(width >= super::AMOUNT_WIDTH_MIN, "{value} at {width:.2}");
+        }
+    }
+
+    #[test]
+    fn amounts_of_one_column_share_one_size_and_keep_a_gap() {
+        let (mut faults, mut columns_read, mut lowered) = (Vec::new(), 0, 0);
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            let columns = super::plain_value_columns(&sheet);
+            let mut seen = std::collections::BTreeSet::new();
+            let mut fields = BTreeMap::new();
+            for cell in sheet
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(|cell| !cell.writer_key.is_empty())
+            {
+                if let Some(column) = columns.get(cell.id.as_str())
+                    && super::is_amount_typed_cell(&cell.writer_key, None)
+                {
+                    let first = seen.insert(*column);
+                    let value = if first { "9,999,999.99" } else { "10.00" };
+                    fields
+                        .entry(cell.writer_key.clone())
+                        .or_insert(value.to_string());
+                }
+            }
+            let floor = super::a4_min_text_pt_for_sheet(&sheet) * super::AMOUNT_MIN_PT
+                / super::PLAIN_TEXT_MIN_PT;
+            let filled = crate::fill_sheet(&sheet, &fields).expect("filled sheet");
+            let mut sizes: BTreeMap<usize, Vec<(&str, f64)>> = BTreeMap::new();
+            for cell in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+            {
+                let (Some(column), [run]) =
+                    (columns.get(cell.cell.id.as_str()), cell.runs.as_slice())
+                else {
+                    continue;
+                };
+                let text = &run.text;
+                // An amount stands on the right of its box; the same figures
+                // typed in a box of words do not.
+                if !super::is_formatted_money_amount(text.text.trim())
+                    || text.align != crate::TextAlign::Right
+                    || super::is_identifier_cell(&cell.cell.writer_key, None)
+                {
+                    continue;
+                }
+                sizes
+                    .entry(*column)
+                    .or_default()
+                    .push((&cell.cell.id, text.size));
+                let measure = TextMeasure {
+                    face: Face::of_name(&text.face),
+                    word_spacing_pt: text.word_spacing,
+                    letter_spacing_pt: text.letter_spacing,
+                };
+                let narrow = text.transform[0];
+                let width = measure.width(&text.text, text.size) * narrow;
+                let left = text.x + text.w * f64::midpoint(1.0, narrow) - width;
+                let gap = (left - cell.cell.x).min(cell.cell.x + cell.cell.w - left - width);
+                if gap < super::AMOUNT_GAP_PT - 0.1 && text.size > floor + 0.05 {
+                    faults.push(format!(
+                        "{slug} {}: {:?} at {:.2} pt keeps {gap:.2} pt",
+                        cell.cell.id, text.text, text.size
+                    ));
+                }
+            }
+            for cells in sizes.values().filter(|cells| cells.len() > 1) {
+                columns_read += 1;
+                let (min, max) = cells.iter().fold((f64::MAX, f64::MIN), |(lo, hi), cell| {
+                    (lo.min(cell.1), hi.max(cell.1))
+                });
+                lowered += usize::from(min < 8.0);
+                if max - min > 0.05 {
+                    faults.push(format!(
+                        "{slug}: one column at {min:.2}-{max:.2} pt: {cells:?}"
+                    ));
+                }
+            }
+        }
+        eprintln!("{columns_read} columns of amounts, {lowered} under 8 pt");
+        assert!(columns_read > 100, "only {columns_read} columns read");
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
 }
 
 #[cfg(test)]
@@ -7341,11 +7780,13 @@ mod row_size_tests {
 
     /// The rows (one top and one height) of `cells` in which a one-line
     /// value prints larger than the row's size: the smallest size of a text
-    /// or an amount of the row that is still legible. A code that continues
+    /// or an amount of the row that is still legible, for a text not under
+    /// `text_floor`. A code that continues
     /// the form's printed prefix sits on that prefix's baseline and is no
     /// part of the row's size.
     fn rows_at_several_sizes<'a>(
         cells: impl Iterator<Item = &'a FilledCell>,
+        text_floor: f64,
         rows_checked: &mut usize,
     ) -> Vec<String> {
         let mut rows: BTreeMap<(i64, i64), RowValues<'_>> = BTreeMap::new();
@@ -7388,10 +7829,15 @@ mod row_size_tests {
                 continue;
             };
             *rows_checked += 1;
-            if values
-                .iter()
-                .any(|(_, _, size, _)| *size > row_size + super::FIT_EPSILON_PT)
-            {
+            if values.iter().any(|(_, text, size, _)| {
+                let amount = super::is_formatted_money_amount(text.trim());
+                let most = if amount {
+                    row_size
+                } else {
+                    row_size.max(text_floor)
+                };
+                *size > most + super::FIT_EPSILON_PT
+            }) {
                 problems.push(format!("row size {row_size}: {values:?}"));
             }
         }
@@ -7407,13 +7853,14 @@ mod row_size_tests {
         for sample in bir_sheet_test_fixtures::print_map_samples() {
             let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
             let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            let floor = super::text_floor(&sheet);
             for (page_index, page) in filled
                 .papers
                 .iter()
                 .flat_map(|paper| &paper.pages)
                 .enumerate()
             {
-                for problem in rows_at_several_sizes(page.cells.iter(), &mut rows_checked) {
+                for problem in rows_at_several_sizes(page.cells.iter(), floor, &mut rows_checked) {
                     problems.push(format!("{} p{}: {problem}", sample.sample, page_index + 1));
                 }
             }
@@ -7427,31 +7874,34 @@ mod row_size_tests {
         );
     }
 
-    /// Text shortened to fit its box follows its row: the codes beside a
-    /// shortened description take its size, and a place name beside
-    /// amounts that shrank to fit prints at their size, with as much of
-    /// the name as that size has room for.
+    /// The amounts of a row that shrank to fit share one size, and the
+    /// texts beside them, on one line or several, keep a readable one.
     #[test]
-    fn shortened_text_and_its_row_share_one_size() {
-        let form = filled("1701MS-122025");
-        let (description, size) = printed(&form, "p1c87");
-        assert!(description.ends_with("..."), "{description}");
-        for id in ["p1c85", "p1c90", "p1c92"] {
-            assert_eq!(printed(&form, id).1, size, "{id}");
-        }
+    fn texts_beside_small_amounts_keep_a_readable_size() {
+        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
+        let floor = super::text_floor(&sheet);
         let form = filled("2200P-03132025");
         let (amount, size) = printed(&form, "p2c100");
         assert_eq!(amount, "10,000.00");
-        assert_eq!(printed(&form, "p2c99"), ("BATANGA...".into(), size));
+        assert_eq!(printed(&form, "p2c101"), ("2,500.00".into(), size));
+        assert!(size < floor, "{size}");
+        // One word a little too wide for the column goes under 7 pt.
+        let (place, size) = printed(&form, "p2c99");
+        assert_eq!(place, "BATANGAS\nDEPOT");
+        assert!(size >= super::word_floor(&sheet), "{size}");
+        for (id, text) in [("p2c377", "OTHER FUEL"), ("p2c378", "PER\nLITER")] {
+            assert_eq!(printed(&form, id), (text.into(), floor), "{id}");
+        }
     }
 
-    /// A TIN squeezed into a narrow column keeps the size it needs and
-    /// leaves the other values of its row at theirs.
+    /// A TIN too long for its narrow column prints on two lines, its branch
+    /// on the second, and leaves the other values of its row at their size.
     #[test]
     fn a_squeezed_tin_does_not_set_the_size_of_its_row() {
         let form = filled("1600PT-062025");
         let (tin, tin_size) = printed(&form, "p2c16");
-        assert_eq!(tin, "987654321000");
+        assert_eq!(tin, "987654321\n000");
+        assert!(tin_size > 6.8, "{tin_size}");
         for (id, text) in [("p2c17", "SAMPLE SUPPLIER INC"), ("p2c19", "100,000.00")] {
             let (printed_text, size) = printed(&form, id);
             assert_eq!(printed_text, text);
@@ -7465,14 +7915,13 @@ mod row_size_tests {
     /// baseline.
     #[test]
     fn a_code_typed_after_its_printed_prefix_prints_like_the_prefix() {
-        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
         let form = filled("2200P-03132025");
         for id in ["p2c376", "p2c390"] {
-            let cell = sheet
+            let cell = form
                 .papers
                 .iter()
                 .flat_map(|paper| &paper.pages)
-                .flat_map(|page| page.cells.iter().map(move |cell| (page, cell)))
+                .flat_map(|page| page.cells.iter().map(move |cell| (page, &cell.cell)))
                 .find(|(_, cell)| cell.id == id)
                 .map(|(page, cell)| {
                     let prefix = page
@@ -7895,9 +8344,18 @@ mod writing_line_row_tests {
             }
             let filled = fill_sheet(&sheet, &sample.fields).expect("sample fill");
             let printed = baselines(&filled);
+            // A text on several lines stands around its row's baseline.
+            let several: std::collections::BTreeSet<&str> = filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(|cell| cell.runs.iter().any(|run| run.text.text.contains('\n')))
+                .map(|cell| cell.cell.id.as_str())
+                .collect();
             for page in pages() {
                 for cell in &page.cells {
-                    if !on_a_line(page, cell) {
+                    if !on_a_line(page, cell) || several.contains(cell.id.as_str()) {
                         continue;
                     }
                     let Some(&(baseline, size)) = printed.get(&cell.id) else {
@@ -7927,7 +8385,7 @@ mod writing_line_row_tests {
             failures.len(),
             failures.join("\n")
         );
-        assert_eq!(compared, 34, "values compared with one beside them");
+        assert_eq!(compared, 14, "values compared with one beside them");
     }
 
     #[test]

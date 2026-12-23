@@ -135,6 +135,7 @@ function Pane(props: { narrow: boolean }) {
   return (
     <Scroll
       testID="settings-scroll"
+      keyboardShouldPersistTaps="handled"
       class="min-h-0 flex-1"
       contentClass={props.narrow ? "items-center px-4 pt-3 pb-14" : "items-center px-8 pt-7 pb-14"}
     >
@@ -196,7 +197,7 @@ export function Settings() {
               <View testID="settings-rail" class="h-full shrink-0 border-r border-border pt-4 pr-3 pb-2 pl-3" style={{ width: RAIL }}>
                 <Text variant="emph" class="px-2 pb-3">Settings</Text>
                 <Search />
-                <Scroll testID="settings-rail-scroll" class="mt-1 min-h-0 flex-1">
+                <Scroll testID="settings-rail-scroll" keyboardShouldPersistTaps="handled" class="mt-1 min-h-0 flex-1">
                   <SectionList narrow={false} onPick={pick} />
                 </Scroll>
               </View>
@@ -208,7 +209,7 @@ export function Settings() {
         <If
           when={open || keyOnly()}
           else={
-            <Scroll testID="settings-list-scroll" class="min-h-0 flex-1" contentClass="gap-2 px-4 pt-4 pb-14">
+            <Scroll testID="settings-list-scroll" keyboardShouldPersistTaps="handled" class="min-h-0 flex-1" contentClass="gap-2 px-4 pt-4 pb-14">
               <Search />
               <SectionList narrow onPick={pick} />
             </Scroll>

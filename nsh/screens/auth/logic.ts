@@ -25,9 +25,10 @@ export function firstOwnerTaxpayer<T extends { tin_root: string }>(taxpayers: re
   return taxpayers.find((taxpayer) => !isAccountTestRoot(taxpayer.tin_root)) ?? null;
 }
 
-/** The line under "Sign in": what to type, for the method and the "Forgot PIN?" path. */
-export function signInLine(o: { forgot: boolean; forAdmin: boolean; helpdesk: boolean }): string {
-  if (o.forgot) return o.forAdmin ? "Use your recovery key, or your Mac login." : "The admin can open your account with their PIN.";
+/** The line under "Sign in": what to type, for the method and the "Forgot PIN?" path. `deviceLogin`: the device's own login can prove the admin. */
+export function signInLine(o: { forgot: boolean; forAdmin: boolean; helpdesk: boolean; deviceLogin: boolean }): string {
+  if (o.forgot && !o.forAdmin) return "The admin can open your account with their PIN.";
+  if (o.forgot) return o.deviceLogin ? "Use your recovery key, or your Mac login." : "Use your recovery key.";
   if (o.helpdesk) return "Enter your TIN and your PIN. The help desk admin signs in with TIN 000-000-000.";
   return "Enter your TIN and your PIN.";
 }

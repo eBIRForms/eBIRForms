@@ -4,8 +4,8 @@
   "slug": "1702ex-2018",
   "writer": "screen_form_module::print_map + bir_module::preview_document",
   "print_map_fields": {
-    "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE, Q",
-    "derived:address_line2": "UEZON CITY",
+    "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+    "derived:address_line2": "QUEZON CITY",
     "derived:address_line3": "",
     "derived:amount:txtPg1Pt2I19TotalTaxCrPmt": "        1000",
     "derived:amount:txtPg1Pt2I20TotalOverpmt": "       -1000",

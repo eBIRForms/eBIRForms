@@ -412,15 +412,9 @@ impl Form1604eDraft {
         } else {
             fields.insert("frm1604e:txtYear".to_string(), String::new());
         }
-        let address: Vec<char> = self.registered_address.trim().chars().collect();
-        fields.insert(
-            "derived:address1".to_string(),
-            address.iter().take(40).collect(),
-        );
-        fields.insert(
-            "derived:address2".to_string(),
-            address.iter().skip(40).take(31).collect(),
-        );
+        let (line1, line2) = super::print_map::split_print_line(self.registered_address.trim(), 40);
+        fields.insert("derived:address1".to_string(), line1);
+        fields.insert("derived:address2".to_string(), line2);
         let (a, b, c, d) = split_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), format!("{a}{b}{c}{d}"));
         fields

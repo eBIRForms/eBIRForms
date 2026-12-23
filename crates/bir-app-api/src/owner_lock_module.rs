@@ -3754,6 +3754,44 @@ mod tests {
     }
 
     #[test]
+    fn pin_reset_names_a_lost_connection_an_ended_sign_in_and_a_spent_code() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct NoAnswer;
+        impl bir_core::cloud_account::Http for NoAnswer {
+            fn exchange(
+                &mut self,
+                _request: &bir_core::cloud_account::HttpRequest,
+            ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+            {
+                Err(bir_core::cloud_account::CloudError::Network(
+                    "dns error".into(),
+                ))
+            }
+        }
+        let message = |answer: HostValue| crate::bir_module::to_json(&answer)["message"].clone();
+        let start =
+            |now| message(crate::cloud_pin_reset::start_now(&mut NoAnswer, None, now).unwrap());
+        assert_eq!(
+            start(1_000),
+            "Your sign-in has ended. Sign out and sign in again."
+        );
+        write_pin_reset_account("user-pin-reset-words");
+        let offline = "No connection. Check your internet and try again.";
+        assert_eq!(start(1_000), offline, "the reset request itself");
+        assert_eq!(
+            start(5_000),
+            offline,
+            "the renewal of the sign-in before it"
+        );
+        assert_eq!(
+            message(crate::cloud_pin_reset::verify_now(&mut NoAnswer, "246810", 1_000).unwrap()),
+            "That reset code can no longer be used. Ask for a new one."
+        );
+    }
+
+    #[test]
     fn pin_reset_without_a_client_record_still_permits_one_reset() {
         if crate::test_isolation::isolate() {
             return;

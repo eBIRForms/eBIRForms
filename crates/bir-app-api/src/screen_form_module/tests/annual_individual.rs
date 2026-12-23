@@ -879,6 +879,84 @@ fn form_1700_shows_what_was_typed_and_blank_defaults() {
     assert_eq!(typed["values"]["frm1700:txtPg1I37NumberOfAttachments"], "3");
 }
 
+/// 1701MS Item 35 takes typing as the official page's box does (two digits,
+/// open, `00` until typed): the page and the paper are blank until then, and
+/// the return files and prints what is typed, one digit in each box.
+#[test]
+fn form_1701ms_number_of_attachments_takes_typing() {
+    setup();
+    let key = "frm1701MS:txtPg1I33NumberOfAttachments";
+    let kind = kind_of("1701MS").unwrap();
+    // Item 35's tens and units box on the sheet.
+    let printed = |draft: &Value| {
+        let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).unwrap();
+        let sheet = bir_sheet::embedded_sheet("1701ms-2024").unwrap();
+        let filled = bir_sheet::fill_sheet(&sheet, &fields).unwrap();
+        ["p1c154", "p1c155"].map(|id| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(|cell| cell.cell.id == id)
+                .flat_map(|cell| &cell.runs)
+                .map(|run| run.text.text.trim().to_string())
+                .collect::<String>()
+        })
+    };
+    let opened = opened("1701MS");
+    assert_eq!(opened["locks"][key], Value::Null);
+    assert_eq!(opened["values"][key], "");
+    assert_eq!(field_map("1701MS", &opened["draft"])[key], "00");
+    assert_eq!(printed(&opened["draft"]), ["", ""]);
+    let mut draft = opened["draft"].clone();
+    // The page sends 0 for a number box the filer empties.
+    for (typed, filed, boxes) in [
+        ("3", "03", ["0", "3"]),
+        ("12", "12", ["1", "2"]),
+        ("0", "00", ["", ""]),
+        ("99", "99", ["9", "9"]),
+    ] {
+        let answer = take("1701MS", &draft, json!({ key: typed }));
+        assert_eq!(answer["rejected"], json!({}), "{typed:?}");
+        draft = answer["draft"].clone();
+        assert_eq!(field_map("1701MS", &draft)[key], filed);
+        assert_eq!(printed(&draft), boxes, "{typed:?} on paper");
+    }
+    let why = "Item 35 holds at most two digits.";
+    let refuses = |draft: &Value| {
+        let checked = call_async(
+            "screen_form_validate",
+            vec!["1701MS".into(), json(draft.clone())],
+        )
+        .unwrap();
+        checked["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["message"] == why && e["keys"] == json!([key]))
+    };
+    assert!(!refuses(&draft), "99 is taken");
+    let mut over = draft.clone();
+    over["number_of_attachments"] = json!(100);
+    assert!(refuses(&over), "100 is refused at Check");
+
+    // An amended copy keeps the count; one of a return filed before the box
+    // took typing files 00.
+    draft["status"] = json!("Submitted");
+    draft["submitted_at"] = json!("2026-04-10T01:02:03+00:00");
+    let amended = agent::amended_copy(kind, &draft).unwrap();
+    assert_eq!(field_map("1701MS", &amended)[key], "99");
+    draft
+        .as_object_mut()
+        .unwrap()
+        .remove("number_of_attachments");
+    assert_eq!(field_map("1701MS", &draft)[key], "00");
+    let amended = agent::amended_copy(kind, &draft).unwrap();
+    assert_eq!(field_map("1701MS", &amended)[key], "00");
+    assert_eq!(printed(&amended), ["", ""]);
+}
+
 /// 1700 preview.0: Schedule 1 rows 3 and 4 mark the Taxpayer or the Spouse
 /// from the draft's employers (rows_1700): page and print agree on each.
 #[test]

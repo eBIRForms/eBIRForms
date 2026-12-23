@@ -1,6 +1,6 @@
 # Google Play Data safety answers
 
-> **When to apply these answers.** Only with the first Google Play build that contains account sync, verification, sharing and the Buwiz confirmation address, and only once the live policy at `https://ebirforms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
+> **When to apply these answers.** Only with the first Google Play build that contains account sync, verification, sharing and the Buwiz confirmation address, and only once the live policy at `https://forms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
 
 Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google asks per data type whether data is collected, shared, processed ephemerally, required or optional, and why; server-side retention details are owner-confirmed service facts, not claims this app repository can prove.
 
@@ -10,7 +10,7 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 |---|---|
 | Does the app collect or share user data? | Yes, it collects data, and it shares the email address, registered name and TIN with another Buwiz account in the cases below. It does not share data for advertising or sale |
 | Encrypted in transit? | Yes for Buwiz account and relay connections; the filing protocol's possible BIR plain-HTTP first lookup is disclosed in the privacy policy |
-| Can users request deletion? | Yes: `https://ebirforms.buwiz.com/delete-account` |
+| Can users request deletion? | Yes: `https://forms.buwiz.com/delete-account` |
 | Data shared with third parties? | No advertising/analytics sharing or sale. Operational processors named in the privacy policy are service providers. Separately, a TIN owner can let another Buwiz account see the shared TIN and registered name by invite or by approving Ask to file; the owner sees the email address of an account that asks, and an invited person sees the inviter's. Answer the live form's sharing questions with those facts: email address, name and TIN are shared |
 | Security practices | Follow the policy exactly; do not claim encrypted local storage. The local database is a standard unencrypted SQLite file |
 
@@ -37,9 +37,9 @@ Account sync does not add a data type: the same name, email, phone, physical add
 
 ## Declared Android permissions
 
-`android.permission.INTERNET`, `android.permission.POST_NOTIFICATIONS` and `android.permission.ACCESS_NETWORK_STATE`, plus the app's own `com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`scripts/android_bundle.py:32`). Do not declare contacts, camera, microphone, location, photos or files access permissions in Play Console.
+`android.permission.INTERNET`, `android.permission.POST_NOTIFICATIONS` and `android.permission.ACCESS_NETWORK_STATE`, plus the app's own `com.buwiz.forms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`scripts/android_bundle.py:32`). Do not declare contacts, camera, microphone, location, photos or files access permissions in Play Console.
 
 - Photos and files are still declared as collected data types above, because the papers leave the device. The app asks for no permission to get them: the person picks a file through the system picker, or takes a photo in the system camera app through `IMAGE_CAPTURE`, an intent query that asks for no permission (`scripts/android_bundle.py:40`).
 
 - `ACCESS_NETWORK_STATE` is a normal install-time permission: no prompt, nothing collected. The runtime reads the default network's state to know whether the device is online; the Data safety answers do not change.
-- `com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is the app's own signature permission, defined at protection level signature: only another app signed with our own signing key could ever hold it, and no such other app exists. It keeps the app's runtime-registered receivers private to the app on Android 12 and below. The Data safety answers do not change.
+- `com.buwiz.forms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is the app's own signature permission, defined at protection level signature: only another app signed with our own signing key could ever hold it, and no such other app exists. It keeps the app's runtime-registered receivers private to the app on Android 12 and below. The Data safety answers do not change.

@@ -6959,7 +6959,6 @@ mod print_state_tests {
                 Err(error) => failed.push(format!("{name}: {error}")),
             }
         }
-        eprintln!("{} samples carry clipped strips: {clipped:?}", clipped.len());
         assert!(
             failed.is_empty(),
             "{} of {} samples cannot be drawn by the preview:\n{}",
@@ -6968,9 +6967,43 @@ mod print_state_tests {
             failed.join("\n")
         );
         assert!(
-            clipped.iter().any(|name| name == "1702Q-2025Q2"),
-            "the samples with clipped strips are among those drawn: {clipped:?}"
+            clipped.is_empty(),
+            "every value of a sample prints on the form's own pages: {clipped:?}"
         );
+    }
+
+    #[test]
+    fn a_clipped_strip_of_a_made_up_sheet_draws_every_operation_inside_its_clip() {
+        let input = PrintState::new("1702q-2018", 1, BTreeMap::new(), None, false).expect("state");
+        let mut filled = filled_sheet_for(&input).expect("filled sheet");
+        let own_pages = bir_sheet::layout(&filled).expect("laid-out pages").len();
+        // A paper's strips follow its own pages, so the last paper's is the last page.
+        let paper = filled.papers.last_mut().expect("a paper");
+        let page = paper.pages[0].clone();
+        paper.strips.push(bir_sheet::FlowStrip {
+            kind: bir_sheet::FlowStripKind::Continuation,
+            id: "made-up".to_owned(),
+            placement: bir_sheet::FlowPlacement::Page,
+            width: page.width,
+            height: page.height,
+            transform: page.transform,
+            clip: bir_sheet::writer_visible_clip_rect(page.transform),
+            rules: page.rules,
+            captions: page.captions,
+            cells: Vec::new(),
+        });
+        let pages = bir_sheet::layout(&filled).expect("laid-out pages");
+        assert_eq!(pages.len(), own_pages + 1);
+        let document = sheet_ops_document_from(&filled, &pages, "TEST").expect("drawn");
+        let drawn = &document.pages.last().expect("the strip's page").ops;
+        let laid_out = &pages.last().expect("the strip's page").ops;
+        assert!(laid_out.len() > 100, "{} operations", laid_out.len());
+        assert_eq!(drawn.len(), laid_out.len(), "no operation is dropped");
+        let kinds: Vec<&str> = drawn.iter().map(|op| op.kind.as_str()).collect();
+        let clips = |kind: &str| kinds.iter().filter(|other| **other == kind).count();
+        assert_eq!((kinds.first(), kinds.last()), (Some(&"clip"), Some(&"pop_clip")));
+        assert_eq!((clips("clip"), clips("pop_clip")), (1, 1));
+        assert!(drawn[0].w > 1.0, "the clip has its width");
     }
 
     #[test]

@@ -19,10 +19,11 @@ test("the reserved test roots are not first-run owner profiles", () => {
 });
 
 test("the sign-in line follows the path and the mode", () => {
-  expect(signInLine({ forgot: false, forAdmin: false, helpdesk: false })).toBe("Enter your TIN and your PIN.");
-  expect(signInLine({ forgot: false, forAdmin: false, helpdesk: true })).toBe("Enter your TIN and your PIN. The help desk admin signs in with TIN 000-000-000.");
-  expect(signInLine({ forgot: true, forAdmin: true, helpdesk: true })).toBe("Use your recovery key, or your Mac login.");
-  expect(signInLine({ forgot: true, forAdmin: false, helpdesk: false })).toBe("The admin can open your account with their PIN.");
+  expect(signInLine({ forgot: false, forAdmin: false, helpdesk: false, deviceLogin: true })).toBe("Enter your TIN and your PIN.");
+  expect(signInLine({ forgot: false, forAdmin: false, helpdesk: true, deviceLogin: true })).toBe("Enter your TIN and your PIN. The help desk admin signs in with TIN 000-000-000.");
+  expect(signInLine({ forgot: true, forAdmin: true, helpdesk: true, deviceLogin: true })).toBe("Use your recovery key, or your Mac login.");
+  expect(signInLine({ forgot: true, forAdmin: true, helpdesk: true, deviceLogin: false })).toBe("Use your recovery key.");
+  expect(signInLine({ forgot: true, forAdmin: false, helpdesk: false, deviceLogin: true })).toBe("The admin can open your account with their PIN.");
 });
 
 test("codes: length first, then which wrong answer", () => {

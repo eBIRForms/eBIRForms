@@ -9,7 +9,7 @@ and signed, and what the Play Console needs.
 
 | Piece | Where | Why |
 | --- | --- | --- |
-| Application id | `--id com.buwiz.ebirforms` in `just play-bundle` | Google Play's id for the app, fixed forever once published. `nsh/nsh.json` keeps `dev.goldcoders.bir`, the id of every other system and of development builds, so a development build installs beside the store app. The id names the app's data folder inside its sandbox (`files/nsh/com.buwiz.ebirforms`); `bir_core::platform::NSH_APP_ID` does not, on Android. |
+| Application id | `--id com.buwiz.forms` in `just play-bundle` | Google Play's id for the app, fixed forever once published. `nsh/nsh.json` keeps `dev.goldcoders.bir`, the id of every other system and of development builds, so a development build installs beside the store app. The id names the app's data folder inside its sandbox (`files/nsh/com.buwiz.forms`); `bir_core::platform::NSH_APP_ID` does not, on Android. |
 | Target API level | `nsh/nsh.json` `android.targetSdk` (36) | Google Play requires new apps and updates to target Android 16 (API 36) since 31 August 2026 ([Google's page](https://support.google.com/googleplay/android-developer/answer/11926878)). The SDK needs `platforms;android-36` (`scripts/setup-android-windows.ps1` installs it). The oldest Android the app runs on is 8.0 (API 26), NSH's minimum. |
 | Backup off | `nsh/nsh.json` `android.allowBackup` (`false`) | Returns, the sign-in and the device key stay on the phone: no copy to the user's Google account and none to a new phone. NSH writes `allowBackup="false"`, `fullBackupContent="false"` and data extraction rules that exclude every storage domain from both (Android 12 and later read only the rules). |
 | Native code | `--abi arm64-v8a,armeabi-v7a` | Phones and tablets. Google Play makes one download per ABI from the bundle. NSH links `libnsh.so` for 16 KB memory pages, which Android 15 devices need. |
@@ -39,6 +39,13 @@ either way: 500 MB for the base module's compressed download, and a notice to us
 ([Google's page](https://support.google.com/googleplay/android-developer/answer/9859372)).
 
 Printing on Android uses native `bir-sheet` PDF bytes handed to Android's `PrintDocumentAdapter` (no web view or `print-overrides/` files).
+After a change under `nsh/android/src`, build its jar again from the repository root:
+
+```sh
+out="$(mktemp -d)"
+javac --release 11 -cp "$ANDROID_HOME/platforms/android-36/android.jar" -d "$out" nsh/android/src/com/buwiz/forms/print/*.java
+jar --create --date=2026-12-17T00:00:00Z --file nsh/android/libs/native-pdf-print.jar -C "$out" .
+```
 
 Sending: a release build files through the Buwiz relay, as on the desktops. A debug or development build, a test
 environment (`EBIR_TEST_ENV`) or an agent launch (`GPUI_AGENT`) only simulates, or sends through a Buwiz server on
@@ -64,7 +71,7 @@ Three steps on the owner's Mac. The first needs no secret; the second is the onl
    app, so store builds ship without it until the owner turns it on. The recipe prints the names it read from `.env`,
    never their values (`scripts/play_bundle_guard.py`).
    It builds the bundle, removes the debug signature `nsh package` puts on it and the updater's source, and checks the
-   result (`scripts/android_bundle.py check`): package `com.buwiz.ebirforms`, the expected `versionCode`,
+   result (`scripts/android_bundle.py check`): package `com.buwiz.forms`, the expected `versionCode`,
    `targetSdkVersion` from `nsh.json`, backup off, not debuggable, phone ABIs only, no permission beyond those the store
    listing declares (`STORE_PERMISSIONS`: `INTERNET`, `POST_NOTIFICATIONS`), and, read from the bytes of each ABI's
    `libnsh.so`, the proof of what the build became: the production addresses present; no development server (chosen at compile time), no sentinel of a compiled-in
@@ -138,7 +145,7 @@ NSH_TOOLS=~/store-tools just play-bundle 1           # a number, so no .env is n
 The setup installs the Android platform `nsh/nsh.json` targets (`android.targetSdk`). By default a Linux bundle and the
 owner's have the same content (no Google client in either); compare the checked facts, not the SHA-256, which differs
 with every build and with signing. A run on a Linux machine, 28 November 2026, app `50798351`, NSH `8c78cfd`: package
-`com.buwiz.ebirforms`, versionCode 1, versionName `0.2.1`, minSdk 26, targetSdk 36, not debuggable, `allowBackup`
+`com.buwiz.ebirforms` (the id of that day), versionCode 1, versionName `0.2.1`, minSdk 26, targetSdk 36, not debuggable, `allowBackup`
 false, `INTERNET` and `POST_NOTIFICATIONS` only, `arm64-v8a` and `armeabi-v7a` only, no updater asset, unsigned;
 `libnsh.so` 88.4 MB (arm64) and 76.1 MB (armeabi-v7a); 166.0 MB in all (bundletool 1.18.3 and aapt2 36.0.0 read it
 independently).
@@ -164,8 +171,8 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 | App name | Buwiz Forms |
 | Developer account | Hexuria (organization; Google also shows the organization's legal name and address) |
 | Contact email | support@buwiz.com |
-| Website | https://ebirforms.buwiz.com |
-| Privacy policy | https://ebirforms.buwiz.com/privacy |
+| Website | https://forms.buwiz.com |
+| Privacy policy | https://forms.buwiz.com/privacy |
 | Category | Finance; free, no ads |
 | Countries | Philippines only |
 | Languages | English and Filipino |
@@ -174,6 +181,6 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 ## Checks before an upload
 
 - `just play-bundle` ends with `android_bundle: … backup off`.
-- On an emulator with the same build: `adb shell dumpsys package com.buwiz.ebirforms` lists no `ALLOW_BACKUP` in its
-  flags, and `adb shell bmgr backupnow com.buwiz.ebirforms` backs nothing up.
+- On an emulator with the same build: `adb shell dumpsys package com.buwiz.forms` lists no `ALLOW_BACKUP` in its
+  flags, and `adb shell bmgr backupnow com.buwiz.forms` backs nothing up.
 - The tests: `python3 -m unittest scripts.tests.test_android_bundle`.

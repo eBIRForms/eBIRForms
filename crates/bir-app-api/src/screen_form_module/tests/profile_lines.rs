@@ -677,41 +677,6 @@ fn page_one(kind: AgentFormKind, draft: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The page 1 boxes that do not hold the longest name or address the return
-/// takes, all of them the long-text change's (texts whole in taller rows, no
-/// additional sheet): each leaves this list when its box prints it whole.
-const CUT_ON_PAGE_ONE: &[&str] = &[
-    "0605 frm0605:txtAddress",
-    "1604E frm1604e:txtAddress",
-    "1606 frm1606:txtBuyerAddress",
-    "1606 frm1606:txtBuyerName",
-    "1606 frm1606:txtSellerAddress",
-    "1606 frm1606:txtSellerName",
-    "1700 frm1700:txtPg1I21SpouseName",
-    "1706 frm1706:txtBuyerAddress",
-    "1706 frm1706:txtBuyerName",
-    "1706 frm1706:txtSellerAddress",
-    "1706 frm1706:txtSellerName",
-    "1707 frm1707:txtPg1I6SellerName0",
-    "1707 frm1707:txtPg1I6SellerName1",
-    "1707 frm1707:txtPg1I6SellerName2",
-    "1707 frm1707:txtPg1I7BuyerName0",
-    "1707 frm1707:txtPg1I7BuyerName1",
-    "1707 frm1707:txtPg1I7BuyerName2",
-    "1800 frm1800v2018:txtDoneeNameA",
-    "1800 frm1800v2018:txtDoneeNameB",
-    "1800 frm1800v2018:txtDoneeNameC",
-    "1800 frm1800v2018:txtDoneeNameD",
-    "1800 frm1800v2018:txtDoneeNameE",
-    "1801 frm1801v2018:registeredAddress_1",
-    "2200AN frm2200ANv2018:txtAddress",
-    "2307 frm2307:txtPayeeAddress",
-    "2307 frm2307:txtPayeeForeignAddress",
-    "2307 frm2307:txtPayeeName",
-    "2307 frm2307:txtPayorAddress",
-    "2307 frm2307:txtPayorName",
-    "2550M frm2550m:txtAddress",
-];
 /// Name and address boxes that take no text on a new return, by family and
 /// count: rows past the ones the page opens, most of them of a later page, and
 /// 0605's box with no field of the return. The test prints every one by its
@@ -802,8 +767,8 @@ fn page_of(joins: &Value, key: &str) -> Option<bool> {
 
 /// On all 44 forms, page 1 prints every letter of the longest name or address
 /// (up to 300 letters) each of its boxes takes and the return's own check
-/// accepts. The boxes it does not reach or that cannot hold it are named
-/// above; what page 1 cuts is not whole, even when the rest prints elsewhere.
+/// accepts. The boxes it does not reach are named above; what page 1 cuts is
+/// not whole, even when the rest prints elsewhere.
 #[test]
 fn page_one_prints_every_name_and_address_whole_on_every_form() {
     setup();
@@ -898,12 +863,8 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
     println!("without: {without:?}");
     println!("closed: {closed:#?}\nelsewhere: {elsewhere:#?}\ncut: {cut:#?}");
     cut.sort();
-    assert_eq!(cut, CUT_ON_PAGE_ONE, "names and addresses page 1 cuts");
-    assert_eq!(
-        without,
-        ["1606", "1706", "1707"],
-        "no box whole on page 1 (all of theirs are named above)"
-    );
+    assert!(cut.is_empty(), "names and addresses page 1 cuts: {cut:#?}");
+    assert!(without.is_empty(), "no box whole on page 1: {without:?}");
     assert_eq!(families(&closed), named(CLOSED), "boxes that take no text");
     assert_eq!(
         families(&elsewhere),
