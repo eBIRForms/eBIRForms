@@ -595,6 +595,35 @@ fn pr4_form_2000_schedules_are_tables_of_their_printed_columns() {
         // Three rows as printed; Add row opens the rest.
         let rows = if n <= 2 { 14 } else { 12 };
         assert_eq!(table["rows"], rows, "Schedule {n}");
+        // The columns read as the sheet's, not as one row's box.
+        let captions: Vec<&str> = table["cols"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|col| col["l"].as_str().unwrap())
+            .collect();
+        let printed: &[&str] = match n {
+            1 => &["ATC", "Tax Base", "Tax Rate", "Tax Due"],
+            2 => &[
+                "Payment Date/s (MM/DD/YYYY)",
+                "Revenue Official Receipt No. (if payment is made to RCO)",
+                "Amount Paid",
+            ],
+            3 => &[
+                "Payment Date/s (MM/DD/YYYY)",
+                "Payment Reference No. (if paid thru eFPS) / Revenue Official Receipt No. (if payment is made to RCO)",
+                "Amount Paid",
+            ],
+            _ => &[
+                "RCO Code",
+                "Remittance Date/s (MM/DD/YYYY)",
+                "Authorized Agent Bank",
+                "Amount Remitted",
+                "Inclusive Numbers of Loose Stamps: From",
+                "To",
+            ],
+        };
+        assert_eq!(captions, printed, "Schedule {n}");
         let row0: Vec<String> = table["keys"][0]
             .as_array()
             .unwrap()
@@ -742,13 +771,14 @@ fn pr4_form_2000_schedule_dates_take_typed_dates_once_item_13_opens_them() {
         assert_eq!(reopened["values"][key(date_stem, 2)], "12/12/2020");
         assert_eq!(amount(&reopened["values"], total), 301.5);
     }
-    // The nine schedule dates are date boxes of their tables.
+    // Every schedule date is a date box of its table: 14 rows in Schedule 2,
+    // 12 each in Schedules 3 and 4.
     let dates: Vec<String> = drawn("2000")
         .into_iter()
         .filter(|(part, _, _, _, t)| part.starts_with("Schedule") && t == "date")
         .map(|(_, _, _, k, _)| k)
         .collect();
-    assert_eq!(dates.len(), 9, "{dates:?}");
+    assert_eq!(dates.len(), 38, "{dates:?}");
     // Their tables give each date box a calendar (form_page.js reads
     // `calendar`); no other form's table is marked (lesson 9) but 2552's
     // and 1707's tables with a date column (PR 9,

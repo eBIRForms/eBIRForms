@@ -1922,7 +1922,18 @@
     "computed": [
       "frm2000:sched1:txtTaxRate0",
       "frm2000:sched1:txtTaxRate1",
-      "frm2000:sched1:txtTaxRate2"
+      "frm2000:sched1:txtTaxRate2",
+      "frm2000:sched1:txtTaxRate10",
+      "frm2000:sched1:txtTaxRate11",
+      "frm2000:sched1:txtTaxRate12",
+      "frm2000:sched1:txtTaxRate13",
+      "frm2000:sched1:txtTaxRate3",
+      "frm2000:sched1:txtTaxRate4",
+      "frm2000:sched1:txtTaxRate5",
+      "frm2000:sched1:txtTaxRate6",
+      "frm2000:sched1:txtTaxRate7",
+      "frm2000:sched1:txtTaxRate8",
+      "frm2000:sched1:txtTaxRate9"
     ],
     "dates": [],
     "money": [
@@ -1939,7 +1950,18 @@
       "frm2000:sched1:txtTaxDue2",
       "frm2000:sched2:txtTotalPayment1",
       "frm2000:sched3:txtTotalPayment1",
-      "frm2000:sched4:txtTotalRemittance1"
+      "frm2000:sched4:txtTotalRemittance1",
+      "frm2000:sched1:txtTaxDue10",
+      "frm2000:sched1:txtTaxDue11",
+      "frm2000:sched1:txtTaxDue12",
+      "frm2000:sched1:txtTaxDue13",
+      "frm2000:sched1:txtTaxDue3",
+      "frm2000:sched1:txtTaxDue4",
+      "frm2000:sched1:txtTaxDue5",
+      "frm2000:sched1:txtTaxDue6",
+      "frm2000:sched1:txtTaxDue7",
+      "frm2000:sched1:txtTaxDue8",
+      "frm2000:sched1:txtTaxDue9"
     ],
     "page_writes": [],
     "period": [

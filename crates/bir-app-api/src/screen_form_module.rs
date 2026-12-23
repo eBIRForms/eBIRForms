@@ -15140,9 +15140,9 @@ mod tests {
     /// II ATC rows and Schedule 1's ten lists, 2550M's 36 Schedule 1 ATCs,
     /// 1601EQ's 30 Part II ATC rows, 1801's seven, 1600WP's two, 2551Q's
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
-    /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
+    /// rows (PR 3), and 2000's 14 Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 14 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {

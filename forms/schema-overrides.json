@@ -35477,18 +35477,6 @@
       "label": "Interest",
       "evidence": "painted view (retired) form_2000_view.rs (local:int via binding /penalty_overrides/interest): 'Interest'; writer-cells printed caption: 'Interest'"
     },
-    "drpATCCode0": {
-      "label": "ATC",
-      "evidence": "agent box label: 'ATC'; writer-cells printed caption: 'ATC'"
-    },
-    "drpATCCode1": {
-      "label": "ATC",
-      "evidence": "agent box label: 'ATC'; writer-cells printed caption: 'ATC'"
-    },
-    "drpATCCode2": {
-      "label": "ATC",
-      "evidence": "agent box label: 'ATC'; writer-cells printed caption: 'ATC'"
-    },
     "ds106modYes": {
       "label": "Yes",
       "evidence": "agent group option: 'Yes'; agent box label minus group question: 'Yes'; binding /ds106_term_under_a_year=True when selected: 'Yes'"
@@ -35518,191 +35506,20 @@
       "kind": "hidden",
       "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
-    "frm2000:sched1:txtTaxBase0": {
-      "label": "ATC / Tax Base (Schedule 1 row 1)",
-      "evidence": "P4: printed caption 'ATC / Tax Base (Schedule 1 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
     "frm2000:sched1:txtTaxRate0": {
-      "label": "Tax Rate",
       "computed": true,
       "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
       "kind": "text"
-    },
-    "frm2000:sched1:txtTaxDue0": {
-      "label": "Tax Due (Schedule 1 row 1)",
-      "evidence": "P4: printed caption 'Tax Due (Schedule 1 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched1:txtTaxBase1": {
-      "label": "ATC / Tax Base (Schedule 1 row 2)",
-      "evidence": "P4: printed caption 'ATC / Tax Base (Schedule 1 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
     },
     "frm2000:sched1:txtTaxRate1": {
-      "label": "Tax Rate",
       "computed": true,
       "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
       "kind": "text"
-    },
-    "frm2000:sched1:txtTaxDue1": {
-      "label": "Tax Due (Schedule 1 row 2)",
-      "evidence": "P4: printed caption 'Tax Due (Schedule 1 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched1:txtTaxBase2": {
-      "label": "ATC / Tax Base (Schedule 1 row 3)",
-      "evidence": "P4: printed caption 'ATC / Tax Base (Schedule 1 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
     },
     "frm2000:sched1:txtTaxRate2": {
-      "label": "Tax Rate",
       "computed": true,
       "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
       "kind": "text"
-    },
-    "frm2000:sched1:txtTaxDue2": {
-      "label": "Tax Due (Schedule 1 row 3)",
-      "evidence": "P4: printed caption 'Tax Due (Schedule 1 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched2:txtPaymentDate0": {
-      "label": "Schedule 2 row 1, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 2 row 1, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched2:txtReceipt0": {
-      "label": "Revenue Official Receipt No. (Schedule 2 row 1)",
-      "evidence": "P4: printed caption 'Revenue Official Receipt No. (Schedule 2 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched2:txtAmountPaid0": {
-      "label": "Amount Paid (Schedule 2 row 1)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 2 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched2:txtPaymentDate1": {
-      "label": "Schedule 2 row 2, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 2 row 2, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched2:txtReceipt1": {
-      "label": "Revenue Official Receipt No. (Schedule 2 row 2)",
-      "evidence": "P4: printed caption 'Revenue Official Receipt No. (Schedule 2 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched2:txtAmountPaid1": {
-      "label": "Amount Paid (Schedule 2 row 2)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 2 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched2:txtPaymentDate2": {
-      "label": "Schedule 2 row 3, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 2 row 3, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched2:txtReceipt2": {
-      "label": "Revenue Official Receipt No. (Schedule 2 row 3)",
-      "evidence": "P4: printed caption 'Revenue Official Receipt No. (Schedule 2 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched2:txtAmountPaid2": {
-      "label": "Amount Paid (Schedule 2 row 3)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 2 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched3:txtPaymentDate0": {
-      "label": "Schedule 3 row 1, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 3 row 1, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched3:txtReceipt0": {
-      "label": "Official Receipt No. (Schedule 3 row 1)",
-      "evidence": "P4: printed caption 'Official Receipt No. (Schedule 3 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched3:txtAmountPaid0": {
-      "label": "Amount Paid (Schedule 3 row 1)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 3 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched3:txtPaymentDate1": {
-      "label": "Schedule 3 row 2, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 3 row 2, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched3:txtReceipt1": {
-      "label": "Official Receipt No. (Schedule 3 row 2)",
-      "evidence": "P4: printed caption 'Official Receipt No. (Schedule 3 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched3:txtAmountPaid1": {
-      "label": "Amount Paid (Schedule 3 row 2)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 3 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched3:txtPaymentDate2": {
-      "label": "Schedule 3 row 3, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 3 row 3, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched3:txtReceipt2": {
-      "label": "Official Receipt No. (Schedule 3 row 3)",
-      "evidence": "P4: printed caption 'Official Receipt No. (Schedule 3 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched3:txtAmountPaid2": {
-      "label": "Amount Paid (Schedule 3 row 3)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 3 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtRCOCode0": {
-      "label": "RCO Code (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'RCO Code (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRemittanceDate0": {
-      "label": "Schedule 4 row 1, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 4 row 1, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched4:txtBank0": {
-      "label": "Agent Bank (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'Agent Bank (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtAmountRemitted0": {
-      "label": "Agent Bank / Amount Remitted (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'Agent Bank / Amount Remitted (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtNumberFrom0": {
-      "label": "From (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'From (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtNumberTo0": {
-      "label": "To (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'To (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRCOCode1": {
-      "label": "RCO Code (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'RCO Code (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRemittanceDate1": {
-      "label": "Schedule 4 row 2, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 4 row 2, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched4:txtBank1": {
-      "label": "Agent Bank (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'Agent Bank (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtAmountRemitted1": {
-      "label": "Agent Bank / Amount Remitted (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'Agent Bank / Amount Remitted (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtNumberFrom1": {
-      "label": "From (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'From (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtNumberTo1": {
-      "label": "To (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'To (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRCOCode2": {
-      "label": "RCO Code (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'RCO Code (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRemittanceDate2": {
-      "label": "Schedule 4 row 3, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 4 row 3, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched4:txtBank2": {
-      "label": "Agent Bank (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'Agent Bank (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtAmountRemitted2": {
-      "label": "Agent Bank / Amount Remitted (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'Agent Bank / Amount Remitted (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtNumberFrom2": {
-      "label": "From (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'From (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtNumberTo2": {
-      "label": "To (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'To (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
     },
     "frm2000:sched1:txtTotalDue1": {
       "label": "Schedule 1 TOTAL TAX DUE (To Item 14)",
@@ -36335,11 +36152,6 @@
         "To"
       ],
       "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-11 (data/agent-forms/2000-v2018.json), which sets the row count."
-    },
-    "frm2000:sched1:txtTaxRate{index}": {
-      "computed": true,
-      "kind": "text",
-      "evidence": "The rate is text (Form2000Draft::rate_text), filled from the ATC, in every row as in rows 0-2."
     }
   },
   "2000OT": {
