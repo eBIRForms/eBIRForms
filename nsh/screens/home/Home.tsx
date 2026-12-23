@@ -46,10 +46,11 @@ const TILE_GAP = 8;
 
 // ---------------------------------------------------------------- welcome
 
+// The number is written out: the form library's list is built only after the first screen shows (warmLibrary). home.test.tsx holds it to that list.
 const STEPS: { icon: IconName; title: string; line: string }[] = [
   { icon: "user", title: "New tax profile", line: "TIN, registered name and head-office address" },
   { icon: "calendar", title: "Add a tax year", line: "Any year up to next year, per branch" },
-  { icon: "file-text", title: "Choose its forms", line: "All 43 BIR forms, or start from a pack" },
+  { icon: "file-text", title: "Choose its forms", line: "All 44 BIR forms, or start from a pack" },
 ];
 
 /** A fresh install: what to do first, in three numbered steps, and the button for the first. */
