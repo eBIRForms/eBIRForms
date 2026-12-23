@@ -111,7 +111,7 @@ test("1606 and 1706: a title number of dashes only is refused on its box as the 
     expect(await s.open()).toBeNull();
     await s.idle();
     const row = s.itemIdForKey(key)!;
-    const said = () => [s.row(row)().message, s.box(key).message(), ...s.row(row)().boxMessages.map((m) => m.sentence)];
+    const said = () => [s.row(row)().message, s.box(key).message?.(), ...s.row(row)().boxMessages.map((m) => m.sentence)];
     expect([form, said().includes(why)]).toEqual([form, false]);
     s.edit(key, "-");
     s.blur(key);
