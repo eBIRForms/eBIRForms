@@ -12053,7 +12053,7 @@ no bundle
             comb_text(&html, "p1c24"),
             "UNIT 1 FIXTURE TOWER, 123 SAMPLE STREET,"
         );
-        assert!(comb_text(&html, "p1c25").starts_with(" BARANGAY EXAMPLE, QUEZON CITY"));
+        assert!(comb_text(&html, "p1c25").starts_with("BARANGAY EXAMPLE, QUEZON CITY"));
         assert!(comb_text(&html, "p1c25").ends_with("1100"));
         assert_eq!(comb_text(&html, "p2c5"), "12345678800000");
         assert_eq!(named_values(&html, "p1c96"), vec!["TRA-9".to_string()]);
@@ -12127,7 +12127,7 @@ no bundle
         draft.recompute();
         let html = filled_document("1604e-2018", &draft.to_print_field_map()).unwrap();
         assert_eq!(comb_text(&html, "p1c22"), "ANNUAL FIXTURE CORP");
-        assert_eq!(comb_text(&html, "p1c25"), " BARANGAY EXAMPLE, QUEZON CITY");
+        assert_eq!(comb_text(&html, "p1c25"), "BARANGAY EXAMPLE, QUEZON CITY");
         assert_eq!(named_values(&html, "p1c71"), vec!["TRA4".to_string()]);
         assert_eq!(named_values(&html, "p1c72"), vec!["250,000.00".to_string()]);
         assert_eq!(named_values(&html, "p1c78"), vec!["250,000.00".to_string()]);
@@ -12787,9 +12787,9 @@ no bundle
         assert_eq!(comb_text(&html, "p1c37"), "SAMPLE DUMMY CORPORATION");
         assert_eq!(
             comb_text(&html, "p1c40"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
+            "123 SAMPLE STREET, BARANGAY EXAMPLE,"
         );
-        assert_eq!(comb_text(&html, "p1c41"), "UEZON CITY");
+        assert_eq!(comb_text(&html, "p1c41"), "QUEZON CITY");
         assert_eq!(comb_text(&html, "p1c47"), "sample@example.com");
         assert_eq!(comb_text(&html, "p2c5"), "123456788");
         assert_eq!(comb_text(&html, "p2c55"), "     5000001");

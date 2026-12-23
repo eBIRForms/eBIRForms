@@ -423,21 +423,6 @@ fn parse_form_date(text: &str) -> Option<NaiveDate> {
     (date.year() >= 1800).then_some(date)
 }
 
-/// Split `text` over the sheet's comb lines of the given widths.
-fn print_lines(text: &str, widths: &[usize]) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut from = 0;
-    widths
-        .iter()
-        .map(|width| {
-            let to = (from + width).min(chars.len());
-            let line: String = chars[from.min(chars.len())..to].iter().collect();
-            from = to;
-            line
-        })
-        .collect()
-}
-
 /// An upload amount as its 12-slot comb prints it
 /// ([`super::print_map::whole_peso_comb_text`]): whole pesos right-aligned,
 /// any centavos the upload carries kept (the official page shows them), and
@@ -1264,11 +1249,17 @@ impl Form1702ExDraft {
             put(key, value.to_string());
         }
         let name = self.registered_name.trim().to_uppercase();
-        for (index, line) in print_lines(&name, &[38, 38, 38]).into_iter().enumerate() {
+        for (index, line) in super::print_map::split_print_lines(&name, &[38, 38, 38])
+            .into_iter()
+            .enumerate()
+        {
             put(&format!("name_line{}", index + 1), line);
         }
         let address = self.registered_address.trim().to_uppercase();
-        for (index, line) in print_lines(&address, &[38, 38, 30]).into_iter().enumerate() {
+        for (index, line) in super::print_map::split_print_lines(&address, &[38, 38, 30])
+            .into_iter()
+            .enumerate()
+        {
             put(&format!("address_line{}", index + 1), line);
         }
         for (stem, date) in [
@@ -2132,11 +2123,8 @@ mod tests {
         assert_eq!(get("attachments"), "  0");
         assert_eq!(get("name_line1"), "SAMPLE DUMMY FOUNDATION INC");
         assert_eq!(get("name_line2"), "");
-        assert_eq!(
-            get("address_line1"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
-        );
-        assert_eq!(get("address_line2"), "UEZON CITY");
+        assert_eq!(get("address_line1"), "123 SAMPLE STREET, BARANGAY EXAMPLE,");
+        assert_eq!(get("address_line2"), "QUEZON CITY");
     }
 
     fn popup_rows(d: &mut Form1702ExDraft) {

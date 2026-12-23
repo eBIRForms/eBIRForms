@@ -8,10 +8,10 @@
     "schema_version": 1,
     "slug": "1604f-2018",
     "revision": 14,
-    "envelope_hash": "53d41217ebac1df4cd2885b918c0af6da5713c6b910646cb542edee8f7961b21",
+    "envelope_hash": "6ada9180b4eb020a0239a5e7f3a624174364d144a23483987d0fdf76718a03bb",
     "print_map": {
-      "derived:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUE",
-      "derived:address2_zip": "ZON CITY                       1100",
+      "derived:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+      "derived:address2_zip": "QUEZON CITY                    1100",
       "derived:tin_digits": "12345678800000",
       "frm1604f:RegisteredAddress": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
       "frm1604f:amendedRtn_1": "false",
@@ -116,8 +116,8 @@
     "test_send": false
   },
   "print_map_fields": {
-    "derived:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUE",
-    "derived:address2_zip": "ZON CITY                       1100",
+    "derived:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+    "derived:address2_zip": "QUEZON CITY                    1100",
     "derived:tin_digits": "12345678800000",
     "frm1604f:RegisteredAddress": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
     "frm1604f:amendedRtn_1": "false",

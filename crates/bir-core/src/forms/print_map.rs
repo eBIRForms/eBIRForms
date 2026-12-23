@@ -21,6 +21,46 @@ pub fn split_print_line(text: &str, width: usize) -> (String, String) {
     (first.trim_end().to_string(), rest.trim_start().to_string())
 }
 
+/// `text` over comb lines of `widths` slots, each line but the last broken as
+/// [`split_print_line`] does. The last line holds all that is left, so no
+/// letter is dropped.
+pub fn split_print_lines(text: &str, widths: &[usize]) -> Vec<String> {
+    let mut rest = text.trim().to_string();
+    let last = widths.len().saturating_sub(1);
+    widths
+        .iter()
+        .enumerate()
+        .map(|(index, width)| {
+            if index == last {
+                return std::mem::take(&mut rest);
+            }
+            let (line, after) = split_print_line(&rest, *width);
+            rest = after;
+            line
+        })
+        .collect()
+}
+
+/// `text` over a first comb of `width` slots and a last one of `last_width`
+/// that shares its line with another value and cannot hold more: a longer
+/// text keeps on the last line the words that fit it, and the first line
+/// holds all that comes before.
+pub fn split_print_ends(text: &str, width: usize, last_width: usize) -> (String, String) {
+    let text = text.trim();
+    let (first, rest) = split_print_line(text, width);
+    if rest.chars().count() <= last_width {
+        return (first, rest);
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let from = chars.len() - last_width;
+    let cut = (from..chars.len())
+        .find(|at| chars[at - 1] == ' ')
+        .unwrap_or(from);
+    let first: String = chars[..cut].iter().collect();
+    let last: String = chars[cut..].iter().collect();
+    (first.trim_end().to_string(), last.trim_start().to_string())
+}
+
 /// The digits of `fields[key]` for each key in order, joined: a later
 /// page's one-comb TIN header from the page's TIN part keys.
 pub fn digits_of(fields: &BTreeMap<String, String>, keys: &[&str]) -> String {
@@ -314,6 +354,46 @@ mod tests {
             split_print_line("ABCDEFGHIJ", 4),
             ("ABCD".to_string(), "EFGHIJ".to_string())
         );
+        assert_eq!(
+            split_print_line("AB CD EF", 5),
+            ("AB CD".to_string(), "EF".to_string())
+        );
+    }
+
+    #[test]
+    fn lines_break_between_words_and_drop_nothing() {
+        assert_eq!(
+            split_print_lines(
+                "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+                &[38, 38, 30]
+            ),
+            ["123 SAMPLE STREET, BARANGAY EXAMPLE,", "QUEZON CITY", ""]
+        );
+        let long = "UNIT 1204 SAMPLE TOWER, 123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY, \
+                    METRO MANILA, NATIONAL CAPITAL REGION, PHILIPPINES";
+        let lines = split_print_lines(long, &[38, 38, 30]);
+        assert_eq!(lines.join(" "), long);
+        assert!(lines[..2].iter().all(|line| line.chars().count() <= 38));
+        assert_eq!(split_print_lines("SHORT", &[38, 30]), ["SHORT", ""]);
+    }
+
+    #[test]
+    fn the_last_line_of_a_long_text_keeps_what_fits_it() {
+        let short = "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY";
+        assert_eq!(split_print_ends(short, 40, 31), split_print_line(short, 40));
+        let long = "UNIT 1204 SAMPLE TOWER, 123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY, \
+                    METRO MANILA, PHILIPPINES";
+        let (first, last) = split_print_ends(long, 40, 31);
+        // 31 letters for 31 boxes; with one box less, the first word goes up.
+        assert_eq!(last, "CITY, METRO MANILA, PHILIPPINES");
+        assert_eq!(last.chars().count(), 31);
+        assert_eq!(format!("{first} {last}"), long);
+        let (first, last) = split_print_ends(long, 40, 30);
+        assert_eq!(last, "METRO MANILA, PHILIPPINES");
+        assert!(first.ends_with("QUEZON CITY,"));
+        assert_eq!(format!("{first} {last}"), long);
+        let (first, last) = split_print_ends(&"A".repeat(100), 40, 31);
+        assert_eq!((first.len(), last.len()), (69, 31));
     }
 
     #[test]

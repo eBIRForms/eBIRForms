@@ -4,8 +4,8 @@
   "slug": "1604f-2018",
   "writer": "screen_form_module::print_map + bir_module::preview_document",
   "print_map_fields": {
-    "derived:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUE",
-    "derived:address2_zip": "ZON CITY                       1100",
+    "derived:address1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+    "derived:address2_zip": "QUEZON CITY                    1100",
     "derived:tin_digits": "12345678800000",
     "frm1604f:RegisteredAddress": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
     "frm1604f:amendedRtn_1": "false",
