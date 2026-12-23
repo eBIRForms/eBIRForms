@@ -18,7 +18,8 @@
 //!   lexeme the official field map writes, so a typed rate files as the
 //!   official program would file it.
 //! - 1702RT item 42 MCIT Due takes an amount only while MCIT applies (the
-//!   form's own `subject_to_mcit`); otherwise recompute clears it, so the
+//!   form's own `subject_to_mcit`), after a net loss too, when it is the tax
+//!   due (item 43); otherwise recompute clears it, so the
 //!   host refuses it with why. Before 2020 the form computes it, 2% of item
 //!   33 (maintainer decision: pre-2020 MCIT is 2% of gross), and it stays
 //!   locked with that reason. Its (Add more...) items read OTHERS and the
@@ -55,8 +56,8 @@ use bir_core::forms::agent::draft_locks::annual_corporate::{
 pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
     EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_LOCK_SCHED_2, EX_ITEM_49, EX_ITEM_49_WAITS,
     MX_ATTACHED_LOCK_SCHED_5, MX_ATTACHED_LOCK_SCHED_6, RT_57_BEFORE_2020, RT_FOLDED_LOCK,
-    RT_MCIT_BEFORE_2020, RT_MCIT_NO_NET, RT_MCIT_REFUSAL, RT_RATE_BEFORE_2020, ex_attached_keys,
-    ex_attached_lock, ex_item_49_lock,
+    RT_MCIT_BEFORE_2020, RT_MCIT_REFUSAL, RT_RATE_BEFORE_2020, ex_attached_keys, ex_attached_lock,
+    ex_item_49_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
 use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
@@ -503,7 +504,6 @@ pub(super) fn live_lock_note(reason: &str) -> Option<&'static str> {
     [
         (RT_MCIT_BEFORE_2020, RT_MCIT_BEFORE_2020_NOTE),
         (RT_MCIT_REFUSAL, RT_MCIT_NOT_YET_NOTE),
-        (RT_MCIT_NO_NET, RT_MCIT_NO_NET_NOTE),
         (EX_ITEM_49_WAITS, EX_ITEM_49_WAITS),
         (EX_ATTACHED_LOCK_SCHED_1, EX_MORE_ROWS_NOTE),
         (EX_ATTACHED_LOCK_SCHED_2, EX_MORE_ROWS_NOTE),
@@ -526,8 +526,6 @@ pub(super) const RT_57_BEFORE_2020_NOTE: &str =
     "Computed for this year: item 57 before 2020 is item 35 times 30%.";
 pub(super) const RT_MCIT_NOT_YET_NOTE: &str =
     "Shut until MCIT applies, from the fourth year after incorporation.";
-pub(super) const RT_MCIT_NO_NET_NOTE: &str =
-    "Shut while net taxable income is zero or less: MCIT is then zero.";
 
 /// What 1707A's printed row 4 waits for while it is blank.
 pub(super) const A_ROW4_WAITS: &str = "Shows row 4.1 below, or OTHERS once there are more rows.";

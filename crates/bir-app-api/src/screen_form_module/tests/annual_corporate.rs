@@ -2855,16 +2855,14 @@ fn form_1702mx_rates_take_one_decimal_and_say_why() {
 }
 
 /// PR 8 review H4 and round 2 item 1: 1702RT item 42 MCIT Due follows the
-/// official computeP2Pt4I42 (rules/forms/1702rt-v2018c/calculations.json
-/// 1702rt-item42-mcit: "Before 2020 and when IC 055 is selected, MCIT is 2%
-/// of gross; 2020+ leaves the enabled value user-controlled except
-/// nonpositive net forces zero"). From 2020 it is the filer's entry while
-/// MCIT applies and item 39 is above zero; otherwise, and on every return
-/// before 2020 (where the form computes it while MCIT applies, decision
+/// official page (enableMCITFields, computeP2Pt4I42 and computeP2Pt4I43).
+/// From 2020 it is the filer's entry while MCIT applies, with net taxable
+/// income, with none and with a loss: item 43 is the higher of items 41 and
+/// 42, so after a loss the MCIT is the tax due. Otherwise, and on every
+/// return before 2020 (where the form computes it while MCIT applies,
 /// maintainer decision (pre-2020 MCIT is 2% of gross)), it is locked with its
-/// reason and a note, shows its value (0 on a
-/// new return), and a typed amount is refused. The lock follows the answers
-/// as they are typed (the fill's `relocks`).
+/// reason and a note, shows its value, and a typed amount is refused. The
+/// lock follows the answers as they are typed (the fill's `relocks`).
 #[test]
 fn pr8_form_1702rt_item_42_follows_the_official_mcit_rule() {
     setup();
@@ -2881,49 +2879,67 @@ fn pr8_form_1702rt_item_42_follows_the_official_mcit_rule() {
         &opened["draft"],
         json!({ rt("txtPg1Pt1I10"): "06/30/2019" }),
     );
-    // 2026, MCIT applies, item 39 is zero: locked at 0.
-    assert!(amount(&incorporated["values"], &rt("txtPg2Pt4I39NetTaxable")) <= 0.0);
-    assert_eq!(
-        incorporated["relocks"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET
-    );
-    assert_eq!(
-        incorporated["relock_notes"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET_NOTE
-    );
+    // 2026, MCIT applies: open, item 39 being zero too.
+    let [net, due, page_1] = [
+        "txtPg2Pt4I39NetTaxable",
+        "txtPg2Pt4I43TotalIncomeTax",
+        "txtPg1Pt2I14IncomeTax",
+    ]
+    .map(rt);
+    assert_eq!(amount(&incorporated["values"], &net), 0.0);
+    assert_eq!(incorporated["relocks"][&item_42], Value::Null);
     assert_eq!(amount(&incorporated["values"], &item_42), 0.0, "shows 0");
-    assert_eq!(
-        incorporated["draft"]["part_iv"]["item_42_mcit_due"],
-        json!(0)
-    );
-    let refused = fill(
+    let zero = typed(
         "1702RT",
         &incorporated["draft"],
         json!({ &item_42: "50000" }),
     );
-    assert_eq!(
-        refused["rejected"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET
+    assert_eq!(amount(&zero["values"], &due), 50_000.0);
+    // A loss of 500,000 on a gross income of 1,000,000: the 2% typed is the
+    // tax due, in item 43 and in Part II item 14, as on the official page.
+    let deduction = [
+        "rdoPg1Pt1I13ItemizedDeduction",
+        "rdoPg1Pt1I13OptionalStandard",
+    ]
+    .map(rt);
+    let names: Vec<&str> = deduction.iter().map(String::as_str).collect();
+    let itemized = typed(
+        "1702RT",
+        &incorporated["draft"],
+        pick(&names, &deduction[0]),
     );
-    assert_eq!(refused["draft"], incorporated["draft"]);
-    save("1702RT", &incorporated["draft"]);
-    assert_eq!(
-        open("1702RT", 0)["locks"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET,
-        "a reopened return keeps the lock"
+    let loss = typed(
+        "1702RT",
+        &itemized["draft"],
+        json!({
+            rt("txtPg2Pt4I27Sales"): "1000000",
+            rt("txtPg3Sc1I13Salaries"): "1500000",
+        }),
     );
+    assert_eq!(amount(&loss["values"], &net), -500_000.0);
+    assert_eq!(loss["relocks"][&item_42], Value::Null);
+    let owed = typed("1702RT", &loss["draft"], json!({ &item_42: "20000" }));
+    for key in [&item_42, &due, &page_1] {
+        assert_eq!(amount(&owed["values"], key), 20_000.0, "{key}");
+    }
+    save("1702RT", &owed["draft"]);
+    let reopened = open("1702RT", 0);
+    assert_eq!(reopened["locks"].get(&item_42), None);
+    for key in [&item_42, &due, &page_1] {
+        assert_eq!(amount(&reopened["values"], key), 20_000.0, "{key}");
+    }
     // Item 39 above zero: the filer's entry; item 43 follows.
     let earning = typed(
         "1702RT",
         &incorporated["draft"],
         json!({ rt("txtPg2Pt4I27Sales"): "1000000" }),
     );
-    assert!(amount(&earning["values"], &rt("txtPg2Pt4I39NetTaxable")) > 0.0);
-    assert_eq!(earning["relocks"][&item_42], Value::Null, "item 42 opens");
+    assert!(amount(&earning["values"], &net) > 0.0);
+    assert_eq!(earning["relocks"][&item_42], Value::Null);
     let mcit = typed("1702RT", &earning["draft"], json!({ &item_42: "500000" }));
     assert_eq!(mcit["draft"]["part_iv"]["item_42_mcit_due"], json!(500_000));
     assert_eq!(
-        amount(&mcit["values"], &rt("txtPg2Pt4I43TotalIncomeTax")),
+        amount(&mcit["values"], &due),
         500_000.0,
         "item 43 is the larger of items 41 and 42"
     );

@@ -2736,8 +2736,7 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// new return of every form lists
 /// no box whose lock note shows whatever it holds, so the page draws every
 /// other lock note only under a blank box, as before; the exceptions are
-/// 1702RT item 42 while shut (maintainer decision (pre-2020 MCIT is 2% of
-/// gross)), 1702EX's rows entered in the (more...) rows (maintainer decision
+/// 1702EX's rows entered in the (more...) rows (maintainer decision
 /// (1702EX shut rows locked like 1702MX)) and its item 49 while item 48 is
 /// blank, 2551Q Item 16 while its amended-return or 8% gate shuts it zeroed,
 /// the amended-return previous-payment boxes, which are zero while shut,
@@ -2750,7 +2749,6 @@ fn p4_14_no_new_return_lists_a_note_shown_always() {
         let code = kind.form_code();
         let opened = open(code, page_period_of(code));
         let expected: Vec<String> = match code {
-            "1702RT" => vec!["frm1702RT:txtPg2Pt4I42MinimumCorporate".to_string()],
             "1702EX" => rows_annual_corporate::ex_attached_keys()
                 .filter(|key| key.ends_with("Amt") || key.ends_with("Amount"))
                 .chain([

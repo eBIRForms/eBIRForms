@@ -345,10 +345,10 @@ pub mod annual_corporate {
     //! the keys and reasons here.
     //!
     //! - 1702RT item 42 MCIT Due takes an amount only while MCIT applies
-    //!   (the form's own `subject_to_mcit`) and, from 2020, item 39 is above
-    //!   zero; before 2020 the form computes it, 2% of item 33 (maintainer
-    //!   decision: pre-2020 MCIT is 2% of gross), and items 40 and 57 with
-    //!   it (maintainer decision: pre-2020 1702RT computed like BIR). Its
+    //!   (the form's own `subject_to_mcit`), after a net loss too; before
+    //!   2020 the form computes it, 2% of item 33 (maintainer decision:
+    //!   pre-2020 MCIT is 2% of gross), and items 40 and 57 with it
+    //!   (maintainer decision: pre-2020 1702RT computed like BIR). Its
     //!   (Add more...) items read OTHERS and the subtotal once their table
     //!   holds two or more rows: they are then the form's.
     //! - Computed boxes the probe left as "derived" say they are computed.
@@ -403,12 +403,6 @@ pub mod annual_corporate {
     /// = Item 35 times income-tax rate / 100").
     pub const RT_57_BEFORE_2020: &str =
         "For years before 2020, item 57 is item 35 times the 30% rate, which the form computes.";
-
-    /// Item 42's lock from 2020 while net taxable income is zero or less
-    /// (calculations.json 1702rt-item42-mcit: "2020+ leaves the enabled value
-    /// user-controlled except nonpositive net forces zero").
-    pub const RT_MCIT_NO_NET: &str =
-        "From 2020, MCIT is zero while net taxable income (item 39) is zero or less.";
 
     /// The lock of a 1702RT (Add more...) item once its table folds.
     pub const RT_FOLDED_LOCK: &str =
@@ -676,20 +670,18 @@ pub mod annual_corporate {
             )
     }
 
-    /// Why 1702RT item 42 is shut, if it is: the official computeP2Pt4I42
-    /// (calculations.json 1702rt-item42-mcit) leaves it to the filer only
-    /// from 2020, while MCIT applies (item 10's four years) and item 39 is
-    /// above zero. Before 2020 the form computes it while MCIT applies
-    /// (maintainer decision (pre-2020 MCIT is 2% of gross)), and clears it
-    /// otherwise, as from 2020.
+    /// Why 1702RT item 42 is shut, if it is: from 2020 the official page
+    /// leaves it to the filer while MCIT applies (enableMCITFields, item 10's
+    /// four years), whatever item 39 is. With a net loss item 41 is zero and
+    /// the MCIT is the tax due (computeP2Pt4I43). Before 2020 the form
+    /// computes it while MCIT applies (maintainer decision (pre-2020 MCIT is
+    /// 2% of gross)), and clears it otherwise, as from 2020.
     pub fn rt_item_42_lock(draft: &Value) -> Option<&'static str> {
         let typed: Form1702RTDraft = serde_json::from_value(draft.clone()).ok()?;
         if !typed.subject_to_mcit() {
             Some(RT_MCIT_REFUSAL)
         } else if typed.taxable_year < MCIT_ENTERED_FROM {
             Some(RT_MCIT_BEFORE_2020)
-        } else if typed.part_iv.item_39_net_taxable_income_or_loss.0 <= 0 {
-            Some(RT_MCIT_NO_NET)
         } else {
             None
         }
@@ -2422,8 +2414,8 @@ mod tests {
 
     /// 1702RT before 2020: the form computes item 42 (2% of gross income)
     /// and items 40 and 57, so the assistant is refused all three with the
-    /// page's reasons; from 2020, with net taxable income above zero,
-    /// item 42 is the filer's again.
+    /// page's reasons; from 2020 item 42 is the filer's again, with net
+    /// taxable income and with a loss.
     #[test]
     fn item_42_of_a_1702rt_before_2020_is_refused() {
         use crate::forms::form_1702rt::Form1702RTDraft;
@@ -2448,24 +2440,24 @@ mod tests {
                 agent::fill(kind, &mut draft.clone(), key, &json!("20000"), None).unwrap_err();
             assert_eq!(refused, format!("`{key}` {reason}"));
         }
-        let mut later = computed(kind, Form1702RTDraft::new_from_profile(&profile, 2025, 12));
-        agent::fill(
-            kind,
-            &mut later,
-            "frm1702RT:txtPg2Pt4I27Sales",
-            &json!("1000000"),
-            None,
-        )
-        .unwrap();
-        agent::compute(kind, &mut later).unwrap();
-        agent::fill(
-            kind,
-            &mut later,
-            annual_corporate::RT_MCIT_DUE,
-            &json!("20000"),
-            None,
-        )
-        .unwrap();
+        // A profit of 1,000,000 at 25%, and a loss of 500,000, where the MCIT
+        // is the tax due.
+        for (salaries, tax_due) in [("0", 250_000), ("1500000", 20_000)] {
+            let mut later = computed(kind, Form1702RTDraft::new_from_profile(&profile, 2025, 12));
+            later["deduction_method"] = json!("Itemized");
+            for (key, text) in [
+                (annual_corporate::RT_RATE, "25"),
+                ("frm1702RT:txtPg2Pt4I27Sales", "1000000"),
+                ("frm1702RT:txtPg3Sc1I13Salaries", salaries),
+            ] {
+                agent::fill(kind, &mut later, key, &json!(text), None).unwrap();
+            }
+            agent::compute(kind, &mut later).unwrap();
+            let key = annual_corporate::RT_MCIT_DUE;
+            agent::fill(kind, &mut later, key, &json!("20000"), None).unwrap();
+            agent::compute(kind, &mut later).unwrap();
+            assert_eq!(later["part_iv"]["item_43_tax_due"], tax_due, "{salaries}");
+        }
     }
 
     /// 1701Q's spouse penalties while column B is not on the return: the

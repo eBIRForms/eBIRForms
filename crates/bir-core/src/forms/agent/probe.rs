@@ -57,8 +57,9 @@ const USER_CHOSEN: &[(&str, &str)] = &[
         "Item 42 MCIT Due: rules/forms/1702rt-v2018c/calculations.json \
          1702rt-item42-mcit records the official computeP2Pt4I42 as \"Before \
          2020 and when IC 055 is selected, MCIT is 2% of gross; 2020+ leaves \
-         the enabled value user-controlled except nonpositive net forces \
-         zero\"; the page enables it once MCIT applies (enableMCITFields), and \
+         the enabled value user-controlled\" (what a net of zero or less puts \
+         at zero is item 43, which then takes the higher of items 41 and 42); \
+         the page enables it once MCIT applies (enableMCITFields), and \
          form_1702rt.rs keeps it as part_iv.item_42_mcit_due, an entry \
          form_1702rt_official.rs recompute clears while the return is not \
          subject to MCIT and, for a year before 2020, computes as 2% of item \
