@@ -32,6 +32,9 @@ use crate::profile::TaxpayerProfile;
 
 /// Rule-package id of the official layout.
 pub const FORM_2200P_FORM_ID: &str = "2200p-v2020";
+/// Where Region, Province and City start in the comb they share (Items 10 and 11):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 24], 40);
 /// Schedule 1 rows the page loads with; `addRowSched1` appends more.
 pub const FORM_2200P_SCHEDULE_ROWS: usize = 27;
 /// Upper bound on rows the editor lets the filer add (the page has none).
@@ -552,7 +555,8 @@ impl Form2200PDraft {
     /// The print preview's map: the submit map plus `derived:` keys for the
     /// printed combs that Items 8-9, the three Item 10 levels and the three
     /// Item 11 levels share (one 40-slot comb each, values placed under their
-    /// own captions), and `derived:page_header`, the page 2 header comb (TIN
+    /// own captions; the levels print as names, the upload carries their
+    /// PSGC codes), and `derived:page_header`, the page 2 header comb (TIN
     /// then name, one 40-slot comb on this sheet).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
@@ -574,17 +578,10 @@ impl Form2200PDraft {
             ("place_of_production", &self.place_of_production),
             ("place_of_removal", &self.place_of_removal),
         ] {
-            put(
-                key,
-                super::excise_places::shared_comb_line(
-                    &[
-                        (0, place.region.as_str()),
-                        (10, place.province.as_str()),
-                        (24, place.city.as_str()),
-                    ],
-                    40,
-                ),
-            );
+            let place = [&place.region, &place.province, &place.city].map(String::as_str);
+            for (key, value) in super::excise_places::shared_place_comb(key, place, PLACE_BOXES) {
+                put(&key, value);
+            }
         }
         put(
             "page_header",
@@ -1325,9 +1322,11 @@ mod tests {
         let line = &print["derived:contact_email"];
         assert!(line.starts_with(draft.contact_number.trim()));
         assert_eq!(&line[12..], draft.email.trim());
-        let place = &print["derived:place_of_production"];
-        assert!(place.starts_with(draft.place_of_production.region.as_str()));
-        assert_eq!(&place[24..], draft.place_of_production.city.as_str());
+        // The names print, the upload carries the codes.
+        assert_eq!(
+            print["derived:place_of_production"],
+            "NCR  NCR THIRD DISTRICT CITY OF PASIG"
+        );
     }
 
     #[test]

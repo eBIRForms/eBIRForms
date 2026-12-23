@@ -35,6 +35,9 @@ pub const FORM_2200C_FORM_ID: &str = "2200c-v2018";
 /// Rows of Part V Schedule 1.
 pub const FORM_2200C_ROWS: usize = 10;
 const PLACE_FORM: &str = "2200C";
+/// Where Region, Province and City start in the comb they share (Item 11):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 24], 40);
 /// `xml/taxRate.xml` `exciseTaxColumnH` (the page multiplies by literal 0.05).
 pub const FORM_2200C_EXCISE_RATE: f64 = 0.05;
 /// `xml/taxRate.xml` `vatColumnI`.
@@ -391,7 +394,8 @@ impl Form2200CDraft {
 
     /// The print preview's map: the submit map plus `derived:` keys for the
     /// printed combs that Items 9-10 and the three Item 11 levels share
-    /// (one 40-slot comb each, values placed under their own captions), and
+    /// (one 40-slot comb each, values placed under their own captions; the
+    /// levels print as names, the upload carries their PSGC codes), and
     /// `derived:page_header`, the page 2 header comb (TIN then name, one
     /// 40-slot comb on this sheet).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
@@ -410,17 +414,11 @@ impl Form2200CDraft {
                 40,
             ),
         );
-        put(
-            "place",
-            super::excise_places::shared_comb_line(
-                &[
-                    (0, self.place.region.as_str()),
-                    (10, self.place.province.as_str()),
-                    (24, self.place.city.as_str()),
-                ],
-                40,
-            ),
-        );
+        let place =
+            [&self.place.region, &self.place.province, &self.place.city].map(String::as_str);
+        for (key, value) in super::excise_places::shared_place_comb("place", place, PLACE_BOXES) {
+            put(&key, value);
+        }
         put(
             "page_header",
             super::print_map::tin_name_header(&self.tin, &self.taxpayer_name),
@@ -1102,6 +1100,11 @@ mod tests {
         let line = &print["derived:contact_email"];
         assert!(line.starts_with(draft.contact_number.trim()));
         assert_eq!(&line[13..], draft.email.trim());
+        // The names print, the upload carries the codes.
+        assert_eq!(
+            print["derived:place"],
+            "NCR  NCR THIRD DISTRICT QUEZON CITY"
+        );
     }
 
     #[test]

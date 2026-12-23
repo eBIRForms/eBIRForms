@@ -3352,6 +3352,9 @@ pub(crate) mod row_line_clearance_tests;
 mod whole_text_tests;
 
 #[cfg(test)]
+mod excise_place_tests;
+
+#[cfg(test)]
 mod x_mark_tests;
 
 mod line_joins;
