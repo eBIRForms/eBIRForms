@@ -59,7 +59,7 @@
 "frm1706:txtDateYearI": {"path":"/installment/date_year","type":"text"},
 "frm1706:txtFMVBIR": {"path":"/fmv_improvements_bir","type":"amount"},
 "frm1706:txtFMVImprovements": {"path":"/fmv_improvements_tax_declaration","type":"amount"},
-"frm1706:txtFMVLI": {"nullable":true,"path":"/fair_market_value_own","type":"amount"},
+"frm1706:txtFMVLI": {"path":"/fair_market_value_own","type":"amount"},
 "frm1706:txtFMVLand": {"path":"/fmv_land_tax_declaration","type":"amount"},
 "frm1706:txtFMVZonal": {"path":"/fmv_land_zonal","type":"amount"},
 "frm1706:txtGross": {"path":"/gross_selling_price","type":"amount"},

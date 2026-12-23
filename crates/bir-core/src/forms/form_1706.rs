@@ -326,8 +326,9 @@ pub struct Form1706Draft {
     /// 30C, worked out from Item 29 (`compareFMVLI`) unless the filer types it.
     pub fair_market_value: Option<f64>,
     /// 30C as the filer typed it over Item 29's: a sale of several properties
-    /// takes the higher value of each. `None` while the form works it out.
-    #[serde(default)]
+    /// takes the higher value of each. `None` while the form works it out;
+    /// the stored draft then leaves it out, so an older one stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fair_market_value_own: Option<f64>,
     pub taxable_installment: Option<f64>,
     pub unutilized_proceeds: Option<f64>,
@@ -1677,10 +1678,8 @@ pub(crate) mod tests {
     #[test]
     fn an_older_return_reads_item_30c_from_item_29() {
         let mut stored = serde_json::to_value(sample()).unwrap();
-        stored
-            .as_object_mut()
-            .unwrap()
-            .remove("fair_market_value_own");
+        // Stored as before, so an older return opens and saves unchanged.
+        assert_eq!(stored.get("fair_market_value_own"), None);
         let mut draft: Form1706Draft = serde_json::from_value(stored.clone()).unwrap();
         draft.recompute();
         assert_eq!(draft.fair_market_value_own, None);
