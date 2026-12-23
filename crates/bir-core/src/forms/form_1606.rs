@@ -1183,6 +1183,12 @@ impl FormValidator for Form1606Draft {
                 "tct_number",
                 "Item 17 TCT/OCT/CCT No. holds at most 20 letters, digits or dashes.",
             );
+        } else if !tct.chars().any(|c| c.is_ascii_alphanumeric()) {
+            // The filename drops the dashes, and would name no title.
+            err(
+                "tct_number",
+                "The TCT/OCT/CCT No. needs at least one letter or digit.",
+            );
         }
         let area = self.area_sold.trim();
         if area.len() > 20 || !digits_only(area) {
@@ -1797,6 +1803,10 @@ pub(crate) mod tests {
         check(
             &|d| d.transaction = None,
             "Please select an option for Item 20.",
+        );
+        check(
+            &|d| d.tct_number = "--".into(),
+            "The TCT/OCT/CCT No. needs at least one letter or digit.",
         );
         check(
             &|d| d.tct_number = "T/123".into(),
