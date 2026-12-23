@@ -143,7 +143,7 @@ impl Mapper2551Q {
             return Ok(vec![row]);
         }
 
-        let mut rows = Vec::with_capacity(sources.len());
+        let mut rows: Vec<Schedule1Row> = Vec::with_capacity(sources.len());
 
         for (index, source) in sources.iter().enumerate() {
             if !source.gross_amount.is_finite()
@@ -195,6 +195,13 @@ impl Mapper2551Q {
                 )]));
             }
 
+            // The return takes each ATC once, so sources with the same ATC share a row.
+            if let Some(same) = rows.iter_mut().find(|r| r.atc == row.atc) {
+                same.taxable_amount =
+                    ((same.taxable_amount + row.taxable_amount) * 100.0).round() / 100.0;
+                same.recompute();
+                continue;
+            }
             row.recompute();
             rows.push(row);
         }
@@ -351,6 +358,7 @@ pub fn resolve_mappers(payload: &UniversalTaxPayload) -> Vec<Box<dyn FormMapper>
 mod tests {
     use super::*;
     use crate::forms::ATC_TABLE_2551Q;
+    use crate::forms::FormValidator;
     use crate::naming::Tin;
 
     fn test_profile() -> TaxpayerProfile {
@@ -546,10 +554,10 @@ mod tests {
 
         match result {
             FormDraftOutput::Form2551Q(draft) => {
-                assert_eq!(draft.schedule_1.len(), 2);
-                // Both should map to PT010 (3%)
-                let total_tax: f64 = draft.schedule_1.iter().map(|r| r.tax_due).sum();
-                assert_eq!(total_tax, 15_000.0); // (300k + 200k) * 3%
+                // Both map to PT010 (3%), which the return takes once
+                assert_eq!(draft.schedule_1.len(), 1);
+                assert_eq!(draft.schedule_1[0].taxable_amount, 500_000.0);
+                assert_eq!(draft.schedule_1[0].tax_due, 15_000.0);
             }
         }
     }
@@ -921,7 +929,15 @@ mod tests {
             .iter()
             .map(|row| (row.atc.as_str(), row.taxable_amount))
             .collect();
-        assert_eq!(rows, [("PT010", 300.25), ("PT010", 1000.5)]);
-        assert_eq!(draft.creditable_tax_withheld, 20.0);
+        assert_eq!(rows, [("PT010", 1300.75)]);
+        assert_eq!(draft.schedule_1[0].tax_due, 39.02);
+        // Books sends income tax withheld in the metadata only: it is no credit against percentage tax.
+        assert_eq!(draft.creditable_tax_withheld, 0.0);
+        assert!(
+            !draft
+                .validate()
+                .iter()
+                .any(|(field, _)| field.starts_with("schedule_1"))
+        );
     }
 }
