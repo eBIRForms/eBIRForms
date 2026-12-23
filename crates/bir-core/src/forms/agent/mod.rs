@@ -1912,7 +1912,9 @@ pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
 /// writes the usual code, 25%, so the list with the filer's code comes after
 /// it, and choosing an ATC sets the rate, so a typed rate comes after that.
 pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
-    if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2" {
+    if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2"
+        || matches!(key, MX_SPECIAL_TAX | MX_MCIT)
+    {
         1
     } else if draft_locks::income_q::Rate::of(kind, key).is_some() {
         2
@@ -1920,6 +1922,13 @@ pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
         0
     }
 }
+
+/// 1702MX's Schedule 2 Item 15B, typed over the form's own figure, which an
+/// amount or the rate written after it would bring back.
+const MX_SPECIAL_TAX: &str = "frm1702MX:txtPg2Sc2It15B";
+/// 1702MX's Schedule 2 Item 18C, open once the incorporation date brings
+/// IC 055.
+const MX_MCIT: &str = "frm1702MX:txtPg2Sc2It18C";
 
 fn write_bound_box(
     kind: AgentFormKind,
@@ -2153,6 +2162,27 @@ fn write_bound_box_here(
             "txtTaxTypeCode" => return write_0605_pick(kind, draft, |d| d.set_tax_type(&text)),
             _ => {}
         }
+    }
+    // 1702MX's two taxes the filer types: an emptied one is not a zero. 15B
+    // shows the form's own figure again, 18C is asked for.
+    if matches!(key, MX_SPECIAL_TAX | MX_MCIT) {
+        let amount = match text.trim() {
+            "" => None,
+            typed => Some(
+                typed
+                    .parse::<i64>()
+                    .map_err(|_| format!("`{key}` must be a whole number (got `{text}`)"))?,
+            ),
+        }
+        .map(crate::forms::form_1702mx::WholePeso);
+        let mut typed = parse::<crate::forms::form_1702mx::Form1702MXDraft>(kind, draft)?;
+        if key == MX_MCIT {
+            typed.set_item_18_mcit(amount);
+        } else {
+            typed.set_item_15_special(amount);
+        }
+        *draft = to_json(&typed)?;
+        return Ok(());
     }
     // 2550M's Item 13A and Item 18 base boxes run blur handlers in the
     // official HTA (`compute13B`, `changedTxtTax13A`, `compute18TransactionbyRow`)

@@ -383,6 +383,116 @@ const EXCESS_MCIT_1702RT: &str = "1702RT Schedule IV column C (Excess MCIT over 
      normal income tax at zero, so probing saw the box echo the MCIT and bound \
      it to /schedule_4/rows/N/mcit";
 
+/// 1702MX boxes the official page opens while the return is filled in, so the
+/// filer types them, although the corpus, which read the page as it loads,
+/// marks them computed: [`FILER_TYPED`] by row, `(boxes, evidence)`, lines of
+/// BIR-Form1702MXv2018C.hta. The form asks for a row's text and amounts
+/// together (`Please provide complete data on ...`).
+const MX_OPENED: &[(&[&str], &str)] = &[
+    (
+        &["txtPg2Sc2It15B"],
+        "Schedule 2 item 15B: open at load (L1919); computePg2Sc2It15 puts the \
+         rate's figure in it when the rate or an amount changes, and \
+         computePg2Sc2It15B takes what the filer types over it",
+    ),
+    (
+        &["txtPg2Sc2It18C"],
+        "Schedule 2 item 18C: enableMCITFields opens it with IC 055 (L10926) and \
+         computePg2Sc2It18C works nothing out (L15035); calculations.json \
+         1702mx-schedule2-item18-mcit",
+    ),
+    (
+        &[
+            "txtPg2Sc3It30A",
+            "txtPg2Sc3It30B",
+            "txtPg2Sc3It30C",
+            "txtPg2Sc3It31",
+            "txtPg2Sc3It31A",
+            "txtPg2Sc3It31B",
+            "txtPg2Sc3It31C",
+        ],
+        "Schedule 3 items 30 and 31: checkNullRow_OnBlur45 opens a row's amounts \
+         and the next row's text once its own text is typed (L2378-2443)",
+    ),
+    (
+        &[
+            "txtPg3Sc5Itm17dA",
+            "txtPg3Sc5Itm17dB",
+            "txtPg3Sc5Itm17dC",
+            "txtPg3Sc5It17e",
+            "txtPg3Sc5Itm17eA",
+            "txtPg3Sc5Itm17eB",
+            "txtPg3Sc5Itm17eC",
+            "txtPg3Sc5It17f",
+            "txtPg3Sc5Itm17fA",
+            "txtPg3Sc5Itm17fB",
+            "txtPg3Sc5Itm17fC",
+            "txtPg3Sc5It17g",
+            "txtPg3Sc5Itm17gA",
+            "txtPg3Sc5Itm17gB",
+            "txtPg3Sc5Itm17gC",
+            "txtPg3Sc5It17h",
+            "txtPg3Sc5Itm17hA",
+            "txtPg3Sc5Itm17hB",
+            "txtPg3Sc5Itm17hC",
+            "txtPg3Sc5It17i",
+            "txtPg3Sc5Itm17iA",
+            "txtPg3Sc5Itm17iB",
+            "txtPg3Sc5Itm17iC",
+        ],
+        "Schedule 5 items 17d to 17i: checkNullRow_OnBlur45, as Schedule 3's \
+         items 30 and 31 (L3339-3570)",
+    ),
+    (
+        &[
+            "txtPg6Sc6I2CA",
+            "txtPg3Sc6I2CB",
+            "txtPg6Sc6I2CC",
+            "txtPg6Sc6I3CA",
+            "txtPg4Sc6I3CB",
+            "txtPg6Sc6I3CC",
+            "txtPg3Sc6I4CA",
+            "txtPg3Sc6I4CB",
+            "txtPg3Sc6I4CC",
+        ],
+        "Schedule 6 rows 2 to 4: checkNullRow_OnBlur4 opens a row's amounts once \
+         its description and its legal basis are typed",
+    ),
+    (
+        &[
+            "txtPg4Sc10Itm2A",
+            "txtPg4Sc10Itm2B",
+            "txtPg4Sc10Itm2C",
+            "txtPg4Sc10Itm3",
+            "txtPg4Sc10Itm3A",
+            "txtPg4Sc10Itm3B",
+            "txtPg4Sc10Itm3C",
+            "txtPg4Sc10Itm5A",
+            "txtPg4Sc10Itm5B",
+            "txtPg4Sc10Itm5C",
+            "txtPg4Sc10Itm6",
+            "txtPg4Sc10Itm6A",
+            "txtPg4Sc10Itm6B",
+            "txtPg4Sc10Itm6C",
+            "txtPg4Sc10Itm7A",
+            "txtPg4Sc10Itm7B",
+            "txtPg4Sc10Itm7C",
+            "txtPg4Sc10Itm8",
+            "txtPg4Sc10Itm8A",
+            "txtPg4Sc10Itm8B",
+            "txtPg4Sc10Itm8C",
+        ],
+        "Schedule 10 items 2, 3, 5, 6, 7 and 8: checkNullRow_OnBlur45, as \
+         Schedule 3's items 30 and 31 (L4605-4887)",
+    ),
+];
+
+/// Whether `key` is one of [`MX_OPENED`].
+fn mx_opened(key: &str) -> bool {
+    key.strip_prefix("frm1702MX:")
+        .is_some_and(|stem| MX_OPENED.iter().any(|(stems, _)| stems.contains(&stem)))
+}
+
 /// Runtime row families whose generated rows are filer-typed although the
 /// family's static corpus entry is marked computed. The official 2200A
 /// `computeOthers` never writes a dynamically added row's Due cell, and
@@ -1091,6 +1201,21 @@ const GATED_ENTRY: &[(&str, &str)] = &[
         "Schedule IV item 1 B) MCIT: typed by the filer; cleared with its \
          row while the return is not subject to MCIT",
     ),
+    (
+        "frm1702MX:txtPg2Sc2It15B",
+        "Schedule 2 item 15B: the filer types it over the form's own figure; \
+         form_1702mx_official.rs recompute brings that figure back when the \
+         rate or an amount behind it changes, as computePg2Sc2It15 does",
+    ),
+    (
+        "frm1702MX:txtPg2Sc2It18C",
+        "Schedule 2 item 18C MCIT: typed by the filer; form_1702mx_official.rs \
+         recompute clears it while IC 055 does not apply \
+         (enableMCITFields(false)), which the incorporation date decides",
+    ),
+    ("frm1702MX:txtPg3Sc6I4CA", MX_ADD_MORE_LINE),
+    ("frm1702MX:txtPg3Sc6I4CB", MX_ADD_MORE_LINE),
+    ("frm1702MX:txtPg3Sc6I4CC", MX_ADD_MORE_LINE),
     ("frm1702MX:txtPg7Sc9I1", MX_SCHEDULE_9_ROW_1),
     ("frm1702MX:txtPg7Sc9I1CA", MX_SCHEDULE_9_ROW_1),
     ("frm1702MX:txtPg7Sc9I1CB", MX_SCHEDULE_9_ROW_1),
@@ -1201,6 +1326,11 @@ const RT_ADD_MORE_LINE: &str = "1702RT: the amount of an item with an \"(Add mor
      holds two or more rows, form_1702rt_official.rs recompute writes OTHERS and \
      the table's subtotal there (FORM_1702RT_MODALS, saveModalTable)";
 
+const MX_ADD_MORE_LINE: &str = "1702MX: an amount of Schedule 6 item 4, which has an \"(Add more...)\" \
+     table, typed by the filer like its description; once the table holds two or \
+     more rows, form_1702mx_official.rs recompute writes OTHERS and the table's \
+     subtotals there (modalTablePg3Sc6)";
+
 /// Project `fields.json` onto the boxes the assistant needs.
 pub fn catalog(fields_json: &str) -> Result<Vec<BoxDef>, String> {
     let doc: Value = serde_json::from_str(fields_json).map_err(|error| error.to_string())?;
@@ -1221,7 +1351,7 @@ pub fn catalog(fields_json: &str) -> Result<Vec<BoxDef>, String> {
             let key = text(field, "field_key");
             let chosen_by_user = USER_CHOSEN.iter().any(|(k, _)| *k == key);
             let computed_by_form = COMPUTED_BY_FORM.iter().any(|(k, _)| *k == key);
-            let typed_by_user = FILER_TYPED.iter().any(|(k, _)| *k == key);
+            let typed_by_user = FILER_TYPED.iter().any(|(k, _)| *k == key) || mx_opened(&key);
             let from_profile = PROFILE_NOT_COMPUTED.iter().any(|(k, _)| *k == key);
             BoxDef {
                 label: text(field, "label"),
