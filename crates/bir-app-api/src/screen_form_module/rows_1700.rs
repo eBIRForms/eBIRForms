@@ -129,7 +129,7 @@ fn index(row: Row) -> usize {
 fn row_name(row: Row) -> String {
     match row {
         Row::Page(n) => format!("Item {n}"),
-        Row::Popup(k) => format!("row 4_{k}"),
+        Row::Popup(k) => format!("row 4.{k}"),
     }
 }
 
@@ -218,7 +218,7 @@ fn fill_employer(
 ) -> Result<(), String> {
     if row == Row::Page(FORM_1700_EMPLOYER_ROWS) && typed.schedule_is_folded() {
         return Err(
-            "Item 4 reads OTHERS with the (add more...) subtotal; change its employer in row 4_1."
+            "Item 4 reads OTHERS with the (add more...) subtotal; change its employer in row 4.1."
                 .to_string(),
         );
     }
@@ -238,11 +238,11 @@ fn fill_employer(
         }
         if matches!(row, Row::Popup(_)) {
             if len + 1 < FORM_1700_EMPLOYER_ROWS {
-                return Err("Fill Items 1 to 3 first; row 4_1 is Item 4.".to_string());
+                return Err("Fill Items 1 to 3 first; row 4.1 is Item 4.".to_string());
             }
             if at > len {
                 return Err(format!(
-                    "Fill row 4_{} first.",
+                    "Fill row 4.{} first.",
                     len + 2 - FORM_1700_EMPLOYER_ROWS
                 ));
             }

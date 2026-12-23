@@ -1,8 +1,16 @@
 import { expect, test } from "nsh/test";
 import { hostSentence, refusalSentence, stripOtherError, type RefusalContext } from "./refusals";
+import { addSentence } from "./schema";
 
 const ctx = (raw: string, over: Partial<RefusalContext> = {}): RefusalContext => ({
   raw, key: "frm0605:txtAtc", item: "6", label: "ATC", kind: "sel", form: "0605", ...over,
+});
+
+test("two sentences on one line are parted by a stop", () => {
+  expect(addSentence(undefined, "Enter the name.")).toBe("Enter the name.");
+  expect(addSentence("Enter the name on Part VI Item 1A ", "Enter the TIN on Part VI Item 1B")).toBe("Enter the name on Part VI Item 1A. Enter the TIN on Part VI Item 1B");
+  expect(addSentence("Enter the name.", "Is it right?")).toBe("Enter the name. Is it right?");
+  expect(addSentence("Is it right?", "Enter the TIN")).toBe("Is it right? Enter the TIN");
 });
 
 test("B4: every refusal kind becomes a plain sentence on the item", () => {
@@ -20,6 +28,19 @@ test("B4: every refusal kind becomes a plain sentence on the item", () => {
   expect(refusalSentence(ctx("Pick an ATC from the list."))).toBe("Item 6: pick one of the listed choices.");
   expect(refusalSentence(ctx("Pick a tax type from the list."))).toBe("Item 6: pick one of the listed choices.");
   expect(refusalSentence(ctx("`k` is not one of the listed choices"))).toBe("Item 6: pick one of the listed choices.");
+});
+
+test("an amount below zero says so, with what was typed and what the box holds", () => {
+  const row = { item: "4.2", kind: "money", form: "1700" };
+  expect(refusalSentence(ctx("amount refused|0.00|-500.00|`-500.00` is not an amount for row 4.2.", row)))
+    .toBe("Item 4.2: an amount below zero is not taken. You typed -500.00; the box holds 0.00.");
+  expect(refusalSentence(ctx("`-500.00` is not an amount for row 4.2.", row))).toBe("Item 4.2: an amount below zero is not taken.");
+  // The other wordings of the same refusal, and one the minus is not the reason of.
+  for (const why of ["`-5` is not an amount: enter pesos and centavos below 1,000,000,000,000.", "Enter a non-negative amount in pesos and centavos below 1,000,000,000,000.", "Must be zero or greater; enter a non-negative amount."]) {
+    expect(refusalSentence(ctx(`amount refused|1.00|-5.00|${why}`, row))).toBe("Item 4.2: an amount below zero is not taken. You typed -5.00; the box holds 1.00.");
+  }
+  expect(refusalSentence(ctx("amount refused|0.00|-12,345,678,901,234.00|The amount holds at most 12 digits.", row)))
+    .toBe("Item 4.2: you typed -12,345,678,901,234.00; the return holds 0.00. The amount holds at most 12 digits.");
 });
 
 test("PR 2: a two-digit date year gets the four-digit example", () => {
@@ -74,7 +95,7 @@ test("B4: the host's own plain sentence shows as it is, without the key in front
   expect(refusalSentence(ctx("Enter the month as MM/YYYY.", { item: null, label: "1 Previous Month/s" }))).toBe("Enter the month as MM/YYYY.");
   expect(refusalSentence(ctx("Selecting an ATC is not necessary when item no. 4 is set to ' NO '", { item: "13" })))
     .toBe("Selecting an ATC is not necessary when item no. 4 is set to ' NO '.");
-  expect(refusalSentence(ctx("Fill Items 1 to 3 first; row 4_1 is Item 4.", { item: "4" }))).toBe("Fill Items 1 to 3 first; row 4_1 is Item 4.");
+  expect(refusalSentence(ctx("Fill Items 1 to 3 first; row 4.1 is Item 4.", { item: "4" }))).toBe("Fill Items 1 to 3 first; row 4.1 is Item 4.");
   // Keyed by the host: the key goes, the item number takes its place.
   expect(refusalSentence(ctx("`frm2551Qv2018:txt20`: Penalties are not filled on an 8% return.", { item: "20" })))
     .toBe("Item 20: penalties are not filled on an 8% return.");

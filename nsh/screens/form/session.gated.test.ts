@@ -380,7 +380,7 @@ test("1700 Schedule 1: a row's Taxpayer and Spouse columns are tick boxes, and n
   s.dispose();
 });
 
-test("1700 Schedule 1: switching row 4_2 to Taxpayer keeps row 4_3 ACME as Spouse with its amounts", async () => {
+test("1700 Schedule 1: switching row 4.2 to Taxpayer keeps row 4.3 ACME as Spouse with its amounts", async () => {
   const s = await opened(at("1700", 2025, 1));
   const atNo = (no: string) => itemNo(s, 1, no)!;
   const married = radioLabeled(atNo("15").it, /married/i)!;
