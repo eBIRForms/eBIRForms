@@ -4,9 +4,10 @@
 //! deadline changes; D8 then removed the 24 2200M quarterly rows from them
 //! (2200M is due per removal), and nothing else in them changed. Decision
 //! P4-3 (2026-10-19) then removed 1606's 72 monthly rows (12 months, three
-//! taxable years, both override sets) and added its one event row. The
-//! event-based section was recorded after D8, from the code with D8
-//! applied (2200M as needed, 2000OT added).
+//! taxable years, both override sets) and added its one event row. Since
+//! 2026-12-24 the rows of 1702Q are the first three quarters its guidelines
+//! name. The event-based section was recorded after D8, from the code with
+//! D8 applied (2200M as needed, 2000OT added).
 //!
 //! A fixed profile (every form code the official calendar rules name) over
 //! fixed taxable years, once with no overrides and once with a fixed set of

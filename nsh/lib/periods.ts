@@ -25,19 +25,27 @@ export function frequencyOf(index: readonly FormIndexEntry[], code: string): Fre
   return entry ? entry.freq : "Annual";
 }
 
+/** Filed for the first three quarters of a year; the annual income tax return covers the whole year. */
+const THREE_QUARTERS: readonly string[] = ["1701Q", "1702Q"];
+/** Filed for the first two months of each quarter; the quarterly return (1601EQ, 1601FQ) takes in the third. */
+const FIRST_TWO_MONTHS: readonly string[] = ["0619E", "0619F"];
+
 /**
- * Periods the start-a-return dialog offers for a form in a tax year, newest first. The current year offers the months
- * or quarters up to now; a past year all of them; a later year only January or Q1.
+ * Periods the start-a-return dialog offers for a form in a tax year, newest first: the periods the form's calendar lists. The
+ * current year offers the months or quarters up to now; a past year all of them; a later year only January or Q1.
  */
 export function periodOptions(code: string, freq: Frequency, year: number, now: Date = new Date()): PeriodOption[] {
   const lastMonth = year < now.getFullYear() ? 12 : year > now.getFullYear() ? 1 : now.getMonth() + 1;
   if (freq === "Monthly") {
     const out: PeriodOption[] = [];
-    for (let m = lastMonth; m >= 1; m--) out.push({ value: m, label: `${MONTHS_LONG[m - 1]} ${year}` });
+    for (let m = lastMonth; m >= 1; m--) {
+      if (m % 3 === 0 && FIRST_TWO_MONTHS.includes(code)) continue;
+      out.push({ value: m, label: `${MONTHS_LONG[m - 1]} ${year}` });
+    }
     return out;
   }
   if (freq === "Quarterly") {
-    const lastQuarter = Math.ceil(lastMonth / 3);
+    const lastQuarter = Math.min(Math.ceil(lastMonth / 3), THREE_QUARTERS.includes(code) ? 3 : 4);
     const out: PeriodOption[] = [];
     for (let q = lastQuarter; q >= 1; q--) out.push({ value: q, label: `Q${q} ${year}` });
     return out;
