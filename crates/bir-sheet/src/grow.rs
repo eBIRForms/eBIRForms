@@ -3123,6 +3123,7 @@ fn paginate(
             on_cut && is_across(rule, source.width)
         });
         let mut band_end = top - room;
+        let mut heading_foot = Vec::new();
         for (band, &(heading_top, heading_bottom, left)) in bands.iter().enumerate() {
             band_end += heading_bottom - heading_top;
             // Each band ends where the next (or the moved rows) begins; the
@@ -3145,7 +3146,9 @@ fn paginate(
                 if foot || (y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border) {
                     let mut copy = rule.clone();
                     shift_rule(&mut copy, dy);
-                    rules.push(copy);
+                    // The ground of a row that goes on would print over it.
+                    let place = if foot { &mut heading_foot } else { &mut rules };
+                    place.push(copy);
                 } else if y0 < heading_bottom - 0.5
                     && y1 > heading_bottom + 0.5
                     && let RuleData::Rect(rect) = rule
@@ -3306,6 +3309,7 @@ fn paginate(
             frame_top.extend(rules.extract_if(.., |rule| on_junction(rule)));
         }
         rules.extend(frame_top);
+        rules.extend(heading_foot);
         end_shades_at_lines(&mut rules, source.width);
         close_foot(&mut kept_rules);
         page.rules = kept_rules;
