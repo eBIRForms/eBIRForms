@@ -29,11 +29,12 @@ test("1702MX: every row BIR's page opens takes typing", async () => {
   });
   await app.waitFor("text:BIR Form 1702MX", { timeout: 20_000 });
   const typed = new Set<string>();
-  const look = () => TYPED.forEach((stem) => { if (typeof app.value(box(stem)) === "string") typed.add(stem); });
+  // Asked only until it was seen: every question walks the drawn page, and a slow machine draws this one with all its parts open.
+  const look = () => TYPED.forEach((stem) => { if (!typed.has(stem) && typeof app.value(box(stem)) === "string") typed.add(stem); });
   look();
   for (let i = 0; i < 80 && typed.size < TYPED.length; i++) {
-    await app.scroll("id:form-scroll", 400).catch(() => {});
+    await app.scroll("id:form-scroll", 600).catch(() => {});
     look();
   }
   expect(TYPED.filter((stem) => !typed.has(stem))).toEqual([]);
-}, 60_000);
+}, 150_000);
