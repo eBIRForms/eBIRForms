@@ -2740,8 +2740,9 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// (1702EX shut rows locked like 1702MX)) and its item 49 while item 48 is
 /// blank, 2551Q Item 16 while its amended-return or 8% gate shuts it zeroed,
 /// the amended-return previous-payment boxes, which are zero while shut,
-/// 2550M's Schedule 4 amounts, which ended with 2020, and 1600WP item 11,
-/// which the form fixes on No.
+/// 2550M's Schedule 4 amounts, which ended with 2020, 1600WP item 11, which
+/// the form fixes on No, and 1702MX item 18C, which holds a zero until the
+/// minimum tax applies.
 #[test]
 fn p4_14_no_new_return_lists_a_note_shown_always() {
     setup();
@@ -2764,6 +2765,7 @@ fn p4_14_no_new_return_lists_a_note_shown_always() {
             .map(str::to_string)
             .to_vec(),
             "2551Q" => vec![bir_core::forms::agent::draft_locks::item16_2551q::KEY.to_string()],
+            "1702MX" => vec!["frm1702MX:txtPg2Sc2It18C".to_string()],
             // Item 11 is fixed on No by the form, so its lock note shows
             // while it holds that value.
             "1600WP" => [
