@@ -7833,6 +7833,124 @@ mod tests {
         }
     }
 
+    /// 1701MS's tax codes II012 to II014 are those of graduated, exempt and
+    /// special rates alike, so beside one of them item 12 says which. Its
+    /// answer stands in either column, with items 13 to 16 and the column's
+    /// sales, sent as boxes or as the whole question and in any order: from
+    /// the assistant, for its check, and in a filing from the account.
+    #[test]
+    fn the_rate_of_1701ms_stands_beside_its_tax_code() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        let form = json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN});
+        let options = ["b", "c", "d", "e"];
+        for (column, end, letter, code_box) in [
+            ("taxpayer", "", "a", "taxCodeDropdown"),
+            ("spouse", "1", "b", "taxCodeDropdownSpouse"),
+        ] {
+            let item = |no: &str| format!("frm1701MS:txtTaxpayerNo{no}");
+            let relief = [
+                ("legal_basis", item(&format!("13{letter}")), "RA 9178"),
+                ("promotion_agency", item(&format!("14{letter}")), "DTI"),
+                ("registered_activity", item(&format!("15{letter}")), "STORE"),
+                (
+                    "effectivity_from",
+                    item(&format!("16{letter}")),
+                    "01/01/2025",
+                ),
+                (
+                    "effectivity_to",
+                    item(&format!("16{letter}1")),
+                    "12/31/2026",
+                ),
+            ];
+            for (option, rate, code, sales, sales_box) in [
+                ("b", "graduated", "II012", "sales", "SalesRevenueNo5"),
+                (
+                    "c",
+                    "eight_percent",
+                    "II015",
+                    "eight_sales",
+                    "SalesRevenuesFeesANo19",
+                ),
+                ("d", "exempt", "II012", "sales", "SalesRevenueNo5"),
+                ("e", "special", "II012", "sales", "SalesRevenueNo5"),
+            ] {
+                let relieved = option == "d" || option == "e";
+                for whole in [false, true] {
+                    let answer = format!("{option}{end}");
+                    let mut sent = Vec::new();
+                    if column == "spouse" {
+                        sent.push(("frm1701MS:civilStatus".to_string(), "Married"));
+                        sent.push(("frm1701MS:txtIfMarriedJointlyNo5".to_string(), "true"));
+                    }
+                    sent.push((code_box.to_string(), code));
+                    sent.push((item(&format!("11a{end}")), "true"));
+                    // Column A's graduated rates are a box of their own.
+                    if whole && answer != "b" {
+                        sent.push((item("12"), answer.as_str()));
+                        if column == "taxpayer" {
+                            sent.push((item("12b"), "false"));
+                        }
+                    } else {
+                        for each in options {
+                            let on = if each == option { "true" } else { "false" };
+                            sent.push((item(&format!("12{each}{end}")), on));
+                        }
+                    }
+                    if relieved {
+                        sent.extend(relief.iter().map(|(_, key, text)| (key.clone(), *text)));
+                    }
+                    sent.push((format!("frm1701MS:txt{sales_box}{letter}"), "900000"));
+                    for backwards in [false, true] {
+                        if backwards {
+                            sent.reverse();
+                        }
+                        let fields: Map<String, Value> = sent
+                            .iter()
+                            .map(|(key, value)| (key.clone(), json!(value)))
+                            .collect();
+                        let stands = |draft: &Value, way: &str| {
+                            let held = &draft[column];
+                            let said = format!("{way}, {fields:?}: {held}");
+                            assert_eq!(held["tax_option"], rate, "{said}");
+                            assert_eq!(held["source"], "business", "{said}");
+                            assert_eq!(held[sales], 900_000.0, "{said}");
+                            for (field, _, text) in &relief {
+                                let text = if relieved { *text } else { "" };
+                                assert_eq!(held[*field], text, "{said}");
+                            }
+                        };
+                        call(&mut session, "form.open", form.clone()).unwrap();
+                        let open = session.open.as_ref().unwrap();
+                        let (kind, mut standing) = (open.kind, open.draft.clone());
+                        let refused =
+                            crate::bir_module::fill_standing(kind, &mut standing, &fields);
+                        assert!(refused.is_empty(), "{fields:?}: {refused:?}");
+                        agent::compute(kind, &mut standing).unwrap();
+                        stands(&standing, "a filing");
+
+                        let mut args = form.clone();
+                        args["fields"] = json!(fields);
+                        let checked = call(&mut session, "form.check", args).unwrap();
+                        assert_eq!(checked["refused"], json!({}), "{fields:?}");
+                        assert_eq!(checked["discarded"], json!([]), "{fields:?}");
+
+                        let done =
+                            call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+                        assert!(done.get("refused").is_none(), "{fields:?}: {done}");
+                        stands(&session.open.as_ref().unwrap().draft, "form.fill");
+                        call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn context_and_review_are_known_invokes() {
         if crate::test_isolation::isolate() {
