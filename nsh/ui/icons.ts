@@ -14,15 +14,18 @@ import i_chevron_right from "../assets/icons/chevron-right.svg";
 import i_chevrons_down_up from "../assets/icons/chevrons-down-up.svg";
 import i_chevrons_up_down from "../assets/icons/chevrons-up-down.svg";
 import i_circle_check from "../assets/icons/circle-check.svg";
+import i_clock from "../assets/icons/clock.svg";
 import i_copy from "../assets/icons/copy.svg";
 import i_eye_off from "../assets/icons/eye-off.svg";
 import i_eye from "../assets/icons/eye.svg";
 import i_file_text from "../assets/icons/file-text.svg";
+import i_flask_conical from "../assets/icons/flask-conical.svg";
 import i_git_branch from "../assets/icons/git-branch.svg";
 import i_hard_drive from "../assets/icons/hard-drive.svg";
 import i_hash from "../assets/icons/hash.svg";
 import i_history from "../assets/icons/history.svg";
 import i_house from "../assets/icons/house.svg";
+import i_inbox from "../assets/icons/inbox.svg";
 import i_info from "../assets/icons/info.svg";
 import i_key_round from "../assets/icons/key-round.svg";
 import i_keyboard from "../assets/icons/keyboard.svg";
@@ -48,6 +51,7 @@ import i_save from "../assets/icons/save.svg";
 import i_search from "../assets/icons/search.svg";
 import i_send from "../assets/icons/send.svg";
 import i_settings from "../assets/icons/settings.svg";
+import i_shield_check from "../assets/icons/shield-check.svg";
 import i_square_terminal from "../assets/icons/square-terminal.svg";
 import i_square from "../assets/icons/square.svg";
 import i_sun from "../assets/icons/sun.svg";
@@ -76,15 +80,18 @@ export const ICONS = {
   "chevrons-down-up": i_chevrons_down_up,
   "chevrons-up-down": i_chevrons_up_down,
   "circle-check": i_circle_check,
+  clock: i_clock,
   copy: i_copy,
   "eye-off": i_eye_off,
   eye: i_eye,
   "file-text": i_file_text,
+  "flask-conical": i_flask_conical,
   "git-branch": i_git_branch,
   "hard-drive": i_hard_drive,
   hash: i_hash,
   history: i_history,
   house: i_house,
+  inbox: i_inbox,
   info: i_info,
   "key-round": i_key_round,
   keyboard: i_keyboard,
@@ -110,6 +117,7 @@ export const ICONS = {
   search: i_search,
   send: i_send,
   settings: i_settings,
+  "shield-check": i_shield_check,
   "square-terminal": i_square_terminal,
   square: i_square,
   sun: i_sun,
