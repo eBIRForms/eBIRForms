@@ -1,110 +1,65 @@
 name: Linux print fidelity gate
 
-# Gated proof lane for the HTML-removal printing migration. It compares native
-# committed-sheet PDFs with the pinned Apple blank and corrected filled-v2
-# oracle PDFs. Missing or misplaced positioned values are fatal.
+# THROW-AWAY BRANCH: the assistant's answers of every form. Never merged.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [labeled, synchronize]
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 env:
-  CARGO_INCREMENTAL: "0"
-  CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_TERM_COLOR: always
-  RUSTUP_TOOLCHAIN: "1.99.0"
-  BUWIZ_NO_KEYCHAIN: "1"
-  EBIR_TEST_ENV: "1"
-  BIR_AUTH_BYPASS: "1"
-  BIR_SFTP_DRY_RUN: "1"
+  CARGO_INCREMENTAL: "0"
 
 jobs:
-  print-fidelity-gate:
-    name: Linux print fidelity gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:print-fidelity')
+  tests:
+    name: "Assistant: ${{ matrix.part }}"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [assist, core]
     steps:
-      - name: Check out the gate
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
         with:
-          path: buwiz-forms
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           persist-credentials: false
 
-      - name: Check out the pinned oracle
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@master
         with:
-          path: proof-media-1281
-          ref: 10af84661855ce763fed8dd26f641c2e2adb92ad
-          fetch-depth: 0
-          sparse-checkout: |
-            .gitattributes
-            media/1281/blank-v2
-            media/1281/filled-v2
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+          toolchain: 1.99.0
+          targets: x86_64-unknown-linux-gnu
+          components: clippy, rustfmt
 
-      - name: Install Linux build dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo bash buwiz-forms/scripts/ci/apt_update.sh
-          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
-
-      - name: Install Rust 1.99.0
-        shell: bash
-        run: |
-          set -euo pipefail
-          rustup toolchain install 1.99.0 --profile minimal --no-self-update
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustc --version
-          cargo --version
-
-      - name: Install just
-        shell: bash
-        working-directory: buwiz-forms
-        run: |
-          . scripts/lib/prebuilt.sh
-          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
-
-      - name: Install Python 3.13.15
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
         with:
-          python-version: "3.13.15"
+          shared-key: workspace-${{ runner.os }}
+          save-if: false
 
-      - name: Run the print fidelity gate
+      - name: Install Linux Dependencies
+        run: |
+          sudo bash scripts/ci/apt_update.sh
+          sudo apt-get install -y pkg-config libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libwayland-client0 libasound2-dev libudev-dev libvulkan-dev libfontconfig1-dev libfreetype-dev libssl-dev libpolkit-gobject-1-dev libgtk-3-dev libayatana-appindicator3-1 libxdo-dev xvfb mesa-vulkan-drivers
+
+      - name: Install Poppler for rendered parity tests
+        uses: ./.github/actions/poppler
+
+      - name: Run
+        env:
+          EBIR_TEST_ENV: "1"
+          BIR_AUTH_BYPASS: "1"
+          BIR_SFTP_DRY_RUN: "1"
+          BUWIZ_NO_KEYCHAIN: "1"
         shell: bash
-        working-directory: buwiz-forms
-        run: just print-fidelity-gate target/print-fidelity-gate ../proof-media-1281
+        run: bash evidence/run.sh ${{ matrix.part }}
 
-      - name: Upload the gate report
+      - name: Upload what it found
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-print-fidelity-gate
-          path: |
-            buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.json
-            buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.md
-            buwiz-forms/target/print-fidelity-gate/oracle-verification.json
-            buwiz-forms/target/print-fidelity-gate/pixel-report.json
-            buwiz-forms/target/print-fidelity-gate/blank-values.json
-            buwiz-forms/target/print-fidelity-gate/blank-values.csv
-            buwiz-forms/target/print-fidelity-gate/filled-values.json
-            buwiz-forms/target/print-fidelity-gate/filled-values.csv
-            buwiz-forms/target/print-fidelity-gate/blank-oracle-self-values.json
-            buwiz-forms/target/print-fidelity-gate/filled-oracle-self-values.json
-            buwiz-forms/target/print-fidelity-gate/blank-zero-glyphs.json
-            buwiz-forms/target/print-fidelity-gate/blank-zero-oracle-self.json
-            buwiz-forms/target/print-fidelity-gate/blank-captions.json
-            buwiz-forms/target/print-fidelity-gate/native/**/*.cells.json
+          name: tests-1354-${{ matrix.part }}
+          path: /tmp/tests-1354/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
