@@ -410,6 +410,76 @@ pub fn validate(kind: AgentFormKind, draft: &mut Value) -> Result<Vec<(String, S
     with_agent_kind!(kind, F => validate_as::<F>(kind, draft))
 }
 
+/// The page's Validate for a return on this device: [`validate`], and that no
+/// other stored return is for the sale of a Draft ([`same_sale`], when certain).
+pub fn validate_stored(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &mut Value,
+) -> Result<Vec<(String, String)>, String> {
+    let mut errors = validate(kind, draft)?;
+    if identity(kind, draft)?.status == FilingStatus::Draft {
+        errors.extend(
+            same_sale(kind, db, draft)?
+                .filter(|same| same.certain)
+                .map(|same| (same.field.to_string(), same.message)),
+        );
+    }
+    Ok(errors)
+}
+
+/// The BIR mails that fit `draft` and another Submitted return alike
+/// ([`crate::db::Database::receipt_questions`]). 1601C and 2551Q have one
+/// return a period, so none.
+pub fn receipt_questions(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &Value,
+) -> Result<Vec<crate::db::ReceiptQuestion>, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(Vec::new());
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        let typed: F = parse(kind, draft)?;
+        db.receipt_questions(&typed).map_err(|error| error.to_string())
+    })
+}
+
+/// Confirm the return the filer named for a BIR mail; false when the mail no
+/// longer fits it.
+pub fn confirm_return_the_filer_named(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    receipt_id: i64,
+    draft_id: i64,
+) -> Result<bool, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(false);
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        db.confirm_return_the_filer_named::<F>(receipt_id, draft_id)
+            .map(|outcome| outcome == crate::db::ReceiptConfirmationOutcome::Confirmed)
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// [`Database::same_sale`] for a draft as the page holds it.
+///
+/// [`Database::same_sale`]: crate::db::Database::same_sale
+pub fn same_sale(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &Value,
+) -> Result<Option<crate::db::SameSale>, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(None);
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        let typed: F = parse(kind, draft)?;
+        db.same_sale(&typed).map_err(|error| error.to_string())
+    })
+}
+
 /// Official control id -> value for `draft` as it stands.
 pub fn field_map(kind: AgentFormKind, draft: &Value) -> Result<BTreeMap<String, String>, String> {
     let fields = with_agent_kind!(kind, F => field_map_as::<F>(kind, draft))?;

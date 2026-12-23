@@ -49,6 +49,7 @@ pub(crate) mod form_2552;
 pub(crate) mod form_2553;
 pub mod penalty_items;
 mod rendered_print_parity;
+mod returns_the_server_reads;
 // every other form keeps its penalty due dates and amounts.
 mod penalty_golden;
 

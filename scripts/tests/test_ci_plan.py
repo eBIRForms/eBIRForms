@@ -295,10 +295,12 @@ class QuickLaneTests(unittest.TestCase):
                 self.assert_quick(pr(path), check=True, nsh_check=True, nsh_agent_check=(path == "nsh/Cargo.toml"))
                 self.assertTrue(ci_plan.what_changed([path])["nsh"], path)
 
-    def test_nsh_ui_and_screen_tests_run_only_the_nsh_type_check(self):
+    def test_nsh_ui_and_screen_tests_run_the_nsh_type_check_and_the_script_tests(self):
+        # scripts/tests/test_typed_text_stays.py reads the screens' sources.
         for path in ("nsh/screens/home/Home.tsx", "nsh/screens/home/Home.test.tsx", "nsh/tests/agent.rs"):
             with self.subTest(path=path):
-                self.assert_quick(pr(path), check=False, nsh_check=True, nsh_agent_check=(path == "nsh/tests/agent.rs"))
+                self.assert_quick(pr(path), check=False, nsh_check=True, scripts=True,
+                                  nsh_agent_check=(path == "nsh/tests/agent.rs"))
 
     def test_installer_and_packaging_run_only_the_script_tests(self):
         for path in ("packaging/windows/nsh.wxs", "assets/windows/x.png", "scripts/package_msix.ps1",
