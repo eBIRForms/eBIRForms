@@ -2003,6 +2003,13 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
             );
         }
     }
+    // 1701MS Item 35 at its default (the field map writes `00`).
+    if kind.form_code() == "1701MS" && draft["number_of_attachments"].as_u64().unwrap_or(0) == 0 {
+        map.insert(
+            "frm1701MS:txtPg1I33NumberOfAttachments".to_string(),
+            String::new(),
+        );
+    }
     if kind.form_code() == "1700"
         && let Ok(form) = serde_json::from_value::<Form1700Draft>(draft.clone())
     {

@@ -879,6 +879,63 @@ fn form_1700_shows_what_was_typed_and_blank_defaults() {
     assert_eq!(typed["values"]["frm1700:txtPg1I37NumberOfAttachments"], "3");
 }
 
+/// 1701MS Item 35 takes typing as the official page's box does (two digits,
+/// open, `00` until typed): the page shows it blank until then, and the
+/// return files and prints what is typed under the same key.
+#[test]
+fn form_1701ms_number_of_attachments_takes_typing() {
+    setup();
+    let key = "frm1701MS:txtPg1I33NumberOfAttachments";
+    let opened = opened("1701MS");
+    assert_eq!(opened["locks"][key], Value::Null);
+    assert_eq!(opened["values"][key], "");
+    assert_eq!(field_map("1701MS", &opened["draft"])[key], "00");
+    let mut draft = opened["draft"].clone();
+    for (typed, shown, filed) in [("3", "3", "03"), ("12", "12", "12"), ("", "", "00")] {
+        let answer = take("1701MS", &draft, json!({ key: typed }));
+        assert_eq!(answer["rejected"], json!({}), "{typed:?}");
+        let value = answer["values"].get(key).cloned().unwrap_or(json!(""));
+        assert_eq!(value.as_str().unwrap().trim_start_matches('0'), shown);
+        draft = answer["draft"].clone();
+        assert_eq!(field_map("1701MS", &draft)[key], filed);
+    }
+    // A stored return from before the box took typing files 00 as it did.
+    draft
+        .as_object_mut()
+        .unwrap()
+        .remove("number_of_attachments");
+    assert_eq!(field_map("1701MS", &draft)[key], "00");
+}
+
+/// No form shuts its count of attachments: every one that has the box takes
+/// what the filer types.
+#[test]
+fn every_count_of_attachments_takes_typing() {
+    let mut open = 0;
+    for kind in bir_core::forms::agent::AgentFormKind::all() {
+        let code = kind.form_code();
+        let key = match code {
+            "2551Q" => "frm2551Qv2018:txtSheets",
+            _ => match crate::screen_form_module::extra_pages::count_box(code) {
+                Some(key) => key,
+                None => {
+                    assert!(
+                        ["0619E", "0619F", "2307", "2550Q"].contains(&code),
+                        "{code} has a count box of its own"
+                    );
+                    continue;
+                }
+            },
+        };
+        assert!(
+            !kind.definition().unmapped.contains_key(key),
+            "{code}: {key} is shut"
+        );
+        open += 1;
+    }
+    assert_eq!(open, 40);
+}
+
 /// 1700 preview.0: Schedule 1 rows 3 and 4 mark the Taxpayer or the Spouse
 /// from the draft's employers (rows_1700): page and print agree on each.
 #[test]

@@ -8,10 +8,9 @@ use crate::screen_form_module::extra_pages::count_box;
 
 const COUNT_1700: &str = "frm1700:txtPg1I37NumberOfAttachments";
 
-/// The forms with no line: four print no count box, 1701MS's takes no typing
-/// (it files 00), and 2551Q's Item 5 counts BIR's own Schedule 1 continuation
-/// sheets.
-const NO_LINE: &[&str] = &["0619E", "0619F", "1701MS", "2307", "2550Q", "2551Q"];
+/// The forms with no line: four print no count box, and 2551Q's Item 5 counts
+/// BIR's own Schedule 1 continuation sheets.
+const NO_LINE: &[&str] = &["0619E", "0619F", "2307", "2550Q", "2551Q"];
 
 fn employer(row: &str) -> String {
     format!("frm1700:txtPg2I{row}PartVIEmployerName1")
