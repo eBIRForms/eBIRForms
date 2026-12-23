@@ -81,7 +81,7 @@ The What's New text names no account feature: no sync, verification, sharing, Bu
 - `docs/stores/google/data-safety.md` already covers account/contact/profile data and the verification photos/documents. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
 - The encryption answer in `data-safety.md` follows step 4 of the policy's section 3: No while that step names plain HTTP, Yes on the day it no longer does. `test_store_texts.py` holds the two together.
 - `docs/stores/google/app-content.md` answers the other declarations. Government apps and financial features are the owner's statements.
-- `docs/stores/google/content-rating.md` answers No to posting or sending content and Yes to showing one person's details to another: a live share shows the TIN and registered name and lets the other account read the profile details synced for the TIN, and a request or an invitation shows an email address.
+- `docs/stores/google/content-rating.md` answers No to posting or sending content and Yes to showing one person's details to another: a live share shows the TIN and registered name and lets the other account read the profile details synced for the TIN, and a request shows an email address.
 - `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
 
 ## Remaining owner-only steps
