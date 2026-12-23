@@ -3204,6 +3204,12 @@ export class FormSession {
     return this.computedKeys.has(k) || /^computed/.test(this.st.locks[k] || "");
   }
 
+  /** The form works this table cell out as its row stands: the whole column is computed, or this row's box is (a 2000 Schedule 1
+   *  tax due, which only ATC DS010 leaves to the filer). */
+  worksOut(k: string): boolean {
+    return this.sLocked.get(k)() && this.isComputedBox(k);
+  }
+
   private penaltyGroupOf(k: string): ScreenFormPenalties | null {
     return (this.st.penalties || []).find((g) => g.keys.includes(k)) || null;
   }

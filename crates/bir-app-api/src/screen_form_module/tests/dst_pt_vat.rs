@@ -2648,3 +2648,89 @@ fn dst_2000_disabled_item_15a_is_kept_through_reopen_print_and_payload() {
     let filing = validated("2000", &reopened["draft"]);
     assert_eq!(filing["errors"], json!([]), "the screen-edited draft files");
 }
+
+/// Schedule 1's tax due is the filer's to type for ATC DS010 and the form's
+/// for every other ATC: the box opens and shuts with the row's ATC, the
+/// typed amount passes Check, counts in the total, is saved, reopened and
+/// printed.
+#[test]
+fn form_2000_a_ds010_rows_tax_due_is_typed() {
+    setup();
+    let [atc, base, due] = [
+        "drpATCCode0",
+        "frm2000:sched1:txtTaxBase0",
+        "frm2000:sched1:txtTaxDue0",
+    ];
+    let computed = "computed by BIR's own formulas";
+    let opened = open("2000", 11);
+    let choice = |code: &str| -> String {
+        opened["options"][atc]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|option| option["label"].as_str().unwrap().starts_with(code))
+            .unwrap_or_else(|| panic!("{code} is offered"))["value"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let asks = |draft: &Value| -> Vec<Value> {
+        validate("2000", draft)["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|error| error["field"] == "schedule1[0].tax_due")
+            .cloned()
+            .collect()
+    };
+    let take = |draft: &Value, edits: Value| -> Value {
+        let filled = fill("2000", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        filled
+    };
+    assert_eq!(opened["locks"][due], computed, "a blank row");
+    let mode = take(&opened["draft"], pick(&MODE, "frm2000:optMode_2"));
+
+    let chosen = take(
+        &mode["draft"],
+        json!({ atc: choice("DS010"), base: "5000" }),
+    );
+    assert_eq!(chosen["relocks"][due], Value::Null, "DS010 opens it");
+    let asked = asks(&chosen["draft"]);
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0]["keys"], json!([due]), "the message is at the box");
+
+    let typed = take(&chosen["draft"], json!({ due: "1,234.50" }));
+    assert_eq!(amount(&typed["values"], due), 1234.5);
+    assert_eq!(asks(&typed["draft"]), Vec::<Value>::new());
+    for total in ["frm2000:sched1:txtTotalDue1", "frm2000:txtTax14"] {
+        assert_eq!(amount(&typed["values"], total), 1234.5, "{total}");
+    }
+    let saved = save("2000", &typed["draft"]);
+    let reopened = open("2000", 11);
+    assert_eq!(reopened["locks"].get(due), None, "open on a stored return");
+    assert_eq!(amount(&reopened["values"], due), 1234.5);
+    let (printed, _, _) =
+        with_database(|db| print_map(db, kind_of("2000").unwrap(), &saved["draft"])).unwrap();
+    assert_eq!(printed[due], "1,234.50");
+
+    // Another ATC computes it again, and DS010 after that starts blank.
+    let rated = take(&reopened["draft"], json!({ atc: choice("DS102") }));
+    assert_eq!(rated["relocks"][due], computed);
+    assert_eq!(amount(&rated["values"], due), 5000.0 / 200.0 * 1.5);
+    let refused = fill("2000", &rated["draft"], json!({ due: "9" }));
+    assert_eq!(
+        refused["rejected"][due],
+        "The form computes the tax due of DS102 from the row's tax base."
+    );
+    let back = take(&rated["draft"], json!({ atc: choice("DS010") }));
+    assert_eq!(amount(&back["values"], due), 0.0);
+    assert_eq!(asks(&back["draft"]).len(), 1);
+
+    // The last row of the table is no different.
+    let last = take(
+        &typed["draft"],
+        json!({ "drpATCCode13": choice("DS010"), "frm2000:sched1:txtTaxBase13": "1", "frm2000:sched1:txtTaxDue13": "10" }),
+    );
+    assert_eq!(amount(&last["values"], "frm2000:txtTax14"), 1244.5);
+}

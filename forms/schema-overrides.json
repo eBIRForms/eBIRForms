@@ -35506,6 +35506,10 @@
       "kind": "hidden",
       "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
+    "frm2000:sched1:txtTaxDue0": {
+      "computed": false,
+      "evidence": "form_2000.rs tax_due_is_manual: the filer enters the tax due of an ATC DS010 row (official computeSched1TaxDue leaves the box enabled for it); for every other ATC the form computes it and the box is locked (draft_locks.rs dst_pt_vat)."
+    },
     "frm2000:sched1:txtTaxRate0": {
       "computed": true,
       "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",

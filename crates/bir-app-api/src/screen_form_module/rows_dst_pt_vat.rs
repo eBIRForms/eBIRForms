@@ -38,6 +38,12 @@
 //!   PR 2's `rows_withholding::removes` does for the quarterly withholding
 //!   returns.
 //!
+//! - 2000 Schedule 1's tax due is computed from the row's ATC and base;
+//!   for DS010 the filer types it (`Form2000AtcRow::tax_due_is_manual`,
+//!   which the official page's `computeSched1TaxDue` leaves enabled). The
+//!   box opens and shuts with the row's ATC (bir-core's
+//!   `draft_locks::dst_pt_vat`).
+//!
 //! Field keys, the official XML and the print map are the forms' own and
 //! unchanged.
 
@@ -51,7 +57,7 @@ pub(super) use bir_core::forms::agent::draft_locks::dst_pt_vat::{
     CLASSIFICATION_LOCK, PRINTED_LOCK,
 };
 use bir_core::forms::agent::draft_locks::dst_pt_vat::{
-    PT_FIRST_ITEM, PT_ROWS, misplaced_entry, printed_option, same_entry,
+    PT_FIRST_ITEM, PT_ROWS, dst_tax_due_row, misplaced_entry, printed_option, same_entry,
 };
 use bir_core::forms::agent::{self, AgentFormKind};
 use bir_core::forms::form_2000::Form2000Draft;
@@ -63,6 +69,8 @@ use serde_json::{Map, Value, json};
 pub(super) enum Cell {
     /// A 2000 Schedule 2, 3 or 4 box (`frm2000:sched<n>:...`).
     DstSchedule(u8),
+    /// The tax due of 2000 Schedule 1 row `.0` (from 0).
+    DstTaxDue(usize),
     /// 2553 row `14 + .0` column C (taxable amount).
     PtAmount(usize),
     /// 2553 row `14 + .0` column D (tax rate).
@@ -171,6 +179,9 @@ fn pt_item(key: &str, column: char) -> Option<usize> {
 pub(super) fn cell(kind: AgentFormKind, key: &str) -> Option<Cell> {
     match kind.form_code() {
         "2000" => {
+            if let Some(row) = dst_tax_due_row(kind, key) {
+                return Some(Cell::DstTaxDue(row));
+            }
             let rest = key.strip_prefix("frm2000:sched")?;
             let n = rest.chars().next()?.to_digit(10)?;
             (rest[1..].starts_with(':') && (2..=4).contains(&n))
@@ -201,7 +212,7 @@ pub(super) fn host_writes(kind: AgentFormKind, key: &str) -> bool {
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
     match cell(kind, key)? {
         Cell::PtAmount(_) => Some(1),
-        Cell::PtRate(_) => Some(2),
+        Cell::PtRate(_) | Cell::DstTaxDue(_) => Some(2),
         _ => None,
     }
 }
@@ -257,6 +268,7 @@ pub(super) fn fill(
                 ordinary(draft)
             }
         }
+        Cell::DstTaxDue(row) => fill_dst_tax_due(draft, row, value),
         Cell::PtAmount(row) => fill_pt_amount(draft, row, value),
         Cell::PtRate(row) => fill_pt_rate(draft, row, value),
         Cell::PtAtc(row) => fill_pt_atc(draft, row, value),
@@ -286,6 +298,37 @@ fn fill_dst_schedule(
         return Err(dst_schedule_closed(schedule).to_string());
     }
     ordinary(draft)
+}
+
+/// A 2000 Schedule 1 row's tax due: typed for DS010, computed for every
+/// other ATC. Clearing the box of a computed row changes nothing.
+fn fill_dst_tax_due(draft: &mut Value, row: usize, value: &Value) -> Result<(), String> {
+    let due = amount(value)?;
+    let mut form: Form2000Draft = typed(draft)?;
+    match form.schedule1.get_mut(row) {
+        Some(entry) if entry.tax_due_is_manual() => entry.tax_due = due,
+        _ if due == 0.0 => return Ok(()),
+        Some(entry) if !entry.is_empty() => {
+            return Err(format!(
+                "The form computes the tax due of {} from the row's tax base.",
+                entry.atc_code
+            ));
+        }
+        _ => return Err("Choose this row's ATC first.".to_string()),
+    }
+    form.recompute();
+    store(draft, &form)
+}
+
+/// The box a 2000 message about a Schedule 1 row's tax due belongs to.
+pub(super) fn error_keys(kind: AgentFormKind, field: &str) -> Vec<String> {
+    field
+        .strip_prefix("schedule1[")
+        .and_then(|rest| rest.strip_suffix("].tax_due"))
+        .map(|row| format!("frm2000:sched1:txtTaxDue{row}"))
+        .filter(|key| dst_tax_due_row(kind, key).is_some())
+        .into_iter()
+        .collect()
 }
 
 /// A 2553 row 14-17's taxable amount (or row 18's once its ATC is chosen).

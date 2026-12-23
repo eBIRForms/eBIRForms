@@ -10,7 +10,8 @@
 //! [`draft_locks`] applies eleven layers, in this order, each named after the
 //! page's row module it came from (the last after the rule it carries):
 //!
-//! 1. [`dst_pt_vat`] (PR 4): 2000's 15B and 15C, computed; 2553's
+//! 1. [`dst_pt_vat`] (PR 4): 2000's 15B and 15C, computed, and its
+//!    Schedule 1 tax due unless the row's ATC is DS010; 2553's
 //!    classification boxes 14A-18A, its printed rows' ATC and rate, and its
 //!    quarter boxes (the return's own period).
 //! 2. [`annual_corporate`] (PR 8): the derived boxes 1702RT, 1707A and
@@ -113,11 +114,12 @@ fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, on
 /// The locks a fill leaves, each key with its reason or `null` (open), for
 /// the page to apply at once (`screen_form_fill`'s `relocks`): 1702RT's
 /// folded (Add more...) items and items 42, 40 and 57 (PR 8), an excise,
-/// 1800 or 1801 return's penalty groups (PR 11), and the amended-return
-/// amount gates whose answers can change in the fill. Empty for every other
-/// form.
+/// 1800 or 1801 return's penalty groups (PR 11), 2000's Schedule 1 tax due
+/// boxes, and the amended-return amount gates whose answers can change in
+/// the fill. Empty for every other form.
 pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     let mut relocks = annual_corporate::live_locks(kind, draft);
+    relocks.extend(dst_pt_vat::live_locks(kind, draft));
     relocks.extend(excise::live_locks(kind, draft));
     relocks.extend(item16_2551q::live_locks(kind, draft));
     relocks.extend(installment_1606::live_locks(kind, draft));
@@ -143,11 +145,14 @@ pub mod dst_pt_vat {
     //! any row hold any entry) keeps its ATC and rate open, so the filer can
     //! clear it or set the printed one. Every classification box follows the
     //! ATC chosen in its row. 2000's 15B and 15C are totals of Schedules 2
-    //! and 3 (`Form2000Draft::recompute`).
+    //! and 3 (`Form2000Draft::recompute`). A 2000 Schedule 1 tax due is
+    //! computed from the row's ATC and base, but typed for DS010
+    //! (`Form2000AtcRow::tax_due_is_manual`): its lock follows the ATC.
 
     use serde_json::{Map, Value, json};
 
     use crate::forms::agent::{AgentFormKind, Lock};
+    use crate::forms::form_2000::{FORM_2000_MAX_ROWS, Form2000AtcRow, Form2000Draft};
     use crate::forms::form_2553::{
         FORM_2553_ATC_OPTIONS, Form2553AtcOption, Form2553AtcRow, Form2553Draft,
     };
@@ -209,15 +214,70 @@ pub mod dst_pt_vat {
         (!same_entry(entry, printed)).then_some(entry)
     }
 
+    /// The lock reason of a box the form computes.
+    const COMPUTED: &str = "computed by BIR's own formulas";
+
+    /// The 2000 Schedule 1 row (from 0) of the tax due box `key`, for the
+    /// rows whose ATC box the return binds.
+    pub fn dst_tax_due_row(kind: AgentFormKind, key: &str) -> Option<usize> {
+        if kind.form_code() != "2000" {
+            return None;
+        }
+        let row = key.strip_prefix("frm2000:sched1:txtTaxDue")?;
+        kind.definition()
+            .bindings
+            .contains_key(&format!("drpATCCode{row}"))
+            .then(|| row.parse().ok())?
+    }
+
+    /// Each 2000 Schedule 1 tax due box with its lock: open while the row's
+    /// ATC is one whose tax due the filer enters, computed otherwise.
+    fn dst_tax_due_locks(
+        kind: AgentFormKind,
+        draft: &Value,
+    ) -> Vec<(String, Option<&'static str>)> {
+        let form = super::typed::<Form2000Draft>(draft).ok();
+        (0..FORM_2000_MAX_ROWS)
+            .map(|row| (row, format!("frm2000:sched1:txtTaxDue{row}")))
+            .filter(|(_, key)| dst_tax_due_row(kind, key).is_some())
+            .map(|(row, key)| {
+                let typed = form
+                    .as_ref()
+                    .and_then(|form| form.schedule1.get(row))
+                    .is_some_and(Form2000AtcRow::tax_due_is_manual);
+                (key, (!typed).then_some(COMPUTED))
+            })
+            .collect()
+    }
+
+    /// The locks a fill leaves on 2000's Schedule 1 tax due boxes, which
+    /// open and shut with the row's ATC.
+    pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+        if kind.form_code() != "2000" {
+            return Map::new();
+        }
+        dst_tax_due_locks(kind, draft)
+            .into_iter()
+            .map(|(key, lock)| (key, json!(lock)))
+            .collect()
+    }
+
     /// The boxes this layer shuts, and why, over the probed locks: 2553's
     /// classification boxes (14A-18A), its printed rows' ATC and rate, its
-    /// quarter boxes (the return's own period), and 2000's 15B and 15C,
-    /// which `recompute` totals from Schedules 2 and 3.
+    /// quarter boxes (the return's own period), 2000's 15B and 15C,
+    /// which `recompute` totals from Schedules 2 and 3, and its Schedule 1
+    /// tax due of every row but a DS010 one.
     pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
         match kind.form_code() {
             "2000" => {
                 for key in ["frm2000:txtTax15B", "frm2000:txtTax15C"] {
-                    locks.insert(key.into(), json!("computed by BIR's own formulas"));
+                    locks.insert(key.into(), json!(COMPUTED));
+                }
+                for (key, lock) in dst_tax_due_locks(kind, draft) {
+                    match lock {
+                        Some(reason) => locks.insert(key, json!(reason)),
+                        None => locks.remove(&key),
+                    };
                 }
             }
             "2553" => {

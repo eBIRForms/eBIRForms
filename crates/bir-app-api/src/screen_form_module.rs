@@ -3213,6 +3213,8 @@ fn message_keys(kind: AgentFormKind, field: &str, on_screen: &BTreeSet<String>) 
     }
     // A 2550M schedule row has no draft binding of its own.
     keys.extend(rows_2550m::error_keys(kind, field));
+    // A 2000 Schedule 1 tax due is the host's to write.
+    keys.extend(rows_dst_pt_vat::error_keys(kind, field));
     // 1800/1801 boxes the host writes (PR 10, rows_donor_estate.rs).
     keys.extend(rows_donor_estate::error_keys(kind, field));
     // A penalty item's message names the model's field.
