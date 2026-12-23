@@ -49,6 +49,26 @@ const DRAWN_AGAIN: &[(&str, usize, &[(f64, f64, f64)])] = &[
     ),
 ];
 
+/// Lines to write on that BIR types as underscores, over the line of their
+/// row: the form, the page and, for each, its left edge and top in the frozen
+/// page. Their foot on BIR's page is their top in the frozen one.
+const WRITING_LINES: &[(&str, usize, &[(f64, f64)])] = &[
+    // Items 30 and 31.
+    ("1702mx-2018c", 2, &[(30.77, 846.11), (30.65, 857.39)]),
+    // "Others (specify)", after "XA".
+    (
+        "2200a-2020",
+        3,
+        &[(39.42, 327.94), (39.42, 337.66), (39.42, 347.26)],
+    ),
+    // "Others (specify)", after "XT".
+    (
+        "2200t-2020",
+        3,
+        &[(38.94, 398.86), (38.94, 408.58), (38.94, 418.18)],
+    ),
+];
+
 /// Puts the lines of `slug`'s page `page` (counted from 1) where BIR's page
 /// shows them.
 pub(super) fn as_bir_shows_them(slug: &str, page: usize, rules: &mut Vec<RuleData>) {
@@ -71,6 +91,18 @@ pub(super) fn as_bir_shows_them(slug: &str, page: usize, rules: &mut Vec<RuleDat
             line.y = *shown_top;
             line.h = hundredths(foot - line.y);
             rules.insert(after, RuleData::Rect(line));
+        }
+    }
+    for (_, _, lines) in WRITING_LINES
+        .iter()
+        .filter(|(form, on, _)| *form == slug && *on == page)
+    {
+        for (left, top) in *lines {
+            if let Some(index) = line_at(rules, *left, *top)
+                && let RuleData::Rect(line) = &mut rules[index]
+            {
+                line.y = hundredths(line.y - line.h);
+            }
         }
     }
 }
@@ -134,5 +166,17 @@ mod tests {
             as_bir_shows_them(slug, page, &mut other);
             assert_eq!(other, stored, "{slug} page {page} keeps its lines");
         }
+    }
+
+    #[test]
+    fn a_line_to_write_on_stands_where_its_underscore_does() {
+        let mut rules = vec![
+            rect(15.6, 328.73, 580.44, 0.48, "#000000"),
+            rect(39.42, 327.94, 18.15, 0.41, "#000000"),
+        ];
+        let row_line = rules[0].clone();
+        as_bir_shows_them("2200a-2020", 3, &mut rules);
+        let raised = rect(39.42, 327.53, 18.15, 0.41, "#000000");
+        assert_eq!(rules, vec![row_line, raised]);
     }
 }

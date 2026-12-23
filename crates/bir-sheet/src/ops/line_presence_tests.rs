@@ -37,9 +37,10 @@ const BESIDE_SHOWN: f64 = 2.0;
 /// that edge.
 const INTO_HEAVIER: f64 = 0.48;
 /// How far beside a line the edge step recorded may lie from it: the line it
-/// was merged, dropped or moved into is at most a point away, and a hairline
-/// drawn into such a line before lies up to a thin line's width further.
-const RECORDED: f64 = super::double_edges::APART + 0.48;
+/// was merged, dropped or moved into is at most a point away, a hair more in a
+/// row of boxes, and a hairline drawn into such a line before lies up to a
+/// thin line's width further.
+const RECORDED: f64 = super::double_edges::APART + super::double_edges::ROW + 0.48;
 /// How far across a line its ink may lie from where the stored line showed:
 /// a line brought to another weight keeps its middle.
 const ACROSS: f64 = 0.12;

@@ -6,7 +6,7 @@
 //! edge beside a lighter line sits on that line, which stays straight; and no
 //! ink line stops a hair short of the line across it.
 
-use super::double_edges::{APART, side_by_side};
+use super::double_edges::{APART, Kind, side_by_side};
 use super::line_presence_tests::form_pages;
 use super::line_weight_tests::documents;
 use super::{LINE_MAX_PT, Op, PageOps, is_ink, paints};
@@ -135,6 +135,17 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         "1701ms-2024",
         1,
         (269.34, 280.50),
+        108.150,
+        0.50,
+        1.00,
+        true,
+        false,
+        ROUNDING,
+    ),
+    (
+        "1701ms-2024",
+        1,
+        (328.02, 339.62),
         108.150,
         0.50,
         1.00,
@@ -312,15 +323,36 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
     ),
 ];
 
+/// The lines to write on that stand under a point over the line of their row,
+/// as on BIR's own pages: the form and the line's ends. Each of the three rows
+/// "Others (specify)" has one after its "XA" and "XT".
+const WRITING_LINES: &[(&str, (f64, f64))] = &[
+    ("2200a-2020", (39.42, 57.57)),
+    ("2200t-2020", (38.94, 57.09)),
+];
+
 #[test]
 fn no_two_ink_lines_under_a_point_apart_run_side_by_side_on_any_form_or_sample() {
     let (mut pages, mut faults) = (0usize, Vec::new());
-    for (name, filled) in &documents() {
+    let mut writing_lines = std::collections::BTreeMap::new();
+    let documents = documents();
+    for (name, filled) in &documents {
         let laid = crate::layout(filled).expect("layout");
         for (number, areas) in drawn_by_frame(&laid) {
             pages += 1;
             for pair in side_by_side(&areas) {
                 let (a, b) = (areas[pair.first], areas[pair.second]);
+                let same = |x: f64, y: f64| (x - y).abs() <= ROUNDING;
+                let written_on = WRITING_LINES.iter().find(|(form, (from, to))| {
+                    pair.kind == Kind::WritingLine
+                        && filled.slug == *form
+                        && same(a[0], *from)
+                        && same(a[2], *to)
+                });
+                if let Some((form, _)) = written_on {
+                    *writing_lines.entry((name, *form, number)).or_insert(0) += 1;
+                    continue;
+                }
                 faults.push(format!(
                     "{name} p{number}: {} lines {a:.2?} and {b:.2?}, {:.2} apart ({:?})",
                     if pair.upright { "upright" } else { "level" },
@@ -336,6 +368,13 @@ fn no_two_ink_lines_under_a_point_apart_run_side_by_side_on_any_form_or_sample()
         "{} pairs of lines under {APART} pt apart: {:#?}",
         faults.len(),
         &faults[..faults.len().min(16)]
+    );
+    let forms: std::collections::BTreeSet<&str> =
+        writing_lines.keys().map(|(_, form, _)| *form).collect();
+    assert_eq!(forms.len(), WRITING_LINES.len(), "{writing_lines:?}");
+    assert!(
+        writing_lines.values().all(|lines| lines % 3 == 0),
+        "each row has its line: {writing_lines:?}"
     );
 }
 
