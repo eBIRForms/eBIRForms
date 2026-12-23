@@ -676,6 +676,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     mark_radio_groups(form, code);
     rows_dst_pt_vat::mark_calendar_tables(form, code);
     rows_annual_corporate::mark_whole_pesos(form, code);
+    rows_annual_corporate::mark_shown_pesos(form, code);
     rows_as_needed::mark_calendar_tables(form, code);
     rows_donor_estate::mark_schema(form, code);
     // PR 3: period pairs and from-to ranges join their boxes on one item

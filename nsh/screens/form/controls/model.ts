@@ -107,13 +107,21 @@ export function mdy(text: string): string {
 export function readText(p: Pick<FieldControlProps, "field" | "box">): string {
   const v = p.box.value();
   const f = p.field;
-  if (f.t === "money") return formatMoney(v || (p.box.zeroWhenBlank ? "0" : ""), !!f.w);
+  if (f.t === "money") return shownPesos(v || (p.box.zeroWhenBlank ? "0" : ""), f);
   if (f.t === "date") return shownDate(v);
   if (f.t === "sel") {
     const { options, shown } = selectModel(listedOptions(f, p.box.options()), v);
     return shown ? (options.find((o) => o.value === shown)?.label ?? shown) : "";
   }
   return v;
+}
+
+/**
+ * A peso amount as the whole form writes it: two decimals, or none on a form that files whole pesos (`wp`). Centavos that are
+ * there always show, and a whole box (`w`) never rounds them.
+ */
+export function shownPesos(text: string, f: Pick<SchemaField, "w" | "wp"> | undefined): string {
+  return formatMoney(text, !!f?.wp && !/\.\d*[1-9]/.test(text), !f?.w);
 }
 
 /** An option's code and its words: "WI010 — Professional fees" -> ["WI010", "Professional fees"]; one run of text -> [text, ""]. */

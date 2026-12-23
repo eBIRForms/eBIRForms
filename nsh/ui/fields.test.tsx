@@ -256,7 +256,7 @@ for (const size of SIZES) {
     expect(app.value("id:m-amount")).toBe("123,456,789,012,345,678.00");
     expect(app.value("id:m-odd")).toBe("1e21"); // was "121"
     expect(readout(app, "Odd:")).toBe("Odd: 1e21");
-    expect(app.value("id:m-whole")).toBe("1234.5"); // a typed fraction in a whole-peso box stays as it is
+    expect(app.value("id:m-whole")).toBe("1,234.50"); // centavos stored in a whole-peso box show
     expect(app.value("id:m-tin")).toBe("000-123-453-0");
     expect(app.value("id:m-rate")).toBe("12.5");
     expect(app.value("id:m-code")).toBe("0123");
@@ -865,6 +865,27 @@ for (const size of SIZES) {
     expect(app.texts()).toContain("Whole pesos only.");
     await app.type("id:m-digits", "7");
     expect(app.texts()).not.toContain("Whole pesos only.");
+  });
+
+  test(`${size.name}: a whole-peso box of a form that files centavos shows .00 once it is left, and reports whole pesos`, async () => {
+    const app = await open("./wholeBoxes.fixture.tsx", size.options);
+    expect(app.value("id:m-filed")).toBe("300,000");
+    expect(app.texts()).toContain(".00");
+    // The .00 is behind the digits, so a digit typed at the end is a peso.
+    await app.type("id:m-filed", "5");
+    expect(app.value("id:m-filed")).toBe("300,0005");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-filed")).toBe("3,000,005");
+    expect(app.texts()).toContain(".00");
+    expect(readout(app, "Filed:")).toBe("Filed: 3000005");
+    // An emptied box stays empty, and shows no .00 while the next amount is typed.
+    await app.clear("id:m-filed");
+    expect(app.texts()).not.toContain(".00");
+    await app.type("id:m-filed", "12");
+    expect(app.texts()).not.toContain(".00");
+    await app.type("id:m-other", " ");
+    expect(app.texts()).toContain(".00");
+    expect(readout(app, "Filed:")).toBe("Filed: 12");
   });
 
   test(`${size.name}: a digits-only amount: a point or a comma typed over the selected amount changes nothing`, async () => {
