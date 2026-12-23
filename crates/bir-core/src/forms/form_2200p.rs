@@ -595,6 +595,11 @@ impl Form2200PDraft {
                 "frm2200P:txtPg1I1Year",
             ],
         );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2200P:txtPg1Pt1I7RegisteredAddress2",
+            &capitalize(&self.registered_address),
+        );
         super::print_map::match_upload_case("2200p-v2020", &mut fields, None);
         fields
     }

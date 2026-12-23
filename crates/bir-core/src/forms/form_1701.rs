@@ -560,33 +560,6 @@ impl<'de> Deserialize<'de> for PenaltySlot {
     }
 }
 
-fn split_employer_name_lines(raw: &str, line1_max: usize, line2_max: usize) -> (String, String) {
-    let trimmed = raw.trim();
-    let chars: Vec<char> = trimmed.chars().collect();
-    if chars.len() <= line1_max {
-        return (trimmed.to_string(), String::new());
-    }
-    // Prefer splitting at the last whitespace within line1_max so words aren't broken
-    // and line 2 never starts with a leading space.
-    let split_at = chars[..=line1_max.min(chars.len() - 1)]
-        .iter()
-        .rposition(|c| c.is_whitespace())
-        .filter(|&idx| idx > 0)
-        .unwrap_or(line1_max);
-    let line1: String = chars[..split_at]
-        .iter()
-        .collect::<String>()
-        .trim_end()
-        .to_string();
-    let rest: String = chars[split_at..]
-        .iter()
-        .collect::<String>()
-        .trim_start()
-        .to_string();
-    let line2: String = rest.chars().take(line2_max).collect();
-    (line1, line2)
-}
-
 impl Form1701Draft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
@@ -664,7 +637,7 @@ impl Form1701Draft {
                 })
                 .map(|s| s.trim().to_string())
                 .unwrap_or_default();
-            let (line1, line2) = split_employer_name_lines(&raw_name, 35, 16);
+            let name_lines = super::print_map::split_print_lines(&raw_name, &[35, 16]);
             let tin = super::print_map::digits_of(
                 &fields,
                 &[
@@ -674,8 +647,9 @@ impl Form1701Draft {
                     &format!("{base}_BranchCode"),
                 ],
             );
-            fields.insert(format!("derived:sched1_row{n}_name_line1"), line1);
-            fields.insert(format!("derived:sched1_row{n}_name_line2"), line2);
+            for (line, text) in (1..).zip(name_lines) {
+                fields.insert(format!("derived:sched1_row{n}_name_line{line}"), text);
+            }
             fields.insert(format!("derived:sched1_row{n}_tin"), tin);
         }
         let official = self.to_official_field_map();

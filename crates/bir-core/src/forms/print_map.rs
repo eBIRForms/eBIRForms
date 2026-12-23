@@ -61,6 +61,21 @@ pub fn split_print_ends(text: &str, width: usize, last_width: usize) -> (String,
     (first.trim_end().to_string(), last.trim_start().to_string())
 }
 
+/// The letters one address line holds in the upload.
+pub const UPLOAD_ADDRESS_LINE: usize = 80;
+
+/// The second address line of `fields` with all the letters of `address` that
+/// come after the first. The upload's line ends at its 80 letters; the paper
+/// has room for the rest.
+pub fn whole_address(fields: &mut BTreeMap<String, String>, second_line: &str, address: &str) {
+    let rest: String = address.chars().skip(UPLOAD_ADDRESS_LINE).collect();
+    if let Some(line) = fields.get_mut(second_line)
+        && rest.starts_with(line.as_str())
+    {
+        *line = rest;
+    }
+}
+
 /// The digits of `fields[key]` for each key in order, joined: a later
 /// page's one-comb TIN header from the page's TIN part keys.
 pub fn digits_of(fields: &BTreeMap<String, String>, keys: &[&str]) -> String {
@@ -304,6 +319,26 @@ pub fn match_upload_case(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The paper shows an address of 200 letters whole; the upload's second
+    /// line holds 80 of them. A line that is not the rest of the address (typed
+    /// on its own) stays.
+    #[test]
+    fn a_long_address_goes_whole_on_the_papers_second_line() {
+        let address: String = ('A'..='Z').cycle().take(200).collect();
+        let mut fields = BTreeMap::from([
+            ("one".to_string(), address[..80].to_string()),
+            ("two".to_string(), address[80..160].to_string()),
+            ("typed".to_string(), "UNIT 5".to_string()),
+        ]);
+        whole_address(&mut fields, "two", &address);
+        whole_address(&mut fields, "typed", &address);
+        whole_address(&mut fields, "none", &address);
+        assert_eq!(fields["one"], address[..80]);
+        assert_eq!(fields["two"], address[80..]);
+        assert_eq!(fields["typed"], "UNIT 5");
+        assert_eq!(fields.len(), 3);
+    }
 
     /// A whole-peso comb prints the upload's own figure: centavos kept
     /// (`600,000.50` printed `600001` before), sign kept, `.00` dropped.

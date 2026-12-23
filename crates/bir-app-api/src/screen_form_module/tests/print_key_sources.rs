@@ -26,7 +26,7 @@ const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/v2-print-input
 
 /// Every box the form page draws: key -> its type (`t`). Page copies and
 /// other `hidden` fields are not drawn.
-fn shown_fields(form: &Value) -> BTreeMap<String, Value> {
+pub(super) fn shown_fields(form: &Value) -> BTreeMap<String, Value> {
     let mut place = 0;
     let mut shown = BTreeMap::new();
     let items = form["parts"]
@@ -107,7 +107,7 @@ pub(super) fn sample_drafts(code: &str) -> Vec<Value> {
 }
 
 /// Values to type into a box to see where it prints: its own kind's first.
-fn trials(field: &Value, current: &str) -> Vec<String> {
+pub(super) fn trials(field: &Value, current: &str) -> Vec<String> {
     let kind = field["t"].as_str().unwrap_or("text");
     let mut out: Vec<String> = match kind {
         "chk" | "radio" => vec![

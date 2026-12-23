@@ -431,6 +431,11 @@ impl Form2200CDraft {
                 "frm2200C:txtPg1I1Year",
             ],
         );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2200C:txtPg1Pt1I8RegisteredAddress2",
+            self.registered_address.trim(),
+        );
         super::print_map::match_upload_case("2200c-v2018", &mut fields, None);
         fields
     }
