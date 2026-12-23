@@ -9613,6 +9613,7 @@ mod tests {
     // Every box the check asks for takes typing, whatever is chosen.
     mod asked_boxes;
     // What a new return copies is the last return's answer, on every form.
+    mod copied_answers;
     // Every form's RDO box offers the RDO catalog, never 1601C's leftover
     // "000" option script; "000" is no RDO.
     mod rdo_lists;
