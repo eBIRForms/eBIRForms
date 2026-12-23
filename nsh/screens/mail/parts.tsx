@@ -83,12 +83,14 @@ export function NothingHere(props: { what: Nothing; finding: { title: string; li
 
 const STRIP = "w-full flex-row items-center gap-2 bg-warning-soft px-4 py-2.5";
 
-/** The last try for new letters failed: what shows is from the time before. */
+/** The last try for new letters failed: what shows is from the time before, an empty box too. */
 export function StaleStrip(props: { class?: string }) {
   return (
     <View testID="mail-stale" class={`${STRIP} ${props.class ?? ""}`}>
       <Icon name="info" size={14} tone="warning" />
-      <Text variant="meta" tone="warning" class="min-w-0 flex-1">Mail could not be refreshed. These are the letters from last time.</Text>
+      <Text variant="meta" tone="warning" class="min-w-0 flex-1">
+        {mail.shown().length > 0 ? "Mail could not be refreshed. These are the letters from last time." : "Mail could not be refreshed."}
+      </Text>
     </View>
   );
 }

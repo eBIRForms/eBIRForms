@@ -96,7 +96,14 @@ const nothing = computed<Nothing | null>(() => {
   // Not every box has been read through once: the letters of the one on screen may be on their way.
   const state = store.mailState();
   if (!state.ready) return { kind: state.stale ? "failed" : "getting" };
-  return boxes().length === 0 ? { kind: "nobox", line: noBoxLine(tinRows()) } : { kind: "empty" };
+  // No TIN at all, or every one of them still waits for its box.
+  return boxes().every((b) => b.lock !== null) ? { kind: "nobox", line: noBoxLine(tinRows()) } : { kind: "empty" };
+});
+
+/** The last try for new letters failed, and what stands where the letters would does not say so by itself. */
+const stale = computed(() => {
+  const kind = nothing()?.kind;
+  return store.mailState().stale && kind !== "failed" && kind !== "lock";
 });
 
 // ---------------------------------------------------------------- moving
@@ -145,7 +152,7 @@ function markRead(id: string): void {
 
 /**
  * A letter the person opens, or the first one of a computer's visit. Its own words are fetched with it, so that they are here without a
- * connection later; once they are, the letter is read: at once for one that is kept here. A letter that cannot be opened now stays new.
+ * connection later; once they are, the letter is read (fetchText): at once for one that is kept here. One that cannot be opened now stays new.
  */
 function openLetter(id: string): void {
   batch(() => {
@@ -154,7 +161,7 @@ function openLetter(id: string): void {
     firstDue.set(false);
   });
   if (letterOf(id)?.text_here) markRead(id);
-  void fetchText(id).then((text) => text !== null && markRead(id));
+  void fetchText(id);
 }
 
 /**
@@ -235,7 +242,10 @@ function setText(id: string, value: LetterText): void {
   texts.set(new Map(untracked(texts)).set(id, value));
 }
 
-/** The letter's own words: from here, from this device or from the server; null when they cannot come now (the reason is in `textOf`). */
+/**
+ * The open letter's own words: from here, from this device or from the server; null when they cannot come now (the reason is in `textOf`).
+ * With them the letter is read, whatever asked for them: the letter as it opened, "Try again", Copy, Share or Print.
+ */
 function fetchText(id: string): Promise<MailLetterText | null> {
   const here = untracked(texts).get(id);
   if (here?.at === "ready") return Promise.resolve(here.text);
@@ -247,8 +257,10 @@ function fetchText(id: string): Promise<MailLetterText | null> {
     .open_mail_letter(id)
     .then(
       (text) => {
-        if (mine === session) setText(id, { at: "ready", text });
-        return mine === session ? text : null;
+        if (mine !== session) return null;
+        setText(id, { at: "ready", text });
+        markRead(id);
+        return text;
       },
       (error) => {
         if (mine === session) setText(id, { at: "failed", line: errorText(error) });
@@ -366,7 +378,7 @@ export const mail = {
       letterId.set(null);
     }),
   nothing,
-  stale: (): boolean => store.mailState().stale,
+  stale,
   canFind,
   query,
   setQuery: (text: string): void =>
