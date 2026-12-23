@@ -968,6 +968,20 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         7.44,
         "the X of a checked box keeps 0.75 pt from the lines of the box the form draws for it",
     ),
+    (
+        "1702MX-1225",
+        "p1c162b",
+        "X",
+        9.0,
+        "BIR's page shows this box as a picture; the oracle has no input there",
+    ),
+    (
+        "1702MX-1225-sched6",
+        "p1c162b",
+        "X",
+        9.0,
+        "BIR's page shows this box as a picture; the oracle has no input there",
+    ),
 ];
 
 /// The oracle cells with the sheet's `without_prefix` rewrites applied. The
