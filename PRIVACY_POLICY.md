@@ -172,7 +172,8 @@ code, the email address you typed and the secret of that request are kept in the
   continue on your phone to photograph the papers (while that is open, the app asks every few seconds whether the
   photos have arrived) or check how a review stands;
 - when you ask to file for a TIN or answer such a request;
-- when you open a letter in Mail for the first time, to fetch its text, and to say which letters you have opened;
+- when you open a letter for the first time, in Mail or elsewhere in the app, or print a confirmed return whose letter
+  is not on this device yet, to fetch the letter; and to say which letters you have opened in Mail;
 - when you send a return, and to ask how a send that was cut off ended.
 
 A send also renews the sign-in if it has expired, registers the device the first time (its name, operating system,
@@ -205,11 +206,11 @@ It holds:
 - **Returns:** drafts, sent copies, amendments, the signed receipt for each send made through Buwiz, BIR confirmation
   emails the app has downloaded, a temporary PDF of a return you preview or print, safety copies of the app's data
   made before an import or an upgrade, and on a phone or tablet a temporary copy of a file you import.
-- **Mail:** your mail boxes, the list of their letters, which of them you opened, and the text of each letter you
-  opened, so that Mail also works without a connection. A letter leaves Mail 400 days after it came, and, at the app's
-  next contact with our server, when you may no longer read it. If it is your own letter and it confirmed a return on
-  this device, its email then stays with that return, because the return's receipt page is made from it. A return that
-  somebody else's letter confirmed stays confirmed without the letter.
+- **Mail:** your mail boxes, the list of their letters, which of them you opened, and the text of each letter the app
+  has fetched, so that Mail also works without a connection. A letter leaves Mail 400 days after it came, and, at the
+  app's next contact with our server, when you may no longer read it. If it is your own letter and it confirmed a
+  return on this device, its email then stays with that return, because the return's receipt page is made from it. A
+  return that somebody else's letter confirmed stays confirmed without the letter.
 - **The saved sign-in** (always), and the device's key and id when they are not in the system's credential store.
 - **The accounts used on this device:** the email address and account id of each Buwiz account that has signed in
   here. This list stays after you sign out, so that the app can open that account's data again.
@@ -337,9 +338,9 @@ devices. An account sees only its own marks. A mark is deleted with its letter.
   the TIN), the form, the period, the times, the size, the mail server's signature on the email and the id of the
   matching send. Our server matches a letter to a send by the TIN, the form, the period and the time in the email.
 - The app shows the letter in Mail, and with the return on the device that has that return. It reads the list first;
-  it downloads the text of a letter when you open it, and then keeps that copy on your device (section 2). It shows
-  the text without links and without pictures. When you print, save or share a letter, that copy goes where you send
-  it.
+  it downloads a letter when you open it, or when you print the confirmed return it belongs to (the return's receipt
+  page is made from it), and then keeps that copy on your device (section 2). It shows the text without links and
+  without pictures. When you print, save or share a letter, that copy goes where you send it.
 - A TIN's letters are kept for at most 400 days. Nobody can delete one sooner by hand, and nothing can be sent from
   the address. If the TIN is removed from your account, they are deleted within about an hour, and when the account is
   deleted, with it.
