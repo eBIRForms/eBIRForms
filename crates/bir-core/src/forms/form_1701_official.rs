@@ -2657,4 +2657,42 @@ pub(crate) mod tests {
             assert_eq!(back, whole, "{way}, and back");
         }
     }
+
+    /// Schedule 3 Items 19 and 20 are lines of the graduated rates, and
+    /// Schedule 4 Item 17d is one of the itemized deductions. Their words are
+    /// on the paper only while the return has the line, as they are filed.
+    #[test]
+    fn the_words_of_a_line_that_is_not_on_the_return_are_not_on_the_paper() {
+        let words = |draft: &Form1701Draft| {
+            let paper = draft.to_print_field_map();
+            [
+                "txtPg2IShed3_19Desc",
+                "txtPg2IShed3_20Desc",
+                "txtPg3IShed4_17dDesc",
+            ]
+            .map(|key| paper[&format!("{P}{key}")].clone())
+        };
+        let mut draft = sample();
+        let descriptions = &mut draft.computations.schedule_3_descriptions;
+        descriptions.insert(19, "Interest income".into());
+        descriptions.insert(20, "Rent of a room".into());
+        draft.computations.schedule_4_item_17d_description = "Bank charges".into();
+        draft.deduction_method = Some(Form1701DeductionMethod::Itemized);
+        draft.recompute();
+        let whole = ["INTEREST INCOME", "RENT OF A ROOM", "BANK CHARGES"];
+        assert_eq!(words(&draft), whole);
+
+        draft.deduction_method = Some(Form1701DeductionMethod::Osd);
+        draft.recompute();
+        assert_eq!(words(&draft), ["INTEREST INCOME", "RENT OF A ROOM", ""]);
+
+        draft.atc = Some(Form1701Atc::Ii016);
+        draft.recompute();
+        assert_eq!(words(&draft), ["", "", ""]);
+
+        draft.atc = Some(Form1701Atc::Ii013);
+        draft.deduction_method = Some(Form1701DeductionMethod::Itemized);
+        draft.recompute();
+        assert_eq!(words(&draft), whole);
+    }
 }

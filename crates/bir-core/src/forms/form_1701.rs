@@ -595,8 +595,9 @@ impl Form1701Draft {
         }
         // Items 6 and 7 print what the page shows: the official map ticks
         // Compensation Earner beside a business type for mixed income, which
-        // the upload map cannot. Items 17 and 18 and the spouse's Part IV
-        // (page 2, Items 1 to 12) are on the paper only while the answers
+        // the upload map cannot. Items 17 and 18, the spouse's Part IV
+        // (page 2, Items 1 to 12) and the words of Schedule 3 Items 19 and 20
+        // and Schedule 4 Item 17d are on the paper only while the answers
         // before them ask for them; the draft keeps them for a filer who
         // changes back.
         let as_filed = |tail: &str| {
@@ -610,6 +611,9 @@ impl Form1701Draft {
                     "rdoPg1I7ATC_",
                     "rdoPg1I17SpouseIncome",
                     "rdoPg1I18FilingStatus",
+                    "txtPg2IShed3_19Desc",
+                    "txtPg2IShed3_20Desc",
+                    "txtPg3IShed4_17dDesc",
                 ]
                 .iter()
                 .any(|item| tail.starts_with(item))
