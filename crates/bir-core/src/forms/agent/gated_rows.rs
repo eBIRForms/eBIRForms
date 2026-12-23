@@ -57,6 +57,7 @@ const C1701MS_EIGHT: &str =
     "Column A has business income at Item 11 and the 8% income tax rate at Item 12.";
 const C1701MS_PREVIOUS: &str = "The return is amended or a short-period return.";
 const C1706_CLASS_OTHER: &str = "Item 15 classification is Others.";
+const C1706_NOT_FORECLOSURE: &str = "Schedule 2's transaction is not Foreclosure Sale.";
 const C1707_TRANSACTION_OTHER: &str = "Item 9 transaction is Others.";
 const C1707_INSTALLMENT: &str = "Item 9 transaction is Installment Sale.";
 const C1702MX_AMENDED: &str = "Amended Return is Yes.";
@@ -176,6 +177,12 @@ const G1706_CLASS_OTHER: Gate = Gate {
     lock: C1706_CLASS_OTHER,
     note: "The property-class detail needs Item 15 Others.",
     cleared: "The property-class detail was cleared: Item 15 is not Others.",
+};
+const G1706_OWN_FMV: Gate = Gate {
+    gate: "1706_own_fair_market_value",
+    lock: C1706_NOT_FORECLOSURE,
+    note: "On a foreclosure sale this comes from Schedule 1.",
+    cleared: "The amount typed in Schedule 4 item 1B was cleared: on a foreclosure sale it comes from Schedule 1.",
 };
 const G1707_TRANSACTION_OTHER: Gate = Gate {
     gate: "1707_transaction_other",
@@ -315,6 +322,7 @@ fn gate_of(form: &str, key: &str) -> Option<Gate> {
                     | "41A"
                     | "41B"
                     | "41Desc"
+                    | "42A"
                     | "42B"
                     | "42Desc"
                     | "43A"
@@ -331,6 +339,7 @@ fn gate_of(form: &str, key: &str) -> Option<Gate> {
                     | "50A"
                     | "50B"
                     | "50Desc"
+                    | "51A"
                     | "51B"
                     | "51Desc"
                     | "54A"
@@ -357,7 +366,11 @@ fn gate_of(form: &str, key: &str) -> Option<Gate> {
                 _ => None,
             }
         }
-        "1706" if key == "frm1706:j_id391:_7" => Some(G1706_CLASS_OTHER),
+        "1706" => match key {
+            "frm1706:j_id391:_7" => Some(G1706_CLASS_OTHER),
+            "frm1706:txtFMVLI" => Some(G1706_OWN_FMV),
+            _ => None,
+        },
         "1707" => {
             if key == "frm1707:txtPg1I9TransDescSpec" {
                 return Some(G1707_TRANSACTION_OTHER);

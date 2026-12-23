@@ -4364,6 +4364,10 @@ fn lock_note(reason: &str) -> &'static str {
     {
         return spec.lock;
     }
+    // 2550M Schedule 4's reason is already the filer's words.
+    if reason == bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK {
+        return bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK;
+    }
     if reason.starts_with("computed") {
         NOTE_COMPUTED
     } else if reason == Lock::Profile.reason() || reason.contains("from the tax profile") {
@@ -4422,6 +4426,12 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
         && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft).is_some()
     {
         keys.push(spec.key.to_string());
+    }
+    // 2550M's Schedule 4 amounts read 0.00 while shut, so their note is drawn too.
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft).is_some()
+    {
+        keys.extend(bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.map(str::to_string));
     }
     keys
 }
@@ -6308,6 +6318,16 @@ pub(crate) fn page_gate_refusal(
         && let Some(reason) =
             bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft)
     {
+        return Some(reason.to_string());
+    }
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.contains(&key)
+        && let Some(reason) =
+            bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft)
+    {
+        return Some(reason.to_string());
+    }
+    if let Some(reason) = rows_annual_corporate::item_49_refusal(kind, draft, key, value) {
         return Some(reason.to_string());
     }
     if kind.form_code() == "1601FQ"
@@ -9575,6 +9595,8 @@ mod tests {
     mod start_date;
     // The amended-return previous-payment gates.
     mod previous_payment;
+    // Boxes the official pages let the filer type and that count in the tax.
+    mod typed_boxes;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.

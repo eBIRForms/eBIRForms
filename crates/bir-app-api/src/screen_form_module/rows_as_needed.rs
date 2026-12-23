@@ -1284,9 +1284,13 @@ pub(super) fn host_writes(kind: AgentFormKind, key: &str) -> bool {
     cell(kind, key).is_some_and(|cell| !matches!(cell, Cell::Gate(_) | Cell::ReliefYes))
 }
 
-/// A batch fills a TIN's boxes left to right, and a gated box after the
-/// answer that opens it (item 11 Yes, then its list).
+/// A batch fills a TIN's boxes left to right, a gated box after the answer
+/// that opens it (item 11 Yes, then its list), and 1706's Schedule 4 item 1B
+/// after the values of Schedule 1, each of which works it out again.
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
+    if key == "frm1706:txtFMVLI" {
+        return Some(1);
+    }
     match cell(kind, key)? {
         Cell::SellerTin1606(part) | Cell::BuyerTin1706(part) => Some(1 + part),
         Cell::Gate(_) => Some(1),

@@ -275,6 +275,7 @@
     "frm1706:txtCost",
     "frm1706:txtFMVBIR",
     "frm1706:txtFMVImprovements",
+    "frm1706:txtFMVLI",
     "frm1706:txtFMVLand",
     "frm1706:txtFMVZonal",
     "frm1706:txtGross",
@@ -300,6 +301,7 @@
    "rounds": [],
    "cuts": [],
    "centavos": [
+    "frm1707:txtPg1P2I15TaxPaidInPrevRtrn",
     "frm1707:txtPg1P2I17Compromise",
     "frm1707:txtPg1P2I17Interest",
     "frm1707:txtPg1P2I17Surcharge",
@@ -379,6 +381,7 @@
     "frm1707:txtPg2Pt4S3_9Col2"
    ],
    "minus": [
+    "frm1707:txtPg1P2I15TaxPaidInPrevRtrn",
     "frm1707:txtPg1P2I17Compromise",
     "frm1707:txtPg1P2I17Interest",
     "frm1707:txtPg1P2I17Surcharge",
@@ -1905,7 +1908,9 @@
     "frm1702EX:txtPg2Pt4I44CreditableTaxWithheldFromPrevQrt",
     "frm1702EX:txtPg2Pt4I45CreditableTaxWithheldFor4thQrt",
     "frm1702EX:txtPg2Pt4I46ForeignTaxCr",
+    "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled",
     "frm1702EX:txtPg2Pt4I48OtherTaxCrPmtAmt",
+    "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtAmt",
     "frm1702EX:txtPg2Pt5I52RegularIncomeOtherwiseDue",
     "frm1702EX:txtPg2Pt5I53SpecialAllowableItemizedDeduc",
     "frm1702EX:txtPg3Pt6I17OthersDAmt",
@@ -2461,6 +2466,7 @@
    "rounds": [],
    "cuts": [],
    "centavos": [
+    "frm1707Av2021:txtI16BTotalTaxPaid",
     "frm1707Av2021:txtI18ASurcharge",
     "frm1707Av2021:txtI18BInterest",
     "frm1707Av2021:txtI18CCompromise",
@@ -4367,8 +4373,10 @@
     "txtIncomePaymentSch87",
     "txtIncomePaymentSch88",
     "txtIncomePaymentSch89",
+    "txtInputTaxnotDirectSched4",
     "txtTaxableSaleSched4",
     "txtTotSaleSched5",
+    "txtinputtaxSched4",
     "txtinputtaxSched5",
     "txtlessStdTaxSched4"
    ],
@@ -4385,6 +4393,7 @@
    "cuts": [],
    "centavos": [
     "frm2550qv2024:addInputVat",
+    "frm2550qv2024:addOutputVat",
     "frm2550qv2024:compromise",
     "frm2550qv2024:domesticPurchase",
     "frm2550qv2024:domesticPurchaseNoTax",
@@ -4393,6 +4402,7 @@
     "frm2550qv2024:inputTaxCarried",
     "frm2550qv2024:inputVatUnpaid",
     "frm2550qv2024:interest",
+    "frm2550qv2024:lessOutputVat",
     "frm2550qv2024:presumptiveInputTax",
     "frm2550qv2024:sched2AmountInputTax",
     "frm2550qv2024:sched2InputTaxDirect",
