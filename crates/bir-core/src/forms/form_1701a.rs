@@ -342,23 +342,6 @@ fn split_tin(tin: &str) -> (String, String, String, String) {
     (part(0..3), part(3..6), part(6..9), format!("{branch:0>5}"))
 }
 
-/// `text` over a first comb of `width` slots and the next one, broken at
-/// the last space that fits (or hard at `width` when none does).
-fn split_print_line(text: &str, width: usize) -> (String, String) {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= width {
-        return (text.to_string(), String::new());
-    }
-    let cut = chars[..=width]
-        .iter()
-        .rposition(|ch| *ch == ' ')
-        .filter(|at| *at > 0)
-        .unwrap_or(width);
-    let first: String = chars[..cut].iter().collect();
-    let rest: String = chars[cut..].iter().collect();
-    (first.trim_end().to_string(), rest.trim_start().to_string())
-}
-
 /// `computeTxt46`: the graduated table for the taxable year.
 pub fn form_1701a_graduated_tax(year: u16, income: f64) -> f64 {
     let x = income;
@@ -1347,7 +1330,7 @@ impl Form1701ADraft {
         }
 
         let address = self.registered_address.trim().to_uppercase();
-        let (line1, line2) = split_print_line(&address, 40);
+        let (line1, line2) = super::print_map::split_print_line(&address, 40);
         derived.insert("address_line1".to_string(), line1);
         derived.insert("address_line2".to_string(), line2);
 
@@ -2345,22 +2328,6 @@ mod tests {
         assert_eq!(p["derived:spouse_rdo"], "039");
         assert_eq!(p["derived:attachments_tens"], "1");
         assert_eq!(p["derived:attachments_units"], "2");
-    }
-
-    #[test]
-    fn print_lines_break_at_a_word() {
-        assert_eq!(
-            split_print_line("SHORT", 40),
-            ("SHORT".into(), String::new())
-        );
-        assert_eq!(
-            split_print_line("ABCDEFGHIJ", 4),
-            ("ABCD".into(), "EFGHIJ".into())
-        );
-        assert_eq!(
-            split_print_line("AB CD EF", 5),
-            ("AB CD".into(), "EF".into())
-        );
     }
 
     #[test]

@@ -20,9 +20,9 @@ use serde_json::Value;
 use crate::added_rows::{added_key, added_rows_on_sheet};
 use crate::continuation::PopupScheduleDef;
 use crate::model::{
-    CellData, FormPageData, InputData, RectRule, Rule6FieldData, Rule6LayoutBandData,
-    Rule6PageLayoutData, RuleData, SheetData, SheetPaperData, TextData,
+    CellData, FormPageData, InputData, RectRule, RuleData, SheetData, SheetPaperData, TextData,
 };
+use crate::tall_rows::TallerCells;
 
 /// Whether a page the added rows push onto prints the source page's barcode
 /// image. Its code text (such as "1700 01/18ENCS P2") prints either way.
@@ -33,7 +33,7 @@ pub(crate) const OVERFLOW_PAGE_PRINTS_BARCODE: bool = false;
 const PART_OF_ROW: &str = "part of row";
 
 /// The thickest a rule is and still a line, in sheet units.
-const LINE_MAX: f64 = 2.0;
+pub(crate) const LINE_MAX: f64 = 2.0;
 
 /// CSS pixels per sheet unit, as the print engine counts them.
 const PX_PER_UNIT: f64 = 4.0 / 3.0;
@@ -119,8 +119,6 @@ const LETTERED_ID: char = '@';
 /// A sheet grown by its added rows, and the schedules grown in it.
 pub(crate) struct GrownSheet {
     pub(crate) data: SheetData,
-    /// The headings of the schedules whose added rows print in their table.
-    pub(crate) headings: BTreeSet<String>,
     /// The values the grown sheet prints beyond the return's own: each
     /// "Other Selected ATC" line's total, and each date a lettered page's
     /// header repeats, by its key.
@@ -131,12 +129,12 @@ pub(crate) struct GrownSheet {
 }
 
 /// The labels ("Page 2-A", "Page 2-B") of the pages a return's added rows
-/// are carried on to, in print order: none when the rows all fit on the
-/// form's own pages, or none was added.
+/// and long texts are carried on to, in print order: none when it all fits on
+/// the form's own pages.
 ///
 /// `slug` names the form's sheet and `fields` is its print map, as for
-/// [`crate::fill_sheet`]. The rows are laid out as they print; no value is
-/// filled in and nothing is drawn.
+/// [`crate::fill_sheet`], which lays the return out in the same way; nothing is
+/// drawn.
 ///
 /// # Errors
 ///
@@ -211,7 +209,6 @@ pub(crate) fn printed_keys(data: &SheetData) -> HashSet<String> {
 
 /// One table with added rows.
 struct Table {
-    heading: String,
     /// The anchor row's printed number or letter.
     anchor: String,
     /// What dotted added rows are numbered under.
@@ -225,8 +222,6 @@ struct Table {
     /// The line totalling the added rows under the anchor row, if the form
     /// has one.
     subtotal: Option<Subtotal>,
-    /// The headings of the table's other parts, which grow with it.
-    parts: Vec<String>,
 }
 
 /// The line under a table's anchor row that totals its added rows, made
@@ -635,14 +630,12 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
         };
         if count > 0 {
             tables.push(Table {
-                heading: rows.heading.to_string(),
                 anchor: rows.anchor.to_string(),
                 number: rows.number.to_string(),
                 columns,
                 numbering: Numbering::Dotted,
                 rows: count,
                 subtotal: None,
-                parts: Vec::new(),
             });
         }
     }
@@ -691,17 +684,14 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
                     }
                 }
                 table.rows = table.rows.max(count);
-                table.parts.push(definition.heading.to_string());
             }
             None => on_form.push(Table {
-                heading: definition.heading.to_string(),
                 anchor: String::new(),
                 number: String::new(),
                 columns,
                 numbering: Numbering::Unnumbered,
                 rows: count,
                 subtotal: None,
-                parts: Vec::new(),
             }),
         }
     }
@@ -715,7 +705,6 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
         let count = added_rows(&columns);
         if count > 0 {
             tables.push(Table {
-                heading: table.heading.to_string(),
                 anchor: table.anchor.to_string(),
                 number: table.anchor.to_string(),
                 columns,
@@ -729,7 +718,6 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
                     count,
                     fields,
                 )),
-                parts: Vec::new(),
             });
         }
     }
@@ -762,14 +750,12 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
                 None => (anchor.to_string(), Numbering::Unnumbered, None),
             };
             tables.push(Table {
-                heading,
                 anchor: label,
                 number: anchor.to_string(),
                 columns,
                 numbering,
                 rows: count,
                 subtotal,
-                parts: Vec::new(),
             });
         }
     }
@@ -778,7 +764,7 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
 
 /// The print key of every cell and input a join or the cell itself keys, by
 /// its id.
-fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
+pub(crate) fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
     let cells = &data.writer_cells;
     let mut keys = HashMap::new();
     let mut put = |id: &str, key: &str| {
@@ -855,7 +841,7 @@ fn cell_key<'a>(cell: &CellData, keys: &'a HashMap<String, String>) -> Option<&'
 }
 
 /// A page item's vertical extent on the page.
-fn rule_extent(rule: &RuleData) -> (f64, f64) {
+pub(crate) fn rule_extent(rule: &RuleData) -> (f64, f64) {
     let span = |m: [f64; 6], y: f64, h: f64| {
         let (a, b) = (m[3] * y + m[5], m[3] * (y + h) + m[5]);
         (a.min(b), a.max(b))
@@ -880,7 +866,7 @@ fn rule_extent(rule: &RuleData) -> (f64, f64) {
     }
 }
 
-fn text_extent(text: &TextData) -> (f64, f64) {
+pub(crate) fn text_extent(text: &TextData) -> (f64, f64) {
     let top = text.transform[3] * text.y + text.transform[5];
     (
         top,
@@ -891,7 +877,7 @@ fn text_extent(text: &TextData) -> (f64, f64) {
 /// A caption's extent for a cut to keep whole: what its letters cover. Its
 /// line's box runs past them above the capitals and, where no letter goes
 /// below the line, under it, and may hang over the row it stands in.
-fn ink_extent(text: &TextData) -> (f64, f64) {
+pub(crate) fn ink_extent(text: &TextData) -> (f64, f64) {
     let (y0, y1) = text_extent(text);
     let line = y1 - y0;
     let below = text.text.chars().any(|c| "gjpqyQ,;()[]{}|_/".contains(c));
@@ -903,7 +889,7 @@ fn ink_extent(text: &TextData) -> (f64, f64) {
 
 /// Moves a rule down by `dy` page units. A rectangle keeps its page's matrix
 /// (lines of one matrix are joined where they meet) and moves within it.
-fn shift_rule(rule: &mut RuleData, dy: f64) {
+pub(crate) fn shift_rule(rule: &mut RuleData, dy: f64) {
     match rule {
         RuleData::Rect(rect) if rect.matrix[3] > 0.0 => rect.y += dy / rect.matrix[3],
         RuleData::Rect(rect) => rect.matrix[5] += dy,
@@ -917,7 +903,7 @@ fn shift_rule(rule: &mut RuleData, dy: f64) {
 /// place and its baseline (the pivot is the box's own, so it moves along and
 /// the caption moves by `dy` whatever the scale), so that what reads its
 /// place from the box sees where it prints; a turned one by its matrix.
-fn shift_text(text: &mut TextData, dy: f64) {
+pub(crate) fn shift_text(text: &mut TextData, dy: f64) {
     if text.transform[1] == 0.0 && text.transform[2] == 0.0 {
         text.y += dy;
         text.anchor_y += dy;
@@ -1066,7 +1052,7 @@ fn number_width(like: &TextData, number: &str) -> f64 {
         * like.transform[0]
 }
 
-fn shift_cell(cell: &mut CellData, dy: f64) {
+pub(crate) fn shift_cell(cell: &mut CellData, dy: f64) {
     cell.y += dy;
     if let Some(hit) = &mut cell.hit_box {
         hit.y += dy;
@@ -1168,6 +1154,9 @@ fn join_copies(data: &mut SheetData, renamed: &BTreeMap<String, String>) {
         .filter_map(|join| {
             let mut copy = join.clone();
             copy.html_id = id(&join.html_id)?;
+            // As for a date: one key each.
+            let page = copy.html_id.rsplit_once(LETTERED_ID)?.1;
+            copy.writer_key = format!("{}{LETTERED_ID}{page}", join.writer_key);
             Some(copy)
         })
         .collect();
@@ -1487,28 +1476,6 @@ fn grow_slice(
             shift_cell(cell, grow);
         }
     }
-    if let Some(layout) = &mut page.rule6_layout {
-        // The page's trailing space takes the added rows: its top moves
-        // down, its bottom stays.
-        for band in &mut layout.bands {
-            let trailing = band.kind == TRAILING_SPACE;
-            if band.y0 >= bottom - 0.5 {
-                band.y0 += grow;
-                band.y1 = if trailing {
-                    band.y1.max(band.y0 + 1.0)
-                } else {
-                    band.y1 + grow
-                };
-            } else if band.y1 > bottom - 0.5 && !trailing {
-                band.y1 += grow;
-            }
-        }
-        for field in &mut layout.rule6_fields {
-            if field.insert_after_y >= bottom - 0.5 {
-                field.insert_after_y += grow;
-            }
-        }
-    }
 
     let anchors: BTreeSet<&str> = table.columns.iter().map(|(key, _)| key.as_str()).collect();
     // The anchor's number, and an empty label cell wide enough for the note.
@@ -1628,6 +1595,7 @@ fn grow_slice(
         .as_ref()
         .and_then(|id| row_texts.iter().find(|text| text.id == *id))
         .map(|anchor| CountedFit::of(anchor, table.rows, &row_cells, &row_rules));
+    let mut copies: Vec<(usize, RuleData)> = Vec::new();
     for n in 1..=table.rows {
         let dy = lead + pitch * n as f64;
         let suffix = format!("{prefix}{n}");
@@ -1639,7 +1607,7 @@ fn grow_slice(
         for rule in lines {
             let mut copy = rule.clone();
             shift_rule(&mut copy, dy);
-            page.rules.push(copy);
+            copies.push((n, copy));
         }
         for text in &row_texts {
             if label_words.contains(&text.id) {
@@ -1680,8 +1648,9 @@ fn grow_slice(
         for cell in &row_cells {
             let mut copy = renamed_cell(cell, &suffix, &mut ids);
             if let Some((_, start)) = value_start.as_ref().filter(|(id, _)| *id == cell.id) {
+                // A check mark or a single letter stays in its own drawn box.
                 for input in &mut copy.inputs {
-                    if input.style.align == crate::TextAlign::Left {
+                    if input.style.align == crate::TextAlign::Left && input.max_length != Some(1) {
                         input.inset[3] = input.inset[3].max(*start);
                     }
                 }
@@ -1701,6 +1670,77 @@ fn grow_slice(
         }
         renamed.push((ids, n));
     }
+    push_rows(&mut page.rules, copies);
+}
+
+/// Adds the rules of added rows, each with its row's number, to a page's. A
+/// line between two rows prints over the ground of the row under it, so that
+/// it keeps its thickness, and so does a page's upright line that runs on
+/// through the added rows, unless the form's own ground hides it.
+fn push_rows(rules: &mut Vec<RuleData>, copies: Vec<(usize, RuleData)>) {
+    let grounds: Vec<(usize, RectRule)> = copies
+        .iter()
+        .filter_map(|(row, rule)| match rule {
+            RuleData::Rect(rect) if !is_dark(&rect.fill) => Some((*row, rect.clone())),
+            _ => None,
+        })
+        .collect();
+    let own_grounds: Vec<(usize, RectRule)> = rules
+        .iter()
+        .enumerate()
+        .filter_map(|(at, rule)| match rule {
+            RuleData::Rect(rect) if !is_dark(&rect.fill) => Some((at, rect.clone())),
+            _ => None,
+        })
+        .collect();
+    let meets = |ground: &RectRule, (x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
+        let (left, right) = rect_across(ground);
+        right.min(x1) - left.max(x0) > 0.05
+            && (ground.y + ground.h).min(y1) - ground.y.max(y0) > 0.05
+    };
+    let runs_through = |(at, rule): (usize, &RuleData)| {
+        let RuleData::Rect(line) = rule else {
+            return false;
+        };
+        let (across, down) = (rect_across(line), rule_extent(rule));
+        is_dark(&line.fill)
+            && across.1 - across.0 <= LINE_MAX
+            && down.1 - down.0 > across.1 - across.0
+            && grounds
+                .iter()
+                .any(|(_, ground)| meets(ground, across, down))
+            && !own_grounds
+                .iter()
+                .any(|(over, ground)| *over > at && meets(ground, across, down))
+    };
+    let upright: BTreeSet<usize> = rules
+        .iter()
+        .enumerate()
+        .filter(|(at, rule)| runs_through((*at, rule)))
+        .map(|(at, _)| at)
+        .collect();
+    let under_a_ground = |row: usize, rule: &RuleData| {
+        let RuleData::Rect(line) = rule else {
+            return false;
+        };
+        let ((x0, x1), (y0, y1)) = (rect_across(line), rule_extent(rule));
+        is_dark(&line.fill)
+            && y1 - y0 <= LINE_MAX
+            && x1 - x0 > y1 - y0
+            && grounds.iter().any(|(of, ground)| {
+                let (left, right) = rect_across(ground);
+                *of != row
+                    && right.min(x1) > left.max(x0)
+                    && (ground.y + ground.h).min(y1) - ground.y.max(y0) > 0.05
+            })
+    };
+    // Row 0 is the page's own.
+    let own = std::mem::take(rules).into_iter().enumerate();
+    let (lines, rest): (Vec<_>, Vec<_>) = own
+        .map(|(at, rule)| (upright.contains(&at), 0, rule))
+        .chain(copies.into_iter().map(|(row, rule)| (false, row, rule)))
+        .partition(|(upright, row, rule)| *upright || under_a_ground(*row, rule));
+    rules.extend(rest.into_iter().chain(lines).map(|(_, _, rule)| rule));
 }
 
 /// The rules of a table's anchor row and added rows but the last, and those
@@ -1962,22 +2002,41 @@ fn group_labels(page: &FormPageData, slice: &Slice) -> Vec<(TextData, f64)> {
     labels
 }
 
+/// Whether `colour` is the paper's own: ink of it under the last row shows
+/// nothing (1706 carries its drafters' initials there).
+fn is_paper_white(colour: &str) -> bool {
+    matches!(
+        colour.to_ascii_lowercase().as_str(),
+        "#ffffff" | "#fff" | "white"
+    )
+}
+
 /// How far down a page's own items reach.
-fn content_bottom(page: &FormPageData) -> f64 {
+pub(crate) fn content_bottom(page: &FormPageData) -> f64 {
     let rules = page
         .rules
         .iter()
-        .filter(|rule| !matches!(rule, RuleData::Path(_)))
+        .filter(|rule| match rule {
+            RuleData::Rect(rect) => !is_paper_white(&rect.fill),
+            RuleData::Path(_) => false,
+            RuleData::Image(_) => true,
+        })
         .map(|rule| rule_extent(rule).1);
-    let texts = page.captions.iter().map(|text| text_extent(text).1);
+    let texts = page
+        .captions
+        .iter()
+        .filter(|text| !is_paper_white(&text.colour))
+        .map(|text| text_extent(text).1);
     let cells = page.cells.iter().map(|cell| cell.y + cell.h);
     rules.chain(texts).chain(cells).fold(0.0, f64::max)
 }
 
 /// Where the header of `page` ends: over the title of its first part or
-/// schedule, whatever stands above `first_table`.
-fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
+/// schedule, whatever stands above `first_table`, and never under another box
+/// than those of the taxpayer's row.
+pub(crate) fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
     let bottom = crate::band_continuation::detect_page_header_bottom(page, first_table);
+    let bottom = under_taxpayer_row(page, bottom).unwrap_or(bottom);
     page.captions
         .iter()
         .filter(|text| section_start(&text.text))
@@ -1985,6 +2044,59 @@ fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
         .filter(|top| *top < bottom - 1.0)
         .map(|top| section_top(page, top))
         .fold(bottom, f64::min)
+        .max(header_frame_bottom(page, bottom).unwrap_or(0.0))
+}
+
+/// The top of what follows the row of the TIN and the name, where that row is
+/// the first of `page` and more boxes stand between it and `bottom`: 1701
+/// titles the first table of its page 3 "3.B - For 8% ..." and of its page 4
+/// "(Continuation of Schedule 6)".
+fn under_taxpayer_row(page: &FormPageData, bottom: f64) -> Option<f64> {
+    let boxes = || page.cells.iter().filter(|cell| cell.field_kind.is_some());
+    let first = boxes().min_by(|a, b| a.y.total_cmp(&b.y))?;
+    let in_row = |cell: &&CellData| (cell.y - first.y).abs() < 1.0;
+    let names_taxpayer = boxes()
+        .filter(in_row)
+        .filter_map(|cell| cell.writer_key.strip_prefix("derived:"))
+        .any(|key| key.contains("tin") || key.contains("page_header"));
+    let row_bottom = boxes()
+        .filter(in_row)
+        .map(|cell| cell.y + cell.h)
+        .fold(0.0, f64::max);
+    let more = boxes().any(|cell| cell.y > row_bottom - 1.0 && cell.y + cell.h <= bottom);
+    let next = page
+        .captions
+        .iter()
+        .filter(|text| !text.text.trim().is_empty())
+        .map(|text| text_extent(text).0)
+        .filter(|top| *top > row_bottom - 1.0)
+        .reduce(f64::min)?;
+    (names_taxpayer && more).then(|| section_top(page, next))
+}
+
+/// The bottom line of the header's frame, where it closes a little under the
+/// header's last field, over the frame that follows it.
+fn header_frame_bottom(page: &FormPageData, bottom: f64) -> Option<f64> {
+    /// How far under the header's last field its frame closes, at most.
+    const REACH: f64 = 12.0;
+    /// The space between two frames, at most.
+    const BETWEEN: f64 = 3.0;
+    let mut lines: Vec<(f64, f64)> = page
+        .rules
+        .iter()
+        .filter(|rule| is_across(rule, page.width))
+        .map(rule_extent)
+        .filter(|line| line.0 >= bottom)
+        .collect();
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (first, next) = (lines.first()?, lines.get(1)?);
+    let clear = page
+        .captions
+        .iter()
+        .map(|text| text_extent(text).0)
+        .all(|top| top < bottom - 1.0 || top >= first.0);
+    (clear && first.0 <= bottom + REACH && (0.05..=BETWEEN).contains(&(next.0 - first.1)))
+        .then_some(first.1)
 }
 
 /// Whether `rule` is the form's barcode: the only picture as wide as a column.
@@ -1992,6 +2104,90 @@ fn page_header_bottom(page: &FormPageData, first_table: f64) -> f64 {
 pub(crate) fn is_barcode(rule: &RuleData) -> bool {
     const BARCODE_MIN_WIDTH: f64 = 100.0;
     matches!(rule, RuleData::Image(image) if image.w * image.matrix[0] >= BARCODE_MIN_WIDTH)
+}
+
+/// The clear space a page number keeps from the header's lines, pt.
+pub(crate) const LABEL_CLEAR_PT: f64 = 1.0;
+
+/// The least a page number keeps from the lines of a row too low for more, pt.
+pub(crate) const LABEL_TIGHT_PT: f64 = 0.5;
+
+/// How much smaller a page number prints at most.
+const LABEL_SHRINK: f64 = 0.75;
+
+/// Moves a page number that would stand on or against a line of the header
+/// into the middle of the row under that line, a little smaller where the row
+/// is too low for it.
+fn clear_of_lines(label: &mut TextData, rules: &[RuleData], width: f64) {
+    let (top, bottom) = ink_extent(label);
+    let mut lines: Vec<(f64, f64)> = rules
+        .iter()
+        .filter(|rule| is_across(rule, width))
+        .map(rule_extent)
+        .collect();
+    lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let room_under = |under: f64| {
+        lines
+            .iter()
+            .find(|line| line.0 > under + 0.5)
+            .map_or(f64::INFINITY, |line| line.0 - under)
+    };
+    // The first row under a line it meets that holds it, a little smaller.
+    let met = || {
+        lines
+            .iter()
+            .filter(|(y0, y1)| *y0 < bottom + LABEL_CLEAR_PT && *y1 > top - LABEL_CLEAR_PT)
+            .map(|line| line.1)
+    };
+    let holds =
+        |under: &f64| room_under(*under) - 2.0 * LABEL_TIGHT_PT >= LABEL_SHRINK * (bottom - top);
+    let Some(under) = met().find(holds).or_else(|| met().next_back()) else {
+        return;
+    };
+    let room = room_under(under);
+    let fits = ((room - 2.0 * LABEL_TIGHT_PT) / (bottom - top)).clamp(LABEL_SHRINK, 1.0);
+    label.size *= fits;
+    label.line_height *= fits;
+    label.anchor_y = label.y + (label.anchor_y - label.y) * fits;
+    label.pivot[1] *= fits;
+    let (top, bottom) = ink_extent(label);
+    let clear = ((room - (bottom - top)) / 2.0).clamp(0.0, 2.0);
+    shift_text(label, under + clear - top);
+}
+
+/// Where a caption prints across, from its left edge to its right.
+pub(crate) fn text_across(text: &TextData) -> (f64, f64) {
+    let left = text.transform[0] * text.x + text.transform[4];
+    (left, 2.0 * caption_middle(text) - left)
+}
+
+/// Whether the letters of two captions meet.
+pub(crate) fn texts_meet(a: &TextData, b: &TextData) -> bool {
+    let meet = |a: (f64, f64), b: (f64, f64)| a.0 < b.1 - 0.3 && b.0 < a.1 - 0.3;
+    !a.text.trim().is_empty()
+        && !b.text.trim().is_empty()
+        && meet(ink_extent(a), ink_extent(b))
+        && meet(text_across(a), text_across(b))
+}
+
+/// Moves a page number that would stand on another caption of the header to
+/// the right end of its row, inside the frame.
+fn clear_of_texts(label: &mut TextData, texts: &[TextData], rules: &[RuleData], width: f64) {
+    const FRAME_CLEAR_PT: f64 = 5.0;
+    if !texts.iter().any(|text| texts_meet(label, text)) {
+        return;
+    }
+    let right = rules
+        .iter()
+        .filter(|rule| is_across(rule, width))
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect_across(rect).1),
+            _ => None,
+        })
+        .reduce(f64::max);
+    if let Some(right) = right {
+        label.x += (right - FRAME_CLEAR_PT - text_across(label).1) / label.transform[0];
+    }
 }
 
 /// The page's header: everything above `bottom`, with new ids, the page label
@@ -2006,7 +2202,7 @@ fn header_copy(
 ) -> (Vec<RuleData>, Vec<TextData>, Vec<CellData>, Option<String>) {
     // A line running on past the header (the page's frame) keeps its part
     // beside the header.
-    let rules = page
+    let rules: Vec<RuleData> = page
         .rules
         .iter()
         .filter(|rule| OVERFLOW_PAGE_PRINTS_BARCODE || !is_barcode(rule))
@@ -2025,7 +2221,10 @@ fn header_copy(
     let mut texts: Vec<TextData> = page
         .captions
         .iter()
-        .filter(|text| text_extent(text).0 < bottom - 1.0)
+        .filter(|text| {
+            let (top, end) = ink_extent(text);
+            text_extent(text).0 < bottom - 1.0 && f64::midpoint(top, end) < bottom
+        })
         .map(|text| {
             let mut copy = text.clone();
             copy.id = format!("{}{suffix}", text.id);
@@ -2036,8 +2235,8 @@ fn header_copy(
             copy
         })
         .collect();
-    // A page that prints no page number gets one, on the line under its
-    // edition ("January 2010 (ENCS)").
+    // A page that prints no page number gets one, under its edition ("January
+    // 2010 (ENCS)").
     if printed_label.is_none()
         && let Some(edition) = texts
             .iter()
@@ -2049,6 +2248,8 @@ fn header_copy(
         label.text = format!("Page {page_number}-{letters}");
         printed_label = Some(label.text.clone());
         shift_text(&mut label, edition.line_height.max(edition.size));
+        clear_of_lines(&mut label, &rules, page.width);
+        clear_of_texts(&mut label, &texts, &rules, page.width);
         texts.push(label);
     }
     let cells = page
@@ -2131,7 +2332,24 @@ fn column_heading(page: &FormPageData, slice: &Slice) -> (f64, f64) {
         .filter(|cell| cell.field_kind.is_some() && cell.y + cell.h <= first_row - 0.5)
         .map(|cell| cell.y + cell.h)
         .fold(0.0, f64::max);
-    (field_above.max(first_row - HEADING_MAX), first_row)
+    let above = field_above.max(first_row - HEADING_MAX);
+    // A heading that opens with its section's title starts at that title's
+    // row, without what closes the row above (the line under a name).
+    let title = page
+        .captions
+        .iter()
+        .filter(|text| !text.text.trim().is_empty())
+        .map(|text| (text_extent(text).0, section_start(&text.text)))
+        .filter(|(y, _)| *y >= above - 0.5 && *y < first_row)
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+        .filter(|(_, section)| *section)
+        .map_or(above, |(y, _)| section_top(page, y));
+    (above.max(title), first_row)
+}
+
+/// The page-space left edge of a caption.
+fn caption_left(text: &TextData) -> f64 {
+    text.transform[0] * text.x + text.transform[4]
 }
 
 /// The page-space middle of a caption across.
@@ -2160,7 +2378,7 @@ fn table_end(page: &FormPageData, slice: &Slice, heading_top: f64) -> f64 {
                 .then_some(y1)
         })
         .fold(slice.bottom, f64::max)
-        .min(next_section(page, slice.bottom))
+        .min(section_top(page, next_section(page, slice.bottom)))
         .min(slice.bottom + TRAILER_ROWS * slice.pitch())
 }
 
@@ -2184,10 +2402,11 @@ pub(crate) fn section_start(text: &str) -> bool {
     part_start(text) || subsection_start(text)
 }
 
-/// Whether `text` opens a part or schedule of a form: a table of its own.
+/// Whether `text` opens a part or schedule of a form: a table of its own. The
+/// label of an added row ("part of row 4") opens none.
 pub(crate) fn part_start(text: &str) -> bool {
     let low = text.trim_start().to_ascii_lowercase();
-    low.starts_with("part ") || low.starts_with("schedule ")
+    low.starts_with("part ") && !low.starts_with("part of ") || low.starts_with("schedule ")
 }
 
 /// Whether `text` opens a section of a part, as `IV.B – ...` does.
@@ -2228,6 +2447,11 @@ fn section_top(page: &FormPageData, y: f64) -> f64 {
         .unwrap_or(y)
 }
 
+/// Whether `cell` carries on the text of a box of the page before.
+fn is_continued(cell: &CellData) -> bool {
+    cell.id.contains('~')
+}
+
 /// Whether a cut at `y` would leave a heading at the foot of the page
 /// without the rows it heads: a section's title with no field under it, or,
 /// where no section starts at the cut, any row of labels alone.
@@ -2235,7 +2459,7 @@ fn leaves_heading(page: &FormPageData, y: f64) -> bool {
     let last_field = page
         .cells
         .iter()
-        .filter(|cell| cell.field_kind.is_some() && cell.y + cell.h <= y + 0.5)
+        .filter(|cell| takes_values(cell) && cell.y + cell.h <= y + 0.5)
         .map(|cell| cell.y + cell.h)
         .fold(0.0, f64::max);
     let at_section = page.captions.iter().any(|text| {
@@ -2248,6 +2472,183 @@ fn leaves_heading(page: &FormPageData, y: f64) -> bool {
             && !text.text.trim().is_empty()
             && (!at_section || section_start(&text.text))
     })
+}
+
+/// Whether a page cut at `y` would start with the total of the rows it leaves
+/// behind: a row takes values right over the cut and a total stands under it.
+fn starts_with_total(page: &FormPageData, y: f64) -> bool {
+    let row_over = page
+        .cells
+        .iter()
+        .any(|cell| takes_values(cell) && (cell.y + cell.h - y).abs() < 1.6);
+    row_over && is_total_row(page, y)
+}
+
+/// Whether `cell` prints a value: a field, a text carried on from the page
+/// before, or an amount the form works out.
+pub(crate) fn takes_values(cell: &CellData) -> bool {
+    cell.fillable() || is_continued(cell) || !cell.inputs.is_empty()
+}
+
+/// The print keys of each form that show no entry of the filer: amounts the
+/// form works out, and what it prints by itself.
+pub(crate) fn worked_out(slug: &str) -> &'static HashSet<String> {
+    static FORMS: std::sync::LazyLock<HashMap<String, HashSet<String>>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("worked_out.json")).expect("print keys by form")
+        });
+    static NONE: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(HashSet::new);
+    FORMS.get(slug).unwrap_or(&NONE)
+}
+
+/// Whether a printed value says something: a box the filer left alone shows
+/// nothing or a zero.
+pub(crate) fn says_something(value: &str) -> bool {
+    value != "false" && value.contains(|c: char| c.is_alphanumeric() && c != '0')
+}
+
+/// The cells of `grown` that print an entry the filer made in `fields`: any
+/// value but zero in an added row, or one that the form does not work out.
+/// `keys` are the grown sheet's, `own` the form's.
+fn entered_cells(
+    grown: &SheetData,
+    fields: &BTreeMap<String, String>,
+    keys: &HashMap<String, String>,
+    own: &HashMap<String, String>,
+) -> HashSet<String> {
+    let worked_out = worked_out(&grown.slug);
+    let entered = |cell: &CellData| {
+        let value = cell_key(cell, keys)
+            .and_then(|key| fields.get(key))
+            .map_or("", |value| value.trim());
+        let form_cell = cell.id.split('+').next().unwrap_or(&cell.id);
+        let typed = cell_ids(cell)
+            .chain([form_cell])
+            .filter_map(|id| own.get(id))
+            .any(|key| !worked_out.contains(key));
+        says_something(value) && (typed || cell.id.contains('+'))
+    };
+    grown
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .filter(|cell| entered(cell))
+        .map(|cell| cell.id.clone())
+        .collect()
+}
+
+/// Whether a page is needed for what `page` holds from `top` to `bottom`: an
+/// entry of the filer (one of `entered`, or a text carried on) or a whole
+/// part of the form that starts there. What the page repeats of the one
+/// before is neither.
+fn needs_a_page(page: &FormPageData, top: f64, bottom: f64, entered: &HashSet<String>) -> bool {
+    let inside = |y: f64| y >= top - 0.5 && y < bottom - 0.5;
+    page.cells.iter().any(|cell| {
+        !cell.id.contains(LETTERED_ID)
+            && (is_continued(cell) || entered.contains(&cell.id))
+            && inside(cell.y)
+    }) || page.captions.iter().any(|text| {
+        !text.id.contains(LETTERED_ID) && section_start(&text.text) && inside(text_extent(text).0)
+    })
+}
+
+/// The first word of a label, after its number.
+fn first_word(text: &str) -> Option<&str> {
+    text.split(|c: char| !c.is_alphabetic())
+        .find(|word| word.len() > 1)
+}
+
+/// Whether the row of `page` that starts at `y` takes values and its label
+/// starts with "Total". A note in brackets under the label is not the label.
+pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
+    let bottom = page
+        .cells
+        .iter()
+        .filter(|cell| takes_values(cell))
+        .filter(|cell| (cell.y - y).abs() < 1.0)
+        .map(|cell| cell.y + cell.h)
+        .fold(f64::INFINITY, f64::min);
+    if bottom.is_infinite() {
+        return false;
+    }
+    page.captions
+        .iter()
+        .filter(|text| {
+            let (y0, y1) = text_extent(text);
+            let middle = f64::midpoint(y0, y1);
+            let words = text.text.chars().any(|c| c.is_ascii_lowercase())
+                || first_word(&text.text).is_some_and(|word| word.eq_ignore_ascii_case("total"));
+            let note = text.text.trim_start().starts_with('(');
+            middle > y && middle < bottom && words && !note
+        })
+        .min_by(|a, b| caption_left(a).total_cmp(&caption_left(b)))
+        .and_then(|text| first_word(&text.text))
+        .is_some_and(|word| word.eq_ignore_ascii_case("total"))
+}
+
+/// The part of a page's height under its header that a repeated column heading
+/// may take: a row taller than the rest is parted.
+const TALL_ROW_ROOM: f64 = 120.0;
+
+/// How much taller than the form's own a repeated page header may print.
+const HEADER_GROWTH_MAX: f64 = 100.0;
+
+/// How far up a lettered page moves the content it takes, at least: less
+/// would leave as much for the page after it, without an end.
+const MOVED_MIN: f64 = 10.0;
+
+/// How much of a long text goes over with rows the filer left blank.
+const LAST_LINES: f64 = 36.0;
+
+/// The room a page that parts a tall row keeps for its closing line.
+const CLOSING_ROOM: f64 = 2.0;
+
+fn whole_pixels_down(length: f64) -> f64 {
+    (length / 0.75).floor() * 0.75
+}
+
+/// The box of `cell_id` that goes on from `part` pages before.
+pub(crate) fn continued_box(cell_id: &str, part: usize) -> String {
+    format!("{cell_id}{CONTINUED_ID}{part}")
+}
+
+/// What the id of a box carries before the number of its part, when a row
+/// taller than a page parts it over several.
+const CONTINUED_ID: char = '~';
+
+/// Parts the boxes of `page` that the cut at `cut` crosses: each keeps what is
+/// over the cut, and the page gets a box under it for the rest.
+fn part_boxes(page: &mut FormPageData, cut: f64) {
+    let mut rests = Vec::new();
+    for cell in &mut page.cells {
+        if cell.y >= cut - 0.3 || cell.y + cell.h <= cut + 0.3 {
+            continue;
+        }
+        let (own, part) = match cell.id.split_once(CONTINUED_ID) {
+            Some((own, part)) => (own, part.parse().unwrap_or(0)),
+            None => (cell.id.as_str(), 0),
+        };
+        rests.push(CellData {
+            id: continued_box(own, part + 1),
+            writer_key: String::new(),
+            field_name: String::new(),
+            field_kind: None,
+            x: cell.x,
+            y: cut,
+            w: cell.w,
+            h: cell.y + cell.h - cut,
+            hit_box: None,
+            inputs: Vec::new(),
+            comb: None,
+            comb_slots: Vec::new(),
+        });
+        cell.h = cut - cell.y;
+        if let Some(hit) = &mut cell.hit_box {
+            hit.h = hit.h.min(cell.h);
+        }
+    }
+    page.cells.extend(rests);
 }
 
 /// Where a band's rules and captions come from: the table's own column
@@ -2332,11 +2733,22 @@ fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f
             row.2.insert(column);
         }
     }
+    // A row labels the columns that go on only where one of their boxes
+    // stands between it and the cut: else it labels another table.
+    let goes_on = |column: usize, bottom: f64| {
+        let (x0, x1) = columns[column];
+        page.cells.iter().any(|cell| {
+            cell.field_kind.is_some()
+                && (cell.x - x0).abs() < 1.0
+                && (cell.x + cell.w - x1).abs() < 1.0
+                && cell.y >= bottom - 2.0
+                && cell.y < cut - 1.0
+        })
+    };
     let wanted = columns.len().min(2);
-    let (top, bottom, _) = rows
-        .into_values()
-        .rev()
-        .find(|(_, _, labelled)| labelled.len() >= wanted)?;
+    let (top, bottom, _) = rows.into_values().rev().find(|(_, bottom, labelled)| {
+        labelled.len() >= wanted && labelled.iter().any(|column| goes_on(*column, *bottom))
+    })?;
     let left = columns[0].0;
     let lines: Vec<(f64, f64)> = page
         .rules
@@ -2366,6 +2778,34 @@ fn column_labels(page: &FormPageData, header_bottom: f64, cut: f64) -> Option<(f
     Some((band_top, band_bottom, left))
 }
 
+/// The paper a page that grows leaves blank at its foot, at least: more than
+/// any printer's own margin.
+pub(crate) const PAPER_FOOT_PT: f64 = 24.0;
+
+/// How far down a grown page fills: to [`PAPER_FOOT_PT`] over the paper's
+/// edge, or as far as the sheet's fullest page does where that is lower.
+pub(crate) fn fill_limit(data: &SheetData) -> f64 {
+    let pages = || {
+        data.papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter().map(move |page| (paper.height, page)))
+    };
+    let foot = pages()
+        .map(|(height, page)| {
+            let foot = (height - PAPER_FOOT_PT - page.transform[5]) / page.transform[3];
+            foot.min(page.height)
+        })
+        .fold(f64::INFINITY, f64::min);
+    let fullest = pages()
+        .map(|(_, page)| content_bottom(page))
+        .fold(0.0, f64::max);
+    if foot.is_finite() {
+        fullest.max(foot)
+    } else {
+        fullest
+    }
+}
+
 /// Moves what no longer fits on the page at `paper.pages[index]` onto new
 /// pages right after it, each with the page's header and, where a table is
 /// cut, its column heading. `grown_tables` holds each grown table's column
@@ -2381,6 +2821,7 @@ fn paginate(
     mut grown_tables: Vec<GrownTable>,
     footer: Option<f64>,
     page_number: usize,
+    entered: &HashSet<String>,
 ) -> Vec<String> {
     let mut page_labels = Vec::new();
     // The page's notes under its last full-width line stay on it, under
@@ -2388,10 +2829,9 @@ fn paginate(
     let footer_texts: Vec<TextData> = match footer {
         Some(line) => {
             let page = &mut data.papers[paper_index].pages[page_index];
-            let (notes, rest): (Vec<_>, Vec<_>) = page
-                .captions
-                .drain(..)
-                .partition(|text| text_extent(text).0 >= line - 0.5);
+            let (notes, rest): (Vec<_>, Vec<_>) = page.captions.drain(..).partition(|text| {
+                text_extent(text).0 >= line - 0.5 && !is_paper_white(&text.colour)
+            });
             page.captions = rest;
             notes
         }
@@ -2431,60 +2871,133 @@ fn paginate(
             .cells
             .iter()
             .map(|cell| (cell.y, cell.y + cell.h))
-            .chain(page.captions.iter().map(ink_extent))
+            .chain(
+                page.captions
+                    .iter()
+                    .filter(|text| !is_paper_white(&text.colour))
+                    .map(ink_extent),
+            )
             .chain(
                 page.rules
                     .iter()
                     .filter(|rule| !matches!(rule, RuleData::Rect(_)))
                     .map(rule_extent),
             )
+            .chain(writing_lines(page))
             .collect();
         let straddled = |cut: f64| {
             unsplit
                 .iter()
                 .any(|(y0, y1)| *y0 < cut - 0.3 && *y1 > cut + 0.3)
         };
+        // A row of labels under a table opens what follows it.
+        let starts_with_values = |y: f64| {
+            let mut cells = page.cells.iter().filter(|cell| takes_values(cell));
+            cells.any(|cell| (cell.y - y).abs() < 1.0)
+        };
         let allowed = |y: &f64| {
             *y > floor
                 && *y <= limit
                 && !straddled(*y)
                 && !leaves_heading(page, *y)
-                && !grown_tables.iter().any(|table| table.parts_trailer(*y))
+                && !starts_with_total(page, *y)
+                && !(starts_with_values(*y)
+                    && grown_tables.iter().any(|table| table.parts_trailer(*y)))
+        };
+        // Both pages of a cut are needed.
+        let both_needed = |y: f64| {
+            needs_a_page(page, header_bottom, y, entered)
+                && needs_a_page(page, y, f64::INFINITY, entered)
         };
         // The page keeps what fits: it is cut at the lowest section start
         // that fits, or, where added rows run on below that, at the lowest
         // row, else at the lowest place no item crosses.
-        let lowest = |places: &mut dyn Iterator<Item = f64>| -> Option<f64> {
-            places.filter(|y| allowed(y)).reduce(f64::max)
+        let place = |strict: bool| {
+            let lowest = |places: &mut dyn Iterator<Item = f64>| -> Option<f64> {
+                places
+                    .filter(|y| allowed(y) && (!strict || both_needed(*y)))
+                    .reduce(f64::max)
+            };
+            let section = lowest(
+                &mut page
+                    .captions
+                    .iter()
+                    .filter(|text| section_start(&text.text))
+                    .map(|text| section_top(page, text_extent(text).0)),
+            );
+            let added = lowest(
+                &mut grown_tables
+                    .iter()
+                    .flat_map(|table| table.row_lines.iter().copied()),
+            );
+            let row = lowest(&mut page.cells.iter().map(|cell| cell.y));
+            let row = row.into_iter().chain(added).reduce(f64::max);
+            section
+                .filter(|section| added.is_none_or(|added| *section >= added - 0.5))
+                .or(row)
+                .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)))
         };
-        let section = lowest(
-            &mut page
-                .captions
-                .iter()
-                .filter(|text| section_start(&text.text))
-                .map(|text| section_top(page, text_extent(text).0)),
-        );
-        let added = lowest(
-            &mut grown_tables
-                .iter()
-                .flat_map(|table| table.row_lines.iter().copied()),
-        );
-        let row = lowest(&mut page.cells.iter().map(|cell| cell.y));
-        let row = row.into_iter().chain(added).reduce(f64::max);
-        let cut = section
-            .filter(|section| added.is_none_or(|added| *section >= added - 0.5))
-            .or(row)
-            .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)))
-            .unwrap_or_else(|| {
+        // A row taller than a page is cut where the page is full, and its
+        // text goes on in its column.
+        let full = limit - header_bottom - TALL_ROW_ROOM;
+        let tall = page
+            .cells
+            .iter()
+            .any(|cell| cell.y < limit && cell.y + cell.h > limit && cell.h > full);
+        let found = place(true);
+        let rest = if found.is_some() || tall {
+            None
+        } else {
+            place(false)
+        };
+        // Where only rows the filer left blank would move on, the last lines
+        // of the long text over them go with them.
+        let long_text = rest
+            .filter(|y| !needs_a_page(page, *y, f64::INFINITY, entered))
+            .and_then(|y| {
+                page.cells
+                    .iter()
+                    .filter(|cell| cell.h > full && cell.y + cell.h <= y + 0.5)
+                    .map(|cell| whole_pixels_down(cell.y + cell.h - LAST_LINES))
+                    .reduce(f64::max)
+            });
+        let cut = match (found.or(rest), long_text) {
+            (_, Some(cut)) => {
+                part_boxes(&mut data.papers[paper_index].pages[index], cut);
+                cut
+            }
+            (Some(cut), None) => cut,
+            (None, None) if tall => {
+                let cut = whole_pixels_down(limit - CLOSING_ROOM);
+                part_boxes(&mut data.papers[paper_index].pages[index], cut);
+                cut
+            }
+            (None, None) => {
                 // Tests name the page; a printed form is cut at its end.
                 let tolerated = !cfg!(test);
                 assert!(
                     tolerated,
-                    "{} page {page_number}: no place to cut above {limit}",
-                    data.slug
+                    "{} page {page_number}: no place to cut from {floor} to {limit}: {:?}",
+                    data.slug,
+                    page.cells
+                        .iter()
+                        .map(|cell| cell.y)
+                        .filter(|y| *y > floor && *y <= limit)
+                        .map(|y| {
+                            let over = unsplit
+                                .iter()
+                                .filter(|(y0, y1)| *y0 < y - 0.3 && *y1 > y + 0.3)
+                                .map(|(y0, y1)| format!("{y0:.1}..{y1:.1}"))
+                                .collect::<BTreeSet<_>>();
+                            let heading = leaves_heading(page, y);
+                            let total = starts_with_total(page, y);
+                            format!("{y:.1} over {over:?}, heading {heading}, total {total}")
+                        })
+                        .collect::<BTreeSet<_>>()
                 );
                 limit
-            });
+            }
+        };
 
         let suffix = format!("{LETTERED_ID}{}", overflow + 1);
         let letters = overflow_letters(overflow);
@@ -2593,24 +3106,49 @@ fn paginate(
         let phase = (offset * PX_PER_UNIT).fract();
         let dy = (((header_end + room - cut) * PX_PER_UNIT - phase).ceil() + phase) / PX_PER_UNIT;
         let top = cut + dy;
+        // The rest stays on its page where a new one would take nothing over.
+        if cut - top < MOVED_MIN {
+            let tolerated = !cfg!(test);
+            assert!(
+                tolerated,
+                "{} page {page_number}: a lettered page starts at {top:.1}, for a cut at {cut:.1}",
+                data.slug
+            );
+            break;
+        }
+        // A row that goes on from the page before has no line over it.
+        let goes_on = !page.rules.iter().any(|rule| {
+            let (y0, y1) = rule_extent(rule);
+            let on_cut = y0 < cut + 1.0 && (y0 >= cut - 0.3 || y1 > cut + 0.3);
+            on_cut && is_across(rule, source.width)
+        });
         let mut band_end = top - room;
+        let mut heading_foot = Vec::new();
         for (band, &(heading_top, heading_bottom, left)) in bands.iter().enumerate() {
             band_end += heading_bottom - heading_top;
             // Each band ends where the next (or the moved rows) begins; the
-            // line under it is the next one's top border.
+            // line under it is the next one's top border, or over a row that
+            // goes on the band's own.
             let dy = band_end - heading_bottom;
+            let own_foot = goes_on && band + 1 == bands.len();
             let rows_from = page_rows_from(source, page, left);
             for rule in rows_from.rules {
                 let (y0, y1) = rule_extent(rule);
                 let border = y0 >= heading_bottom - 1.5 && y1 - y0 <= LINE_MAX;
+                let foot = own_foot
+                    && border
+                    && y0 < heading_bottom + 1.0
+                    && is_across(rule, source.width);
                 // The top band's top border is the line under the header.
                 if band == 0 && y0 <= heading_top + BOUNDARY_NEAR && at_boundary(rule, dy) {
                     continue;
                 }
-                if y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border {
+                if foot || (y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border) {
                     let mut copy = rule.clone();
                     shift_rule(&mut copy, dy);
-                    rules.push(copy);
+                    // The ground of a row that goes on would print over it.
+                    let place = if foot { &mut heading_foot } else { &mut rules };
+                    place.push(copy);
                 } else if y0 < heading_bottom - 0.5
                     && y1 > heading_bottom + 0.5
                     && let RuleData::Rect(rect) = rule
@@ -2678,13 +3216,21 @@ fn paginate(
         // its bottom line under what the page keeps, its top line where its
         // sides go on on the new page.
         let from = cut - (top - header_bottom);
-        let close = frame_closes(&page.rules, cut, (from, header_bottom, junction_top), dy);
-        rules.extend(close.top.into_iter().filter(|rule| !at_boundary(rule, 0.0)));
+        // A frame whose top line lies on the cut goes to the new page whole.
+        let rules_cut = frame_start(&page.rules, cut).unwrap_or(cut);
+        let close = frame_closes(
+            &page.rules,
+            rules_cut,
+            (from, header_bottom, junction_top),
+            dy,
+        );
+        let mut frame_top: Vec<RuleData> = close.top;
+        frame_top.retain(|rule| !at_boundary(rule, 0.0));
         let closed = !close.bottom.is_empty();
-        let mut kept_rules = close.bottom;
+        let mut kept_rules = Vec::new();
         for rule in page.rules.drain(..) {
             let (y0, y1) = rule_extent(&rule);
-            if y0 >= cut - 0.3 {
+            if y0 >= rules_cut - 0.3 {
                 if at_boundary(&rule, dy) {
                     continue;
                 }
@@ -2710,9 +3256,36 @@ fn paginate(
                     shift_rule(&mut lower, dy);
                     rules.push(lower);
                 }
-                kept_rules.extend(rect_piece(&rule, y0, cut + close.weight));
+                // The tip of a box that starts at the cut is no part of the page
+                // before it.
+                if cut - y0 >= BOX_TIP || !is_upright(&rule) {
+                    kept_rules.extend(rect_piece(&rule, y0, cut + close.weight));
+                }
             } else {
                 let on_cut = y1 > cut + 0.3 && is_across(&rule, source.width);
+                // The top edge of a box under the cut goes with its box.
+                if y1 > cut + 0.3
+                    && !on_cut
+                    && let RuleData::Rect(rect) = &rule
+                    && is_dark(&rect.fill)
+                {
+                    let (x0, x1) = rect_across(rect);
+                    let edge_of = |y: f64, cell: &CellData| {
+                        (y - cut).abs() < 1.0
+                            && (x0 - cell.x).abs() < 1.5
+                            && (x1 - cell.x - cell.w).abs() < 1.5
+                    };
+                    let under = page.cells.iter().any(|cell| edge_of(cell.y, cell));
+                    let over = page.cells.iter().any(|cell| edge_of(cell.y + cell.h, cell));
+                    if under {
+                        let mut edge = rule.clone();
+                        shift_rule(&mut edge, dy);
+                        rules.push(edge);
+                        if !over {
+                            continue;
+                        }
+                    }
+                }
                 // The line between the rows the cut parts: the line under a
                 // repeated heading too, and on the page it leaves the frame's
                 // own bottom line takes its place.
@@ -2726,6 +3299,19 @@ fn paginate(
                 }
             }
         }
+        // Last, so that no shade the cut parts prints over it, on the page it
+        // leaves and on the new one.
+        kept_rules.extend(close.bottom);
+        if let Some(junction) = junction_top {
+            let on_junction = |rule: &RuleData| {
+                is_across(rule, source.width) && (rule_extent(rule).0 - junction).abs() < 0.05
+            };
+            frame_top.extend(rules.extract_if(.., |rule| on_junction(rule)));
+        }
+        rules.extend(frame_top);
+        rules.extend(heading_foot);
+        end_shades_at_lines(&mut rules, source.width);
+        close_foot(&mut kept_rules);
         page.rules = kept_rules;
         let (stay, go): (Vec<_>, Vec<_>) = page
             .captions
@@ -2739,16 +3325,10 @@ fn paginate(
         let (stay, go): (Vec<_>, Vec<_>) =
             page.cells.drain(..).partition(|cell| cell.y < cut - 0.3);
         page.cells = stay;
-        let moved: BTreeSet<String> = go.iter().map(|cell| cell.id.clone()).collect();
         cells.extend(go.into_iter().map(|mut cell| {
             shift_cell(&mut cell, dy);
             cell
         }));
-        let new_layout = page.rule6_layout.take().and_then(|layout| {
-            let (kept, carried) = split_rule6(layout, &moved, cut, dy, top, source.height, &suffix);
-            page.rule6_layout = kept;
-            carried
-        });
         let new_page = FormPageData {
             width: source.width,
             height: source.height,
@@ -2757,7 +3337,7 @@ fn paginate(
             captions: texts,
             cells,
             bands: Vec::new(),
-            rule6_layout: new_layout,
+            rule6_layout: None,
         };
         data.papers[paper_index].pages.insert(index + 1, new_page);
         join_copies(data, &renamed);
@@ -2780,8 +3360,69 @@ fn paginate(
     page_labels
 }
 
+/// How much of a box's side may stand over a page's cut and still be the tip
+/// of a box under it.
+pub(crate) const BOX_TIP: f64 = 1.5;
+
+/// Whether `rule` is a black line from top to bottom, however short.
+pub(crate) fn is_upright(rule: &RuleData) -> bool {
+    let RuleData::Rect(rect) = rule else {
+        return false;
+    };
+    let (x0, x1) = rect_across(rect);
+    is_dark(&rect.fill) && x1 - x0 <= LINE_MAX
+}
+
+/// How far under a line a shade may end that belongs to the row over it.
+const SHADE_OVERRUN: f64 = 1.0;
+
+/// The shades that end just under a line across the page, with nothing shaded
+/// going on from there, and that line's lower edge: a strip of the shade
+/// would show under the line.
+pub(crate) fn shades_past_a_line(rules: &[RuleData], width: f64) -> Vec<(usize, f64)> {
+    let lines: Vec<(f64, f64)> = rules
+        .iter()
+        .filter(|rule| is_across(rule, width))
+        .map(rule_extent)
+        .collect();
+    let shade = |rule: &RuleData| match rule {
+        RuleData::Rect(rect)
+            if !is_dark(&rect.fill)
+                && !matches!(rect.fill.to_ascii_lowercase().as_str(), "#ffffff" | "#fff") =>
+        {
+            Some((rect_across(rect), rule_extent(rule)))
+        }
+        _ => None,
+    };
+    let shades: Vec<_> = rules.iter().filter_map(shade).collect();
+    rules
+        .iter()
+        .enumerate()
+        .filter_map(|(at, rule)| {
+            let ((x0, x1), (y0, y1)) = shade(rule)?;
+            let (_, foot) = lines
+                .iter()
+                .find(|(top, foot)| y0 < *top && y1 > foot + 0.05 && y1 <= foot + SHADE_OVERRUN)?;
+            let goes_on = shades.iter().any(|((a, b), (c, d))| {
+                b.min(x1) > a.max(x0) && *c > y0 + 0.05 && *c <= y1 + 0.3 && *d > y1 + 0.3
+            });
+            (!goes_on).then_some((at, *foot))
+        })
+        .collect()
+}
+
+/// Ends every such shade at its line.
+fn end_shades_at_lines(rules: &mut [RuleData], width: f64) {
+    for (at, foot) in shades_past_a_line(rules, width) {
+        let (top, _) = rule_extent(&rules[at]);
+        if let Some(piece) = rect_piece(&rules[at], top, foot) {
+            rules[at] = piece;
+        }
+    }
+}
+
 /// The page-space extent across of a rectangle.
-fn rect_across(rect: &RectRule) -> (f64, f64) {
+pub(crate) fn rect_across(rect: &RectRule) -> (f64, f64) {
     let (a, b) = (
         rect.matrix[0] * rect.x + rect.matrix[4],
         rect.matrix[0] * (rect.x + rect.w) + rect.matrix[4],
@@ -2799,7 +3440,7 @@ pub(crate) fn is_dark(fill: &str) -> bool {
 }
 
 /// Whether `rule` is a black line across most of a page `width` wide.
-fn is_across(rule: &RuleData, width: f64) -> bool {
+pub(crate) fn is_across(rule: &RuleData, width: f64) -> bool {
     let RuleData::Rect(rect) = rule else {
         return false;
     };
@@ -2809,6 +3450,71 @@ fn is_across(rule: &RuleData, width: f64) -> bool {
     let (y0, y1) = rule_extent(rule);
     let (x0, x1) = rect_across(rect);
     y1 - y0 <= LINE_MAX && x1 - x0 >= width / 2.0
+}
+
+/// What of `page` is signed or written on by hand, each kept whole on one
+/// page: a line of no box, shorter than half the page, with the space over it
+/// that the writing and the item's number take and the caption under it; and
+/// the declaration with the signatures under it.
+fn writing_lines(page: &FormPageData) -> Vec<(f64, f64)> {
+    const LEAST_WIDTH: f64 = 40.0;
+    const WRITING_ROOM: f64 = 12.0;
+    const CAPTION_NEAR: f64 = 4.0;
+    const SIGNATURES_NEAR: f64 = 110.0;
+    let lines = page.rules.iter().filter_map(|rule| {
+        let RuleData::Rect(rect) = rule else {
+            return None;
+        };
+        let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(rule));
+        let short = (LEAST_WIDTH..page.width / 2.0).contains(&(x1 - x0));
+        let of_a_box = || {
+            page.cells.iter().any(|cell| {
+                cell.fillable()
+                    && cell.x < x1
+                    && cell.x + cell.w > x0
+                    && ((cell.y - y0).abs() < 2.0 || (cell.y + cell.h - y0).abs() < 2.0)
+            })
+        };
+        if !is_dark(&rect.fill) || y1 - y0 > LINE_MAX || !short || of_a_box() {
+            return None;
+        }
+        let caption_end = page
+            .captions
+            .iter()
+            .filter(|text| {
+                let ((left, right), (top, _)) = (text_across(text), ink_extent(text));
+                left < x1 && right > x0 && (-0.5..CAPTION_NEAR).contains(&(top - y1))
+            })
+            .map(|text| ink_extent(text).1)
+            .fold(y1, f64::max);
+        // A box right over the line ends the room.
+        let room = page
+            .cells
+            .iter()
+            .map(|cell| cell.y + cell.h)
+            .filter(|end| (y0 - WRITING_ROOM..=y0).contains(end))
+            .fold(y0 - WRITING_ROOM, f64::max);
+        Some((room, caption_end + 0.5))
+    });
+    let declarations = page.captions.iter().filter_map(|text| {
+        let has = |text: &TextData, words: &str| text.text.to_ascii_lowercase().contains(words);
+        // Not the receiving officer's own, in the stamp's box.
+        let signs =
+            |text: &TextData| has(text, "signator") || has(text, "signature") && !has(text, "ro's");
+        let top = ink_extent(text).0;
+        has(text, "penalties of perjury").then(|| {
+            let end = page
+                .captions
+                .iter()
+                .filter(|text| signs(text))
+                .map(ink_extent)
+                .filter(|(y0, _)| (0.0..SIGNATURES_NEAR).contains(&(y0 - top)))
+                .map(|(_, y1)| y1)
+                .fold(top, f64::max);
+            (top, end)
+        })
+    });
+    lines.chain(declarations).collect()
 }
 
 /// The page's first line across it right under its header, below the
@@ -2847,6 +3553,160 @@ const BOUNDARY_NEAR: f64 = 2.5;
 /// How far under a page's header a frame may start and still be the
 /// header's neighbour, kept at that distance on a new page.
 const HEADER_GAP: f64 = 3.0;
+
+/// An upright rectangle of a page, by its place among the page's rules.
+struct Drawn {
+    index: usize,
+    dark: bool,
+    x: (f64, f64),
+    y: (f64, f64),
+}
+
+impl Drawn {
+    fn width(&self) -> f64 {
+        self.x.1 - self.x.0
+    }
+
+    fn height(&self) -> f64 {
+        self.y.1 - self.y.0
+    }
+}
+
+/// Draws the line that closes the frame at the foot of a cut page, where the
+/// form's own line does not reach from side to side or a shade covers it: as
+/// thick as the frame's sides.
+fn close_foot(rules: &mut Vec<RuleData>) {
+    /// A frame's side, not a column's hairline.
+    const SIDE_MIN: f64 = 0.9;
+    /// A frame this wide or wider closes; so wide is its line at least.
+    const FRAME_MIN: f64 = 200.0;
+    let drawn: Vec<Drawn> = rules
+        .iter()
+        .enumerate()
+        .filter_map(|(index, rule)| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            Some(Drawn {
+                index,
+                dark: is_dark(&rect.fill),
+                x: rect_across(rect),
+                y: rule_extent(rule),
+            })
+        })
+        .collect();
+    let uprights: Vec<&Drawn> = drawn
+        .iter()
+        .filter(|line| line.dark && line.width() <= LINE_MAX && line.height() > 10.0)
+        .collect();
+    let foot = uprights.iter().map(|side| side.y.1).fold(0.0, f64::max);
+    let sides: Vec<&Drawn> = uprights
+        .into_iter()
+        .filter(|side| side.width() >= SIDE_MIN && side.y.1 > foot - 2.0)
+        .collect();
+    let left = sides
+        .iter()
+        .map(|side| side.x.0)
+        .fold(f64::INFINITY, f64::min);
+    let right = sides.iter().map(|side| side.x.1).fold(0.0, f64::max);
+    let weight = sides.iter().map(|side| side.width()).fold(0.0, f64::max);
+    if right - left < FRAME_MIN {
+        return;
+    }
+    let lines: Vec<&Drawn> = drawn
+        .iter()
+        .filter(|line| {
+            line.dark
+                && line.height() <= LINE_MAX
+                && line.width() > FRAME_MIN
+                && line.y.0 <= foot + 0.5
+                && line.y.1 >= foot - 0.5
+        })
+        .collect();
+    let closes = |line: &Drawn| {
+        let (x, y) = (
+            f64::midpoint(line.x.0, line.x.1),
+            f64::midpoint(line.y.0, line.y.1),
+        );
+        let covered = drawn.iter().any(|over| {
+            over.index > line.index
+                && !over.dark
+                && (over.x.0..=over.x.1).contains(&x)
+                && (over.y.0..=over.y.1).contains(&y)
+        });
+        line.height() >= weight - 0.01
+            && line.x.0 <= left + 0.05
+            && line.x.1 >= right - 0.05
+            && !covered
+    };
+    if lines.iter().any(|line| closes(line)) {
+        return;
+    }
+    // Where the form's own line is, if only a piece of it, else under the
+    // sides.
+    let own = lines.first().copied().or_else(|| {
+        drawn.iter().find(|line| {
+            line.dark
+                && line.height() <= LINE_MAX
+                && line.width() > line.height()
+                && line.height() >= weight - 0.01
+                && (line.y.1 - foot).abs() < 0.5
+        })
+    });
+    let (top, height) = own.map_or((foot, weight), |line| (line.y.0, line.height().max(weight)));
+    let pieces: BTreeSet<usize> = drawn
+        .iter()
+        .filter(|line| {
+            line.dark
+                && line.width() > line.height()
+                && line.y.0 >= top - 0.05
+                && line.y.1 <= top + height + 0.05
+                && line.x.0 >= left - 0.05
+                && line.x.1 <= right + 0.05
+        })
+        .map(|line| line.index)
+        .collect();
+    let mut index = 0;
+    rules.retain(|_| {
+        index += 1;
+        !pieces.contains(&(index - 1))
+    });
+    rules.push(RuleData::Rect(RectRule {
+        x: left,
+        y: top,
+        w: right - left,
+        h: height,
+        fill: "#000000".to_string(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        matrix: crate::model::IDENTITY_MATRIX,
+    }));
+}
+
+/// The top of a frame that starts with its line on the cut, where no other
+/// frame crosses the cut.
+fn frame_start(rules: &[RuleData], cut: f64) -> Option<f64> {
+    /// A frame's side, not a column's hairline.
+    const SIDE_MIN: f64 = 0.9;
+    let sides: Vec<((f64, f64), f64)> = rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let (x, y) = (rect_across(rect), rule_extent(rule));
+            let side = is_dark(&rect.fill)
+                && (SIDE_MIN..=LINE_MAX).contains(&(x.1 - x.0))
+                && y.0 < cut - 0.3
+                && y.1 > cut + LINE_MAX;
+            side.then_some((x, y.0))
+        })
+        .collect();
+    let left = sides.iter().map(|(x, _)| x.0).reduce(f64::min)?;
+    let right = sides.iter().map(|(x, _)| x.1).reduce(f64::max)?;
+    let top = sides.iter().map(|(_, y)| *y).reduce(f64::min)?;
+    (right - left >= 200.0 && top > cut - LINE_MAX).then_some(top)
+}
 
 /// The lines closing a frame a cut crosses, for both pages of the cut.
 struct FrameClose {
@@ -3055,126 +3915,35 @@ fn renumber_copies(papers: &mut [SheetPaperData]) {
     }
 }
 
-/// The Rule 6 band kind that takes what a page grows by.
-const TRAILING_SPACE: &str = "trailing_space";
-
-/// A page's Rule 6 layout cut at `cut`: the part that stays, with trailing
-/// space from the cut down, and the part that goes with the cells in
-/// `moved` onto the next page, moved by `dy` under its header (which ends at
-/// `top`), with trailing space down to `height`. A part with no field is
-/// `None`.
-fn split_rule6(
-    layout: Rule6PageLayoutData,
-    moved: &BTreeSet<String>,
-    cut: f64,
-    dy: f64,
-    top: f64,
-    height: f64,
-    suffix: &str,
-) -> (Option<Rule6PageLayoutData>, Option<Rule6PageLayoutData>) {
-    let trailing = |id: String, y0: f64| Rule6LayoutBandData {
-        id,
-        kind: TRAILING_SPACE.to_owned(),
-        y0,
-        y1: height.max(y0 + 1.0),
-        min_height_pt: None,
-    };
-    let mut kept_bands: Vec<Rule6LayoutBandData> = layout
-        .bands
-        .iter()
-        .filter(|band| band.y0 < cut - 0.3 && band.kind != TRAILING_SPACE)
-        .cloned()
-        .map(|mut band| {
-            band.y1 = band.y1.min(cut);
-            band
-        })
-        .collect();
-    kept_bands.push(trailing(format!("grow{suffix}-kept"), cut));
-    let mut carried_bands = vec![Rule6LayoutBandData {
-        id: format!("grow{suffix}-header"),
-        kind: "page_header".to_owned(),
-        y0: 0.0,
-        y1: top,
-        min_height_pt: None,
-    }];
-    carried_bands.extend(
-        layout
-            .bands
-            .iter()
-            .filter(|band| band.y1 > cut + 0.3 && band.kind != TRAILING_SPACE)
-            .map(|band| Rule6LayoutBandData {
-                id: format!("{}{suffix}", band.id),
-                y0: band.y0.max(cut) + dy,
-                y1: band.y1 + dy,
-                ..band.clone()
-            }),
-    );
-    let end = carried_bands.iter().map(|band| band.y1).fold(top, f64::max);
-    carried_bands.push(trailing(format!("grow{suffix}-trailing"), end));
-    // A field goes with its cell, and points at the band it now lies in.
-    let within = |bands: &[Rule6LayoutBandData], y: f64| {
-        bands
-            .iter()
-            .find(|band| band.y0 <= y && y < band.y1)
-            .or(bands.last())
-            .map_or_else(String::new, |band| band.id.clone())
-    };
-    let page = layout.page;
-    let (mut kept_fields, mut carried_fields) = (Vec::new(), Vec::new());
-    for mut field in layout.rule6_fields {
-        if moved.contains(&field.cell_id) {
-            field.insert_after_y += dy;
-            field.band_id = within(&carried_bands, field.insert_after_y);
-            carried_fields.push(field);
-        } else {
-            field.band_id = within(&kept_bands, field.insert_after_y);
-            kept_fields.push(field);
-        }
-    }
-    let part = |bands: Vec<Rule6LayoutBandData>, fields: Vec<Rule6FieldData>| {
-        (!fields.is_empty()).then_some(Rule6PageLayoutData {
-            page,
-            bands,
-            rule6_fields: fields,
-        })
-    };
-    (
-        part(kept_bands, kept_fields),
-        part(carried_bands, carried_fields),
-    )
-}
-
-/// Renumbers every Rule 6 layout after pages were added.
-fn renumber_rule6(papers: &mut [SheetPaperData]) {
-    let mut sequence = 0u32;
-    for page in papers.iter_mut().flat_map(|paper| paper.pages.iter_mut()) {
-        sequence += 1;
-        if let Some(layout) = &mut page.rule6_layout {
-            layout.page = sequence;
-        }
-    }
-}
-
-/// `data` grown by the rows `fields` adds to its tables, or `None` when no
-/// table has added rows.
+/// `data` grown by the rows `fields` adds to its tables and by what its long
+/// texts need, or `None` when it prints as it is.
 pub(crate) fn grow_sheet(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Option<GrownSheet> {
+    crate::fill::lay_out(data, fields).ok()?.0
+}
+
+/// `data` grown by the rows `fields` adds to its tables and with the boxes
+/// `taller` names as tall as it says, cut into the pages it prints on; `None`
+/// when nothing grows.
+pub(crate) fn grow_rows(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    taller: &TallerCells,
+) -> Option<GrownSheet> {
     let tables = tables(data, fields);
-    if tables.is_empty() {
+    if tables.is_empty() && taller.is_empty() {
         return None;
     }
     let keys = keyed_ids(data);
-    // A grown page fills down as far as the sheet's fullest page does.
-    let limit = data
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.pages)
-        .map(content_bottom)
-        .fold(0.0, f64::max);
+    let checks = crate::fill::x_mark_boxes(data);
+    let limit = fill_limit(data);
     let mut grown = data.clone();
-    let mut headings = BTreeSet::new();
+    // Its pages are no longer the form's own, which these name by number.
+    for page in grown.papers.iter_mut().flat_map(|paper| &mut paper.pages) {
+        page.rule6_layout = None;
+    }
     let mut totals = BTreeMap::new();
     let mut page_labels = Vec::new();
     let mut form_pages_before = 0;
@@ -3182,11 +3951,15 @@ pub(crate) fn grow_sheet(
         let mut page_index = 0;
         let mut source_pages = 0;
         while page_index < grown.papers[paper_index].pages.len() {
-            let source = grown.papers[paper_index].pages[page_index].clone();
+            let mut source = grown.papers[paper_index].pages[page_index].clone();
             source_pages += 1;
             let page_number = form_pages_before + source_pages;
             let found = slices(&source, &tables, &keys);
-            if found.is_empty() {
+            let stretched = source
+                .cells
+                .iter()
+                .any(|cell| taller.contains_key(&cell.id));
+            if found.is_empty() && !stretched {
                 page_index += 1;
                 continue;
             }
@@ -3249,8 +4022,6 @@ pub(crate) fn grow_sheet(
                 if let Some(subtotal) = &table.subtotal {
                     totals.insert(subtotal.key.clone(), subtotal.value.clone());
                 }
-                headings.insert(table.heading.clone());
-                headings.extend(table.parts.iter().cloned());
             }
             // The page's band templates describe its rows as they were; only
             // the continuation of tables that did not grow reads them, from
@@ -3261,7 +4032,38 @@ pub(crate) fn grow_sheet(
                 .iter()
                 .map(|slice| slice.grown(tables[slice.table].rows))
                 .sum();
-            let footer = footer_line(&source).map(|line| line + grow);
+            let mut footer = footer_line(&source).map(|line| line + grow);
+            let room = limit - page_header_bottom(&source, limit) - TALL_ROW_ROOM;
+            let page = &mut grown.papers[paper_index].pages[page_index];
+            for (bottom, by) in crate::tall_rows::stretch_rows(page, taller, &checks, room) {
+                let moved = |y: f64| if y >= bottom - 1.0 { y + by } else { y };
+                for table in &mut extents {
+                    table.moved(moved);
+                }
+                footer = footer.map(moved);
+            }
+            // The lettered pages repeat the page's header as it prints, or as
+            // the form has it where a text in it takes too much of a page:
+            // the copies of that text then end in "...".
+            let mut printed = source.clone();
+            let moves = crate::tall_rows::stretch_rows(&mut printed, taller, &checks, room);
+            let header = page_header_bottom(&source, limit);
+            let growth: f64 = moves
+                .iter()
+                .filter(|(bottom, _)| *bottom <= header + 1.0)
+                .map(|(_, by)| by)
+                .sum();
+            if growth <= HEADER_GROWTH_MAX {
+                source = printed;
+                for (bottom, by) in moves {
+                    for table in &mut extents {
+                        for y in [&mut table.heading.0, &mut table.heading.1] {
+                            *y += if *y >= bottom - 1.0 { by } else { 0.0 };
+                        }
+                    }
+                }
+            }
+            let entered = entered_cells(&grown, fields, &keyed_ids(&grown), &keys);
             page_labels.extend(paginate(
                 &mut grown,
                 paper_index,
@@ -3271,18 +4073,17 @@ pub(crate) fn grow_sheet(
                 extents,
                 footer,
                 page_number,
+                &entered,
             ));
             page_index += grown.papers[paper_index].pages.len() - page_count + 1;
         }
         form_pages_before += source_pages;
     }
-    renumber_rule6(&mut grown.papers);
     renumber_copies(&mut grown.papers);
     let mut values = copied_dates(&grown, fields);
     values.extend(totals);
     Some(GrownSheet {
         data: grown,
-        headings,
         fields: values,
         page_labels,
     })

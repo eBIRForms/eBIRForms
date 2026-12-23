@@ -72,9 +72,9 @@ fn rate_parts_split_whole_and_tenths() {
     assert_eq!(parts("05").as_deref(), Some("5|0"));
     assert_eq!(parts("0.00").as_deref(), Some("0|0"));
     assert_eq!(parts("12.50").as_deref(), Some("12|5"));
-    // 12.55 would print as 12.5, a different rate: no parts.
-    assert_eq!(parts("12.55"), None);
-    assert_eq!(parts("5.125"), None);
+    assert_eq!(parts("12.55").as_deref(), Some("12|55"));
+    assert_eq!(parts("5.125").as_deref(), Some("5|125"));
+    assert_eq!(parts("12.05").as_deref(), Some("12|05"));
     assert_eq!(parts(""), None);
     assert_eq!(parts("."), None);
     assert_eq!(parts("1,5"), None);
@@ -103,33 +103,25 @@ fn schedule_1_dates_schedule_6_rows_and_schedule_9_columns_print() {
     assert_eq!(printed_cell(&sheet, "p4c127").0, "4321");
 }
 
-/// A stored rate with a digit other than 0 past the tenths never prints as
-/// a different rate: its boxes stay blank and the extra sheet lists it in
-/// full under the box's name.
+/// A stored rate with more than one decimal prints them all in the box after
+/// the printed point, within the box, and nowhere else.
 #[test]
-fn a_rate_past_the_tenths_leaves_its_boxes_blank_and_is_listed_in_full() {
+fn a_rate_past_the_tenths_prints_whole_after_the_point() {
     let sheet = fill_sheet(
         "1702mx-2018c",
-        &fields(&[("txtPg2Sc2It14B", "12.55"), ("txtPg2Sc2It14C", "25.00")]),
+        &fields(&[("txtPg2Sc2It14B", "12.55"), ("txtPg2Sc2It14C", "5.125")]),
     )
     .unwrap();
-    assert_eq!(printed_cell(&sheet, "p2c146").0, "");
-    assert_eq!(printed_cell(&sheet, "p2c148").0, "");
-    assert_eq!(printed_cell(&sheet, "p2c151").0, "25");
-    let listed: Vec<String> = sheet
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.strips)
-        .flat_map(|strip| &strip.cells)
-        .flat_map(|cell| &cell.runs)
-        .map(|run| run.text.text.clone())
-        .collect();
-    assert!(
-        listed.iter().any(|text| text.contains("12.55")),
-        "the extra sheet lists 12.55 in full: {listed:?}"
-    );
-    assert!(
-        !listed.iter().any(|text| text.contains("25.00")),
-        "a rate that fits is not listed: {listed:?}"
-    );
+    assert_eq!(printed_cell(&sheet, "p2c146").0, "12");
+    assert_eq!(printed_cell(&sheet, "p2c148").0, "55");
+    assert_eq!(slot_chars(&sheet, "p2c151"), [(1, "5".to_string())]);
+    assert_eq!(printed_cell(&sheet, "p2c153").0, "125");
+    for cell in ["p2c148", "p2c153"] {
+        let cell = filled_cell(&sheet, cell).unwrap();
+        let text = &cell.runs[0].text;
+        let width = bir_sheet::arimo_width_pt(&text.text, text.size);
+        assert!(width <= cell.cell.w - 1.0, "{width} pt in {}", cell.cell.w);
+        assert!(text.size >= 7.0, "at {} pt", text.size);
+    }
+    assert!(sheet.papers.iter().all(|paper| paper.strips.is_empty()));
 }

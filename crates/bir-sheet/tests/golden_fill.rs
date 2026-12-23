@@ -466,9 +466,13 @@ fn html_oracle_goldens_are_current() {
                 "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
                 sample.slug, sample.sample
             );
-        } else if native_pages != capture.page_count && !grows_rows(&filled) {
-            // A sample whose rows grow inside the form prints no extra
-            // sheet: its own pages, with the lettered pages its rows fill.
+        } else if native_pages != capture.page_count
+            && native_pages != sheet.papers.iter().map(|p| p.pages.len()).sum::<usize>()
+            && !grows_rows(&filled)
+        {
+            // A sample whose texts are longer than their boxes prints no
+            // extra sheet, only the form's own pages, and one whose rows grow
+            // the lettered pages they fill.
             page_count_failures.push(format!(
                 "{} {}: native {native_pages}, oracle {}",
                 sample.slug, sample.sample, capture.page_count
@@ -628,80 +632,59 @@ const HEADER_ONLY_PAGE_CELLS: &[(&str, &[&str])] = &[
 
 const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
-        "2200M-03132025",
-        "p2c197",
-        "SAND AND...",
-        8.55,
-        "a value on its writing line stays on one line; the full text is in the continuation list",
-    ),
-    (
-        "2200M-03142025",
-        "p2c197",
-        "SAND AND...",
-        8.55,
-        "a value on its writing line stays on one line; the full text is in the continuation list",
-    ),
-    (
-        "2200P-03132025",
-        "p2c99",
-        "BATANGA...",
-        6.98,
-        "text shortened to fit its box prints at the size of its table row",
-    ),
-    (
         "2200P-03132025",
         "p2c100",
         "10,000.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c101",
         "2,500.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c102",
         "12,500.01",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c108",
         "125,000.10",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03132025",
         "p2c244",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c245",
         "0.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c247",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c248",
         "1,000.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
@@ -715,7 +698,7 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c380",
         "BATAAN",
-        8.55,
+        7.98,
         "the one-line values of one table row print at one size",
     ),
     (
@@ -729,70 +712,63 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c405",
         "127,318.60",
-        7.75,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
-    ),
-    (
-        "2200P-03142025",
-        "p2c99",
-        "BATANGA...",
-        6.98,
-        "text shortened to fit its box prints at the size of its table row",
     ),
     (
         "2200P-03142025",
         "p2c100",
         "10,000.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c101",
         "2,500.00",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c102",
         "12,500.01",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c108",
         "125,000.10",
-        6.98,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
         "2200P-03142025",
         "p2c244",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c245",
         "0.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c247",
         "100.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c248",
         "1,000.00",
-        8.55,
+        6.84,
         "the one-line values of one table row print at one size",
     ),
     (
@@ -806,14 +782,14 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03142025",
         "p2c380",
         "BATAAN",
-        8.55,
+        7.98,
         "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c405",
         "126,100.10",
-        7.75,
+        6.84,
         "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
     (
@@ -1032,81 +1008,75 @@ fn with_printed_prefixes_dropped(
     expected
 }
 
-/// Cells that print at the size of their table row. The one-line values of
-/// a row share the smallest size that a text or an amount of the row needs,
-/// so these cells print the oracle's text at that size, not the oracle's:
-/// (sample, row size pt, cells).
-const ROW_SIZE_CELLS: &[(&str, f64, &[&str])] = &[
-    ("1701MS-122025", 8.55, &["p1c85", "p1c90", "p1c92"]),
-    ("1701MS-122025-special", 8.55, &["p1c85"]),
-    (
-        "1706-03152025_T123456",
-        8.55,
-        &[
-            "p2c40", "p2c42", "p2c43", "p2c44", "p2c45", "p2c47", "p2c50", "p2c51", "p2c52",
-        ],
-    ),
-    (
-        "2200M-03132025",
-        8.55,
-        &["p2c101", "p2c106", "p2c107", "p2c200"],
-    ),
-    (
-        "2200M-03142025",
-        8.55,
-        &["p2c101", "p2c106", "p2c107", "p2c200"],
-    ),
-    (
-        "2200P-03132025",
-        8.55,
-        &[
-            "p2c377", "p2c379", "p2c382", "p2c389", "p2c391", "p2c393", "p2c394", "p2c395",
-            "p2c403",
-        ],
-    ),
-    (
-        "2200P-03142025",
-        8.55,
-        &["p2c377", "p2c379", "p2c382", "p2c389"],
-    ),
-    (
-        "2200S-06292025",
-        8.8,
-        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
-    ),
-    (
-        "2200S-06302025",
-        8.8,
-        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
-    ),
-];
+/// The least a text goes down in size to stay on one line, of its own size.
+const ONE_LINE_SHRINK: f64 = 0.88;
 
-/// The oracle cells with each cell of this sample that follows its row put
-/// in at the row's size, where native prints the oracle's text at that size.
-fn with_row_sizes(
-    sample: &str,
+/// The cells `with_shared_sizes` let print smaller, by the reason.
+#[derive(Default, Debug)]
+struct SharedSizes {
+    one_line: usize,
+    same_row: usize,
+    same_column: usize,
+}
+
+/// The oracle cells with the size native prints where it prints the oracle's
+/// text smaller: to keep the text on its one line, or at the one size that the
+/// values of its row or its column share. Another value of that same row or
+/// column then has the size too; one elsewhere on the page is no reason.
+fn with_shared_sizes(
+    data: &bir_sheet::SheetData,
     mut expected: BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
-    matched: &mut BTreeSet<(&'static str, &'static str)>,
+    counts: &mut SharedSizes,
 ) -> BTreeMap<String, GoldenCell> {
-    for (name, size, cells) in ROW_SIZE_CELLS.iter().filter(|(name, ..)| *name == sample) {
-        for cell in *cells {
-            let (Some(oracle), Some(native)) = (expected.get(*cell), actual.get(*cell)) else {
-                continue;
-            };
-            if native.text == oracle.text
-                && native.font_size_pt == Some(*size)
-                && oracle.font_size_pt != Some(*size)
-                && native.slots.is_none()
-                && oracle.slots.is_none()
-            {
-                matched.insert((*name, *cell));
-                expected.insert((*cell).to_string(), native.clone());
-            }
+    let mut places = BTreeMap::new();
+    let pages = data.papers.iter().flat_map(|paper| &paper.pages);
+    for (page, cells) in pages.map(|page| &page.cells).enumerate() {
+        for cell in cells {
+            places.insert(cell.id.as_str(), (page, cell.x, cell.y, cell.w, cell.h));
         }
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
+    for (id, native) in actual {
+        let Some(oracle) = expected.get_mut(id) else {
+            continue;
+        };
+        let (Some(size), Some(was)) = (native.font_size_pt, oracle.font_size_pt) else {
+            continue;
+        };
+        let plain = native.slots.is_none() && oracle.slots.is_none();
+        if !plain || native.text != oracle.text || size >= was {
+            continue;
+        }
+        let own = places.get(id.as_str());
+        let shared = |same: &dyn Fn(&Place, &Place) -> bool| {
+            actual.iter().any(|(other, cell)| {
+                other != id
+                    && cell.slots.is_none()
+                    && cell
+                        .font_size_pt
+                        .is_some_and(|its| (its - size).abs() < 0.006)
+                    && own
+                        .zip(places.get(other.as_str()))
+                        .is_some_and(|(own, other)| own.0 == other.0 && same(own, other))
+            })
+        };
+        if size >= was * ONE_LINE_SHRINK - 0.006 {
+            counts.one_line += 1;
+        } else if shared(&|a, b| near(a.2, b.2) && near(a.4, b.4)) {
+            counts.same_row += 1;
+        } else if shared(&|a, b| near(a.1, b.1) && near(a.3, b.3)) {
+            counts.same_column += 1;
+        } else {
+            continue;
+        }
+        oracle.font_size_pt = native.font_size_pt;
     }
     expected
 }
+
+/// The page of a cell and its left edge, top, width and height.
+type Place = (usize, f64, f64, f64, f64);
 
 /// Cells where the taxpayer types a peso amount as a plain number and native
 /// prints it like the amounts beside it: grouped in thousands, with two
@@ -1188,7 +1158,7 @@ fn typed_amount_print(typed: &str, centavos: bool) -> Option<String> {
 }
 
 /// The oracle cells with each typed amount of this sample as native prints
-/// it, where native prints exactly that amount at the oracle's size.
+/// it, where native prints exactly that amount. Its size is compared apart.
 fn with_typed_amounts(
     sample: &str,
     mut expected: BTreeMap<String, GoldenCell>,
@@ -1215,12 +1185,13 @@ fn with_typed_amounts(
                 };
                 if print != oracle.text
                     && native.text == print
-                    && native.font_size_pt == oracle.font_size_pt
                     && native.slots.is_none()
                     && oracle.slots.is_none()
                 {
                     matched.insert((*name, *cell));
-                    expected.insert(id, native.clone());
+                    if let Some(oracle) = expected.get_mut(&id) {
+                        oracle.text = print;
+                    }
                 }
             }
         }
@@ -1272,6 +1243,40 @@ const ROW_SIBLING_TEXT_CELLS: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+fn without_spaces(text: &str) -> String {
+    text.chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect::<String>()
+        .to_uppercase()
+}
+
+/// Puts in each text that the oracle shortens ("...") or breaks into other
+/// lines and native prints whole on the lines it takes, after checking that
+/// native prints a whole value of the return there. Returns how many there are.
+fn with_long_texts(
+    expected: &mut BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    fields: &BTreeMap<String, String>,
+) -> usize {
+    let values: BTreeSet<String> = fields.values().map(|value| without_spaces(value)).collect();
+    let mut found = 0;
+    for (id, native) in actual {
+        let Some(oracle) = expected.get_mut(id) else {
+            continue;
+        };
+        let (print, was) = (without_spaces(&native.text), without_spaces(&oracle.text));
+        let whole = match was.strip_suffix("...") {
+            Some(start) => print.starts_with(start) && values.contains(&print),
+            None => native.text != oracle.text && print == was,
+        };
+        if whole && native != oracle {
+            oracle.clone_from(native);
+            found += 1;
+        }
+    }
+    found
+}
 
 /// The figures of an amount, whatever its spacing and grouping.
 fn figures(text: &str) -> String {
@@ -1325,7 +1330,11 @@ fn with_native_departures(
             .get(*cell)
             .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
         assert_eq!(native.text, *text, "{sample} {cell}: {why}");
-        assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
+        let native_size = native.font_size_pt.unwrap_or_default();
+        assert!(
+            (native_size - size).abs() < 0.006,
+            "{sample} {cell}: {native_size} pt, not {size} ({why})"
+        );
         assert!(
             native.slots.is_none(),
             "{sample} {cell}: native departure must not be a comb cell ({why})"
@@ -1552,10 +1561,11 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut errors = Vec::new();
     let mut matched_departures = BTreeSet::new();
     let mut matched_typed_amounts = BTreeSet::new();
-    let mut matched_row_sizes = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
     let mut matched_unprinted = BTreeSet::new();
     let mut unnamed_unprinted = BTreeSet::new();
+    let mut long_texts = 0usize;
+    let mut shared_sizes = SharedSizes::default();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1598,10 +1608,13 @@ fn sheet_fill_matches_html_oracle_goldens() {
         // sheet: such a sample compares the form's own cells, leaving out
         // the oracle's extra sheet and native's added rows and the header
         // copies of the lettered pages they fill.
+        // A text too long for its box prints whole in it, where the oracle
+        // shortens it and lists it on the extra sheet.
         let grown = actual.keys().any(|id| id.contains('+'));
+        oracle_cells
+            .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
+        long_texts += with_long_texts(&mut oracle_cells, &actual, &sample.fields);
         if grown {
-            oracle_cells
-                .retain(|id, _| !id.starts_with("cont_") && !id.starts_with("page-continuation"));
             actual.retain(|id, _| !id.contains('+') && !id.contains('@'));
         }
         for (slug, cells) in HEADER_ONLY_PAGE_CELLS {
@@ -1624,12 +1637,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &actual,
             &mut matched_typed_amounts,
         );
-        let expected_cells = with_row_sizes(
-            &sample.sample,
-            expected_cells,
-            &actual,
-            &mut matched_row_sizes,
-        );
+        let expected_cells = with_shared_sizes(&data, expected_cells, &actual, &mut shared_sizes);
         let expected_cells = with_row_siblings_as_text(
             &sample.sample,
             expected_cells,
@@ -1681,7 +1689,9 @@ fn sheet_fill_matches_html_oracle_goldens() {
         }
     }
     let forms_passing = all_forms.len().saturating_sub(failed_forms.len());
-    eprintln!("forms passing: {forms_passing}/44");
+    eprintln!("forms passing: {forms_passing}/44, {long_texts} long texts whole");
+    eprintln!("smaller than the oracle: {shared_sizes:?}");
+    assert!(long_texts > 0, "no sample prints a long text");
     assert!(
         errors.is_empty(),
         "{} fills failed: {}",
@@ -1740,16 +1750,6 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_typed_amounts.is_empty(),
         "stale TYPED_AMOUNT_CELLS entries matched no cell: {unmatched_typed_amounts:?}"
-    );
-    let unmatched_row_sizes: Vec<_> = ROW_SIZE_CELLS
-        .iter()
-        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
-        .filter(|entry| !matched_row_sizes.contains(entry))
-        .map(|(sample, cell)| format!("{sample} {cell}"))
-        .collect();
-    assert!(
-        unmatched_row_sizes.is_empty(),
-        "stale ROW_SIZE_CELLS entries matched no cell: {unmatched_row_sizes:?}"
     );
     let unmatched_row_siblings: Vec<_> = ROW_SIBLING_TEXT_CELLS
         .iter()

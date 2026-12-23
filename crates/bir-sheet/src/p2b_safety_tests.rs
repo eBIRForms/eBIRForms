@@ -356,7 +356,12 @@ fn continuation_exact_failures(
             } else {
                 oracle_text.clone()
             };
-            if *native_text != oracle_print {
+            // Where the HTML sheet cuts a text short, the native one may hold
+            // it whole.
+            let whole = oracle_print.strip_suffix("...").is_some_and(|start| {
+                native_text.starts_with(start) && !native_text.ends_with("...")
+            });
+            if *native_text != oracle_print && !whole {
                 mismatch.push(format!(
                     "text native {native_text:?}, oracle {oracle_text:?}"
                 ));

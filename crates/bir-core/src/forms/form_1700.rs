@@ -287,23 +287,6 @@ fn check_digit_ok(tin: &str) -> bool {
         || crate::validation::official_tin_check_code(&format!("{a}{b}{c}")) == 0
 }
 
-/// `text` over two print combs: the first `width` characters, cut back to
-/// the last word break, then the rest.
-fn split_print_line(text: &str, width: usize) -> (String, String) {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= width {
-        return (text.to_string(), String::new());
-    }
-    let cut = chars[..=width]
-        .iter()
-        .rposition(|ch| *ch == ' ')
-        .filter(|at| *at > 0)
-        .unwrap_or(width);
-    let first: String = chars[..cut].iter().collect();
-    let rest: String = chars[cut..].iter().collect();
-    (first.trim_end().to_string(), rest.trim_start().to_string())
-}
-
 /// `computeTaxDue`: the table for the taxable year, `toFixed(2)` then the
 /// `toFixed(0)` the caller applies.
 pub fn form_1700_graduated_tax(year: u16, income: f64) -> f64 {
@@ -1136,7 +1119,7 @@ impl Form1700Draft {
         }
 
         let address = self.registered_address.trim().to_uppercase();
-        let (line1, line2) = split_print_line(&address, 40);
+        let (line1, line2) = super::print_map::split_print_line(&address, 40);
         derived.insert("address_line1".to_string(), line1);
         derived.insert("address_line2".to_string(), line2);
         let mut parts = self.birth_date.trim().split('/');
