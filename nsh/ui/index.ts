@@ -1,6 +1,7 @@
 // The UI kit: every control the screens use, each nsh/base part wrapped once and styled from theme tokens.
 // Screens import from here ("../../ui"), never from nsh/base. The gallery of every part: screens/base/KitPage.tsx.
 export { AppButton, type AppButtonProps, type ButtonVariant, IconButton, type IconButtonProps, NavRow, type NavRowProps } from "./buttons";
+export { CardStrip, type CardStripProps } from "./cardStrip";
 export {
   Checkbox, CheckboxLabel, CheckRow, type CheckboxProps, ComboField, type ComboFieldProps, Dropdown, type DropdownOption, type DropdownProps,
   MultiCombo, type MultiComboOption, type MultiComboProps, RadioGroup, type RadioGroupProps, type RadioOption, Segmented,
@@ -28,8 +29,9 @@ export {
   applyMask, DATE_ERROR, digitsOnly, formatIso, formatLongDate, formatMDY, formatMoney, formatTin, formatTinDigits, moneyPlain,
   parseTypedDate, shownDate, type Ymd,
 } from "./mask";
-export { Avatar, type AvatarSize, Banner, Chip, ContextPill, type ContextPillProps, StatusChip, StepCircle } from "./status";
+export { Avatar, type AvatarSize, Banner, Chip, ContextPill, type ContextPillProps, CountPill, StatusChip, StepCircle } from "./status";
 export {
-  Code, GroupLabel, Hairline, Icon, type IconProps, Kbd, Line, MetaLine, PageTitle, SectionTitle, Spinner, Text, type TextProps,
+  Code, GroupLabel, Hairline, Heading, Icon, type IconProps, Kbd, Line, MetaLine, PageTitle, SectionTitle, Spinner, Text, type TextProps,
   type TypeRole,
 } from "./text";
+export { TintCard, type TintCardProps, TINT_CARD_HEIGHT } from "./tintCard";

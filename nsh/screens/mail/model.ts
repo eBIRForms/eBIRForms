@@ -155,6 +155,11 @@ function branchName(code: string, taxpayer: Taxpayer | undefined, label: string 
   return label?.trim() || `Branch ${code}`;
 }
 
+/** True when this account may read the mail of a TIN's branch: the BIR's letters for its returns come here, whoever filed them. */
+export function readsMailOf(state: MailState, root: string, code: string): boolean {
+  return state.boxes.some((b) => rootOf(b.tin) === root && b.branches.some((x) => x.code === code));
+}
+
 /** The TINs that wait for their box: the account's own rows that are not verified. A shared TIN, a test TIN and one another account holds are none. */
 function lockOf(rows: TinStatusRow[]): BoxLock | null {
   if (rows.some((r) => r.shared || r.test_only || r.owned_elsewhere || r.share !== "none")) return null;
@@ -459,9 +464,10 @@ export function letterWords(letter: MailLetter): LetterWords {
   };
 }
 
-/** Who a letter says it is from. The sender of a test letter is never shown. */
+/** Who a letter says it is from. A test letter's own sender is never shown: Buwiz makes the ones with a form, the person sends the others. */
 export function fromOf(letter: MailLetter, text: MailLetterText): string {
-  return letter.test ? "Your own address" : (text.from ?? "");
+  if (letter.test) return letter.form === null ? "Your own address" : "Buwiz";
+  return text.from ?? "";
 }
 
 /** The return on this device each letter confirmed, by the letter's id. */

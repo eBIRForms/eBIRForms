@@ -811,10 +811,16 @@ export function toast(message: string, icon?: string, action?: { label: string; 
 
 // ---------------------------------------------------------------- navigation
 
-/** The view the frame shows: a view that needs a taxpayer is Home while none exists. */
+/** Mail is there only while the account's server has it switched on, and never in a session of one taxpayer (the mail is the account's). */
+const mailOn = (): boolean => store.mailState().on;
+
+/** A view that cannot show now, so that Home does: one that needs a taxpayer while none exists, Mail while it is switched off. */
+const standsBack = (v: ViewName): boolean => (ROUTES[v].needsTaxpayer && isFresh()) || (v === "mail" && !mailOn());
+
+/** The view the frame shows: Home in the place of one that stands back. */
 const view = computed<ViewName>(() => {
   const v = route().view;
-  return ROUTES[v].needsTaxpayer && isFresh() ? "home" : v;
+  return standsBack(v) ? "home" : v;
 });
 
 function sameParams(a: ViewParams, b: ViewParams): boolean {
@@ -1025,7 +1031,7 @@ function navigate(name: ViewName | "cron_tasks", params: ViewParams, from: Selec
       target = name;
     }
     const meta = ROUTES[target];
-    if ((meta.needsTaxpayer && isFresh()) || (meta.dev && !devRouteAllowed(target))) {
+    if (standsBack(target) || (meta.dev && !devRouteAllowed(target))) {
       target = "home";
       params = {};
     }
@@ -1047,7 +1053,7 @@ export function replace(name: ViewName, params: ViewParams = {}): void {
   if (cloudLocked()) return;
   leave(() => {
     const meta = ROUTES[name];
-    if ((meta.needsTaxpayer && isFresh()) || (meta.dev && !devRouteAllowed(name))) return;
+    if (standsBack(name) || (meta.dev && !devRouteAllowed(name))) return;
     route.set({ view: name, params, seq: ++seq });
     closeTransient();
   });
@@ -2320,6 +2326,10 @@ export const app = {
   route: readOnly(route),
   /** The view that shows. */
   view,
+  /** Mail is switched on for this account: its row, its tab and its page are there. */
+  mailOn,
+  /** How many of its letters nobody here has read. */
+  mailNew: (): number => store.mailState().new_count,
   params: (): ViewParams => route().params,
   canBack: () => lastAlive(history()) >= 0,
   /** The page Back would show (a header names it, a sub-page asks whether its parent is there); null when there is none. */

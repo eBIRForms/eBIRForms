@@ -3,7 +3,7 @@ import { expect, test } from "nsh/test";
 import type { MailLetter, MailPeriod, MailState, MailWaiting, Taxpayer, TinStatusRow } from "../../bir";
 import {
   badge, boxCount, boxesOf, clip, clockTime, confirms, dayGroups, dayHeading, firstToOpen, fromOf, fullTime, letterWords, nearTime, newByBox, newFirst,
-  nextAfter, noBoxLine, periodLong, periodShort, phoneLine, rowLabel, rowsOf, sentDay, shortDay, shownRows, waitingOf, waitingWords, whoOf, wideLines,
+  nextAfter, noBoxLine, periodLong, periodShort, phoneLine, readsMailOf, rowLabel, rowsOf, sentDay, shortDay, shownRows, waitingOf, waitingWords, whoOf, wideLines,
 } from "./model";
 
 /** A moment by the clock in Manila. */
@@ -104,6 +104,11 @@ test("a TIN without a box: a lock while it is not verified, nothing for a shared
   expect(noBoxLine([])).toBe("It opens when a TIN is verified.");
 });
 
+test("whose mail this account reads: its own TINs' and the lent ones', by branch", () => {
+  expect([readsMailOf(STATE, "000123453", "00003"), readsMailOf(STATE, "000222111", "00000")]).toEqual([true, true]);
+  expect([readsMailOf(STATE, "000222111", "00001"), readsMailOf(STATE, "000333001", "00000")]).toEqual([false, false]);
+});
+
 test("the cards: new letters first, then the others, a TIN without a box last", () => {
   const boxes = boxesOf(STATE, [], [tinRow("000333001")]);
   expect(newFirst(boxes, new Map())).toEqual(["000123453", "000222111", "000333001"]);
@@ -146,7 +151,8 @@ test("a test letter is marked everywhere and never shows who sent it", () => {
   expect(wideLines(row, null).small).toBe("1601C Nov 2026 · test letter");
   expect(phoneLine(row, false)).toBe("Head office · test letter");
   const text = { from: "someone@example.com", to: "000123453@buwiz.com", date: null, subject: null, text: "" };
-  expect(fromOf(named, text)).toBe("Your own address");
+  expect(fromOf(named, text)).toBe("Buwiz");
+  expect(fromOf(bare, text)).toBe("Your own address");
   expect(fromOf(letter(), { ...text, from: "ebirforms-noreply@bir.gov.ph" })).toBe("ebirforms-noreply@bir.gov.ph");
 });
 
