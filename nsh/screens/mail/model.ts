@@ -321,7 +321,7 @@ export function waitingOf(list: readonly MailWaiting[], boxes: readonly Box[]): 
         period: w.amended ? (period + AMENDED).replace(/^ · /, "") : period,
         ...owner,
         sent: w.sent_at,
-        find: findable(owner.name, tin, owner.branchName, w.form, periodShort(w.period), periodLong(w.period)),
+        find: findable(owner.name, tin, owner.branchName, w.form, w.form_name, periodShort(w.period), periodLong(w.period)),
         findOwner: findable(owner.name, tin),
       };
     })

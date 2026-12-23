@@ -207,11 +207,12 @@ test("the bell: every new letter, but not the one a return on this device tells 
 
 test("a return without a letter: the last sent first, in the letters' words", () => {
   const boxes = boxesOf(STATE, [], []);
-  const wait = (more: Partial<MailWaiting>): MailWaiting => ({ tin: "000-123-453-00000", form: "1601C", period: NOV, amended: false, sent_at: ph(2026, 12, 10), return_key: null, ...more });
-  const rows = waitingOf([wait({}), wait({ tin: "000-123-453-00003", form: "2551Q", period: period("quarter", 2026, { quarter: 3 }), amended: true, sent_at: ph(2026, 12, 11) })], boxes);
+  const wait = (more: Partial<MailWaiting>): MailWaiting => ({ tin: "000-123-453-00000", form: "1601C", form_name: "Monthly return", period: NOV, amended: false, sent_at: ph(2026, 12, 10), return_key: null, ...more });
+  const rows = waitingOf([wait({}), wait({ tin: "000-123-453-00003", form: "2551Q", form_name: "Quarterly percentage tax return", period: period("quarter", 2026, { quarter: 3 }), amended: true, sent_at: ph(2026, 12, 11) })], boxes);
   expect(rows.map((r) => [r.form, r.period, whoOf(r)])).toEqual([["2551Q", "Q3 2026 · amended", "Santos Bakery · Santos Bakery Cebu"], ["1601C", "Nov 2026", "Santos Bakery"]]);
   expect([waitingWords(1), waitingWords(3)]).toEqual(["1 return has no letter yet", "3 returns have no letter yet"]);
   expect(new Set(rows.map((r) => r.key)).size).toBe(2);
+  expect(shownRows(rows, { root: null, branch: null, query: "percentage" }).map((r) => r.form)).toEqual(["2551Q"]);
 });
 
 test("a long name is cut for a place that holds one line", () => {
