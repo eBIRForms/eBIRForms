@@ -996,7 +996,7 @@ impl Session {
         agent::compute(kind, &mut draft)?;
         let mut map = agent::field_map(kind, &draft)?;
         added_rows::values(kind, &draft, &mut map);
-        let not_shown = not_shown(def, &fields, &filled, &chosen, &map);
+        let not_shown = not_shown(kind, &fields, &filled, &chosen, &map);
         let mut edits = Map::new();
         // A fill that removes what the filer typed is the filer's to approve:
         // the window asks (its own fill of the same edits finds the same
@@ -1376,7 +1376,7 @@ impl Session {
                 (!agent::carry::is_blank_value(&value)).then(|| (entry.key.clone(), json!(value)))
             })
             .collect();
-        let discarded = discarded(def, &fields, &applied, &chosen, &map);
+        let discarded = discarded(kind, &fields, &applied, &chosen, &map);
         // The answer names the boxes the call named.
         let (applied, discarded) = (
             joined.applied(&asked, &applied),
@@ -3067,16 +3067,27 @@ fn note_choice(
     }
 }
 
+/// True for a box that holds an amount: one bound to a money field, and
+/// 2000's Schedule 1 tax due, which has its own writer and no binding.
+fn holds_amount(kind: AgentFormKind, key: &str) -> bool {
+    let bound = kind.definition().bindings.get(key);
+    matches!(
+        bound.map(|bound| &bound.binding),
+        Some(Binding::Amount { .. })
+    ) || agent::draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some()
+}
+
 /// The filled boxes the return does not show as filled. `chosen` holds the
 /// option each filled radio item selected ([`note_choice`]): an item whose
 /// selection the computation replaced is not shown.
 fn not_shown(
-    def: &agent::AgentFormDef,
+    kind: AgentFormKind,
     fields: &Map<String, Value>,
     filled: &[String],
     chosen: &BTreeMap<String, String>,
     map: &BTreeMap<String, String>,
 ) -> Vec<String> {
+    let def = kind.definition();
     let text = |value: &Value| match value {
         Value::String(text) => text.trim().to_string(),
         other => other.to_string(),
@@ -3095,13 +3106,13 @@ fn not_shown(
             if def.box_def(key).is_some_and(|entry| entry.radio_group) {
                 return shown.is_empty() || chosen.get(*key).is_some_and(|option| *option != shown);
             }
+            if holds_amount(kind, key) {
+                return match (agent::parse_amount(&wanted), agent::parse_amount(&shown)) {
+                    (Some(wanted), Some(shown)) => (wanted - shown).abs() >= 0.5,
+                    _ => !wanted.is_empty(),
+                };
+            }
             match def.bindings.get(*key).map(|bound| &bound.binding) {
-                Some(Binding::Amount { .. }) => {
-                    match (agent::parse_amount(&wanted), agent::parse_amount(&shown)) {
-                        (Some(wanted), Some(shown)) => (wanted - shown).abs() >= 0.5,
-                        _ => !wanted.is_empty(),
-                    }
-                }
                 Some(Binding::Whole { .. }) => {
                     wanted.parse::<i64>().ok() != shown.trim().parse::<i64>().ok()
                 }
@@ -3109,7 +3120,7 @@ fn not_shown(
                     !shown.to_uppercase().contains(&wanted.to_uppercase())
                 }
                 Some(Binding::Text { .. }) => shown.is_empty(),
-                Some(Binding::Choice { .. }) | None => {
+                Some(Binding::Amount { .. } | Binding::Choice { .. }) | None => {
                     !wanted.eq_ignore_ascii_case(&shown) && shown != "true"
                 }
             }
@@ -3122,13 +3133,13 @@ fn not_shown(
 /// answers switch off, or a value the computation replaced. A blank input,
 /// and a zero for an amount or a count, ask for nothing and are never listed.
 fn discarded(
-    def: &agent::AgentFormDef,
+    kind: AgentFormKind,
     fields: &Map<String, Value>,
     applied: &[String],
     chosen: &BTreeMap<String, String>,
     map: &BTreeMap<String, String>,
 ) -> Vec<String> {
-    not_shown(def, fields, applied, chosen, map)
+    not_shown(kind, fields, applied, chosen, map)
         .into_iter()
         .filter(|key| {
             let wanted = match fields.get(key) {
@@ -3139,10 +3150,15 @@ fn discarded(
             if wanted.is_empty() {
                 return false;
             }
-            match def.bindings.get(key).map(|bound| &bound.binding) {
-                Some(Binding::Amount { .. }) => {
-                    agent::parse_amount(&wanted).is_none_or(|amount| amount.abs() >= 0.005)
-                }
+            if holds_amount(kind, key) {
+                return agent::parse_amount(&wanted).is_none_or(|amount| amount.abs() >= 0.005);
+            }
+            match kind
+                .definition()
+                .bindings
+                .get(key)
+                .map(|bound| &bound.binding)
+            {
                 Some(Binding::Whole { .. }) => wanted.parse::<i64>().ok() != Some(0),
                 _ => true,
             }

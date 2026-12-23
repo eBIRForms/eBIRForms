@@ -5796,7 +5796,11 @@ pub(crate) fn fill_standing(
     let joined = added_rows::joined(kind, draft, fields);
     let mut refused = joined.refused.clone();
     added_rows::before_writes(kind, draft, joined.fields.keys());
-    for (key, value) in &joined.fields {
+    // The order of the message's boxes means nothing: a box typed for its row
+    // comes after what the row is made of, as in the assistant's own fill.
+    let mut ordered: Vec<_> = joined.fields.iter().collect();
+    ordered.sort_by_key(|(key, _)| bir_core::forms::agent::written_last(kind, key));
+    for (key, value) in ordered {
         if let Err(why) = bir_core::forms::agent::fill(kind, draft, key, value, None) {
             refused.insert(key.clone(), why.into());
         }

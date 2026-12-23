@@ -69,6 +69,7 @@ use bir_core::forms::agent::draft_locks::dst_pt_vat::{
 use bir_core::forms::agent::{self, AgentFormKind};
 use bir_core::forms::form_2000::Form2000Draft;
 use bir_core::forms::form_2553::{FORM_2553_ATC_OPTIONS, Form2553AtcOption, Form2553Draft};
+use bir_core::official_xml::official_amount;
 use serde_json::{Map, Value, json};
 
 /// The number of days of 2000's DS106 (the official popup's box).
@@ -351,14 +352,16 @@ pub(super) fn tips(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
         .map(|(row, entry)| (format!("frm2000:sched1:txtTaxDue{row}"), entry))
         .filter(|(key, _)| dst_tax_due_row(kind, key).is_some())
         .map(|(key, entry)| {
-            let tip = if entry.typed_tax_due.is_some() {
-                TYPED_OVER
-            } else {
-                match entry.atc_code.as_str() {
-                    "DS103" => DS103_TIP,
-                    "DS124" => DS124_TIP,
-                    _ => TYPE_OVER,
-                }
+            let tip = match (&entry.typed_tax_due, entry.atc_code.as_str()) {
+                // The page draws a zero as an empty box: nothing to clear.
+                (Some(typed), _) if typed.amount == 0.0 => format!(
+                    "You typed 0. To use the form's own tax again, type {}.",
+                    official_amount(form.computed_tax_due(entry).unwrap_or_default())
+                ),
+                (Some(_), _) => TYPED_OVER.to_string(),
+                (None, "DS103") => DS103_TIP.to_string(),
+                (None, "DS124") => DS124_TIP.to_string(),
+                (None, _) => TYPE_OVER.to_string(),
             };
             (key, json!(tip))
         })

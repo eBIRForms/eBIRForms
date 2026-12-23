@@ -787,12 +787,13 @@ impl Form2000Draft {
             .unwrap_or_default()
     }
 
-    /// `computeSched1TaxDue` for one row; `None` for DS010 (filer-entered).
+    /// `computeSched1TaxDue` for one row, whatever the filer typed over it;
+    /// `None` for DS010 (filer-entered).
     /// DS103 and DS124 are the official page's own multiplications, 75% and
     /// 15% of the base. The guide printed with the form names no rate of its
     /// own for them ("Same tax rate on similar instrument", "Same rate as
     /// original instrument"), so the filer may type over both.
-    fn computed_tax_due(&self, row: &Form2000AtcRow) -> Option<f64> {
+    pub fn computed_tax_due(&self, row: &Form2000AtcRow) -> Option<f64> {
         let base = row.tax_base;
         let fixed = |value: f64| Some(fixed_cents(value));
         match (row.atc_code.as_str(), row.description.as_str()) {

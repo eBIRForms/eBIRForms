@@ -5894,25 +5894,29 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     // Probe first: a custom row editor owns the visible slot -> backing row mapping, and a
     // static binding can describe the paper slot rather than that mapping. Binding paths are
     // the fallback for a row whose visible cells are already blank but whose hidden values exist.
+    // Where rows stay as typed the binding is the row, and a probe cannot tell: emptying the last
+    // row takes the blank rows above it along.
+    let bound = || {
+        row_keys
+            .iter()
+            .find_map(|key| row_location_from_binding(kind, key))
+    };
     let mut location = None;
-    let mut probe = base.clone();
-    let unlocked = BTreeSet::new();
-    for key in &row_keys {
-        let before_step = probe.clone();
-        let mut single = Map::new();
-        single.insert(key.clone(), Value::String(String::new()));
-        let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
-        if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
-            location = Some(found);
-            break;
+    if !row_moves::rows_stay(kind.form_code()) {
+        let mut probe = base.clone();
+        let unlocked = BTreeSet::new();
+        for key in &row_keys {
+            let before_step = probe.clone();
+            let mut single = Map::new();
+            single.insert(key.clone(), Value::String(String::new()));
+            let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
+            if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
+                location = Some(found);
+                break;
+            }
         }
     }
-    if location.is_none() {
-        location = row_keys
-            .iter()
-            .find_map(|key| row_location_from_binding(kind, key));
-    }
-    let Some((path, index)) = location else {
+    let Some((path, index)) = location.or_else(bound) else {
         // A row can be only tentative input: the page opened its drawer and the host refused
         // every cell, so no backing object exists to remove. Clearing those visible cells is
         // safe here because there is no row below them that could be shifted under the writes.
