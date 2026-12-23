@@ -13244,6 +13244,58 @@ mod tests {
         assert_eq!(cleared["draft"]["atc_rows"], json!([]));
     }
 
+    /// 1600WP Part II: a row starts with its ATC, so an amount typed before it
+    /// is refused and leaves nothing behind. A row stored with an amount and no
+    /// ATC takes the ATC the filer chooses and keeps the amount, and Delete row
+    /// takes it away.
+    #[test]
+    fn rows_1600wp_an_amount_waits_for_its_atc() {
+        setup();
+        let [atc, base, withheld] = [
+            "frm1600WP:txtAtcCode1",
+            "frm1600WP:txtTaxBase1",
+            "frm1600WP:txtTaxbeWithHeld1",
+        ];
+        let answers = json!({
+            "frm1600WP:AnyTaxHeld_1": "true",
+            "frm1600WP:CategoryAgent": "G",
+        });
+        let answered = fill("1600WP", &open("1600WP", 7)["draft"], answers);
+        assert_eq!(answered["rejected"], json!({}));
+        let early = fill("1600WP", &answered["draft"], json!({ base: "10000" }));
+        assert_eq!(
+            early["rejected"],
+            json!({ base: "Choose this row's ATC first." })
+        );
+        assert_eq!(early["draft"]["atc_rows"], json!([]));
+
+        let chosen = fill("1600WP", &early["draft"], json!({ atc: "WB191" }));
+        let typed = fill("1600WP", &chosen["draft"], json!({ base: "10000" }));
+        assert_eq!(typed["rejected"], json!({}));
+        assert_eq!(amount(&typed["values"], withheld), 400.0);
+
+        let mut stored = typed["draft"].clone();
+        stored["atc_rows"][0]["atc_code"] = json!("");
+        let deleted = remove_row("1600WP", &stored, &[atc, base]);
+        assert_eq!(deleted["draft"]["atc_rows"], json!([]));
+        let named = fill("1600WP", &stored, json!({ atc: "WB191" }));
+        assert_eq!(named["rejected"], json!({}));
+        assert_eq!(named["draft"]["atc_rows"].as_array().unwrap().len(), 1);
+        assert_eq!(named["values"][atc], "WB191");
+        assert_eq!(amount(&named["values"], base), 10000.0);
+        assert_eq!(amount(&named["values"], withheld), 400.0);
+        let checked = validated("1600WP", &named["draft"]);
+        let about_rows = |error: &&Value| error["field"].as_str().unwrap().starts_with("atc_rows");
+        assert_eq!(
+            checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(about_rows),
+            None
+        );
+    }
+
     /// N04: 1701A Items 42 and 51 "(add more...)" rows save; two rows fold
     /// Item 42 into OTHERS, and the spouse cells save through the host.
     #[test]

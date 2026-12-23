@@ -153,6 +153,9 @@ pub(super) fn fill(
     if let Some(row) = atc_1600wp_row(kind, key) {
         return fill_1600wp_atc(draft, row, value);
     }
+    if waits_for_1600wp_atc(kind, draft, key, value) {
+        return Err("Choose this row's ATC first.".to_string());
+    }
     if let Some(row) = atc_1601eq_row(kind, key) {
         return fill_1601eq_atc(draft, row, value);
     }
@@ -583,9 +586,29 @@ fn atc_1600wp_row(kind: AgentFormKind, key: &str) -> Option<usize> {
     (1..=2).contains(&n).then(|| n - 1)
 }
 
+/// Whether `value` is a tax base for a Part II row without an ATC: the
+/// popup makes the rows, so the amount waits for it.
+fn waits_for_1600wp_atc(kind: AgentFormKind, draft: &Value, key: &str, value: &Value) -> bool {
+    if kind.form_code() != "1600WP" {
+        return false;
+    }
+    let Some(n) = key
+        .strip_prefix("frm1600WP:txtTaxBase")
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|n| (1..=2).contains(n))
+    else {
+        return false;
+    };
+    let named = draft["atc_rows"][n - 1]["atc_code"]
+        .as_str()
+        .is_some_and(|code| !code.is_empty());
+    !named && value.as_str().is_none_or(|text| !text.trim().is_empty())
+}
+
 /// Choose a Part II row's ATC: a new row ticks it, a changed row unticks
 /// the old ATC and ticks the new one (its tax base starts again, as on the
-/// page), blank unticks it. Rows keep the popup's order.
+/// page), blank unticks it. A row stored with an amount and no ATC takes the
+/// chosen one and keeps its amount. Rows keep the popup's order.
 fn fill_1600wp_atc(draft: &mut Value, row: usize, value: &Value) -> Result<(), String> {
     let code = value.as_str().unwrap_or_default().trim();
     let mut typed: form_1600wp::Form1600WpDraft =
@@ -597,11 +620,20 @@ fn fill_1600wp_atc(draft: &mut Value, row: usize, value: &Value) -> Result<(), S
     if !code.is_empty() && typed.atc_rows.iter().any(|r| r.atc_code == code) {
         return Err(format!("{code} is already in Part II."));
     }
-    if let Some(current) = current {
-        typed.toggle_atc(&current)?;
+    let mut kept = None;
+    match current.as_deref() {
+        Some("") => kept = Some(typed.atc_rows.remove(row).tax_base),
+        Some(current) => typed.toggle_atc(current)?,
+        None => {}
     }
     if !code.is_empty() {
         typed.toggle_atc(code)?;
+    }
+    if let Some(tax_base) = kept
+        && let Some(named) = typed.atc_rows.iter_mut().find(|r| r.atc_code == code)
+    {
+        named.tax_base = tax_base;
+        typed.recompute();
     }
     *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
     Ok(())
