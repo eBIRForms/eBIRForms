@@ -149,7 +149,7 @@ def classify(path: str) -> str:
 def what_changed(changed: list[str] | None) -> dict[str, bool]:
     """What the change can affect. None (unknown range) and an empty list mean everything."""
     if not changed:
-        return dict(app=True, windows_pkg=True, other=True, nsh=True, nsh_check=True, nsh_agent_check=True,
+        return dict(app=True, windows_pkg=True, other=True, nsh_ui=True, nsh=True, nsh_check=True, nsh_agent_check=True,
                     nsh_beyond_tests=True, core_inputs=True, validation_paths=False, known=False, docs_only=False,
                     scripts_windows=True)
     classes = [classify(path) for path in changed]
@@ -161,6 +161,7 @@ def what_changed(changed: list[str] | None) -> dict[str, bool]:
         app="app" in classes,
         windows_pkg="windows_pkg" in classes or any(WINDOWS_PKG_INPUTS.match(path) for path in changed),
         other=bool({"windows_pkg", "macos_pkg", "linux_pkg", "scripts"} & set(classes)),
+        nsh_ui="nsh_ui" in classes,
         nsh=bool(nsh_paths),
         nsh_check=any(NSH_CHECK_INPUTS.match(path) and not DOCS.match(path) for path in changed),
         nsh_agent_check=any(NSH_AGENT_CHECK_INPUTS.match(path) for path in changed),
@@ -207,7 +208,8 @@ def plan_quick_checks(plan: dict, *, event: str, branch: str, labels: tuple[str,
     # test lane already have the complete NSH suite's agent build.
     plan["nsh_agent_check"] = event == "pull_request" and seen["nsh_agent_check"]
     # `check` runs the Python script tests itself.
-    plan["scripts"] = not seen["app"] and (seen["other"] or seen["windows_pkg"])
+    # Script tests read the screens' sources too (test_typed_text_stays.py), so a change of screens alone asks for them.
+    plan["scripts"] = not seen["app"] and (seen["other"] or seen["windows_pkg"] or seen["nsh_ui"])
     plan["scripts_windows"] = event == "pull_request" and seen["scripts_windows"]
     # The validation-rules audits: Linux only, and only when asked for by a path, the label or the branch. An
     # unknown range does not start them (a new branch or a force push must not start six jobs).

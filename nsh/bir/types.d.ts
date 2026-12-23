@@ -865,6 +865,14 @@ export interface ScreenFormIndexEntry {
     /** What New return asks first: the return's date, the month or quarter it names itself, or (`form`) nothing, since the form asks for its period. Absent or null: one of the year's periods. */
     asks?: { what: "date" | "month" | "quarter" | "form"; label: string } | null;
 }
+/** A BIR confirmation whose file name two or more Submitted returns share: the filer says which one it is for. */
+export interface ReceiptQuestion {
+    receipt_id: number;
+    /** When the BIR received the file, as its mail says. */
+    received: string;
+    /** The returns it fits, this one first, each by what tells it from the others: the buyer or seller, the amount to pay, when it was sent. */
+    returns: { draft_id: number; party: string | null; amount: number | null; submitted_at: string | null }[];
+}
 export interface ScreenFormError {
     field: string;
     message: string;
@@ -872,6 +880,8 @@ export interface ScreenFormError {
     /** A notice the filer may mark checked without changing anything: the token `screen_form_check_notice` takes, and its button's label. */
     dismiss?: string;
     dismiss_label?: string;
+    /** The stored return the message is about (`screen_form_open`'s year, period and key), and its button's label. */
+    open?: { year: number; period: number; key: number; label: string };
 }
 export type ScreenFormStatus = "Draft" | "Queued" | "Submitted" | "Confirmed" | "Paid";
 export interface ScreenFormProfilePrerequisite {
@@ -934,6 +944,8 @@ export interface ScreenFormOpened {
     send: SendState | null;
     /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
     account_confirmation?: AccountConfirmationRow | null;
+    /** A Submitted return: a BIR confirmation that fits it and another return alike (`screen_form_receipt_answer`); null when there is none. */
+    receipt_question?: ReceiptQuestion | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -1001,8 +1013,8 @@ export interface ScreenFormExisting {
     status: ScreenFormStatus;
     updated_at: string;
     total_payable: number | null;
-    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `keep`. */
-    actions: ("load" | "view" | "amend" | "keep")[];
+    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `another` (one more return for the same day: 1606 and 1706), `keep`. */
+    actions: ("load" | "view" | "amend" | "another" | "keep")[];
     submitted_at: string | null;
     /** The send `submitted_at` names was only simulated (a dry run): nothing reached BIR. */
     submitted_dry_run: boolean;
@@ -1104,7 +1116,8 @@ export function screen_form_sample(tin: string, form_code: string, started?: boo
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>, started?: boolean): Promise<ScreenFormSamplePeriod>;
+/** `parts.another: true`: one more return for a day that has one, where `existing` offers `another`. */
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number | boolean>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */
@@ -1134,6 +1147,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** The filer's answer to `ScreenFormOpened.receipt_question`: the confirmation is for the stored return draft_id. False when it no longer fits (nothing confirmed). */
+export function screen_form_receipt_answer(form_code: string, draft: object, receipt_id: number, draft_id: number): boolean;
 /** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
 export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 
