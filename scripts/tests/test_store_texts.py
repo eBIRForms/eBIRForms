@@ -235,10 +235,10 @@ class StoreTextTests(unittest.TestCase):
         self.assertNotIn("Email:", plain)
 
     def test_privacy_policy_covers_the_102_account_facts(self):
-        policy = text("PRIVACY_POLICY.md")
+        policy = " ".join(text("PRIVACY_POLICY.md").split())
         for phrase in (
             "drafts: they do not reach the review queue",
-            "30 days after they were\n  uploaded",
+            "30 days after they were uploaded",
             "sealed with AES-256-GCM",
             "invite",
             "Ask to file",
@@ -249,17 +249,16 @@ class StoreTextTests(unittest.TestCase):
             "keeps no copy",
             "refuses a practice account before any ticket is issued",
             "one send already under way may still arrive once",
-            "including after\nconfirmation, until that record is deleted 30 days",
+            "including after confirmation, until that record is deleted about 30 days after it was made",
             "synced profile details",
-            "sharing invitations, requests and grants",
-            "when the account service turns that",
-            "This section applies only when the account service turns the Buwiz confirmation address",
-            "Queue does not send for a\npractice account",
+            "the sharing invitations you made, the requests to file you made or got, and the access you gave or were given",
+            "We turn the Buwiz confirmation address, the list of confirmations in the app (the account feed) and the copy on for an account.",
+            "Queue does not send for a practice account",
             "ever sent to the BIR",
             "last three root digits",
         ):
             self.assertIn(phrase, policy)
-        self.assertNotIn("TINs do\n  appear in them", policy)
+        self.assertNotIn("TINs do appear in them", policy)
         self.assertNotIn("No sale or sharing of personal data.", policy)
         self.assertNotIn("owner's profile details", policy.lower())
         self.assertNotIn("copied by account sync to the devices", policy.lower())
