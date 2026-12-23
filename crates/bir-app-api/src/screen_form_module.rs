@@ -4096,13 +4096,19 @@ fn open_screen_form(
                 consumed,
             ))
         })?;
-    let known = Known {
-        checked,
-        open_item_1: if sample {
-            Vec::new()
-        } else {
-            with_database(|db| Ok(start_date::open_item_1(db, kind, &draft)))?
-        },
+    let known = if sample {
+        Known {
+            checked,
+            ..Known::default()
+        }
+    } else {
+        with_database(|db| {
+            Ok(Known {
+                checked,
+                open_item_1: start_date::open_item_1(db, kind, &draft),
+                reads_mail: db.letter_comes_here(&tin, true),
+            })
+        })?
     };
     // The tax facts this return reads that are not set (decision 3), and
     // the "Save to profile?" answers already remembered for its taxpayer
@@ -4448,6 +4454,8 @@ struct Known {
     checked: BTreeSet<String>,
     /// Item 1's boxes, where its date is typed ([`start_date::open_item_1`]).
     open_item_1: Vec<String>,
+    /// The TIN's letters come to this account, whoever owns the TIN.
+    reads_mail: bool,
 }
 
 /// What `screen_form_open`, `screen_form_sample` and a rebuilt sample answer.
@@ -4464,6 +4472,7 @@ fn opened_json(
     let Known {
         checked,
         open_item_1,
+        reads_mail,
     } = known;
     if agent::identity(kind, &draft)?.status == FilingStatus::Draft && !has_profile_baseline(&draft)
     {
@@ -4690,7 +4699,8 @@ fn opened_json(
         "submitted_dry_run": lifecycle_flag(&draft, "submitted_dry_run"),
         // ...and it went to the mock relay, as the worker recorded it then (not how this run sends).
         "submitted_via_relay": lifecycle_flag(&draft, "submitted_via_relay"),
-        "confirmation_owner_only": lifecycle_flag(&draft, "confirmation_owner_only"),
+        "confirmation_owner_only":
+            lifecycle_flag(&draft, "confirmation_owner_only") && !reads_mail,
         "confirmed_at": lifecycle_text(&draft, "confirmed_at"),
         "errors": errors,
         "quiet": quiet,
@@ -8378,7 +8388,7 @@ fn screen_form_filed_original(
 ) -> Result<impl Future<Output = HostResult> + Send + use<>, HostError> {
     let kind = kind_of(arguments.string(0)?)?;
     let id = arguments.integer(1)?;
-    let (draft, snapshot) = with_database(|db| {
+    let (draft, snapshot, reads_mail) = with_database(|db| {
         let snapshot = db
             .get_amendment_snapshot(id)
             .map_err(|error| host_error(error.to_string()))?
@@ -8386,7 +8396,8 @@ fn screen_form_filed_original(
             .ok_or_else(|| host_error(format!("no filed {} original #{id}", kind.form_code())))?;
         let draft: Value = serde_json::from_str(&snapshot.draft_json)
             .map_err(|error| host_error(error.to_string()))?;
-        Ok((draft, snapshot))
+        let reads_mail = db.letter_comes_here(&snapshot.tin, true);
+        Ok((draft, snapshot, reads_mail))
     })?;
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     let year = identity.taxable_year;
@@ -8402,7 +8413,10 @@ fn screen_form_filed_original(
                 draft,
                 from_profile,
                 None,
-                Known::default(),
+                Known {
+                    reads_mail,
+                    ..Known::default()
+                },
             )
         })
         .and_then(|result| result)
@@ -18378,6 +18392,24 @@ mod tests {
                 true,
                 "{code}: the worker's file-grant fact reaches the page"
             );
+            let lent = |on: bool| {
+                with_database(|db| {
+                    if on {
+                        crate::mail_module::tests::lend_mail(db, "123-456-788", "00000");
+                    } else {
+                        crate::mail_module::tests::switch_mail_off(db);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"].clone()
+            };
+            assert_eq!(
+                lent(true),
+                false,
+                "{code}: the owner lets this account read"
+            );
+            assert_eq!(lent(false), true, "{code}");
         }
     }
 

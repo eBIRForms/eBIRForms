@@ -23,6 +23,7 @@ pub(crate) fn send_notice(kind: crate::notification::NotificationKind) {
     crate::notification::notify(kind);
 }
 
+use crate::confirmation_sync::AccountConfirmationSyncCause;
 use crate::db::{Claim1601CSubmissionResult, Claim2551QSubmissionResult, Database};
 use crate::forms::form_1601c::Form1601CDraft;
 use crate::forms::form_2551q::Form2551QDraft;
@@ -330,32 +331,37 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
             // App start and every sign-in read the feed once. The epoch comes
             // from the same room snapshot as the database handle; a lock or
             // unlock that does not change the sign-in does not read again.
-            if feed_open_epochs.get(&tick.key) != Some(&tick.epoch) {
+            feed_open_tasks.retain(|task| !task.is_finished());
+            let feed_cause = if feed_open_epochs.get(&tick.key) != Some(&tick.epoch) {
                 feed_open_epochs.insert(tick.key.clone(), tick.epoch);
                 if let Ok(guard) = lock_timing::lock(&tick.db) {
                     reconcile_account_confirmation_poll(&guard);
                 }
-                if let Some(feed_owner) = tick.owner.clone() {
-                    let feed_db = tick.db.clone();
-                    let feed_epoch = tick.epoch;
-                    feed_open_tasks.retain(|task| !task.is_finished());
-                    feed_open_tasks.push(tokio::spawn(async move {
-                        let outcome = crate::confirmation_sync::sync_account_confirmations_for(
-                            feed_db,
-                            crate::confirmation_sync::AccountConfirmationSyncCause::Open,
-                            feed_owner,
-                            feed_epoch,
-                        )
-                        .await;
-                        if !matches!(
+                Some(AccountConfirmationSyncCause::Open)
+            } else if feed_open_tasks.is_empty() && mail_is_due(&tick.db) {
+                Some(AccountConfirmationSyncCause::Mail)
+            } else {
+                None
+            };
+            if let (Some(feed_cause), Some(feed_owner)) = (feed_cause, tick.owner.clone()) {
+                let feed_db = tick.db.clone();
+                let feed_epoch = tick.epoch;
+                feed_open_tasks.push(tokio::spawn(async move {
+                    let outcome = crate::confirmation_sync::sync_account_confirmations_for(
+                        feed_db, feed_cause, feed_owner, feed_epoch,
+                    )
+                    .await;
+                    // A Mail check says by itself whether it changed anything.
+                    if feed_cause == AccountConfirmationSyncCause::Open
+                        && !matches!(
                             outcome,
                             crate::confirmation_sync::AccountConfirmationSyncOutcome::SignedOut
                                 | crate::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress
-                        ) {
-                            crate::ipc::post_db_changed();
-                        }
-                    }));
-                }
+                        )
+                    {
+                        crate::ipc::post_db_changed();
+                    }
+                }));
             }
             run_queue_tick_until(
                 tick.db.clone(),
@@ -390,6 +396,13 @@ async fn run_cron_loop(source: RoomSource, stop: CronStop, born: u64) {
         let _ = task.await;
     }
     info!("Background cron engine stopped");
+}
+
+fn mail_is_due(db: &Arc<Mutex<Database>>) -> bool {
+    lock_timing::lock(db)
+        .ok()
+        .and_then(|guard| crate::confirmation_sync::mail_check_due(&guard).ok())
+        .unwrap_or(false)
 }
 
 /// Runs a single iteration of the background job queue.
@@ -1923,7 +1936,8 @@ fn finish_sent_queueable<F: QueueableForm>(
                 );
                 if !skip_email_poll {
                     if crate::confirmations::feed_path_submission_filename(&submitted_file) {
-                        if !draft.lifecycle().confirmation_owner_only {
+                        let owner_only = draft.lifecycle().confirmation_owner_only;
+                        if db_guard.letter_comes_here(draft.tin(), owner_only) {
                             schedule_account_confirmation_poll(&db_guard);
                         }
                     } else {
@@ -2528,7 +2542,7 @@ fn finish_sent_2551q(
                 if skip_email_poll {
                     info!("Cron: 2551Q dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
                 } else if crate::confirmations::feed_path_submission_filename(&filename) {
-                    if !draft.confirmation_owner_only {
+                    if db_guard.letter_comes_here(&draft.tin, draft.confirmation_owner_only) {
                         schedule_account_confirmation_poll(&db_guard);
                     }
                 } else {
@@ -3400,7 +3414,7 @@ fn finish_sent_1601c(
                 if skip_email_poll {
                     info!("Cron: 1601C dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
                 } else if crate::confirmations::feed_path_submission_filename(&submitted_file) {
-                    if !draft.confirmation_owner_only {
+                    if db_guard.letter_comes_here(&draft.tin, draft.confirmation_owner_only) {
                         schedule_account_confirmation_poll(&db_guard);
                     }
                 } else {
@@ -4096,7 +4110,7 @@ pub(crate) async fn process_generic_jobs_until(
                     } else if cmd.trim() == ACCOUNT_CONFIRMATION_POLL_COMMAND {
                         let outcome = crate::confirmation_sync::sync_account_confirmations_for(
                             db_clone.clone(),
-                            crate::confirmation_sync::AccountConfirmationSyncCause::Scheduled,
+                            AccountConfirmationSyncCause::Scheduled,
                             owner_at_spawn.clone(),
                             epoch_at_spawn,
                         )

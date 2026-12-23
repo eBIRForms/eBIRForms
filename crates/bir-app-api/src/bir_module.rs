@@ -7304,6 +7304,9 @@ mod tests {
             size_bytes: 600,
             ticket: Some("ticket-1".into()),
             sent_through_share: false,
+            access: bir_core::bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
         };
         let mail = concat!(
             "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
