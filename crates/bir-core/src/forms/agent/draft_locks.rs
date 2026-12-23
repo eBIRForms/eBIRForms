@@ -227,6 +227,14 @@ pub mod dst_pt_vat {
 
     use super::COMPUTED;
 
+    /// The 2000 Schedule 1 row (from 0) of the ATC box `key`.
+    pub fn dst_atc_row(kind: AgentFormKind, key: &str) -> Option<usize> {
+        if kind.form_code() != "2000" {
+            return None;
+        }
+        key.strip_prefix("drpATCCode")?.parse().ok()
+    }
+
     /// The 2000 Schedule 1 row (from 0) of the tax due box `key`, for the
     /// rows whose ATC box the return binds.
     pub fn dst_tax_due_row(kind: AgentFormKind, key: &str) -> Option<usize> {
@@ -2384,6 +2392,44 @@ mod tests {
                 agent::fill(kind, &mut draft.clone(), key, &json!("100"), None).unwrap_err();
             assert_eq!(refused, format!("`{key}` computed by BIR's own formulas"));
         }
+    }
+
+    /// A 2000 ATC given by its code takes the list's entry, description and
+    /// all. DS112 has two entries, which only the page's list tells apart.
+    /// Nothing is computed before the batch ends: DS106's term stays when it
+    /// is written before its ATC.
+    #[test]
+    fn a_2000_atc_takes_the_lists_entry_by_its_code() {
+        use crate::forms::form_2000::{Form2000Draft, form_2000_only_entry};
+        let kind = kind("2000");
+        let profile = profile("2000", "Corporation");
+        let mut draft = computed(kind, Form2000Draft::new_from_profile(&profile, 2025, 6));
+        for (key, value) in [
+            ("frm2000:numOfDays", "73"),
+            ("ds106mod", "Yes"),
+            ("frm2000:sched1:txtTaxBase1", "2000"),
+            ("drpATCCode0", "DS103"),
+            ("frm2000:sched1:txtTaxBase0", "1000"),
+            ("drpATCCode1", "DS106"),
+            ("drpATCCode2", "DS112"),
+        ] {
+            agent::fill(kind, &mut draft, key, &json!(value), None).unwrap();
+        }
+        let draft = computed(
+            kind,
+            serde_json::from_value::<Form2000Draft>(draft).unwrap(),
+        );
+        let form: Form2000Draft = serde_json::from_value(draft).unwrap();
+        // 75% of 1,000, and P1.50 for each P200 of 2,000 for 73 of 365 days.
+        for (row, code, due) in [(0, "DS103", 750.0), (1, "DS106", 3.0)] {
+            let held = &form.schedule1[row];
+            let entry = form_2000_only_entry(code).unwrap();
+            assert_eq!(held.description, entry.description, "{code}");
+            assert_eq!(held.tax_due, due, "{code}");
+        }
+        assert!(form_2000_only_entry("DS112").is_none());
+        assert_eq!(form.schedule1[2].atc_code, "DS112");
+        assert!(form.schedule1[2].option().is_none());
     }
 
     /// 2553's quarter boxes pick which return this is, and each row's

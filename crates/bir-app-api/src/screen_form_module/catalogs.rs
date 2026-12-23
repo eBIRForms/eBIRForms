@@ -1125,6 +1125,25 @@ fn field_options(kind: AgentFormKind, key: &str, draft: &Value) -> Option<Vec<Va
     }
 }
 
+/// The value the page's list has for box `key` as `draft` stands, where it is
+/// not the code the return files: 2000's ATC list numbers its entries, for
+/// DS112 has two. An empty row's is the blank choice; `None` for every other
+/// box, and for a code the list does not offer.
+#[cfg(feature = "agent")]
+pub(super) fn listed_choice(kind: AgentFormKind, key: &str, draft: &Value) -> Option<String> {
+    let row = atc_2000_row(kind, key)?;
+    if draft["schedule1"][row]["atc_code"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty()
+    {
+        return Some(String::new());
+    }
+    let listed = field_options(kind, key, draft)?;
+    let chosen = listed.iter().find(|option| option["selected"] == true)?;
+    chosen["value"].as_str().map(str::to_string)
+}
+
 /// Only supply missing lists. Reviewed schema options remain authoritative.
 /// Empty province/city lists are intentional until their parent is chosen.
 pub(super) fn options(kind: AgentFormKind, draft: &Value) -> Value {

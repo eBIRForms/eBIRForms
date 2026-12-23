@@ -164,6 +164,16 @@ pub fn form_2000_atc_option(code: &str, description: &str) -> Option<&'static Fo
         .find(|option| option.code == code && option.description == description)
 }
 
+/// The list's entry for an ATC code that has only one. DS112 has two, each
+/// with a tax of its own, so its code alone names neither.
+pub fn form_2000_only_entry(code: &str) -> Option<&'static Form2000AtcOption> {
+    let mut entries = FORM_2000_ATC_OPTIONS
+        .iter()
+        .filter(|option| option.code == code);
+    let first = entries.next()?;
+    entries.next().is_none().then_some(first)
+}
+
 // ── Helpers shared with the other DST / excise ports on this branch ──
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
@@ -651,14 +661,21 @@ impl Form2000Draft {
                 "DS106 can be used on one row only; its term question is shared.".to_string(),
             );
         }
+        self.place_atc(row, option);
+        self.recompute();
+        Ok(())
+    }
+
+    /// [`Self::set_atc`] for one box of a batch: the other answers are still
+    /// to come, so nothing is judged or computed yet.
+    pub(crate) fn place_atc(&mut self, row: usize, option: &Form2000AtcOption) {
         if self.schedule1.len() <= row {
             self.schedule1.resize_with(row + 1, Form2000AtcRow::default);
         }
         let held = &self.schedule1[row];
         if held.atc_code == option.code && held.description == option.description {
             // The row's own ATC, chosen again, changes nothing on it.
-            self.recompute();
-            return Ok(());
+            return;
         }
         let base = held.tax_base;
         self.schedule1[row] = Form2000AtcRow {
@@ -668,8 +685,6 @@ impl Form2000Draft {
             tax_due: 0.0,
             typed_tax_due: None,
         };
-        self.recompute();
-        Ok(())
     }
 
     /// The filer's entry in a Schedule 1 row's tax due box, `None` for an
