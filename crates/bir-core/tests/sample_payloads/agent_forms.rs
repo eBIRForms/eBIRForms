@@ -159,8 +159,10 @@ fn seeds_for(kind: AgentFormKind) -> Vec<Value> {
 #[test]
 fn agent_forms_are_derived_from_the_samples() {
     let update = std::env::var_os("UPDATE_AGENT_FORMS").is_some();
+    let only = std::env::var("ONLY_FORM").ok();
     let seeds: Vec<(AgentFormKind, Vec<Value>)> = AgentFormKind::all()
         .into_iter()
+        .filter(|kind| only.as_deref().is_none_or(|code| kind.form_code() == code))
         .map(|kind| (kind, seeds_for(kind)))
         .collect();
     // Probing is independent per form; spread it over the cores.
