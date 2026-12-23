@@ -65,9 +65,16 @@ test("desktop: Forgot PIN shows the plain note when the owner proof is not verif
   expect(app.shows("id:lock-forgot-note")).toBe(false);
   await app.press("id:lock-forgot");
   await app.waitFor("id:lock-forgot-note");
-  expect(app.texts()).toContain("PIN reset is not available yet. Try again later.");
+  expect(app.texts()).toContain("The PIN reset did not go through. Try again.");
 });
 
+
+test("desktop: a reset that never started says so and asks to try again", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetFails: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-forgot-note");
+  expect(app.texts()).toContain("The PIN reset did not go through. Try again.");
+});
 
 test("desktop: a started email reset reuses the code boxes and only verified opens the reset", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true } } });

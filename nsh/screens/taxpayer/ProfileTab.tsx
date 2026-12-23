@@ -3,7 +3,7 @@
 // inbox, Agent filing), each editable one with an inline Edit; then Archive or delete for the admin. Narrow: the sections
 // stack full width and an edit opens in a sheet with Save pinned at its foot.
 import type { JSX } from "nsh";
-import { signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, signal, untracked, View } from "nsh";
 import type { BranchFieldName } from "../../bir";
 import { shownDate } from "../../lib/dates";
 import { joinNames, readerChips, type FactName } from "../../lib/facts";
@@ -651,6 +651,13 @@ function clientPinHint() {
 function ClientPinCard() {
   const profile = () => clientPinProfile();
   const creds = () => store.taxpayerCreds(profile()?.tin_root ?? "");
+  // What is half typed belongs to this profile on this page: another profile, or leaving the page, forgets it.
+  const root = computed(() => app.taxpayer()?.tin_root);
+  effect(() => {
+    root();
+    untracked(cancelClientPinWrite);
+  });
+  cleanup(cancelClientPinWrite);
   return (
     <If when={profile()}>
       <View class="mt-4 w-full">

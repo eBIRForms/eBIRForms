@@ -9,6 +9,7 @@
 //   totpSecret an authenticator key (base32) to give the admin before the app starts; the test makes the code with screens/auth/testTotp
 //   pin       the admin PIN to set before the app starts ("1234"); needs solo. With a PIN the app starts at the sign-in screen,
 //             so a test that wants Settings passes signin too
+//   macLogin  true or false: whether the device's own login can prove the admin, whatever computer the test runs on
 //   biometric "windows_hello": the host offers Windows Hello, at first off; the Settings switch flips the fake state
 //   clientpin "on" | "off": fake the client-handoff switch and the owner-gated client-PIN write; the owner PIN is 0817 and calls never record a PIN
 //   signin    true: the admin is signed in (session admin) once the frame is up; "taxpayer": the demo taxpayer is (session taxpayer)
@@ -55,6 +56,7 @@ interface Params {
   helpdesk?: string;
   second?: boolean | "nopin";
   pin?: string;
+  macLogin?: boolean;
   biometric?: "windows_hello";
   clientpin?: "on" | "off";
   totpSecret?: string;
@@ -408,6 +410,7 @@ function seed(p: Params): void {
 function Demo() {
   const p = host.params as Params;
   if (p.demo !== false) seed(p);
+  if (p.macLogin !== undefined) swap("auth_state", (real) => () => ({ ...(real() as ReturnType<typeof bir.auth_state>), mac_login_available: p.macLogin }));
   if (p.jobs) fakeJobs();
   if (p.log) fakeLog(p.log);
   if (p.cloud) fakeCloud(p.cloud);
