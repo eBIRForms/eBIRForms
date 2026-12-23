@@ -8,10 +8,9 @@ use crate::screen_form_module::extra_pages::count_box;
 
 const COUNT_1700: &str = "frm1700:txtPg1I37NumberOfAttachments";
 
-/// The forms with no line: four print no count box, 1701MS's takes no typing
-/// (it files 00), and 2551Q's Item 5 counts BIR's own Schedule 1 continuation
-/// sheets.
-const NO_LINE: &[&str] = &["0619E", "0619F", "1701MS", "2307", "2550Q", "2551Q"];
+/// The forms with no line: four print no count box, and 2551Q's Item 5 counts
+/// BIR's own Schedule 1 continuation sheets.
+const NO_LINE: &[&str] = &["0619E", "0619F", "2307", "2550Q", "2551Q"];
 
 fn employer(row: &str) -> String {
     format!("frm1700:txtPg2I{row}PartVIEmployerName1")
@@ -153,4 +152,71 @@ fn a_queued_return_has_no_line() {
     assert!(!labels(&validated("1700", &draft)).is_empty());
     draft["status"] = json!("Queued");
     assert_eq!(validated("1700", &draft)["extra_pages"], Value::Null);
+}
+
+/// Every count of attachments or sheets takes typing, files what is typed
+/// and prints it: the boxes that change on the paper read the number.
+#[test]
+fn every_count_of_attachments_is_typed_filed_and_printed() {
+    setup();
+    let printed = |code: &str, draft: &Value| -> BTreeMap<(usize, String), (f64, String)> {
+        let slug = crate::bir_module::print_slug_for(code).unwrap();
+        let (fields, _, _) =
+            with_database(|db| print_map(db, kind_of(code).unwrap(), draft)).unwrap();
+        let sheet = bir_sheet::embedded_sheet(slug).unwrap();
+        let filled = bir_sheet::fill_sheet(&sheet, &fields).unwrap();
+        let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+        pages
+            .enumerate()
+            .flat_map(|(page, filled)| filled.cells.iter().map(move |cell| (page, cell)))
+            .map(|(page, cell)| {
+                let text: String = cell.runs.iter().map(|run| run.text.text.trim()).collect();
+                ((page, cell.cell.id.clone()), (cell.cell.x, text))
+            })
+            .collect()
+    };
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let key = match (code, count_box(code)) {
+            ("2551Q", _) => "frm2551Qv2018:txtSheets",
+            (_, Some(key)) => key,
+            (_, None) => {
+                assert!(NO_LINE.contains(&code), "{code} has a count box of its own");
+                continue;
+            }
+        };
+        seen += 1;
+        let opened = open_any(code);
+        let answer = fill(code, &opened["draft"], json!({ key: "12" }));
+        if answer["rejected"] != json!({}) {
+            wrong.push(format!("{code}: takes no typing: {}", answer["rejected"]));
+            continue;
+        }
+        let filed = agent::field_map(kind, &answer["draft"]).unwrap()[key].clone();
+        if filed.trim_start_matches('0') != "12" {
+            wrong.push(format!("{code}: files {filed:?}"));
+        }
+        let (before, after) = (
+            printed(code, &opened["draft"]),
+            printed(code, &answer["draft"]),
+        );
+        let mut changed: Vec<_> = after
+            .iter()
+            .filter(|(at, (_, text))| before.get(*at).is_none_or(|(_, was)| was != text))
+            .map(|((page, id), (x, text))| (*page, *x, id.clone(), text.clone()))
+            .collect();
+        changed.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        // A box that already showed the digit it shows now has not changed.
+        let read: String = changed
+            .iter()
+            .map(|(_, _, _, text)| text.as_str())
+            .collect();
+        if read.trim_start_matches('0') != "12" {
+            wrong.push(format!("{code}: prints {read:?} in {changed:?}"));
+        }
+    }
+    assert_eq!(seen, 40);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
