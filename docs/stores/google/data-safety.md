@@ -37,9 +37,9 @@ Account sync does not add a data type: the same name, email, phone, physical add
 
 ## Declared Android permissions
 
-`android.permission.INTERNET`, `android.permission.POST_NOTIFICATIONS` and `android.permission.ACCESS_NETWORK_STATE`, plus the app's own `com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`scripts/android_bundle.py:32`). Do not declare contacts, camera, microphone, location, photos or files access permissions in Play Console.
+`android.permission.INTERNET`, `android.permission.POST_NOTIFICATIONS` and `android.permission.ACCESS_NETWORK_STATE`, plus the app's own `com.buwiz.forms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (`scripts/android_bundle.py:32`). Do not declare contacts, camera, microphone, location, photos or files access permissions in Play Console.
 
 - Photos and files are still declared as collected data types above, because the papers leave the device. The app asks for no permission to get them: the person picks a file through the system picker, or takes a photo in the system camera app through `IMAGE_CAPTURE`, an intent query that asks for no permission (`scripts/android_bundle.py:40`).
 
 - `ACCESS_NETWORK_STATE` is a normal install-time permission: no prompt, nothing collected. The runtime reads the default network's state to know whether the device is online; the Data safety answers do not change.
-- `com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is the app's own signature permission, defined at protection level signature: only another app signed with our own signing key could ever hold it, and no such other app exists. It keeps the app's runtime-registered receivers private to the app on Android 12 and below. The Data safety answers do not change.
+- `com.buwiz.forms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is the app's own signature permission, defined at protection level signature: only another app signed with our own signing key could ever hold it, and no such other app exists. It keeps the app's runtime-registered receivers private to the app on Android 12 and below. The Data safety answers do not change.
