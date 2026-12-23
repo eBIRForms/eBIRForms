@@ -1,6 +1,7 @@
-// Settings > Import / Export, under "Import data": "Import from BIR eBIRForms". Choose the old program's folder (the host's folder
+// Settings > Import / Export, under "Import data": "Import from BIR eBIRForms" (Android: lib/oldProgram.ts). Choose the old program's folder (the host's folder
 // dialog) or, on Windows, Scan the standard folder it found; review the counts and the skipped files; Import or Cancel; then what came in.
-import { View } from "nsh";
+import { platform, View } from "nsh";
+import { oldProgramWords } from "../../lib/oldProgram";
 import { app } from "../../shell";
 import { AppButton, Code, SettingRow, Text } from "../../ui";
 import { StackRow } from "./parts";
@@ -8,8 +9,7 @@ import {
   cancelLegacyReview, chooseLegacyFolder, dismissLegacy, importLegacyScan, legacy, scanStandardFolder,
 } from "./legacyState";
 
-export const EBIR_HINT =
-  "Brings in taxpayer details and filed returns from the old eBIRForms program's folder. It only reads: the folder is left as it is, and nothing is sent to BIR.";
+const words = oldProgramWords(platform.os);
 
 /** The rows go straight into the Import card (a fragment), so the kit's hairline sits between them and "Import data". */
 /** How many skipped files the review lists before "and N more". */
@@ -35,12 +35,12 @@ export function EbirFormsImport() {
       <If
         when={app.layout.narrow()}
         else={
-          <SettingRow testID="settings-ebir-row" title="Import from BIR eBIRForms" hint={EBIR_HINT}>
+          <SettingRow testID="settings-ebir-row" title={words.importTitle} hint={words.importHint}>
             <ChooseButton />
           </SettingRow>
         }
       >
-        <StackRow testID="settings-ebir-row" title="Import from BIR eBIRForms" hint={EBIR_HINT}>
+        <StackRow testID="settings-ebir-row" title={words.importTitle} hint={words.importHint}>
           <ChooseButton />
         </StackRow>
       </If>
@@ -155,7 +155,7 @@ function Result() {
         <Count testID="settings-ebir-notread" label="Files not read" value={r()?.skipped ?? 0} muted />
       </View>
       <Text variant="meta" tone="fg3">
-        New taxpayers are in the taxpayer list. Filed returns are listed in Filings, under Filed in BIR eBIRForms, for the taxpayer you have open.
+        {`New taxpayers are in the taxpayer list. Filed returns are listed in Filings, under ${words.filedTitle}, for the taxpayer you have open.`}
       </Text>
       <View class="w-full flex-row justify-end">
         <AppButton testID="settings-ebir-done" label="Done" size="sm" onPress={dismissLegacy} />

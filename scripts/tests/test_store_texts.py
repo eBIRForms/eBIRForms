@@ -1,5 +1,6 @@
 """Store-text and privacy-policy guards for the 1.0.2 account claims."""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -77,16 +78,34 @@ class StoreTextTests(unittest.TestCase):
         disclaimer = ("Disclaimer: Buwiz Forms is an independent app. It is not a government app and does not represent "
                       "the Bureau of Internal Revenue (BIR) or any government entity.")
         self.assertEqual(google_full.split("\n", 1)[0], disclaimer)
-        sources = google_full.split("Source of government information\n", 1)[1].split("\n\nPrivacy policy:", 1)[0]
+        sources = google_full.split("Source of government information\n", 1)[1]
         links = [line.rsplit(" ", 1)[1] for line in sources.splitlines() if line.startswith("• ")]
         self.assertEqual(links, ["https://www.bir.gov.ph", "https://www.bir.gov.ph/bir-forms",
-                                 "https://www.bir.gov.ph/ebirforms", "https://www.bir.gov.ph/tax-code"])
+                                 "https://www.bir.gov.ph/tax-code"])
+
+    def test_google_texts_name_no_government_program(self):
+        google = text("docs/stores/google/listing.md") + text("docs/stores/google/whats-new.md") + text("docs/stores/google/review-notes.md")
+        for phrase in ("ebirforms", "electronic bir"):
+            self.assertNotIn(phrase, google.lower())
+
+    def test_the_app_names_the_old_program_only_where_android_has_other_words(self):
+        """nsh/lib/oldProgram.ts holds both sets of words, and its own test reads Android's. shell/desktop never runs on a phone."""
+        comment = re.compile(r"/\*.*?\*/|(?<!:)//[^\n]*", re.S)
+        named = []
+        for folder in ("lib", "screens", "shell", "ui"):
+            for path in sorted((ROOT / "nsh" / folder).rglob("*.ts*")):
+                if ".test." in path.name or path.name == "oldProgram.ts" or "desktop" in path.parts:
+                    continue
+                code = comment.sub("", path.read_text(encoding="utf-8"))
+                if re.search(r"\beBIRForms\b|Electronic BIR", code):
+                    named.append(str(path.relative_to(ROOT)))
+        self.assertEqual(named, [])
 
     def test_store_texts_describe_the_102_account_features(self):
         google = text("docs/stores/google/listing.md")
         google_full = google.split("## Full description", 1)[1]
         self.assertIn("Prepare, check, print and file Philippine BIR tax returns.", google)
-        self.assertIn("eBIRForms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.", google_full)
+        self.assertIn("Buwiz Forms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.", google_full)
         for phrase in ("sync", "verification", "Sharing", "Buwiz confirmation address", "copy"):
             self.assertNotIn(phrase, google_full, f"google listing keeps the original description: {phrase}")
         for store in ("apple", "microsoft"):

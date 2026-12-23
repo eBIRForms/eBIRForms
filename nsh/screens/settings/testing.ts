@@ -9,7 +9,8 @@ export const SIZES = [
   { name: "phone", size: {} },
   { name: "desktop", size: WIDE },
 ] as const;
-export type Size = (typeof SIZES)[number]["size"];
+export const ANDROID = { width: 390, height: 844, platform: "android" as const };
+export type Size = (typeof SIZES)[number]["size"] | typeof ANDROID;
 
 /** Opens Settings (on `section` when given: a phone then shows that section's page, not the list) and waits for the page. */
 export async function openSettings(size: Size, params: Record<string, unknown> = {}, section?: string): Promise<App> {

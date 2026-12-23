@@ -885,7 +885,7 @@ impl Form1602QDraft {
         if self.schedule1_amount[14] != 0.0 {
             err(
                 "schedule1_amount[14]",
-                "Schedule 1 item 15 (WI165) is not computed by the official form; file this amount through eBIRForms directly.",
+                "Schedule 1 item 15 (WI165) is not computed by the official form; file this amount with the BIR directly.",
             );
         }
         if self.any_tax_withheld == Some(false)
