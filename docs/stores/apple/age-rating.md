@@ -6,7 +6,7 @@ Apple's age-rating form changed in 2026: it asks content questions per topic wit
 
 | Topic | Answer for Buwiz Forms | Basis |
 |---|---|---|
-| Violence of any kind (cartoon, realistic, sexualized) | None | `nsh/screens/` holds these folders: auth, base, calendar, filings, form, home, library, placeholder, print, settings, taxpayer. `base` is a developer gallery of interface parts and is not a screen of the app; the others are tax-filing, navigation, settings or account screens. None of them contains violent, sexual, gambling or other restricted content. |
+| Violence of any kind (cartoon, realistic, sexualized) | None | `nsh/screens/` holds these folders: auth, base, calendar, filings, form, home, library, mail, placeholder, print, settings, taxpayer. `base` is a developer gallery of interface parts and is not a screen of the app; the others are tax-filing, navigation, settings or account screens. None of them contains violent, sexual, gambling or other restricted content. |
 | Sexual content or nudity | None | No such content exists in the app or in the listing text (`docs/stores/apple/listing.md`). |
 | Profanity or crude humor | None | No such content exists in the app or listing text. |
 | Alcohol, tobacco, drug references | None | No such content exists in the app or listing text. |
