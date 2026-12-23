@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use bir_sheet::{FilledTextRun, Op, TextAnchor, TextOp};
+use bir_sheet::{FilledTextRun, FlowPlacement, Op, PageOps, TextAnchor, TextOp};
 
 const PX_PER_PT: f64 = 4.0 / 3.0;
 
@@ -30,6 +30,18 @@ fn runs(cells: &[bir_sheet::FilledCell]) -> impl Iterator<Item = &FilledTextRun>
     cells.iter().flat_map(|cell| cell.runs.iter())
 }
 
+/// The texts of one printed page, by what they say and where their box starts.
+fn texts_of(page: &PageOps) -> HashMap<(&str, u64), Vec<&TextOp>> {
+    let mut texts: HashMap<_, Vec<_>> = HashMap::new();
+    for op in &page.ops {
+        if let Op::Text(text) = op {
+            let key = (text.text.as_str(), text.box_x.to_bits());
+            texts.entry(key).or_default().push(text);
+        }
+    }
+    texts
+}
+
 #[test]
 fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_their_place() {
     let mut strip_values = 0usize;
@@ -40,16 +52,8 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
         let sheet = bir_sheet::embedded_sheet(sample.slug).expect("embedded sheet");
         let filled = bir_sheet::fill_sheet(&sheet, &sample.fields).expect("sample fill");
         let pages = bir_sheet::layout(&filled).expect("layout");
-        let mut texts: HashMap<(&str, u64), Vec<&TextOp>> = HashMap::new();
-        for op in pages.iter().flat_map(|page| page.ops.iter()) {
-            if let Op::Text(text) = op {
-                texts
-                    .entry((text.text.as_str(), text.box_x.to_bits()))
-                    .or_default()
-                    .push(text);
-            }
-        }
-        let mut check = |run: &FilledTextRun, on_strip: bool| {
+        let printed: Vec<_> = pages.iter().map(texts_of).collect();
+        let mut check = |run: &FilledTextRun, page: usize, on_strip: bool| {
             let text = &run.text;
             if text.transform != [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] || text.text.is_empty() {
                 return;
@@ -57,7 +61,7 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
             // A box may open up and down to the ink of its value.
             let holds =
                 |op: &&TextOp| op.box_y <= text.y && op.box_y + op.h >= text.y + text.h - 1e-6;
-            let same: Vec<&TextOp> = texts
+            let same: Vec<&TextOp> = printed[page]
                 .get(&(text.text.as_str(), text.x.to_bits()))
                 .map(|ops| ops.iter().copied().filter(holds).collect())
                 .unwrap_or_default();
@@ -100,14 +104,24 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
                 two_line += 1;
             }
         };
+        // A paper prints its form pages, then the strips that have a page.
+        let mut next = 0;
         for paper in &filled.papers {
+            let first = next;
             for page in &paper.pages {
-                runs(&page.cells).for_each(|run| check(run, false));
+                runs(&page.cells).for_each(|run| check(run, next, false));
+                next += 1;
             }
             for strip in &paper.strips {
-                runs(&strip.cells).for_each(|run| check(run, true));
+                let over = match strip.placement {
+                    FlowPlacement::Overlay { page_index } => Some(first + page_index),
+                    _ => None,
+                };
+                runs(&strip.cells).for_each(|run| check(run, over.unwrap_or(next), true));
+                next += usize::from(over.is_none());
             }
         }
+        assert_eq!(next, pages.len(), "{}: pages looked at", sample.sample);
     }
     // Off the grid stand only the rows moved clear of the lines over and under
     // them (`ops::row_line_clearance_tests` names each with its move).
