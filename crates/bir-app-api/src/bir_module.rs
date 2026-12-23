@@ -3980,14 +3980,45 @@ fn receipt_page_from_row(
     }
 }
 
+/// The page of one stored receipt, always made from a mail the BIR sent. A receipt confirmed through the
+/// Buwiz account carries no mail of its own: its page is made from the original mail kept on this device,
+/// and while that mail is not here there is no page.
+fn receipt_page_from_its_mail(
+    db: &Database,
+    mut receipt: bir_core::db::SubmissionReceipt,
+    mailbox: &str,
+) -> Option<bir_sheet::ReceiptPage> {
+    if receipt.raw_text.trim().is_empty() && receipt.raw_html.is_none() {
+        let raw = db
+            .account_confirmation_raw_for_receipt(receipt.id?)
+            .ok()
+            .flatten()?;
+        let mail = bir_core::confirmations::parse_account_confirmation_raw(&raw).ok()?;
+        if mail.body_text.trim().is_empty() {
+            return None;
+        }
+        receipt.source_from = mail.from_address;
+        receipt.email_received_at = mail.date.or(receipt.email_received_at);
+        receipt.raw_text = mail.body_text;
+        receipt.raw_html = mail.body_html;
+    }
+    Some(receipt_page_from_row(&receipt, mailbox))
+}
+
+/// The receipt page of a confirmed return. The receipt under its number has to be its own: see
+/// [`Database::receipt_of_confirmed_return`].
 pub(crate) fn receipt_page(
     db: &Database,
     receipt_id: Option<i64>,
+    submission_filename: Option<&str>,
+    confirmed_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_sheet::ReceiptPage> {
-    let receipt_id = receipt_id?;
-    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
-    Some(receipt_page_from_row(&receipt, mailbox))
+    let receipt = db
+        .receipt_of_confirmed_return(receipt_id?, submission_filename?, confirmed_at?)
+        .ok()
+        .flatten()?;
+    receipt_page_from_its_mail(db, receipt, mailbox)
 }
 
 #[cfg(test)]
@@ -4028,20 +4059,20 @@ fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
     submission_filename: Option<&str>,
+    confirmed_at: Option<&str>,
     authorized_at: Option<&str>,
     submitted_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_sheet::ReceiptPage> {
-    if let Some(page) = receipt_page(db, receipt_id, mailbox) {
+    if let Some(page) = receipt_page(db, receipt_id, submission_filename, confirmed_at, mailbox) {
         return Some(page);
     }
     let filename = submission_filename?;
-    let receipt = db
-        .get_submission_receipts_by_filename(filename)
+    db.get_submission_receipts_by_filename(filename)
         .ok()?
         .into_iter()
-        .find(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))?;
-    Some(receipt_page_from_row(&receipt, mailbox))
+        .filter(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))
+        .find_map(|receipt| receipt_page_from_its_mail(db, receipt, mailbox))
 }
 
 /// The stored draft's print field map (writer key -> value) and, for a
@@ -4076,6 +4107,7 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft.confirmed_at.as_deref(),
                 draft
                     .queue_authorization
                     .as_ref()
@@ -4100,6 +4132,7 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft.confirmed_at.as_deref(),
                 draft
                     .queue_authorization
                     .as_ref()
@@ -4129,6 +4162,7 @@ pub(crate) fn print_fields(
                     db,
                     draft.lifecycle().receipt_id,
                     draft.lifecycle().submission_filename.as_deref(),
+                    draft.lifecycle().confirmed_at.as_deref(),
                     draft
                         .lifecycle()
                         .queue_authorization
@@ -7201,6 +7235,162 @@ mod tests {
                 Some("the amendment's own receipt"),
                 "a receipt of this amendment generation still prints"
             );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A return confirmed through the Buwiz account has a receipt without a mail of its own. Its receipt page is
+    /// made from the BIR's mail once that mail is on this device; until then, and for a mail without words, the
+    /// print has no page that could pass for one.
+    #[test]
+    fn an_account_confirmed_return_prints_a_receipt_page_only_from_the_birs_mail() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let profile = demo_profile();
+        let tin = profile.tin.full();
+        let mut draft =
+            bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+        draft.email = "000123453@buwiz.com".to_string();
+        draft.status = bir_core::forms::FilingStatus::Submitted;
+        draft.submission_filename =
+            Some("00012345300000-2551Qv2018-122026Q1#000123453@buwiz.com#.xml".to_string());
+        draft.submitted_at = Some("2026-06-02T15:00:00+08:00".to_string());
+        draft.relay_ticket_jti = Some("ticket-1".to_string());
+        let draft_json = serde_json::to_string(&draft).unwrap();
+        let at = |time: &str| {
+            chrono::DateTime::parse_from_rfc3339(time)
+                .unwrap()
+                .timestamp()
+        };
+        let confirmation = bir_core::bir_submit::BirConfirmation {
+            id: "confirmation-1".into(),
+            profile_id: "profile-row".into(),
+            tin: "000-123-453-00000".into(),
+            file_name: Some("00012345300000-2551Qv2018-122026Q1.xml".into()),
+            form_type: Some("2551Qv2018".into()),
+            period: Some("122026Q1".into()),
+            bir_received_at: Some(at("2026-06-02T15:05:00+08:00")),
+            received_at: at("2026-06-02T15:08:00+08:00"),
+            stored_at: at("2026-06-02T15:08:10+08:00"),
+            size_bytes: 600,
+            ticket: Some("ticket-1".into()),
+            sent_through_share: false,
+        };
+        let mail = concat!(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
+            "To: 000123453@buwiz.com\r\n",
+            "Subject: Tax Return Receipt Confirmation\r\n",
+            "Date: Tue, 02 Jun 2026 15:06:00 +0800\r\n",
+            "MIME-Version: 1.0\r\n",
+            "Content-Type: text/plain; charset=utf-8\r\n",
+            "\r\n",
+            "This confirms receipt of your submission with the following details subject to validation by BIR:\r\n",
+            "\r\n",
+            "File name: 00012345300000-2551Qv2018-122026Q1.xml\r\n",
+            "Date received by BIR: 2 June 2026\r\n",
+            "Time received by BIR: 03:05 PM\r\n",
+        );
+
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Submitted', ?2, '2026-06-02 15:00:00')",
+                    (&tin, &draft_json),
+                )
+                .map_err(db_error)?;
+            db.insert_account_confirmation("server", "account", &confirmation)
+                .map_err(db_error)?;
+            let report =
+                bir_core::confirmations::match_account_confirmations(db, "server", "account")
+                    .map_err(db_error)?;
+            assert_eq!(report.confirmed, 1);
+            let confirmed = db
+                .get_2551q_draft(&tin, 2026, 1)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("confirmed 2551Q missing"))?;
+            assert!(confirmed.receipt_id.is_some());
+
+            let page = || {
+                let page = receipt_page_for_send(
+                    db,
+                    confirmed.receipt_id,
+                    confirmed.submission_filename.as_deref(),
+                    confirmed.confirmed_at.as_deref(),
+                    None,
+                    confirmed.submitted_at.as_deref(),
+                    &confirmed.email,
+                );
+                assert_eq!(
+                    page,
+                    receipt_page(
+                        db,
+                        confirmed.receipt_id,
+                        confirmed.submission_filename.as_deref(),
+                        confirmed.confirmed_at.as_deref(),
+                        &confirmed.email,
+                    ),
+                    "the app's own print looks the page up the same way"
+                );
+                page
+            };
+            assert_eq!(page(), None, "the BIR's mail is not on this device");
+
+            db.store_account_confirmation_raw(
+                "server",
+                "account",
+                "confirmation-1",
+                mail.as_bytes(),
+            )
+            .map_err(db_error)?;
+            let printed = page().expect("the BIR's mail is on this device");
+            assert_eq!(printed.subject, "Tax Return Receipt Confirmation");
+            assert_eq!(printed.from, "ebirforms-noreply@bir.gov.ph");
+            assert_eq!(printed.to, "000123453@buwiz.com");
+            assert_eq!(printed.received_at, "2 June 2026, 03:05 PM");
+            assert!(printed.email_received_at.is_some());
+            assert_eq!(
+                printed.email_received_at,
+                bir_core::receipt::display_email_received_at("2026-06-02T15:06:00+08:00"),
+                "the mail's own date"
+            );
+            assert_eq!(printed.authentication_line, None);
+            assert_eq!(
+                receipt_page(
+                    db,
+                    confirmed.receipt_id,
+                    Some("00098765400000-2551Qv2018-122026Q1#000987654@buwiz.com#.xml"),
+                    confirmed.confirmed_at.as_deref(),
+                    "000987654@buwiz.com",
+                ),
+                None,
+                "a return that names another return's receipt by number prints none of it"
+            );
+            let words = mail.split_once("\r\n\r\n").expect("the mail's body").1;
+            assert_eq!(
+                printed.body_text.replace("\r\n", "\n"),
+                words.replace("\r\n", "\n")
+            );
+            assert!(
+                printed
+                    .body_html
+                    .as_deref()
+                    .is_some_and(|html| html.contains("Time received by BIR: 03:05 PM")),
+                "{:?}",
+                printed.body_html
+            );
+
+            db.conn_for_tests()
+                .execute(
+                    "UPDATE account_confirmations SET raw_mail = ?1",
+                    [b"Subject: Tax Return Receipt Confirmation\r\n\r\n".as_slice()],
+                )
+                .map_err(db_error)?;
+            assert_eq!(page(), None, "a mail without words makes no page");
             Ok(())
         })
         .unwrap();
