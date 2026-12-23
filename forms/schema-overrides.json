@@ -47422,27 +47422,33 @@
     },
     "frm2200Tv2020:prodRegion": {
       "label": "Region",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Region) alone, which is no choice"
     },
     "frm2200Tv2020:prodProvince": {
       "label": "Province",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Province) alone, which is no choice"
     },
     "frm2200Tv2020:prodCity": {
       "label": "City",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select City) alone, which is no choice"
     },
     "frm2200Tv2020:remRegion": {
       "label": "Region",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Region) alone, which is no choice"
     },
     "frm2200Tv2020:remProvince": {
       "label": "Province",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Province) alone, which is no choice"
     },
     "frm2200Tv2020:remCity": {
       "label": "City",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select City) alone, which is no choice"
     },
     "frm2200Tv2020:paymentOther": {
       "label": "Specify",

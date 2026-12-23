@@ -909,8 +909,6 @@ pub(super) fn sel_judged(kind: AgentFormKind, key: &str, draft: &Value) -> Optio
 /// (`" + rdo.description + "`), an empty-array literal (`[]`) and the
 /// dummy `000` beside them — is no list: 1601C's and 1701Q's RDO boxes
 /// carry one, and the host's own list (`field_options`) stands instead.
-/// Nor is the placeholder alone, "(Select Region)": 2200T's page adds its
-/// regions, provinces and cities by script.
 pub(super) fn schema_list(field: &Value) -> Option<&Vec<Value>> {
     let o = field["o"].as_array().filter(|o| !o.is_empty())?;
     let template =
@@ -918,10 +916,7 @@ pub(super) fn schema_list(field: &Value) -> Option<&Vec<Value>> {
     let leftover = o.iter().any(|x| x.as_str().is_some_and(template))
         && o.iter()
             .all(|x| x.as_str().is_some_and(|t| template(t) || t == "000"));
-    let placeholder = o
-        .iter()
-        .all(|x| x.as_str().is_some_and(|t| t.starts_with("(Select")));
-    (!leftover && !placeholder).then_some(o)
+    (!leftover).then_some(o)
 }
 
 /// One schema `o` entry's code, as the page's `optionOf` reads it: an
