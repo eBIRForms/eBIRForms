@@ -1907,6 +1907,13 @@ fn ms_part_reset(key: &str, value: &Value) -> Option<MsPartReset> {
     Some(party)
 }
 
+/// Whether `value` leaves option `key` of a question unchosen. A batch writes
+/// these first: "false" writes another option of the question on many boxes,
+/// and the chosen option's own box then takes its place.
+pub fn not_chosen(kind: AgentFormKind, key: &str, value: &Value) -> bool {
+    chosen_option(kind, key, value).as_deref() == Some("false")
+}
+
 /// Where a batch writes a 1701MS box, so that its final answers decide the
 /// result and not the order its boxes come in. The official click on a
 /// source, rate or deduction option resets Part II through Part VI (Part V

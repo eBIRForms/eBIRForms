@@ -5850,6 +5850,7 @@ pub(crate) fn fill_standing(
     // The message means its final answers, not the order its boxes come in:
     // the same order as the assistant's own fill (`Session::form_fill`).
     let mut ordered: Vec<_> = joined.fields.iter().collect();
+    ordered.sort_by_key(|(key, value)| !bir_core::forms::agent::not_chosen(kind, key, value));
     if kind.form_code() == "1701MS" {
         ordered.sort_by_key(|(key, value)| bir_core::forms::agent::ms_part_reset_order(key, value));
     }
