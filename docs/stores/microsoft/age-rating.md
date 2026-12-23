@@ -15,11 +15,11 @@ Microsoft says the rating is about the suitability of the app's content, not the
 | Alcohol, tobacco or drugs | None | No such content exists in the app or listing text. |
 | Gambling | None | The app has no gambling or simulated gambling. |
 | Hate, discrimination or harassment content | None | No such content exists in the app or listing text. |
-| User-generated content visible to other users | Yes, limited account sharing | There are no public posts. A TIN owner can invite another account or approve an Ask to file request; while that share is live the receiving account can see the shared TIN and registered name and prepare returns for it. A request shows the owner the asker's email address, and an invitation shows the inviter's. |
+| User-generated content visible to other users | Yes, limited account sharing | There are no public posts. A TIN owner can invite another account or approve an Ask to file request; while that share is live the receiving account can see the shared TIN and registered name and prepare returns for it. The account server also lets it read the profile details synced for the TIN, such as the address, phone, email and birth date; the 1.0.3 app does not show them. A request shows the owner the asker's email address, and an invitation shows the inviter's. |
 | Chat or social interaction | No | The app has no user-to-user messaging or social feature; sharing carries no messages. |
 | Location collection or sharing | No precise-location feature | No location API or GPS feature exists in the app. |
 | Internet connectivity | Yes | The app contacts Buwiz for sign-in, account/profile sync, filing and the BIR-confirmation feed, contacts the BIR through the filing protocol, and can read a user-chosen mailbox for BIR confirmations. |
-| Personal or financial information | Yes, private user input connected with tax filing | Taxpayer identity and return amounts are entered by the user. Nothing is filed until Queue. The shared TIN and registered name are visible only inside an owner-approved share; there is no public user content. Use the privacy answers/privacy policy for data practices. |
+| Personal or financial information | Yes, private user input connected with tax filing | Taxpayer identity and return amounts are entered by the user. Nothing is filed until Queue. A TIN, its registered name and the profile details synced for it can be seen by another account only inside an owner-approved share; there is no public user content. Use the privacy answers/privacy policy for data practices. |
 | In-app purchases | No in-app purchase or purchase UI is present in the repository | The owner still confirms any external account/billing facts in Partner Center. |
 | Advertising | No | The app has no advertising. |
 
