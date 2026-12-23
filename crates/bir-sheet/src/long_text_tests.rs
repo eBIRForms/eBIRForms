@@ -200,8 +200,11 @@ fn a_number_prints_on_one_line_in_every_box() {
         "1,234,567.891",
         "- 9876543210.12",
     ];
+    /// No number prints smaller than this in a box that holds it at 6 pt.
+    const NUMBER_LEAST_PT: f64 = 5.9;
     let text_fields = text_fields();
     let (mut faults, mut count, mut least) = (Vec::new(), 0, (f64::INFINITY, String::new()));
+    let mut narrow = BTreeSet::new();
     for slug in crate::embedded_slugs() {
         let data = crate::embedded_sheet(slug).expect("embedded sheet");
         let boxes = narrow_boxes(&data, &text_fields[slug]);
@@ -227,8 +230,13 @@ fn a_number_prints_on_one_line_in_every_box() {
                 if !whole || cell.runs.iter().any(|run| run.text.text.contains('\n')) {
                     faults.push(format!("{slug} {id} {key}: prints {:?}", printed(cell)));
                 }
+                let width = crate::continuation::arimo_width_pt_weight(number(at), 6.0, 400);
+                let holds = width <= cell.cell.w - 2.0 * crate::fill::side_space(cell.cell.w);
                 for run in &cell.runs {
-                    if run.text.size < least.0 {
+                    if !holds {
+                        // A code box of a few letters: as large as it takes.
+                        narrow.insert(format!("{slug} {id}"));
+                    } else if run.text.size < least.0 {
                         least = (run.text.size, format!("{slug} {id} {key}"));
                     }
                 }
@@ -236,10 +244,18 @@ fn a_number_prints_on_one_line_in_every_box() {
         }
     }
     eprintln!(
-        "{count} numbers, the smallest at {:.2} pt in {}",
-        least.0, least.1
+        "{count} numbers, the smallest at {:.2} pt in {}; {} boxes too narrow for them",
+        least.0,
+        least.1,
+        narrow.len()
     );
     assert!(count > 1000, "only {count} numbers");
+    assert!(
+        least.0 >= NUMBER_LEAST_PT,
+        "{} at {:.2} pt",
+        least.1,
+        least.0
+    );
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 

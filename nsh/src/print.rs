@@ -6977,8 +6977,10 @@ mod print_state_tests {
         let input = PrintState::new("1702q-2018", 1, BTreeMap::new(), None, false).expect("state");
         let mut filled = filled_sheet_for(&input).expect("filled sheet");
         let own_pages = bir_sheet::layout(&filled).expect("laid-out pages").len();
-        let page = filled.papers[0].pages[0].clone();
-        filled.papers[0].strips.push(bir_sheet::FlowStrip {
+        // A paper's strips follow its own pages, so the last paper's is the last page.
+        let paper = filled.papers.last_mut().expect("a paper");
+        let page = paper.pages[0].clone();
+        paper.strips.push(bir_sheet::FlowStrip {
             kind: bir_sheet::FlowStripKind::Continuation,
             id: "made-up".to_owned(),
             placement: bir_sheet::FlowPlacement::Page,

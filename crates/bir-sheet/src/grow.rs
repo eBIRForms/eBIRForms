@@ -2397,10 +2397,11 @@ pub(crate) fn section_start(text: &str) -> bool {
     part_start(text) || subsection_start(text)
 }
 
-/// Whether `text` opens a part or schedule of a form: a table of its own.
+/// Whether `text` opens a part or schedule of a form: a table of its own. The
+/// label of an added row ("part of row 4") opens none.
 pub(crate) fn part_start(text: &str) -> bool {
     let low = text.trim_start().to_ascii_lowercase();
-    low.starts_with("part ") || low.starts_with("schedule ")
+    low.starts_with("part ") && !low.starts_with("part of ") || low.starts_with("schedule ")
 }
 
 /// Whether `text` opens a section of a part, as `IV.B – ...` does.
@@ -2484,6 +2485,71 @@ pub(crate) fn takes_values(cell: &CellData) -> bool {
     cell.fillable() || is_continued(cell) || !cell.inputs.is_empty()
 }
 
+/// The print keys of each form that show no entry of the filer: amounts the
+/// form works out, and what it prints by itself.
+pub(crate) fn worked_out(slug: &str) -> &'static HashSet<String> {
+    static FORMS: std::sync::LazyLock<HashMap<String, HashSet<String>>> =
+        std::sync::LazyLock::new(|| {
+            serde_json::from_str(include_str!("worked_out.json")).expect("print keys by form")
+        });
+    static NONE: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(HashSet::new);
+    FORMS.get(slug).unwrap_or(&NONE)
+}
+
+/// The cells of `grown` that print an entry the filer made in `fields`: a
+/// value the form does not work out, or in an added row any value but zero.
+/// `keys` are the grown sheet's, `own` the form's.
+fn entered_cells(
+    grown: &SheetData,
+    fields: &BTreeMap<String, String>,
+    keys: &HashMap<String, String>,
+    own: &HashMap<String, String>,
+) -> HashSet<String> {
+    let worked_out = worked_out(&grown.slug);
+    let entered = |cell: &CellData| {
+        let value = cell_key(cell, keys)
+            .and_then(|key| fields.get(key))
+            .map_or("", |value| value.trim());
+        let form_cell = cell.id.split('+').next().unwrap_or(&cell.id);
+        let typed = cell_ids(cell)
+            .chain([form_cell])
+            .filter_map(|id| own.get(id))
+            .any(|key| !worked_out.contains(key));
+        let added =
+            cell.id.contains('+') && value.contains(|c: char| c.is_ascii_digit() && c != '0');
+        !value.is_empty() && value != "false" && (typed || added)
+    };
+    grown
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .filter(|cell| entered(cell))
+        .map(|cell| cell.id.clone())
+        .collect()
+}
+
+/// Whether a page is needed for what `page` holds from `top` to `bottom`: an
+/// entry of the filer (one of `entered`, or a text carried on) or a whole
+/// part of the form that starts there. What the page repeats of the one
+/// before is neither.
+fn needs_a_page(page: &FormPageData, top: f64, bottom: f64, entered: &HashSet<String>) -> bool {
+    let inside = |y: f64| y >= top - 0.5 && y < bottom - 0.5;
+    page.cells.iter().any(|cell| {
+        !cell.id.contains(LETTERED_ID)
+            && (is_continued(cell) || entered.contains(&cell.id))
+            && inside(cell.y)
+    }) || page.captions.iter().any(|text| {
+        !text.id.contains(LETTERED_ID) && section_start(&text.text) && inside(text_extent(text).0)
+    })
+}
+
+/// The first word of a label, after its number.
+fn first_word(text: &str) -> Option<&str> {
+    text.split(|c: char| !c.is_alphabetic())
+        .find(|word| word.len() > 1)
+}
+
 /// Whether the row of `page` that starts at `y` takes values and its label
 /// starts with "Total".
 pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
@@ -2503,15 +2569,11 @@ pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
             let (y0, y1) = text_extent(text);
             let middle = f64::midpoint(y0, y1);
             let words = text.text.chars().any(|c| c.is_ascii_lowercase())
-                || text.text.trim().eq_ignore_ascii_case("total");
+                || first_word(&text.text).is_some_and(|word| word.eq_ignore_ascii_case("total"));
             middle > y && middle < bottom && words
         })
         .min_by(|a, b| caption_middle(a).total_cmp(&caption_middle(b)))
-        .and_then(|text| {
-            text.text
-                .split(|c: char| !c.is_alphabetic())
-                .find(|word| word.len() > 1)
-        })
+        .and_then(|text| first_word(&text.text))
         .is_some_and(|word| word.eq_ignore_ascii_case("total"))
 }
 
@@ -2525,6 +2587,9 @@ const HEADER_GROWTH_MAX: f64 = 100.0;
 /// How far up a lettered page moves the content it takes, at least: less
 /// would leave as much for the page after it, without an end.
 const MOVED_MIN: f64 = 10.0;
+
+/// How much of a long text goes over with rows the filer left blank.
+const LAST_LINES: f64 = 36.0;
 
 /// The room a page that parts a tall row keeps for its closing line.
 const CLOSING_ROOM: f64 = 2.0;
@@ -2746,6 +2811,7 @@ fn paginate(
     mut grown_tables: Vec<GrownTable>,
     footer: Option<f64>,
     page_number: usize,
+    entered: &HashSet<String>,
 ) -> Vec<String> {
     let mut page_labels = Vec::new();
     // The page's notes under its last full-width line stay on it, under
@@ -2814,52 +2880,89 @@ fn paginate(
                 .iter()
                 .any(|(y0, y1)| *y0 < cut - 0.3 && *y1 > cut + 0.3)
         };
+        // A row of labels under a table opens what follows it.
+        let starts_with_values = |y: f64| {
+            let mut cells = page.cells.iter().filter(|cell| takes_values(cell));
+            cells.any(|cell| (cell.y - y).abs() < 1.0)
+        };
         let allowed = |y: &f64| {
             *y > floor
                 && *y <= limit
                 && !straddled(*y)
                 && !leaves_heading(page, *y)
                 && !starts_with_total(page, *y)
-                && !grown_tables.iter().any(|table| table.parts_trailer(*y))
+                && !(starts_with_values(*y)
+                    && grown_tables.iter().any(|table| table.parts_trailer(*y)))
+        };
+        // Both pages of a cut are needed.
+        let both_needed = |y: f64| {
+            needs_a_page(page, header_bottom, y, entered)
+                && needs_a_page(page, y, f64::INFINITY, entered)
         };
         // The page keeps what fits: it is cut at the lowest section start
         // that fits, or, where added rows run on below that, at the lowest
         // row, else at the lowest place no item crosses.
-        let lowest = |places: &mut dyn Iterator<Item = f64>| -> Option<f64> {
-            places.filter(|y| allowed(y)).reduce(f64::max)
+        let place = |strict: bool| {
+            let lowest = |places: &mut dyn Iterator<Item = f64>| -> Option<f64> {
+                places
+                    .filter(|y| allowed(y) && (!strict || both_needed(*y)))
+                    .reduce(f64::max)
+            };
+            let section = lowest(
+                &mut page
+                    .captions
+                    .iter()
+                    .filter(|text| section_start(&text.text))
+                    .map(|text| section_top(page, text_extent(text).0)),
+            );
+            let added = lowest(
+                &mut grown_tables
+                    .iter()
+                    .flat_map(|table| table.row_lines.iter().copied()),
+            );
+            let row = lowest(&mut page.cells.iter().map(|cell| cell.y));
+            let row = row.into_iter().chain(added).reduce(f64::max);
+            section
+                .filter(|section| added.is_none_or(|added| *section >= added - 0.5))
+                .or(row)
+                .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)))
         };
-        let section = lowest(
-            &mut page
-                .captions
-                .iter()
-                .filter(|text| section_start(&text.text))
-                .map(|text| section_top(page, text_extent(text).0)),
-        );
-        let added = lowest(
-            &mut grown_tables
-                .iter()
-                .flat_map(|table| table.row_lines.iter().copied()),
-        );
-        let row = lowest(&mut page.cells.iter().map(|cell| cell.y));
-        let row = row.into_iter().chain(added).reduce(f64::max);
-        let found = section
-            .filter(|section| added.is_none_or(|added| *section >= added - 0.5))
-            .or(row)
-            .or_else(|| lowest(&mut unsplit.iter().map(|(y0, _)| *y0)));
         // A row taller than a page is cut where the page is full, and its
         // text goes on in its column.
+        let full = limit - header_bottom - TALL_ROW_ROOM;
         let tall = page
             .cells
             .iter()
-            .any(|cell| cell.y < limit && cell.h > limit - header_bottom - TALL_ROW_ROOM);
-        let cut = match found {
-            Some(cut) => cut,
-            None if tall => {
+            .any(|cell| cell.y < limit && cell.y + cell.h > limit && cell.h > full);
+        let found = place(true);
+        let rest = if found.is_some() || tall {
+            None
+        } else {
+            place(false)
+        };
+        // Where only rows the filer left blank would move on, the last lines
+        // of the long text over them go with them.
+        let long_text = rest
+            .filter(|y| !needs_a_page(page, *y, f64::INFINITY, entered))
+            .and_then(|y| {
+                page.cells
+                    .iter()
+                    .filter(|cell| cell.h > full && cell.y + cell.h <= y + 0.5)
+                    .map(|cell| whole_pixels_down(cell.y + cell.h - LAST_LINES))
+                    .reduce(f64::max)
+            });
+        let cut = match (found.or(rest), long_text) {
+            (_, Some(cut)) => {
+                part_boxes(&mut data.papers[paper_index].pages[index], cut);
+                cut
+            }
+            (Some(cut), None) => cut,
+            (None, None) if tall => {
                 let cut = whole_pixels_down(limit - CLOSING_ROOM);
                 part_boxes(&mut data.papers[paper_index].pages[index], cut);
                 cut
             }
-            None => {
+            (None, None) => {
                 // Tests name the page; a printed form is cut at its end.
                 let tolerated = !cfg!(test);
                 assert!(
@@ -3934,6 +4037,7 @@ pub(crate) fn grow_rows(
                     }
                 }
             }
+            let entered = entered_cells(&grown, fields, &keyed_ids(&grown), &keys);
             page_labels.extend(paginate(
                 &mut grown,
                 paper_index,
@@ -3943,6 +4047,7 @@ pub(crate) fn grow_rows(
                 extents,
                 footer,
                 page_number,
+                &entered,
             ));
             page_index += grown.papers[paper_index].pages.len() - page_count + 1;
         }

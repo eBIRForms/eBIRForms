@@ -389,8 +389,6 @@ fn unnamed_value(key: &str, table: usize, n: usize, column: usize) -> String {
     }
 }
 
-/// Whether a cell prints `value`: in one run, or one character per slot of
-/// a comb.
 /// Whether `cell` prints `value`, on one line or on several.
 fn prints(cell: &crate::model::FilledCell, value: &str) -> bool {
     let whole = |text: &str| text.replace(char::is_whitespace, "");
@@ -892,7 +890,250 @@ pub(crate) fn starts_with_a_total(page: &crate::model::FormPageData) -> bool {
     });
     !opens_a_part
         && page.cells.iter().any(|cell| cell.id.contains('@'))
-        && crate::grow::is_total_row(page, first)
+        && labelled_total(page, first)
+}
+
+/// Whether the row of values that starts at `y` is labelled "Total ...", read
+/// here by itself, not with the rule's own check.
+fn labelled_total(page: &crate::model::FormPageData, y: f64) -> bool {
+    let foot = page
+        .cells
+        .iter()
+        .filter(|cell| crate::grow::takes_values(cell) && (cell.y - y).abs() < 1.0)
+        .map(|cell| cell.y + cell.h)
+        .fold(f64::INFINITY, f64::min);
+    page.captions.iter().any(|text| {
+        let (y0, y1) = crate::grow::text_extent(text);
+        let label = text.text.trim_start_matches(|c: char| !c.is_alphabetic());
+        !text.id.contains('@')
+            && label.to_ascii_lowercase().starts_with("total")
+            && (y..foot).contains(&f64::midpoint(y0, y1))
+    })
+}
+
+/// The cells of `data` that print an entry of the filer: a box the form's own
+/// definition does not work out, or a box that prints such a box's value.
+pub(crate) fn entry_cells(data: &SheetData) -> BTreeSet<String> {
+    use bir_core::forms::agent::AgentFormKind;
+    let code = data.slug.rsplit_once('-').map_or("", |(code, _)| code);
+    let kind = AgentFormKind::from_code(code)
+        .or_else(|| AgentFormKind::from_code(code.strip_suffix("-dst")?))
+        .unwrap_or_else(|| panic!("no form for {}", data.slug));
+    let sources: Value =
+        serde_json::from_str(include_str!("../../../forms/print-key-sources.json")).unwrap();
+    let joins: Value =
+        serde_json::from_str(include_str!("../../../forms/print-key-joins.json")).unwrap();
+    let mut shows = sources[kind.form_code()]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    for family in joins["forms"][kind.form_code()]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        shows.extend(family["keys"].as_object().cloned().unwrap_or_default());
+    }
+    let entered = |key: &str| {
+        kind.definition()
+            .box_def(key)
+            .is_some_and(|entry| !entry.computed && entry.required != "computed")
+    };
+    let shown = |value: &Value| {
+        let parts = value.as_array().cloned().unwrap_or(vec![value.clone()]);
+        parts
+            .iter()
+            .filter_map(|part| part.as_str().or_else(|| part["k"].as_str()))
+            .any(entered)
+    };
+    every_cell_key(data)
+        .into_iter()
+        .filter(|(_, key)| entered(key) || shows.get(key).is_some_and(shown))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// The rule's list of what a form works out is the forms' own definitions'.
+#[test]
+fn the_worked_out_boxes_are_the_forms_own() {
+    let mut own: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let entries = entry_cells(&data);
+        let keys = every_cell_key(&data);
+        let entered: BTreeSet<&String> = entries.iter().map(|id| &keys[id]).collect();
+        let rest = keys.values().filter(|key| !entered.contains(key)).cloned();
+        own.insert(slug.to_owned(), rest.collect());
+    }
+    let listed: BTreeMap<String, BTreeSet<String>> =
+        serde_json::from_str(include_str!("worked_out.json")).unwrap();
+    assert!(
+        listed == own,
+        "worked_out.json is to hold:\n{}",
+        serde_json::to_string_pretty(&own).unwrap()
+    );
+}
+
+/// The lettered pages of a filled form that no entry of the filer needs (a
+/// value in one of `entries`, any but zero in an added row, or a text carried
+/// on) and on which no whole part of the form starts, by the values they do
+/// print.
+fn pages_not_needed(filled: &FilledSheet, entries: &BTreeSet<String>) -> Vec<String> {
+    let mut empty = Vec::new();
+    for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+        if !page.cells.iter().any(|cell| cell.cell.id.contains('@')) {
+            continue;
+        }
+        let printed: Vec<(&str, String)> = page
+            .cells
+            .iter()
+            .filter(|cell| !cell.cell.id.contains('@'))
+            .map(|cell| {
+                let text = cell.runs.iter().map(|run| run.text.text.as_str());
+                (cell.cell.id.as_str(), text.collect::<String>())
+            })
+            .filter(|(_, text)| !text.trim().is_empty())
+            .collect();
+        let entry = printed.iter().any(|(id, text)| {
+            let own = id.split(['+', '~']).next().unwrap_or(id);
+            let amount = id.contains('+') && text.contains(|c: char| ('1'..='9').contains(&c));
+            id.contains('~') || amount || entries.contains(own)
+        });
+        let part = page
+            .captions
+            .iter()
+            .any(|text| !text.id.contains('@') && crate::grow::section_start(&text.text));
+        if !entry && !part {
+            empty.push(format!("{printed:?}"));
+        }
+    }
+    empty
+}
+
+/// One form filled so that it may grow.
+pub(crate) struct Case {
+    pub(crate) name: String,
+    pub(crate) fields: BTreeMap<String, String>,
+}
+
+/// The first sample of a form with 1, 2, 6 and 40 added rows, each with one
+/// word, with a code and with a long text in every text box of a row, and
+/// with a text of three lengths in the narrowest text box of each page.
+fn cases_of(data: &SheetData, sample: &BTreeMap<String, String>) -> Vec<Case> {
+    let slug = &data.slug;
+    let mut cases = Vec::new();
+    for extra in [1, 2, 6, 40] {
+        let (rows, _) = added_fields(data, extra, &mut BTreeSet::new());
+        if rows.is_empty() {
+            break;
+        }
+        // The rows' texts are the made-up ones ("S0R04C2").
+        let made_up = |value: &str| {
+            let mut letters = value.chars();
+            letters.next().is_some_and(|c| c.is_ascii_uppercase())
+                && letters.next().is_some_and(|c| c.is_ascii_digit())
+                && value.contains('C')
+        };
+        for (kind, letters) in [("one-word", Some(0)), ("coded", None), ("long", Some(90))] {
+            let mut fields = sample.clone();
+            for (at, (key, value)) in rows.iter().enumerate() {
+                let value = match letters {
+                    Some(0) if made_up(value) => "FUEL".to_owned(),
+                    Some(letters) if made_up(value) => {
+                        crate::long_text_tests::long_text(at % 1000, letters)
+                    }
+                    _ => value.clone(),
+                };
+                fields.insert(key.clone(), value);
+            }
+            let name = format!("{slug} with {extra} {kind} rows");
+            cases.push(Case { name, fields });
+        }
+    }
+    // The narrowest text box of each page, unless every box is asked for.
+    let text_fields = &crate::long_text_tests::text_fields()[slug];
+    let every_box = std::env::var_os("EVERY_TEXT_BOX").is_some();
+    let mut done = BTreeSet::new();
+    for (key, id) in crate::long_text_tests::narrow_boxes(data, text_fields) {
+        if !done.insert(id.split('c').next()) && !every_box {
+            continue;
+        }
+        for letters in [60, 300, 1200] {
+            let mut fields = sample.clone();
+            let text = crate::long_text_tests::long_text(1, letters);
+            fields.insert(key.clone(), text);
+            let name = format!("{slug} {key} of {letters} letters");
+            cases.push(Case { name, fields });
+        }
+    }
+    cases
+}
+
+/// What `check` finds in the [`cases_of`] every form, a few forms at a time.
+pub(crate) fn over_every_case<T: Send>(
+    check: impl Fn(&SheetData, &Case) -> Vec<T> + Sync,
+) -> Vec<T> {
+    let mut forms: BTreeMap<&str, BTreeMap<String, String>> = BTreeMap::new();
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        forms.entry(sample.slug).or_insert(sample.fields);
+    }
+    assert_eq!(forms.len(), 44);
+    let forms: Vec<_> = forms.into_iter().collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut found = Vec::new();
+        while let Some((slug, sample)) =
+            forms.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+        {
+            let data = crate::embedded_sheet(slug).expect("embedded sheet");
+            for case in cases_of(&data, sample) {
+                found.extend(check(&data, &case));
+            }
+        }
+        found
+    };
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..3).map(|_| scope.spawn(work)).collect();
+        runs.into_iter()
+            .flat_map(|run| run.join().unwrap())
+            .collect()
+    })
+}
+
+/// The pages of every form with added rows, few and many, of short and of long
+/// texts, and with a long text in its boxes: each made page holds a row the
+/// filer filled or a whole part of the form, never only what the form works
+/// out, whatever that is called; and the page before keeps every block that
+/// fits.
+#[test]
+fn every_page_made_by_growing_is_needed() {
+    let pages = std::sync::atomic::AtomicUsize::new(0);
+    let mut faults = over_every_case(|data, case| {
+        let mut faults = Vec::new();
+        let filled = crate::fill_sheet(data, &case.fields).expect("a filled sheet");
+        let entries = entry_cells(data);
+        for page in pages_not_needed(&filled, &entries) {
+            faults.push(format!("{}: a page holds only {page}", case.name));
+        }
+        let Some(grown) = crate::grow::grow_sheet(data, &case.fields) else {
+            return faults;
+        };
+        each_lettered_page(data, &grown.data, |limit, before, page, start| {
+            pages.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if let Some((free, tall)) = block_that_fitted(limit, before, page, start, &entries) {
+                faults.push(format!(
+                    "{}: {free:.1} free, the first moved block is {tall:.1} tall",
+                    case.name
+                ));
+            }
+        });
+        faults
+    });
+    faults.sort();
+    let pages = pages.into_inner();
+    eprintln!("{pages} lettered pages");
+    assert!(pages > 500, "only {pages} lettered pages");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 /// Where a page is cut between two added rows: no row is parted, nothing
@@ -970,7 +1211,7 @@ fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
                 })
                 .map(|cell| cell.y + cell.h)
                 .fold(0.0, f64::max);
-            if last && crate::grow::is_total_row(&paper.pages[page], foot) {
+            if last && labelled_total(&paper.pages[page], foot) {
                 continue;
             }
             let free = limit - bottom_of(&paper.pages[page - 1]);
@@ -1948,8 +2189,21 @@ fn lettered_pages(
         let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
             continue;
         };
-        let limit = crate::grow::fill_limit(&sheet);
-        for paper in &grown.data.papers {
+        each_lettered_page(&sheet, &grown.data, |limit, before, page, (start, _)| {
+            each(&sample.sample, limit, before, page, start);
+        });
+    }
+}
+
+/// Each lettered page of `grown`, as [`lettered_pages`] gives them.
+fn each_lettered_page(
+    sheet: &SheetData,
+    grown: &SheetData,
+    mut each: impl FnMut(f64, &crate::model::FormPageData, &crate::model::FormPageData, (f64, bool)),
+) {
+    let limit = crate::grow::fill_limit(sheet);
+    {
+        for paper in &grown.papers {
             for (index, page) in paper.pages.iter().enumerate().skip(1) {
                 if !page
                     .captions
@@ -1971,57 +2225,107 @@ fn lettered_pages(
                     )
                     .fold(f64::INFINITY, f64::min);
                 if start.is_finite() {
-                    each(&sample.sample, limit, &paper.pages[index - 1], page, start);
+                    let goes_on = paper.pages.get(index + 1).is_some_and(|next| {
+                        let mut texts = next.captions.iter();
+                        texts.any(|text| overflow_page_label(&text.text))
+                    });
+                    each(limit, &paper.pages[index - 1], page, (start, goes_on));
                 }
             }
         }
     }
 }
 
+/// How much is free on `before` and how tall the first block of `page` is,
+/// where that block would have fitted there: the section a cut at a section
+/// start moves, else the first row with the boxes and labels that reach under
+/// it and the rows under it that hold none of `entries`, such as its total.
+/// `goes_on` says that another lettered page follows.
+fn block_that_fitted(
+    limit: f64,
+    before: &crate::model::FormPageData,
+    page: &crate::model::FormPageData,
+    (start, goes_on): (f64, bool),
+    entries: &BTreeSet<String>,
+) -> Option<(f64, f64)> {
+    let sections = || {
+        page.captions
+            .iter()
+            .filter(|text| !text.id.contains('@') && crate::grow::section_start(&text.text))
+            .map(|text| extent_of(text).0)
+    };
+    let opens_section = sections().any(|top| (top - start).abs() < 6.0);
+    let rows = || page.cells.iter().filter(|cell| !cell.id.contains('@'));
+    // Rows of labels alone stay with the first row of fields.
+    let first_field = rows()
+        .filter(|cell| cell.field_kind.is_some() || cell.id.contains('~'))
+        .min_by(|a, b| a.y.total_cmp(&b.y))?;
+    // The last lines of a text go over with the blank rows under it.
+    if first_field.id.contains('~') {
+        return None;
+    }
+    let first_field = first_field.y;
+    let parted = |y: f64| {
+        rows().any(|cell| cell.y < y - 0.3 && cell.y + cell.h > y + 0.3)
+            || page.captions.iter().any(|text| {
+                let (top, bottom) = crate::grow::ink_extent(text);
+                top < y - 0.3 && bottom > y + 0.3
+            })
+    };
+    // Labels between the last value over `y` and `y` belong to what follows.
+    let labels_over = |y: f64| {
+        let values = rows().filter(|cell| crate::grow::takes_values(cell));
+        let last = values
+            .map(|cell| cell.y + cell.h)
+            .filter(|foot| *foot <= y + 0.5)
+            .fold(0.0, f64::max);
+        page.captions.iter().any(|text| {
+            let (top, bottom) = extent_of(text);
+            !text.text.trim().is_empty() && top >= last - 0.5 && bottom <= y + 0.5
+        })
+    };
+    let entry = |y: f64| {
+        rows().any(|cell| {
+            let own = cell.id.split(['+', '~']).next().unwrap_or(&cell.id);
+            (cell.y - y).abs() < 1.0 && entries.contains(own)
+        })
+    };
+    let next = rows()
+        .map(|cell| cell.y)
+        .filter(|y| !opens_section && entry(*y) && !labels_over(*y))
+        .chain(sections())
+        .filter(|y| *y > first_field + 3.0 && *y > start + 3.0 && !parted(*y))
+        .fold(f64::INFINITY, f64::min);
+    // What goes on over the next page has no end here.
+    if next.is_infinite() && (goes_on || bottom_of(page) > limit - 4.0) {
+        return None;
+    }
+    let next = next.min(bottom_of(page));
+    let free = limit - bottom_of(before);
+    (free > next - start + 0.5).then_some((free, next - start))
+}
+
 /// A page keeps what fits: the space left under what it keeps is less than
-/// the first block (the section a cut at a section start moves, else the
-/// first row) that moved onto its lettered page.
+/// the first block that moved onto its lettered page.
 #[test]
 fn a_page_keeps_every_block_that_fits_before_its_lettered_page() {
     let mut checked = BTreeSet::new();
     let mut loose = Vec::new();
-    lettered_pages(|sample, limit, before, page, start| {
-        let moved_tops = |section: bool| {
-            page.captions
-                .iter()
-                .filter(|text| !text.id.contains('@'))
-                .filter(move |text| !section || crate::grow::section_start(&text.text))
-                .map(|text| extent_of(text).0)
-                .collect::<Vec<_>>()
-        };
-        let opens_section = page.captions.iter().any(|text| {
-            !text.id.contains('@')
-                && (extent_of(text).0 - start).abs() < 3.0
-                && crate::grow::section_start(&text.text)
-        });
-        let next = if opens_section {
-            moved_tops(true)
-        } else {
-            // Rows of labels alone stay with the first row of fields.
-            let rows = || page.cells.iter().filter(|cell| !cell.id.contains('@'));
-            let first_field = rows()
-                .filter(|cell| cell.field_kind.is_some())
-                .map(|cell| cell.y)
-                .fold(f64::INFINITY, f64::min);
-            rows()
-                .map(|cell| cell.y)
-                .filter(|y| *y > first_field + 3.0)
-                .collect()
-        }
+    let slugs: BTreeMap<String, String> = bir_sheet_test_fixtures::print_map_samples()
         .into_iter()
-        .filter(|y| *y > start + 3.0)
-        .fold(bottom_of(page), f64::min);
+        .map(|sample| (sample.sample, sample.slug.to_owned()))
+        .collect();
+    let mut entries: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    lettered_pages(|sample, limit, before, page, start| {
         checked.insert(sample.to_string());
-        let free = limit - bottom_of(before);
-        if free > next - start + 0.5 {
+        let slug = &slugs[sample];
+        let entries = entries
+            .entry(slug.clone())
+            .or_insert_with(|| entry_cells(&crate::embedded_sheet(slug).expect("embedded sheet")));
+        if let Some((free, tall)) = block_that_fitted(limit, before, page, (start, false), entries)
+        {
             loose.push(format!(
-                "{sample}: {free:.1} free on the page before, the first moved block is {:.1} tall",
-                next - start
+                "{sample}: {free:.1} free on the page before, the first moved block is {tall:.1} tall"
             ));
         }
     });
