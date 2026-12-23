@@ -313,6 +313,7 @@ function TypedBox(props: { p: FieldInput }) {
         width={widthOf(p)}
         error={p.box.message?.() || p.box.invalid()}
         whole={!!p.field.w}
+        reads={kind() === "num" ? undefined : p.field.wp ? "whole" : "centavos"}
         entry={p.field.e}
         prefix={kind() === "num" ? "" : undefined}
         negative

@@ -49,6 +49,8 @@ export interface SchemaField {
   a?: 1;
   /** A peso box over a whole-number field, or one the official page makes whole pesos in: no centavos. */
   w?: 1;
+  /** A peso box of a form that files whole pesos: shown without centavos. Every other form's show two decimals. */
+  wp?: 1;
   /** How the official box takes a decimal point: its keys take digits only, or leaving it rounds to whole pesos or cuts the centavos. */
   e?: "digits" | "round" | "cut";
   /** An amount the official page takes no minus in (its keys let none in, or leaving the box makes it 0): none is typed or pasted. */
@@ -67,6 +69,7 @@ export interface SchemaColumn {
   t: FieldType | "hidden";
   c?: 1;
   w?: 1;
+  wp?: 1;
   e?: SchemaField["e"];
   n?: 1;
   o?: string[];

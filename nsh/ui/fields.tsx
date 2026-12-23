@@ -10,7 +10,7 @@ import { AppButton } from "./buttons";
 import type { IconName } from "./icons";
 import { cx, T_H, T_MIN_H, T_MIN_W, T_PX, T_SIZE, TOUCH } from "./look";
 import {
-  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, insertOnly, intMask, isZeroAmount, type Mask, insertedText, minusEntryNote, moneyEntryMask,
+  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, insertOnly, intMask, isPlainAmount, isZeroAmount, type Mask, insertedText, minusEntryNote, moneyEntryMask, moneyPlain,
   parseTypedDate, PERCENT_MASK, settleWhole, WHOLE_PERCENT_MASK, type WholeEntry, wholeEntryMask, wholeEntryNote, readAmount, readAmountWithCommas, reconcile, sameAmount, shownMoney, TIN_LENGTH, TIN_MASK, type CommaState, initialCommaState, nextCommaState, validAmountWithCommas, type TextSelection, validAmountText,
 } from "./mask";
 import { Chip } from "./status";
@@ -60,6 +60,8 @@ export interface TextFieldProps {
   prefix?: string;
   /** A unit after the text (%). */
   suffix?: string;
+  /** Text right behind the box's own, in its size and colour, that is no part of it: a whole amount's ".00". */
+  tail?: string;
   /** Something at the end of the box (a calendar button). */
   trailing?: JSX.Element;
   /** Hidden text (passwords, PINs). */
@@ -169,6 +171,9 @@ export function TextField(props: TextFieldProps) {
             props.tabular && "tabular-nums",
           )}
         />
+        <If when={props.tail}>
+          <Text testID={props.testID ? `${props.testID}-tail` : undefined} class="-ml-1.5 text-body tabular-nums" tone={flat() ? "fg2" : "fg"}>{props.tail}</Text>
+        </If>
         <If when={props.suffix}>
           <Text variant="meta" tone="fg3">{props.suffix}</Text>
         </If>
@@ -219,6 +224,8 @@ interface MaskedProps {
   mask: Mask;
   /** The text shown for a value, while the box has the keys and while it does not. */
   shown: (value: string, focused: boolean) => string;
+  /** The text of the value the filer just typed, before it settles; unset: the shown one. */
+  shownTyped?: (value: string) => string;
   /** The value of a shown text. */
   valueOf: (text: string) => string;
   /** Two values mean the same (no reformat from outside, no report on leaving the box). */
@@ -248,6 +255,9 @@ interface MaskedProps {
   placeholder?: string;
   prefix?: string;
   suffix?: string;
+  /** The ".00" of a whole amount, behind the digits (never among them: a digit typed at the end is a peso). It comes when the
+   *  box is left, and stays while the box has the keys only if it was there before, so nothing moves under the caret. */
+  tail?: string;
   align?: "left" | "right" | "center";
 }
 
@@ -300,6 +310,9 @@ function MaskedField(props: MaskedProps) {
   const shownUnfocused = (value: string) => (zeroAmount(value) ? "" : props.shown(value, false));
   const displayShown = (shown: string) => (zeroRule() && isZeroAmount(shown) ? "" : shown);
   const text = signal(shownUnfocused(props.value ?? ""));
+  const tailFits = () => /^-?\d[\d,]*$/.test(text());
+  const tailAtFocus = signal(false);
+  const tail = () => (props.tail && tailFits() && (!focused() || tailAtFocus()) ? props.tail : undefined);
   const same = (a: string, b: string) => (props.same ? props.same(a, b) : a === b);
   const zeroSame = (a: string, b: string) => zeroRule() && isZeroAmount(a) && isZeroAmount(b);
   const sameLiveReport = (a: string, b: string) => a === b || zeroSame(a, b);
@@ -416,6 +429,7 @@ function MaskedField(props: MaskedProps) {
     if (!untracked(focused)) {
       // A forced leave can blur away the logical edit session while the platform keeps or restores the keys without
       // another focus event. The next edit is a new session measured from the text it actually starts from.
+      tailAtFocus.set(untracked(tailFits));
       focused.set(true);
       boxText = undefined;
       overLimitValue = undefined;
@@ -452,6 +466,8 @@ function MaskedField(props: MaskedProps) {
         }
       }
       text.set(held);
+      // An emptied box starts a new amount: its tail comes back when the box is left, not under the keys.
+      if (!untracked(tailFits)) tailAtFocus.set(false);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, held);
       // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
       // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
@@ -490,7 +506,7 @@ function MaskedField(props: MaskedProps) {
     const filerEdited = edited && !refillWins;
     const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
     const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
-    const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
+    const laidOut = filerEdited ? (props.shownTyped ?? ((v: string) => props.shown(v, false)))(heldZero) : props.shown(outsideValue ?? props.value ?? "", false);
     const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
     const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
     const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
@@ -616,6 +632,7 @@ function MaskedField(props: MaskedProps) {
       icon={props.field.icon}
       prefix={props.field.prefix ?? props.prefix}
       suffix={props.field.suffix ?? props.suffix}
+      tail={tail()}
       trailing={props.field.trailing}
       autoFocus={props.field.autoFocus}
       returnKeyType={props.field.returnKeyType}
@@ -651,6 +668,7 @@ function MaskedField(props: MaskedProps) {
           programmaticFocusToken++;
           return;
         }
+        tailAtFocus.set(untracked(tailFits));
         focused.set(true);
         keySeen = false;
         boxText = undefined;
@@ -721,8 +739,11 @@ export interface MoneyInputProps extends MaskedFieldProps {
    * centavos is reported as settled ("1.255" reports "1.26") unless unroundedOnLeave is set.
    */
   onChange: (plain: string) => void;
-  /** Whole pesos: leaving the box shows "1,234" rather than "1,234.00". */
+  /** The box takes and reports whole pesos. */
   whole?: boolean;
+  /** How an amount without centavos reads: "whole" 1,234, "centavos" 1,234.00 (behind a whole box's digits, once it is left).
+   *  Centavos that are there always show. Unset: whole for a whole box. */
+  reads?: "whole" | "centavos";
   /** How a whole box takes a point: "digits" lets none in, "round" and "cut" make whole pesos when the box is left. Unset: a fraction
    *  is reported as typed, for the host to refuse. */
   entry?: WholeEntry;
@@ -747,6 +768,7 @@ export function MoneyInput(props: MoneyInputProps) {
   // A box that takes no minus still reads one that is there.
   const negative = () => props.negative || props.noMinus;
   const mask = () => ({ negative: negative(), noMinus: props.noMinus });
+  const readsWhole = () => (props.reads ? props.reads === "whole" : !!props.whole);
   return (
     <MaskedField
       field={props}
@@ -755,9 +777,16 @@ export function MoneyInput(props: MoneyInputProps) {
       prefix={props.prefix ?? "₱"}
       align="right"
       mask={props.entry === "digits" ? wholeEntryMask(mask()) : moneyEntryMask(mask())}
-      shown={(v) => shownMoney(v, props.whole)}
-      zeroPlaceholder={props.whole ? "0" : "0.00"}
-      settle={(t) => (props.whole ? settleWhole(t, props.entry) : formatMoney(t))}
+      shown={(v) => shownMoney(v, props.whole || readsWhole())}
+      shownTyped={props.whole ? (v) => (isPlainAmount(v) ? formatMoney(v, true, false) : v) : undefined}
+      zeroPlaceholder={readsWhole() ? "0" : "0.00"}
+      tail={props.whole && !readsWhole() ? ".00" : undefined}
+      settle={(t) => {
+        if (!props.whole) return readsWhole() ? shownMoney(moneyPlain(formatMoney(t)), true) : formatMoney(t);
+        const settled = settleWhole(t, props.entry);
+        // Centavos saved in a box that takes digits only stay, grouped; a fraction the host is to refuse stays as typed.
+        return props.entry ? shownMoney(moneyPlain(settled), true) : settled;
+      }}
       valueOf={(t) => readAmount(t, negative()) ?? ""}
       valid={(t) => validAmountText(t, negative())}
       same={sameAmount}

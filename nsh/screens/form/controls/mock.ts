@@ -6,7 +6,7 @@ import { signal, untracked, windowSize } from "nsh";
 import { formatLongDate, formatMoney, parseTypedDate, TOUCH } from "../../../ui";
 import { BREAK } from "../../../theme/tokens";
 import type { BoxState, ChoiceOption, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "../contract";
-import { rowNumber } from "./model";
+import { rowNumber, shownPesos } from "./model";
 import type { FieldInput } from "./types";
 
 /** What a box was told, per key: the last text it reported, how many blurs, focuses and picks (a press or a typed key) it reported. */
@@ -63,7 +63,7 @@ export function mockBox(init: BoxInit = {}): MockBox {
 
 /** What the session shows for a box after typing in it ends. */
 function shownAfterBlur(f: SchemaField, raw: string): string {
-  if (f.t === "money") return formatMoney(raw, !!f.w);
+  if (f.t === "money") return shownPesos(raw, f);
   if (f.t === "date") {
     const d = parseTypedDate(raw);
     return d ? formatLongDate(d) : raw;

@@ -52,6 +52,7 @@ import { extraPagesText } from "./extraPages";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
 import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, receiptQuestionWords, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { shownPesos } from "./controls/model";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -773,7 +774,7 @@ export class FormSession {
               const col = (it.cols || [])[c];
               if (!col || col.t === "hidden") return;
               this.kindOf.set(k, col.t);
-              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o });
+              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, wp: col.wp, e: col.e, n: col.n, o: col.o });
               if (col.c) this.computedKeys.add(k);
               if (col.w) this.wholeKeys.add(k);
               this.allKeys.push(k);
@@ -1227,7 +1228,7 @@ export class FormSession {
   leftUnreadable(k: string, typed: string, kept: string) {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
-    s.amountNotes[k] = `amount unreadable|${kept}|${typed}`;
+    s.amountNotes[k] = `amount unreadable|${this.amountText(k, kept)}|${typed}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
@@ -1241,7 +1242,7 @@ export class FormSession {
   commaRead(k: string, typed: string, shown: string) {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
-    s.amountNotes[k] = `amount comma|${shown}|${typed}`;
+    s.amountNotes[k] = `amount comma|${this.amountText(k, shown)}|${typed}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
@@ -1257,8 +1258,7 @@ export class FormSession {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
     // What was typed, in its money form, as "you typed ...; the return holds ..." names it.
-    const whole = (this.kindOf.get(k) === "money" || this.kindOf.get(k) === "num") && this.wholeKeys.has(k);
-    s.amountNotes[k] = `amount outside|${shown}|${exactMoney(typed.trim(), whole)}`;
+    s.amountNotes[k] = `amount outside|${this.amountText(k, shown)}|${this.amountText(k, typed.trim())}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
@@ -2152,8 +2152,12 @@ export class FormSession {
     const kind = one || period ? "date" : this.kindOf.get(k);
     const v = this.sValue.get(k);
     const raw = untracked(() => v());
-    if ((kind === "money" || kind === "num") && !this.isShut(k)) v.set(formatMoney(raw, this.wholeKeys.has(k)));
-    else if (kind === "date" && !this.isShut(k)) {
+    if ((kind === "money" || kind === "num") && !this.isShut(k)) {
+      // A fraction typed in a whole box the host judges stays as typed, for its own message.
+      const f = this.fieldOf.get(k);
+      const typedFraction = f?.w && !f.e && /\.\d*[1-9]/.test(raw);
+      v.set(kind === "num" || typedFraction ? formatMoney(raw, this.wholeKeys.has(k)) : shownPesos(raw, f));
+    } else if (kind === "date" && !this.isShut(k)) {
       const date = parseTypedDate(raw);
       if (date && !(baseKey in s.rejected)) {
         v.set(formatLongDate(date));
@@ -2443,11 +2447,10 @@ export class FormSession {
       // A gate that zeroes the amount in the same batch is an outside change of identity, not a mistyped save.
       if (this.isShut(k)) continue;
       if (sameNumber(typed, stored)) continue;
-      const whole = (kind === "money" || kind === "num") && this.wholeKeys.has(k);
       // An amount is named in its money form; a percent or a count as it is typed and as the return holds it.
       const amount = kind === "money" || kind === "num";
-      const shownAmount = amount ? exactMoney(typed, whole) : typed.trim();
-      const storedAmount = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
+      const shownAmount = amount ? this.amountText(k, typed) : typed.trim();
+      const storedAmount = stored === "" ? "no amount" : amount ? this.amountText(k, stored) : stored.trim();
       if (shownAmount === storedAmount || sameNumber(shownAmount, stored)) continue;
       // The host stored another number than the one typed (a long number rounded, a clamp): the box shows what the return holds
       // (syncShown: the host changed it) and a note under it says what was typed. It holds no save.
@@ -2546,10 +2549,9 @@ export class FormSession {
     if (!/amount|peso|centavo|digit/i.test(reason)) return;
     const kind = this.kindOf.get(k);
     const amount = kind === "money" || kind === "num";
-    const whole = (kind === "money" || kind === "num") && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
-    const shownStored = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
-    const shownTyped = amount ? exactMoney(typed, whole) : typed.trim();
+    const shownStored = stored === "" ? "no amount" : amount ? this.amountText(k, stored) : stored.trim();
+    const shownTyped = amount ? this.amountText(k, typed) : typed.trim();
     delete s.rejected[k];
     s.amountNotes[k] = `amount refused|${shownStored}|${shownTyped}|${reason}`;
     this.sValue.get(k).set(this.shownText(k));
@@ -2969,6 +2971,11 @@ export class FormSession {
     return undefined;
   }
 
+  /** A number of box k as the box shows it: pesos in the form's one shape. */
+  private amountText(k: string, text: string): string {
+    return this.kindOf.get(k) === "money" ? shownPesos(text, this.fieldOf.get(k)) : exactMoney(text, this.wholeKeys.has(k));
+  }
+
   /** A refused fill's plain sentence for box k. */
   private refusalText(k: string, raw: string): string {
     return refusalSentence(this.refusalCtx(k, raw));
@@ -3089,7 +3096,8 @@ export class FormSession {
     if (kind === "money" || kind === "num") {
       const zero = kind === "money" && this.isShut(k) && (this.isComputedBox(k) || this.penaltyGroupOf(k) !== null);
       const v = raw || (zero && !this.reasonFor(k) ? "0" : "");
-      return v === "" ? "" : formatMoney(v, this.wholeKeys.has(k));
+      if (v === "") return "";
+      return kind === "num" ? formatMoney(v, this.wholeKeys.has(k)) : shownPesos(v, this.fieldOf.get(k));
     }
     if (kind === "date") return shownDate(raw);
     if (kind === "sel") return this.selShown(k).value;
@@ -3479,7 +3487,7 @@ export class FormSession {
     const pesos = wholePesosOf(s.values[from.k]);
     if (!pesos) return;
     const shown = formatMoney(String(pesos.amount), true);
-    this.sValue.get(from.to).set(shown);
+    this.sValue.get(from.to).set(this.amountText(from.to, shown));
     s.pending[from.to] = shown;
     s.dirty = true;
     this.unquiet([from.to]);
@@ -5545,7 +5553,7 @@ export class FormSession {
     let from = "";
     if (it.from && s.editable && !this.isShut(it.from.to)) {
       const pesos = wholePesosOf(s.values[it.from.k]);
-      if (pesos) from = `${it.from.l}: ₱${formatMoney(String(pesos.amount), true)}${pesos.rounded ? " (rounded to whole pesos)" : ""}`;
+      if (pesos) from = `${it.from.l}: ₱${this.amountText(it.from.to, String(pesos.amount))}${pesos.rounded ? " (rounded to whole pesos)" : ""}`;
     }
     const date = it.f ? dateParts(it.f) : null;
     // The boxes whose sentences the row prints as lines above its own message (rowPrints).

@@ -760,11 +760,11 @@ export function settleWhole(text: string, entry?: WholeEntry): string {
 
 /**
  * What a money box shows for a value, never another number than the value: grouped by formatMoney (two decimals at least,
- * none rounded away); anything else (a stored "1e21", text) exactly as it is.
+ * none rounded away; `whole`: none unless the value holds centavos); anything else (a stored "1e21", text) exactly as it is.
  */
 export function shownMoney(value: string, whole = false): string {
   if (!isPlainAmount(value)) return String(value ?? "");
-  return formatMoney(value, whole, false);
+  return formatMoney(value, whole && !/[1-9]/.test(amountParts(value)?.frac ?? ""), false);
 }
 
 // ---------------------------------------------------------------- percent and integers
