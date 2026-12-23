@@ -10,7 +10,9 @@ use bir_core::mail::{MailPeriod, form_code, read_period};
 use gpui_shell::{HostArguments, HostError, HostModule, HostResult, HostValue};
 use serde_json::{Value, json};
 
-use crate::account_confirmations_module::{NoMail, confirmation_with_mail, current_scope};
+use crate::account_confirmations_module::{
+    AccountScope, NoMail, confirmation_with_mail, current_scope,
+};
 use crate::bir_module::{open_database_slot, serialize, to_json, with_database, with_reader};
 
 pub const DECLARATIONS: &str = r#"
@@ -273,16 +275,18 @@ fn letter_text(letter: &AccountConfirmation, raw: &[u8]) -> HostResult {
     }))
 }
 
+fn read_letter(scope: &AccountScope, id: &str) -> HostResult {
+    let (letter, raw) = confirmation_with_mail(scope, id).map_err(letter_error)?;
+    letter_text(&letter, &raw)
+}
+
 fn open_mail_letter(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
     crate::account_gate::ensure_unlocked()?;
     let id = arguments.string(0)?.to_owned();
     let scope = current_scope()?.ok_or_else(|| HostError::new(GONE))?;
-    crate::cloud_account::spawn_account("mail-letter", move || {
-        let (letter, raw) = confirmation_with_mail(&scope, &id).map_err(letter_error)?;
-        letter_text(&letter, &raw)
-    })
+    crate::cloud_account::spawn_account("mail-letter", move || read_letter(&scope, &id))
 }
 
 fn mark_mail_read(arguments: &HostArguments) -> HostResult {
@@ -436,9 +440,9 @@ pub(crate) mod tests {
         HostArguments::new([crate::bir_module::json(value)])
     }
 
+    /// The page gets it from a thread of its own, which does not see this test's database.
     fn open(id: &str) -> Result<Value, String> {
-        let opened = open_mail_letter(&arguments(json!(id))).map_err(|e| e.message().to_owned())?;
-        futures::executor::block_on(opened)
+        read_letter(&current_scope().unwrap().unwrap(), id)
             .map(|text| to_json(&text))
             .map_err(|error| error.message().to_owned())
     }
