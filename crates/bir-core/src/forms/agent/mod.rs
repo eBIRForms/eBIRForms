@@ -1915,18 +1915,24 @@ pub fn not_chosen(kind: AgentFormKind, key: &str, value: &Value) -> bool {
 }
 
 /// Where a batch writes a 1701MS box, so that its final answers decide the
-/// result and not the order its boxes come in. The official click on a
-/// source, rate or deduction option resets Part II through Part VI (Part V
-/// Item 6 included), so the chosen options come before the other boxes. An
-/// option sent as "false" writes another option's answer, so it comes before
-/// the chosen one.
+/// result and not the order its boxes come in. Items 4 and 5 come first: they
+/// open the spouse's boxes. The official click on a source, rate or deduction
+/// option resets Part II through Part VI (Part V Item 6 included), so the
+/// chosen options come before the other boxes. An option sent as "false"
+/// writes another option's answer, so it comes before the chosen one. So does
+/// Item 18's tax code: II012 to II014 write graduated rates, and are the codes
+/// of an exempt or special rate too.
 pub fn ms_part_reset_order(key: &str, value: &Value) -> usize {
-    if ms_part_reset(key, value).is_some() {
-        1
-    } else if ms_part_reset(key, &Value::Bool(true)).is_some() {
+    if key == "frm1701MS:civilStatus" || key.starts_with("frm1701MS:txtIfMarried") {
         0
-    } else {
+    } else if ms_part_reset(key, value).is_some() {
         2
+    } else if matches!(key, "taxCodeDropdown" | "taxCodeDropdownSpouse")
+        || ms_part_reset(key, &Value::Bool(true)).is_some()
+    {
+        1
+    } else {
+        3
     }
 }
 
@@ -1980,6 +1986,20 @@ fn write_bound_box(
         typed.place_atc(row, option);
         *draft = to_json(&typed)?;
         return Ok(());
+    }
+    // The tax code a column of 1701MS shows already changes nothing: II012 to
+    // II014 write graduated rates, and are the codes of an exempt or special
+    // rate too.
+    if kind.form_code() == "1701MS" && key.starts_with("taxCodeDropdown") {
+        let typed = parse::<crate::forms::form_1701ms::Form1701MsDraft>(kind, draft)?;
+        let column = match key {
+            "taxCodeDropdown" => &typed.taxpayer,
+            _ => &typed.spouse,
+        };
+        let code = chosen_option(kind, key, value);
+        if code.is_some() && code.as_deref() == column.atc() {
+            return Ok(());
+        }
     }
     let employer_row = (kind.form_code() == "1701")
         .then(|| {

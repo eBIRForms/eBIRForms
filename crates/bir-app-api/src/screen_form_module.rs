@@ -6329,6 +6329,14 @@ pub(crate) fn page_gate_refusal(
     {
         return None;
     }
+    // Item 12 of 1701MS is one question with the options of both columns:
+    // column B's wait for a joint return, column A's are every filer's.
+    if code == "1701MS"
+        && key == "frm1701MS:txtTaxpayerNo12"
+        && agent::chosen_option(kind, key, value).is_some_and(|option| !option.ends_with('1'))
+    {
+        return None;
+    }
     if kind == AgentFormKind::Form2551Q
         && key == bir_core::forms::agent::draft_locks::item16_2551q::KEY
         && let Some(reason) = bir_core::forms::agent::draft_locks::item16_2551q::lock_reason(draft)
@@ -9720,6 +9728,10 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+    // Every tick and every choice of the page has its own X on the paper, on every form.
+    mod ticks_on_paper;
+    // What a changed answer takes off the filed return is off the paper too, on every form.
+    mod emptied_boxes_on_paper;
     // The longest text each box takes is whole on the paper, on every form.
     mod whole_texts_on_paper;
 

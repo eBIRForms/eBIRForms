@@ -1467,6 +1467,7 @@ mod tests {
                         &format!(
                             "UPDATE form_drafts SET status = 'Submitted',
                                     data_json = json_set(data_json,
+                                        '$.status', 'Submitted',
                                         '$.submitted_via_relay', json('{via_relay}'),
                                         '$.submission_filename',
                                         '{HEAD}-1601Cv2018-{month:02}2026#123456788@buwiz.com#.xml',

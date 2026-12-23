@@ -1,9 +1,11 @@
 # Google Play What's New text for 1.0.3
 
-Paste-ready `What's new in this version` text, within Google Play's 500-character limit.
+Paste-ready `What's new in this version` text, within Google Play's 500-character limit. 1.0.3 is the first build of `com.buwiz.forms`, so the text says what the app does and compares it with no earlier version.
 
 ```text
-Printing, print preview, and Save as PDF are now produced natively on Android with no embedded web view.
+Prepare, check and print 44 BIR forms on your phone or tablet, and file 39 of them through Buwiz. BIR Form 2307 is a certificate to print. BIR Forms 2200A, 2200AN, 2200M and 2200P can be prepared and printed, but not filed from the app.
 
-Printing opens the native Android print preview and system print manager directly with the final PDF for all 44 BIR forms, including BIR Form 2307.
+Print preview opens Android's own print screen with the finished PDF. Save as PDF is one of its choices.
+
+Added rows and long texts print in full inside the form. When a page is full, the form continues on page 2-A, 2-B and so on.
 ```
