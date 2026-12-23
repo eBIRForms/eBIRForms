@@ -23,6 +23,7 @@
 //! runs compute, validation and the field map off the main thread without
 //! touching the database (it is thread-local and not `Send`).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -599,6 +600,25 @@ impl FormSchema {
     }
 }
 
+/// `forms/schema-overrides.json` in this system's words. Its captions and
+/// notes give the BIR's own program its name; Android's say what it is, as
+/// Settings does there (`nsh/lib/oldProgram.ts`).
+fn override_texts(is_android: bool) -> Cow<'static, str> {
+    let named = include_str!("../../../forms/schema-overrides.json");
+    if !is_android {
+        return Cow::Borrowed(named);
+    }
+    let words = [
+        ("The BIR's own eBIRForms program", "The BIR's own program"),
+        ("The official eBIRForms program", "The official program"),
+        ("(the eBIRForms page", "(the BIR's page"),
+        ("\"eBIRForms keeps", "\"The BIR's own program keeps"),
+    ];
+    Cow::Owned(words.iter().fold(named.to_owned(), |texts, (name, said)| {
+        texts.replace(name, said)
+    }))
+}
+
 /// The on-screen form schema as its files hold it: one entry per form of
 /// `forms/forms-schema.json`, each with its reviewed corrections from
 /// `forms/schema-overrides.json`, none built yet.
@@ -615,9 +635,8 @@ fn parse_form_schemas() -> Vec<FormSchema> {
     for form in forms.iter_mut().filter(|form| form["c"] == "1700") {
         *form = form_1700.clone();
     }
-    let mut overrides: Value =
-        serde_json::from_str(include_str!("../../../forms/schema-overrides.json"))
-            .expect("forms/schema-overrides.json is a JSON object");
+    let mut overrides: Value = serde_json::from_str(&override_texts(cfg!(target_os = "android")))
+        .expect("forms/schema-overrides.json is a JSON object");
     forms
         .into_iter()
         .map(|form| {
@@ -11209,6 +11228,37 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn android_forms_say_what_the_old_program_is_and_the_others_name_it() {
+        /// Every text of a form file but `evidence`, which no page shows.
+        fn shown(value: &Value, texts: &mut Vec<String>) {
+            match value {
+                Value::Object(fields) => fields
+                    .iter()
+                    .filter(|(key, _)| *key != "evidence")
+                    .for_each(|(_, value)| shown(value, texts)),
+                Value::Array(values) => values.iter().for_each(|value| shown(value, texts)),
+                Value::String(text) => texts.push(text.clone()),
+                _ => {}
+            }
+        }
+        let naming = |file: &str| {
+            let mut texts = Vec::new();
+            shown(&serde_json::from_str(file).unwrap(), &mut texts);
+            texts.retain(|text| text.to_lowercase().contains("ebirforms"));
+            texts
+        };
+        let none = Vec::<String>::new();
+        assert_eq!(naming(&override_texts(true)), none);
+        assert_ne!(naming(&override_texts(false)), none);
+        for file in [
+            include_str!("../../../forms/forms-schema.json"),
+            include_str!("../../../forms/screen-1700-v2018.json"),
+        ] {
+            assert_eq!(naming(file), none);
         }
     }
 

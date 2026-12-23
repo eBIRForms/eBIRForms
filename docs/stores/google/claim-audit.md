@@ -32,6 +32,7 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 
 - The listing uses “Buwiz Forms” as the app name and names no government program or package.
 - No Google text says that Buwiz Forms had another name, and no reviewer note says “Skip for now”.
+- On Android the app says what the BIR's old program is, without its name: in Settings and Filings (`nsh/lib/oldProgram.ts`) and in the forms' notes (`override_texts` in `screen_form_module.rs`). Its log files carry the app's name (`log_files.rs`).
 
 ## Reviewer notes
 
