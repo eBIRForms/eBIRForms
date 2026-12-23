@@ -3,7 +3,8 @@
 //! It speaks the device flow (`/auth/device/*`), the email-and-code sign-in (`/auth/email/start`, `/resend`, `/verify`),
 //! the refresh, `/me`, logout, the device registration (`POST /api/devices`), and the account's TINs
 //! (`GET /api/tax-profiles` with its `include` modes and per-sign-in limit, and the app's `POST /api/tax-profiles`, as
-//! TRACK-D-CONTRACT.md has them). Every answer is the contract's; nothing is stored once it exits.
+//! TRACK-D-CONTRACT.md has them), the BIR's confirmations and Mail ([`mail`]). Every answer is the contract's; nothing
+//! is stored once it exits.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -16,6 +17,8 @@ use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use uuid::Uuid;
+
+mod mail;
 
 const TTL: Duration = Duration::from_secs(900);
 const DEFAULT_EMAIL: &str = "dev@buwiz.local";
@@ -136,9 +139,9 @@ pub struct MockOptions {
     pub access_request_asks: usize,
     /// The account site the rows' `action` links point at; `None`: this mock's own address.
     pub account_origin: Option<String>,
-    /// `(email, TIN, registered name)` rows to seed as approved when the server starts. The two automatic
+    /// `(email, TIN, registered name, state)` rows to seed when the server starts. The two automatic
     /// test roots still exist; this is for a proof that needs real-looking invented profiles.
-    pub seed_tins: Vec<(String, String, String)>,
+    pub seed_tins: Vec<(String, String, String, TinState)>,
     /// Who the TIN's Buwiz address shows for (`TIN_MAIL`); judged for the
     /// reading account each time a list is answered.
     pub tin_mail: TinMail,
@@ -150,6 +153,13 @@ pub struct MockOptions {
     /// `(owner email, TIN root, branch, role, grantee email)` shares live when
     /// the server starts: a file grant and a view grant are the tests' fixtures.
     pub seed_shares: Vec<(String, String, String, String, String)>,
+    /// The server has Mail: `/api/mail/*`, and `mail=1` in the confirmations feed. Without it, it is a server from
+    /// before Mail. Who Mail is on for is [`MockOptions::tin_mail`].
+    pub mail: bool,
+    /// `(owner email, TIN root, branch, grantee email)`: whose mail is lent when the server starts.
+    pub lend_mail: Vec<(String, String, String, String)>,
+    /// The account that gets made-up boxes and letters when the server starts.
+    pub mail_demo: Option<String>,
     /// Drop empty strings for the five branch facts instead of keeping them,
     /// as the account server does before buwiz-com#127. A head-office row's
     /// empty string drops either way: only branch rows keep a deliberate blank.
@@ -191,6 +201,9 @@ impl Default for MockOptions {
             copy: ConfirmationCopy::Off,
             staff: Vec::new(),
             seed_shares: Vec::new(),
+            mail: false,
+            lend_mail: Vec::new(),
+            mail_demo: None,
             strip_empty_branch_facts: false,
         }
     }
@@ -221,11 +234,14 @@ struct User {
 }
 
 /// Who the TIN's Buwiz address shows for (`TIN_MAIL`): nobody, accounts with
-/// a staff role, or everyone.
+/// a staff role, or everyone. Mail is on for them too, and for practice
+/// accounts at every setting but `Off`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TinMail {
     #[default]
     Off,
+    /// Mail for practice accounts alone.
+    Test,
     Staff,
     On,
 }
@@ -403,6 +419,9 @@ struct ShareGrant {
     branch: String,
     role: String,
     since: i64,
+    /// Since when the owner lets the other account read the TIN's mail.
+    #[serde(default)]
+    mail_since: Option<i64>,
 }
 #[derive(Default)]
 struct State {
@@ -486,6 +505,10 @@ struct State {
     confirmations: Vec<BirConfirmation>,
     /// Feed, item and raw reads per sign-in (grant session), for the protocol's shared limit.
     confirmation_reads: HashMap<String, Vec<Instant>>,
+    /// The letters an account has read, as `(account, letter id)`.
+    mail_read: std::collections::HashSet<(String, String)>,
+    /// `/api/mail/*` calls per sign-in, for their limit.
+    mail_calls: HashMap<String, Vec<Instant>>,
 }
 
 /// The slice of the state a restart keeps, as `state.json` in
@@ -516,6 +539,8 @@ struct Snapshot {
     share_ids: usize,
     #[serde(default)]
     limited_shares: std::collections::HashSet<(String, String, String)>,
+    #[serde(default)]
+    mail_read: std::collections::HashSet<(String, String)>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -609,6 +634,7 @@ fn snapshot(state: &State) -> Snapshot {
         ask_ids: state.ask_ids,
         share_ids: state.share_ids,
         limited_shares: state.limited_shares.clone(),
+        mail_read: state.mail_read.clone(),
     }
 }
 
@@ -670,6 +696,7 @@ fn restore(state: &mut State, snap: Snapshot) {
     state.ask_ids = snap.ask_ids;
     state.share_ids = snap.share_ids;
     state.limited_shares = snap.limited_shares;
+    state.mail_read = snap.mail_read;
 }
 
 fn state_file(dir: &std::path::Path) -> std::path::PathBuf {
@@ -697,8 +724,9 @@ fn load_state(dir: &std::path::Path) -> Option<Snapshot> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// Put one claim on an account, replacing the same root and branch. The
-/// server's add route and a start-up seed share exactly this write.
+/// Put one claim on an account, replacing the same root and branch, whose id
+/// it keeps: letters stand under it. The server's add route and a start-up
+/// seed share exactly this write.
 fn upsert_claim(
     state: &mut State,
     email: &str,
@@ -708,10 +736,14 @@ fn upsert_claim(
 ) -> String {
     let (root, branch) = parse_combined_tin(tin).expect("a TIN of 9, 12 or 14 digits");
     let account = user(state, &email.to_ascii_lowercase()).id;
-    state.claims.retain(|claim| {
-        !(claim.account == account && claim.root == root && claim.branch == branch)
-    });
-    let id = token();
+    let same =
+        |claim: &Claim| claim.account == account && claim.root == root && claim.branch == branch;
+    let id = state
+        .claims
+        .iter()
+        .find(|claim| same(claim))
+        .map_or_else(token, |claim| claim.id.clone());
+    state.claims.retain(|claim| !same(claim));
     let active = matches!(state_of_tin, TinState::Approved | TinState::Paused);
     state.claims.push(Claim {
         id: id.clone(),
@@ -772,12 +804,19 @@ impl MockAccount {
             }
         }
         let seeded = initial.options.seed_tins.clone();
-        for (email, tin, name) in seeded {
-            upsert_claim(&mut initial, &email, &tin, &name, TinState::Approved);
+        for (email, tin, name, state_of_tin) in seeded {
+            upsert_claim(&mut initial, &email, &tin, &name, state_of_tin);
         }
         let shares = initial.options.seed_shares.clone();
         for (owner, root, branch, role, grantee) in shares {
             seed_share(&mut initial, &owner, &root, &branch, &role, &grantee);
+        }
+        for (owner, root, branch, grantee) in initial.options.lend_mail.clone() {
+            let now = unix_now();
+            mail::seed_lent(&mut initial, &owner, &root, &branch, &grantee, now);
+        }
+        if let Some(email) = initial.options.mail_demo.clone() {
+            mail::seed_demo(&mut initial, &email);
         }
         if let Some(dir) = &state_dir {
             save_state(dir, &initial);
@@ -827,7 +866,7 @@ impl MockAccount {
     pub fn url(&self) -> String {
         format!("http://{}", self.addr)
     }
-    /// Set the TIN_MAIL option (`off`, `staff`, `on`) as the `/mock-settings`
+    /// Set the TIN_MAIL option (`off`, `test`, `staff`, `on`) as the `/mock-settings`
     /// endpoint does; tests of the readers use it directly.
     pub fn set_tin_mail(&self, tin_mail: TinMail) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -1152,6 +1191,7 @@ impl Response {
     fn wire(&self) -> Vec<u8> {
         let reason = match self.status {
             200 => "OK",
+            204 => "No Content",
             303 => "See Other",
             400 => "Bad Request",
             401 => "Unauthorized",
@@ -1296,6 +1336,9 @@ fn user(state: &mut State, email: &str) -> User {
             documents: Vec::new(),
             fix_changed: false,
         });
+    }
+    if is_practice(state, email) {
+        mail::put_practice_letters(state, &made.id);
     }
     made
 }
@@ -1625,6 +1668,8 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("POST", "/api/pin-reset/verify") => pin_reset_verify(r, state, &value),
         ("POST", "/api/devices") => register_device(r, state, &value),
         ("GET", "/api/bir-confirmations") => bir_confirmations(r, state, &query),
+        ("GET", "/api/mail/boxes") => mail::boxes(r, state),
+        ("POST", "/api/mail/read") => mail::mark_read(r, state, &value),
         ("POST", "/lab/bir-confirmations") => lab_insert_confirmation(r, state, &value),
         // Mock-only test support (loopback): flip `TIN_MAIL` and the copy seed
         // mid-run. Production reads its settings where they are used; the mock
@@ -1635,12 +1680,13 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
             if let Some(raw) = value.get("tin_mail").and_then(Value::as_str) {
                 let parsed = match raw {
                     "off" => Some(TinMail::Off),
+                    "test" => Some(TinMail::Test),
                     "staff" => Some(TinMail::Staff),
                     "on" => Some(TinMail::On),
                     _ => None,
                 };
                 let Some(tin_mail) = parsed else {
-                    return api_error(400, "invalid_request", "tin_mail is off, staff or on");
+                    return api_error(400, "invalid_request", "tin_mail is off, test, staff or on");
                 };
                 state.options.tin_mail = tin_mail;
                 println!("[mock-account] TIN_MAIL now {raw}");
@@ -1670,7 +1716,7 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
                 api_error(
                     400,
                     "invalid_request",
-                    "tin_mail is off, staff or on; copy is off, on or waiting",
+                    "tin_mail is off, test, staff or on; copy is off, on or waiting",
                 )
             }
         }
@@ -2486,12 +2532,14 @@ fn confirmation_visible(state: &State, row: &BirConfirmation, account: &str, ema
         })
 }
 
-fn confirmation_json(row: &BirConfirmation, email: &str) -> Value {
-    let shared = row.ticket.is_some()
-        && row
-            .ticket_account_email
+/// One confirmation as `reader` sees it; `owner` is the account of the TIN. The ticket is there only for the account
+/// that sent the return, and a send of neither came through a share.
+fn confirmation_json(row: &BirConfirmation, reader: &str, owner: &str) -> Value {
+    let sent_by = |email: &str| {
+        row.ticket_account_email
             .as_deref()
-            .is_some_and(|ticket_email| !ticket_email.eq_ignore_ascii_case(email));
+            .is_none_or(|sender| sender.eq_ignore_ascii_case(email))
+    };
     json!({
         "id": row.id,
         "profile_id": row.profile_id,
@@ -2503,8 +2551,8 @@ fn confirmation_json(row: &BirConfirmation, email: &str) -> Value {
         "received_at": row.received_at,
         "stored_at": confirmation_stored_at(row),
         "size_bytes": row.raw.len(),
-        "ticket": if shared { None } else { row.ticket.clone() },
-        "sent_through_share": shared,
+        "ticket": row.ticket.as_ref().filter(|_| sent_by(reader)),
+        "sent_through_share": row.ticket.is_some() && !sent_by(reader) && !sent_by(owner),
     })
 }
 
@@ -2549,7 +2597,7 @@ fn visible_confirmations<'a>(
     state: &'a State,
     account: &str,
     email: &str,
-) -> Vec<&'a BirConfirmation> {
+) -> Vec<(&'a BirConfirmation, Value)> {
     let mut rows: Vec<&BirConfirmation> = state
         .confirmations
         .iter()
@@ -2558,7 +2606,9 @@ fn visible_confirmations<'a>(
     rows.sort_by(|a, b| {
         (confirmation_stored_at(b), b.id.as_str()).cmp(&(confirmation_stored_at(a), a.id.as_str()))
     });
-    rows
+    rows.into_iter()
+        .map(|row| (row, confirmation_json(row, email, email)))
+        .collect()
 }
 
 fn confirmation_read_limit(
@@ -2579,7 +2629,8 @@ fn confirmation_read_limit(
 }
 
 /// `GET /api/bir-confirmations`: 50 a page, newest `(stored_at, id)` first. A cursor names the last
-/// row of the page before it; only the tuple strictly before it continues the descending walk.
+/// row of the page before it; only the tuple strictly before it continues the descending walk. With `mail=1` a server
+/// that has Mail gives lent and test letters too, or those of one row (`profile_id`).
 fn bir_confirmations(r: &Request, state: &mut State, query: &HashMap<String, String>) -> Response {
     let (_, account, email) = match confirmation_read_limit(r, state) {
         Ok(grant) => grant,
@@ -2592,9 +2643,15 @@ fn bir_confirmations(r: &Request, state: &mut State, query: &HashMap<String, Str
         },
         None => None,
     };
-    let mut rows = visible_confirmations(state, &account, &email);
+    let with_mail = state.options.mail && query.get("mail").is_some_and(|mail| mail == "1");
+    let mut rows = if with_mail {
+        let profile_id = query.get("profile_id").map(String::as_str);
+        mail::letters(state, &account, &email, profile_id)
+    } else {
+        visible_confirmations(state, &account, &email)
+    };
     if let Some((seconds, id)) = cursor {
-        rows.retain(|row| {
+        rows.retain(|(row, _)| {
             confirmation_stored_at(row) < seconds
                 || (confirmation_stored_at(row) == seconds && row.id.as_str() < id.as_str())
         });
@@ -2602,14 +2659,11 @@ fn bir_confirmations(r: &Request, state: &mut State, query: &HashMap<String, Str
     let more = rows.len() > CONFIRMATION_PAGE;
     rows.truncate(CONFIRMATION_PAGE);
     let next_cursor = if more {
-        rows.last().map(|row| confirmation_cursor(row))
+        rows.last().map(|(row, _)| confirmation_cursor(row))
     } else {
         None
     };
-    let confirmations: Vec<Value> = rows
-        .into_iter()
-        .map(|row| confirmation_json(row, &email))
-        .collect();
+    let confirmations: Vec<Value> = rows.into_iter().map(|(_, item)| item).collect();
     json_response(
         200,
         json!({"confirmations": confirmations, "next_cursor": next_cursor}),
@@ -2621,12 +2675,14 @@ fn confirmation_row<'a>(
     account: &str,
     email: &str,
     id: &str,
-) -> Option<&'a BirConfirmation> {
+) -> Option<(&'a BirConfirmation, Value)> {
     let id = Uuid::parse_str(id).ok()?.to_string();
-    state
-        .confirmations
-        .iter()
-        .find(|row| row.id == id && confirmation_visible(state, row, account, email))
+    let rows = if state.options.mail {
+        mail::letters(state, account, email, None)
+    } else {
+        visible_confirmations(state, account, email)
+    };
+    rows.into_iter().find(|(row, _)| row.id == id)
 }
 
 /// `GET /api/bir-confirmations/{id}`: a malformed id, another account's row and a row TIN_MAIL
@@ -2636,10 +2692,10 @@ fn bir_confirmation(r: &Request, state: &mut State, id: &str) -> Response {
         Ok(grant) => grant,
         Err(refused) => return refused,
     };
-    let Some(row) = confirmation_row(state, &account, &email, id) else {
+    let Some((_, item)) = confirmation_row(state, &account, &email, id) else {
         return confirmation_not_found();
     };
-    json_response(200, json!({"confirmation": confirmation_json(row, &email)}))
+    json_response(200, json!({"confirmation": item}))
 }
 
 /// `GET /api/bir-confirmations/{id}/raw`: exact stored bytes, at most the protocol cap.
@@ -2648,7 +2704,7 @@ fn bir_confirmation_raw(r: &Request, state: &mut State, id: &str) -> Response {
         Ok(grant) => grant,
         Err(refused) => return refused,
     };
-    let Some(row) = confirmation_row(state, &account, &email, id) else {
+    let Some((row, _)) = confirmation_row(state, &account, &email, id) else {
         return confirmation_not_found();
     };
     bytes_response(200, "message/rfc822", row.raw.clone())
@@ -2673,7 +2729,8 @@ fn lab_error(message: &str) -> Response {
 
 /// `POST /lab/bir-confirmations`, loopback only and never part of the account protocol: put one
 /// already-received mail into the mock. This is how an e2e proof reaches the real feed read without
-/// implementing a relay that can send mail into Buwiz.
+/// implementing a relay that can send mail into Buwiz. Without `raw_base64` the mock writes the mail, from
+/// `form_type` and `period`. A letter for a test TIN is a test letter (`"test": true` says that it is meant to be one).
 fn lab_insert_confirmation(r: &Request, state: &mut State, value: &Value) -> Response {
     if !r.peer.is_loopback() {
         return api_error(404, "not_found", "no such endpoint");
@@ -2695,6 +2752,10 @@ fn lab_insert_confirmation(r: &Request, state: &mut State, value: &Value) -> Res
     let Some((root, branch)) = parse_combined_tin(&tin) else {
         return lab_error("tin is malformed");
     };
+    let test = mail::is_test_tin(&root);
+    if value["test"] == true && !test {
+        return lab_error("only a test TIN gets a test letter");
+    }
     let claim_id = match state
         .claims
         .iter()
@@ -2715,11 +2776,22 @@ fn lab_insert_confirmation(r: &Request, state: &mut State, value: &Value) -> Res
             )
         }
     };
-    let Some(raw_base64) = json_text(value, "raw_base64") else {
-        return lab_error("raw_base64 is required");
-    };
-    let Some(raw) = decode_b64(&raw_base64) else {
-        return lab_error("raw_base64 is not standard base64");
+    let form_type = json_text(value, "form_type");
+    let period = json_text(value, "period");
+    let mut file_name = json_text(value, "file_name");
+    let mut bir_received_at = json_i64(value, "bir_received_at");
+    let raw = match (json_text(value, "raw_base64"), &form_type, &period) {
+        (Some(raw_base64), _, _) => match decode_b64(&raw_base64) {
+            Some(raw) => raw,
+            None => return lab_error("raw_base64 is not standard base64"),
+        },
+        (None, Some(form_type), Some(period)) => {
+            let file_name =
+                file_name.get_or_insert_with(|| format!("{root}{branch}-{form_type}-{period}.xml"));
+            let got = *bir_received_at.get_or_insert_with(unix_now);
+            mail::written(&root, file_name, got)
+        }
+        _ => return lab_error("raw_base64 is required, or form_type and period"),
     };
     if raw.len() > RAW_CONFIRMATION_LIMIT {
         return lab_error("the raw confirmation is over the protocol cap");
@@ -2743,17 +2815,17 @@ fn lab_insert_confirmation(r: &Request, state: &mut State, value: &Value) -> Res
     let stored_at_micros = json_i64(value, "stored_at_micros")
         .or_else(|| json_i64(value, "stored_at").map(|seconds| seconds.saturating_mul(1_000_000)))
         .unwrap_or(now_micros);
-    let ticket = json_text(value, "ticket");
+    let ticket = json_text(value, "ticket").filter(|_| !test);
     let row = BirConfirmation {
         id,
         account: user.id,
         profile_id: claim_id,
         root,
         branch,
-        file_name: json_text(value, "file_name"),
-        form_type: json_text(value, "form_type"),
-        period: json_text(value, "period"),
-        bir_received_at: json_i64(value, "bir_received_at"),
+        file_name,
+        form_type,
+        period,
+        bir_received_at,
         received_at: json_i64(value, "received_at")
             .unwrap_or_else(|| stored_at_micros.div_euclid(1_000_000)),
         stored_at_micros,
@@ -2766,7 +2838,7 @@ fn lab_insert_confirmation(r: &Request, state: &mut State, value: &Value) -> Res
     state.confirmations.push(row.clone());
     json_response(
         201,
-        json!({"confirmation": confirmation_json(&row, &user.email)}),
+        json!({"confirmation": confirmation_json(&row, &user.email, &user.email)}),
     )
 }
 
@@ -3441,7 +3513,7 @@ fn email_of(state: &State, account: &str) -> Option<String> {
 /// Whether `TIN_MAIL` lets this reading account see any Buwiz address.
 fn tin_mail_sees(state: &State, reader_email: &str) -> bool {
     match state.options.tin_mail {
-        TinMail::Off => false,
+        TinMail::Off | TinMail::Test => false,
         TinMail::On => true,
         TinMail::Staff => state
             .options
@@ -3981,6 +4053,7 @@ fn new_share(
         branch: branch.to_owned(),
         role: role.to_owned(),
         since: unix_now(),
+        mail_since: None,
     };
     state.shares.push(share.clone());
     share
@@ -4254,7 +4327,9 @@ fn ensure_unverified_claim(
 /// `POST /api/test/sharing`: loopback-only control of one TIN's sharing state.
 /// `{tin, act:"state", value}` puts the caller's row into none, asked,
 /// declined, view, full, held, ended or limited. `{tin, act:"ask", value}`
-/// makes `value` (an email) ask the caller for that TIN.
+/// makes `value` (an email) ask the caller for that TIN. `{tin, act:"mail",
+/// value}` lends the caller the mail of a TIN shared with it (`on`), or takes
+/// that back (`off`).
 fn test_sharing(r: &Request, state: &mut State) -> Response {
     let (_, account, scope) = match api_bearer(r, state) {
         Ok(grant) => grant,
@@ -4294,6 +4369,14 @@ fn test_sharing(r: &Request, state: &mut State) -> Response {
                 None,
             );
             json_response(200, json!({"ok": true}))
+        }
+        ("mail", lent @ ("on" | "off")) => {
+            let since = (lent == "on").then(unix_now);
+            if mail::lend(state, &account, &root, &branch, since) {
+                json_response(200, json!({"ok": true}))
+            } else {
+                api_error(404, "not_found", "Nobody shares this TIN with the account.")
+            }
         }
         ("state", wanted) => {
             if !matches!(
@@ -4365,7 +4448,11 @@ fn test_sharing(r: &Request, state: &mut State) -> Response {
             }
             json_response(200, json!({"ok": true}))
         }
-        _ => api_error(400, "bad_request", "Send act as state or ask with a value."),
+        _ => api_error(
+            400,
+            "bad_request",
+            "Send act as state, ask or mail with a value.",
+        ),
     }
 }
 
@@ -6606,6 +6693,7 @@ mod tests {
                     branch: "00000".into(),
                     role: "file".into(),
                     since: 10,
+                    mail_since: None,
                 }),
                 owner_state: Some(TinState::Approved),
                 owner_activated_at: None,
@@ -6743,6 +6831,7 @@ mod tests {
                     EMAIL.into(),
                     "000-222-333-00000".into(),
                     "Alpha Services".into(),
+                    TinState::Approved,
                 )],
                 ..MockOptions::default()
             })
@@ -6942,11 +7031,13 @@ mod tests {
                         EMAIL.into(),
                         "000-222-333-00000".into(),
                         "Alpha Services".into(),
+                        TinState::Approved,
                     ),
                     (
                         "boss@example.test".into(),
                         "000-222-333-00000".into(),
                         "Alpha Services".into(),
+                        TinState::Approved,
                     ),
                 ],
                 ..MockOptions::default()
@@ -7006,11 +7097,13 @@ mod tests {
                         owner.into(),
                         "000-222-333-00000".into(),
                         "Alpha Services".into(),
+                        TinState::Approved,
                     ),
                     (
                         owner.into(),
                         "000-444-555-00000".into(),
                         "Bravo Consulting".into(),
+                        TinState::Approved,
                     ),
                 ],
                 ..MockOptions::default()
@@ -7048,11 +7141,13 @@ mod tests {
                         EMAIL.into(),
                         "000-222-333-00000".into(),
                         "Alpha Services".into(),
+                        TinState::Approved,
                     ),
                     (
                         EMAIL.into(),
                         "000-444-555-00000".into(),
                         "Bravo Consulting".into(),
+                        TinState::Approved,
                     ),
                 ],
                 ..MockOptions::default()
@@ -8359,6 +8454,244 @@ mod tests {
             let other_app = client(&server.url(), &stranger);
             let missing = other_app.details_get(&id).await.unwrap_err();
             assert!(matches!(missing, bir_submit::DetailsError::NotFound));
+        }
+
+        /// One letter for a return of `tin` on the account of `email`, as the lab puts it there.
+        fn a_letter(email: &str, tin: &str) -> Value {
+            json!({"account_email": email, "tin": tin, "form_type": "1601Cv2018", "period": "112026"})
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_server_from_before_mail_has_no_boxes_and_gives_the_feed_as_ever() {
+            let server = server(MockOptions {
+                tin_mail: TinMail::On,
+                ..MockOptions::default()
+            })
+            .await;
+            server.add_tin(EMAIL, "123456788", TinState::Approved);
+            let app = client(&server.url(), &server.app_token(EMAIL));
+            insert_confirmation(&server.url(), a_letter(EMAIL, "123456788")).await;
+
+            assert_eq!(app.mail_boxes().await.unwrap(), None);
+            let page = app
+                .bir_confirmations(None, Some("another row"))
+                .await
+                .unwrap();
+            assert_eq!(page.confirmations.len(), 1);
+            assert!(!page.confirmations[0].is_new);
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn who_mail_is_on_for() {
+            const STAFF: &str = "staff@example.test";
+            const PRACTICE: &str = "review@example.test";
+            let server = server(MockOptions {
+                mail: true,
+                staff: vec![STAFF.into()],
+                practice: vec![PRACTICE.into()],
+                ..MockOptions::default()
+            })
+            .await;
+            for (setting, on_for) in [
+                (TinMail::Off, vec![]),
+                (TinMail::Test, vec![PRACTICE]),
+                (TinMail::Staff, vec![PRACTICE, STAFF]),
+                (TinMail::On, vec![PRACTICE, STAFF, EMAIL]),
+            ] {
+                server.set_tin_mail(setting);
+                for email in [PRACTICE, STAFF, EMAIL] {
+                    server.add_tin(email, "123456788", TinState::Approved);
+                    let mail = client(&server.url(), &server.app_token(email))
+                        .mail_boxes()
+                        .await
+                        .unwrap();
+                    let seen =
+                        mail.map(|mail| (mail.boxes[0].tin.clone(), mail.boxes.len(), mail.unread));
+                    // A practice account has its test TIN's box alone, with three letters.
+                    let (tin, letters) = if email == PRACTICE {
+                        ("000-000-000", 3)
+                    } else {
+                        ("123-456-788", 0)
+                    };
+                    let on = seen.map(|(seen, boxes, unread)| (seen, boxes, unread.unwrap().len()));
+                    let expected = on_for
+                        .contains(&email)
+                        .then(|| (tin.to_owned(), 1, letters));
+                    assert_eq!(on, expected, "{setting:?} {email}");
+                }
+            }
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn the_app_gets_the_made_up_mail_and_a_restart_keeps_what_was_read() {
+            use crate::confirmation_sync::{
+                AccountConfirmationSyncCause, sync_account_confirmations_with,
+            };
+            let folder = tempfile::tempdir().unwrap();
+            let options = || MockOptions {
+                mail: true,
+                tin_mail: TinMail::On,
+                mail_demo: Some(EMAIL.into()),
+                state_dir: Some(folder.path().to_path_buf()),
+                ..MockOptions::default()
+            };
+            let first = server(options()).await;
+            let app = client(&first.url(), &first.app_token(EMAIL));
+            let boxes = app.mail_boxes().await.unwrap().unwrap().boxes;
+            let seen: Vec<_> = boxes
+                .iter()
+                .map(|one| {
+                    let branches: Vec<_> = (one.branches.iter())
+                        .map(|branch| (branch.label.as_str(), branch.access.as_str()))
+                        .collect();
+                    (one.tin.as_str(), one.name.as_str(), one.test, branches)
+                })
+                .collect();
+            let head = "Head office";
+            assert_eq!(
+                seen,
+                [
+                    (
+                        "000-123-453",
+                        "Santos Bakery",
+                        false,
+                        vec![(head, "own"), ("Cebu branch", "own")]
+                    ),
+                    ("000-000-000", "TEST TIN", true, vec![(head, "own")]),
+                    ("000-123-461", "Reyes Hardware", false, vec![(head, "lent")]),
+                ]
+            );
+
+            let db = Arc::new(Mutex::new(
+                crate::db::Database::open_in_memory_for_tests().unwrap(),
+            ));
+            sync_account_confirmations_with(
+                &app,
+                &first.url(),
+                "account",
+                db.clone(),
+                AccountConfirmationSyncCause::Mail,
+                None,
+            )
+            .await;
+            let letters = db
+                .lock()
+                .unwrap()
+                .mail_contents(&first.url(), "account", chrono::Utc::now())
+                .unwrap()
+                .letters;
+            assert_eq!(letters.len(), 10);
+            let new: Vec<String> = (letters.iter())
+                .filter(|letter| letter.is_new)
+                .map(|letter| letter.id.clone())
+                .collect();
+            assert_eq!(new.len(), 4);
+            assert!(letters[0].test);
+            assert_eq!(letters[0].id, "c0a80001-0000-4000-8000-000000000001");
+            let mail = app.bir_confirmation_raw(&letters[0].id).await.unwrap();
+            let mail = String::from_utf8(mail).unwrap();
+            assert!(mail.contains("The BIR did not send it."), "{mail}");
+            assert!(mail.contains(letters[0].file_name.as_deref().unwrap()));
+
+            app.mark_mail_read(&new).await.unwrap();
+            drop(first);
+            let second = server(options()).await;
+            let app = client(&second.url(), &second.app_token(EMAIL));
+            let mail = app.mail_boxes().await.unwrap().unwrap();
+            assert_eq!((mail.unread, mail.boxes), (Some(vec![]), boxes));
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn lent_mail_is_there_as_long_as_it_is_lent() {
+            const OWNER: &str = "owner@example.test";
+            const TIN: &str = "123-456-788-00000";
+            let server = server(MockOptions {
+                mail: true,
+                tin_mail: TinMail::On,
+                lend_mail: vec![(
+                    OWNER.into(),
+                    "123-456-788".into(),
+                    "00000".into(),
+                    EMAIL.into(),
+                )],
+                ..MockOptions::default()
+            })
+            .await;
+            server.add_tin(OWNER, TIN, TinState::Approved);
+            let mut stored = Vec::new();
+            for (sender, seconds) in [(EMAIL, 60), (OWNER, -3600)] {
+                let mut letter = a_letter(OWNER, TIN);
+                letter["ticket"] = json!("the-ticket");
+                letter["ticket_account_email"] = json!(sender);
+                letter["stored_at"] = json!(unix_now() + seconds);
+                let inserted = insert_confirmation(&server.url(), letter).await;
+                stored.push(inserted["confirmation"]["id"].as_str().unwrap().to_owned());
+            }
+
+            let app = client(&server.url(), &server.app_token(EMAIL));
+            let mail = app.mail_boxes().await.unwrap().unwrap();
+            assert_eq!(mail.boxes[0].tin, "123-456-788");
+            // A letter from before the mail was lent is not new.
+            assert_eq!(mail.unread, Some(vec![stored[0].clone()]));
+            let row = &mail.boxes[0].branches[0];
+            let letters = app
+                .bir_confirmations(None, Some(&row.profile_id))
+                .await
+                .unwrap()
+                .confirmations;
+            let seen: Vec<_> = letters
+                .iter()
+                .map(|letter| {
+                    (
+                        letter.access,
+                        letter.ticket.as_deref(),
+                        letter.sent_through_share,
+                    )
+                })
+                .collect();
+            let lent = bir_submit::MailAccess::Lent;
+            assert_eq!(
+                seen,
+                [(lent, Some("the-ticket"), false), (lent, None, false)]
+            );
+
+            app.test_sharing(TIN, "mail", "off").await.unwrap();
+            assert_eq!(app.mail_boxes().await.unwrap().unwrap().boxes, []);
+            assert!(app.bir_confirmation(&stored[0]).await.is_err());
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_test_letter_is_for_a_test_tin_and_an_older_app_never_gets_it() {
+            let server = server(MockOptions {
+                mail: true,
+                tin_mail: TinMail::On,
+                ..MockOptions::default()
+            })
+            .await;
+            let token = server.app_token(EMAIL);
+            let app = client(&server.url(), &token);
+            let lab = format!("{}/lab/bir-confirmations", server.url());
+            let mut wrong = a_letter(EMAIL, "123456788");
+            wrong["test"] = json!(true);
+            let (status, _, _) = raw(reqwest::Method::POST, &lab, &token, Some(wrong)).await;
+            assert_eq!(status, 400);
+
+            let typed = data_encoding::BASE64.encode(b"Subject: Hello\r\n\r\nDoes this arrive?");
+            insert_confirmation(
+                &server.url(),
+                json!({"account_email": EMAIL, "tin": "000000000", "test": true, "raw_base64": typed}),
+            )
+            .await;
+            let letters = app
+                .bir_confirmations(None, None)
+                .await
+                .unwrap()
+                .confirmations;
+            assert_eq!(letters.len(), 1);
+            assert!(letters[0].test && letters[0].form_type.is_none());
+            let feed = format!("{}/api/bir-confirmations", server.url());
+            let (_, _, older) = raw(reqwest::Method::GET, &feed, &token, None).await;
+            assert_eq!(older["confirmations"], json!([]));
         }
     }
 }
