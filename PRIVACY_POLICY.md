@@ -5,9 +5,9 @@
 This policy covers Buwiz Forms for macOS, Windows, Linux, iPhone, iPad and Android, version 1.0.0 and later, published
 by Goldcoders Corp. It says what the app stores, what it sends, and to whom.
 
-Four things it describes are in the app from version 1.0.2, and not in versions 1.0.0 and 1.0.1: syncing profile
-details with your account, sharing a TIN, BIR confirmations at a TIN's Buwiz address, and sending papers to verify a
-TIN. Mail, the page that shows those confirmations as letters (section 4), is in the app from version 1.0.3.
+Three things it describes are in the app from version 1.0.2, and not in versions 1.0.0 and 1.0.1: syncing profile
+details with your account, sharing a TIN, and sending papers to verify a TIN. The Buwiz address of a TIN, and Mail,
+the page that shows the BIR's letters sent there (section 4), are in the app from version 1.0.3.
 
 ## In short
 
@@ -166,8 +166,8 @@ code, the email address you typed and the secret of that request are kept in the
   return is queued, and when its window comes back);
 - when it syncs the account's TINs, the profile details and the requests from others to file for your TINs;
 - when it asks whether Mail is on for you and whether new letters came: when the app starts, when you sign in or
-  unlock it, when you open Mail, about every ten minutes while the app is in front, and every minute while a sent
-  return waits for its confirmation;
+  unlock it, when you open Mail, about every ten minutes while the app is running (two minutes after a try that
+  failed), about a minute after you open a letter, and every minute while a sent return waits for its confirmation;
 - when you add a TIN to your account, add papers to verify a TIN or remove one, send a TIN for review or remove it,
   continue on your phone to photograph the papers (while that is open, the app asks every few seconds whether the
   photos have arrived) or check how a review stands;
@@ -327,7 +327,9 @@ devices. An account sees only its own marks. A mark is deleted with its letter.
 
 - The confirmation mail service, which we run on Cloudflare, receives the message and hands it to the account server.
   Only a confirmation that passes our checks (that it really comes from the BIR and belongs to an approved TIN) is
-  accepted. Any other mail to the address is refused.
+  accepted. Any other mail to the address is refused. Cloudflare, which receives the mail for us, also lists each
+  message that comes to these addresses for up to 30 days: the sender, the address (it contains the TIN), the time and
+  whether it was accepted. It does not keep the message itself there.
 - When the account server accepts a message, or finally refuses it, the mail service deletes its copy. If the account
   server cannot answer yet, the mail service retries with growing gaps for at most 30 days and then deletes its copy.
   After a successful hand-off the mail service keeps no copy.
@@ -409,7 +411,7 @@ ask GitHub for updates (section 7).
 
 | Company | What it does for us | What it receives |
 | --- | --- | --- |
-| Cloudflare | Carries all traffic to our servers and protects sign-in from abuse; stores the encrypted TIN documents; receives mail sent to `buwiz.com` addresses and runs our confirmation mail service | Everything the app and your browser send to our server passes through it, including TIN documents and the permission request in step 1 of section 3, and with it your IP address (your network address). The sealed return stays sealed, and the upload to the BIR stays encrypted. For the check against robots at sign-in, your browser runs a script from Cloudflare, which reads technical details of the browser. Where a TIN has a Buwiz address, each BIR confirmation sent there passes through it, with the TIN and the return's file name in it, and is held there until our server has taken or refused it, for at most 30 days. Mails you write to support@buwiz.com arrive there too, with your address, your message and what you attach. |
+| Cloudflare | Carries all traffic to our servers and protects sign-in from abuse; stores the encrypted TIN documents; receives mail sent to `buwiz.com` addresses and runs our confirmation mail service | Everything the app and your browser send to our server passes through it, including TIN documents and the permission request in step 1 of section 3, and with it your IP address (your network address). The sealed return stays sealed, and the upload to the BIR stays encrypted. For the check against robots at sign-in, your browser runs a script from Cloudflare, which reads technical details of the browser. Where a TIN has a Buwiz address, each BIR confirmation sent there passes through it, with the TIN and the return's file name in it, and is held there until our server has taken or refused it, for at most 30 days. Cloudflare's own list of received messages (sender, address, time, accepted or not) is kept for up to 30 days too. Mails you write to support@buwiz.com arrive there too, with your address, your message and what you attach. |
 | Neon | Our database (hosted in Singapore) | Everything listed in sections 1, 3 and 4 as held by us, including encrypted profile details, verification-paper records, sharing records and encrypted confirmations, but not the TIN documents themselves or the server logs |
 | Amazon Web Services | The servers that run our service (Singapore) | The same data and the TIN documents while they are being processed, the return itself while the sending service has it open in memory, and server logs |
 | Resend | Sends our account mails: the codes (sign-in, account deletion, PIN reset, confirmation copy), notices about your account (a new device, a repeated sign-in, a PIN reset, a changed copy address), and the optional confirmation copies | The email address and what the mail says: the code, or for a notice the device, the time or the hint of the new address; for a copy, the confirmed copy address and the BIR confirmation attached as an email message; in an alert to our own staff, only ids (of an account, a confirmation or a request). Resend keeps its own log of sent messages for its own retention period. |
