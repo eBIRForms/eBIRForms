@@ -16,9 +16,9 @@
 //!
 //! Every agent seed must resolve to a form this covers: the one
 //! exception is 2551Q, whose penalties come from its own engine call on the
-//! wall clock with a private deadline (form_2551q.rs `recompute`), not from
-//! the penalty-items model or its calendar, so it cannot be pinned here; a
-//! test checks that its source never reads the typed-date calendar.
+//! wall clock with its own deadline (form_2551q.rs `filing_deadline`), not
+//! from the penalty-items model, so it cannot be pinned here; a test beside
+//! it holds that deadline to the one the Calendar lists.
 
 use bir_core::forms::penalty_items::PenaltyItems;
 use bir_core::forms::queueable::{QueueableForm, QueueableKind};
@@ -165,19 +165,6 @@ fn record_penalty_golden() {
         "golden written to {}; this run compared nothing",
         golden_path().display()
     );
-}
-
-/// 2551Q, the one seed the golden cannot pin, never reads the calendar
-/// PR 13 changed. The guard is textual: it catches a direct use of the
-/// calendar's names in form_2551q.rs, but not one reached through another
-/// module or a renamed import, nor a change in what its own engine call
-/// computes.
-#[test]
-fn form_2551q_penalties_do_not_read_the_typed_date_calendar() {
-    let source = include_str!("../../src/forms/form_2551q.rs");
-    for name in ["next_business_day", "deadline_calendar", "typed_due_date"] {
-        assert!(!source.contains(name), "{name}");
-    }
 }
 
 #[test]
