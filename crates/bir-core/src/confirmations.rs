@@ -141,6 +141,7 @@ pub fn match_account_confirmations(
             continue;
         }
 
+        db.note_mail_amended(server_url, account_key, &item.id, draft.is_amended)?;
         if item.bir_received_at.is_none() {
             db.mark_account_confirmation(
                 server_url,
