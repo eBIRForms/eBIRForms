@@ -8388,7 +8388,7 @@ fn screen_form_filed_original(
 ) -> Result<impl Future<Output = HostResult> + Send + use<>, HostError> {
     let kind = kind_of(arguments.string(0)?)?;
     let id = arguments.integer(1)?;
-    let (draft, snapshot, reads_mail) = with_database(|db| {
+    let (draft, snapshot, reads_mail, confirmation) = with_database(|db| {
         let snapshot = db
             .get_amendment_snapshot(id)
             .map_err(|error| host_error(error.to_string()))?
@@ -8397,7 +8397,9 @@ fn screen_form_filed_original(
         let draft: Value = serde_json::from_str(&snapshot.draft_json)
             .map_err(|error| host_error(error.to_string()))?;
         let reads_mail = db.letter_comes_here(&snapshot.tin, true);
-        Ok((draft, snapshot, reads_mail))
+        let confirmation =
+            crate::account_confirmations_module::confirmation_json_for_original(db, &snapshot)?;
+        Ok((draft, snapshot, reads_mail, confirmation))
     })?;
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     let year = identity.taxable_year;
@@ -8423,6 +8425,7 @@ fn screen_form_filed_original(
         .map_err(host_error)?;
         // Never a draft: what was filed, kept as it was.
         opened["editable"] = Value::Bool(false);
+        opened["account_confirmation"] = confirmation;
         opened["filed_original_view"] = json!({
             "status": snapshot.status_at_revert,
             "filed_on": snapshot.confirmed_at.or(snapshot.submitted_at),
@@ -19586,6 +19589,55 @@ mod tests {
                 assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
             }
         }
+    }
+
+    /// The BIR's confirmation of an original came after the return was amended:
+    /// the view of that original has it, and the amendment waits for its own.
+    #[test]
+    fn the_view_of_a_filed_original_has_the_confirmation_of_that_original() {
+        use crate::mail_module::tests::{ACCOUNT, SERVER, letter, sign_in};
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _folder = sign_in();
+        setup();
+        let opened = open_for(TIN, "1601C", 2024, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let name = format!("{TIN}-1601Cv2018-062024#filer@example.com#.xml");
+        raw_exec(
+            &format!(
+                "UPDATE form_drafts SET data_json = json_set(data_json,
+                     '$.relay_ticket_jti', 'jti-1', '$.submission_filename', ?1) WHERE id = {id}"
+            ),
+            &[&name],
+        );
+        let original = with_database(|db| {
+            let amended = db.revert_1601c_for_amendment(TIN, 2024, 6).unwrap();
+            let mut item = letter("the-original's", chrono::Utc::now().timestamp());
+            item.file_name = Some(name);
+            item.period = Some("062024".into());
+            item.ticket = Some("jti-1".into());
+            db.insert_account_confirmation(SERVER, ACCOUNT, &item)
+                .unwrap();
+            bir_core::confirmations::match_account_confirmations(db, SERVER, ACCOUNT).unwrap();
+            Ok(amended.snapshot_id.unwrap())
+        })
+        .unwrap();
+        let view = || {
+            let of = vec!["1601C".into(), original.into()];
+            call_async("screen_form_filed_original", of).unwrap()["account_confirmation"].clone()
+        };
+        assert_eq!(view()["id"], "the-original's");
+        assert_eq!(view()["match_state"], "matched");
+        let amendment = open_for(TIN, "1601C", 2024, 6);
+        assert_eq!(amendment["filed_original"]["id"], original);
+        assert_eq!(amendment["account_confirmation"], Value::Null);
+
+        raw_exec(
+            "UPDATE account_confirmations SET account_key = 'user-2'",
+            &[],
+        );
+        assert_eq!(view(), Value::Null, "another account's confirmation");
     }
 
     #[test]
