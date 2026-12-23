@@ -32,7 +32,8 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 
 - The listing uses “Buwiz Forms” as the app name and names no government program or package.
 - No Google text says that Buwiz Forms had another name, and no reviewer note says “Skip for now”.
-- On Android the app says what the BIR's old program is, without its name: in Settings and Filings (`nsh/lib/oldProgram.ts`) and in the forms' notes (`override_texts` in `screen_form_module.rs`). Its log files carry the app's name (`log_files.rs`).
+- On Android the app says what the BIR's old program is, without its name: in Settings and Filings (`nsh/lib/oldProgram.ts`) and in the forms' notes (`override_texts` in `screen_form_module.rs`). Its log files and their lines carry the app's name (`log_files.rs`, `written_line` in `logging.rs`).
+- Two things of the BIR's own keep the name there: its sender address `ebirforms-noreply@bir.gov.ph` in the line about the inbox (`trackingLine` in `nsh/screens/taxpayer/logic.ts`), because a person searches for exactly that address, and the BIR's letters, which the app shows as they came.
 
 ## Reviewer notes
 

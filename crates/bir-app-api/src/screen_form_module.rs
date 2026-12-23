@@ -11248,7 +11248,10 @@ mod tests {
         let naming = |file: &str| {
             let mut texts = Vec::new();
             shown(&serde_json::from_str(file).unwrap(), &mut texts);
-            texts.retain(|text| text.to_lowercase().contains("ebirforms"));
+            texts.retain(|text| {
+                let text = text.to_lowercase();
+                text.contains("ebirforms") || text.contains("electronic bir")
+            });
             texts
         };
         let none = Vec::<String>::new();
@@ -11257,6 +11260,7 @@ mod tests {
         for file in [
             include_str!("../../../forms/forms-schema.json"),
             include_str!("../../../forms/screen-1700-v2018.json"),
+            include_str!("../../../forms/print-box-notes.json"),
         ] {
             assert_eq!(naming(file), none);
         }

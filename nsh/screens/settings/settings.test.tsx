@@ -12,7 +12,7 @@ for (const { name, size } of SIZES) {
     expectTexts(app, [`System follows this ${name === "phone" ? "device" : "computer"}`]);
     expect(state(app)).toContain("theme=system recent=true compact=false");
 
-    // The privacy policy is one press away on every platform, and opens the page the store listings name.
+    // The privacy policy is one press away on every platform, and opens the policy's public page.
     expectTexts(app, ["About", "Privacy policy"]);
     await app.press("id:settings-privacy-open");
     expect(app.openedUrls()).toEqual(["https://forms.buwiz.com/privacy"]);
