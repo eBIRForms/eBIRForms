@@ -5,7 +5,7 @@ use bir_core::forms::form_1701::{
     Form1701Atc, Form1701CivilStatus, Form1701Draft, Form1701EmployerRow,
     Form1701JointFilingStatus, Form1701Party,
 };
-use bir_core::forms::form_1702mx::{Form1702MXDraft, WholePeso};
+use bir_core::forms::form_1702mx::{Form1702MXDeductionMethod, Form1702MXDraft, WholePeso};
 use bir_core::forms::form_1707a::Form1707ADraft;
 use bir_core::forms::form_1800::{
     Form1800Donee, Form1800Draft, Form1800PersonalProperty, Form1800RealProperty,
@@ -20,8 +20,11 @@ use bir_core::forms::form_2200s::{
 use bir_core::forms::queueable::QueueableForm;
 mod support;
 
+use bir_sheet::RuleData;
 use serde_json::json;
-use support::{fill_sheet as filled_document, input_value, printed_cell};
+use support::{
+    fill_sheet as filled_document, input_value, printed_cell, printed_slots, sheet_data,
+};
 
 /// The signed number an amount cell prints: commas dropped, `(123)` and
 /// `-123` both negative. Amounts compare as numbers so the sheet's own way of
@@ -432,6 +435,41 @@ fn form_1702mx_prints_part_ii_and_schedule_1_details() {
     assert_eq!(amount(&printed_cell(&doc, "p2c72").0), Some(345_678_901));
 }
 
+/// Item 13 of 1702-MX: the method of deduction the return holds has the X, in
+/// the box BIR's page shows beside its name, and the other box is empty.
+#[test]
+fn form_1702mx_ticks_the_method_of_deduction() {
+    let mut draft = Form1702MXDraft::new_from_profile(&demo_profile(), 2025);
+    for (method, ticked, empty) in [
+        (Form1702MXDeductionMethod::Itemized, "p1c162b", "p1c56"),
+        (
+            Form1702MXDeductionMethod::OptionalStandard,
+            "p1c56",
+            "p1c162b",
+        ),
+    ] {
+        draft.deduction_method = method;
+        let doc = filled_document("1702mx-2018c", &draft.to_print_field_map()).expect("1702mx");
+        assert_eq!(printed_cell(&doc, ticked).0, "X", "{method:?}");
+        assert_eq!(printed_cell(&doc, empty).0, "", "{method:?}");
+    }
+
+    // The page shows the first of them as a picture: its cell stands in the middle of it.
+    let page = &sheet_data("1702mx-2018c").papers[0].pages[0];
+    let cell = page.cells.iter().find(|cell| cell.id == "p1c162b");
+    let cell = cell.expect("the box of the itemized deduction");
+    let middle = |from: f64, length: f64| from + length / 2.0;
+    let around = page.rules.iter().any(|rule| {
+        let RuleData::Image(image) = rule else {
+            return false;
+        };
+        let [w, _, _, h, x, y] = image.matrix;
+        (middle(x, w) - middle(cell.x, cell.w)).abs() < 0.1
+            && (middle(y, h) - middle(cell.y, cell.h)).abs() < 0.5
+    });
+    assert!(around, "{} {}", cell.x, cell.y);
+}
+
 #[test]
 fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
     let profile = demo_profile();
@@ -471,13 +509,13 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
     );
     assert_eq!(
         printed_cell(&doc, "p1c111").0,
-        "TDM00101172026             ",
-        "12-digit amount must not be truncated to 11 digits"
+        "TDM00101172026             123,456,789,012.34",
+        "12-digit amount must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc, "p1c114").0,
-        "LBP  OTH00101182026             ",
-        "13-digit amount must not be truncated to 11 digits"
+        "LBP  OTH00101182026             1,234,567,890,123.45",
+        "13-digit amount must stand whole over its boxes"
     );
 
     // 5. Negative amount, 6. Bank 1 char over 5, 7. Number 1 char over 6
@@ -499,17 +537,40 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
 
     assert_eq!(
         printed_cell(&doc2, "p1c108").0,
-        "BDO  12345601152026             ",
-        "negative amount must never print as positive"
+        "BDO  12345601152026             -500.00",
+        "negative amount must keep its sign"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c110").0,
-        "     65432101162026        25000",
-        "6-char bank must not be cut to 5 chars"
+        "     65432101162026        25000BDO-QC",
+        "6-char bank must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c114").0,
-        "LBP        01182026        75000",
-        "7-char number must not be cut to 6 chars"
+        "LBP        01182026        750001234567",
+        "7-char number must stand whole over its boxes"
     );
+}
+
+/// Bank, number, date and amount of a payment share one row of boxes: each
+/// stays in the boxes of its column, whatever the others hold.
+#[test]
+fn a_payment_row_keeps_each_part_in_the_boxes_of_its_column() {
+    let mut draft = Form2200ADraft::new_from_profile(&demo_profile(), 2026, 1);
+    // Item 25: a date between texts too long for their boxes.
+    draft.payment.cash_bank = "LANDBANK".into();
+    draft.payment.cash_number = "CHK-0012345".into();
+    draft.payment.cash_date = "01/15/2026".into();
+    draft.payment.cash_amount = "123,456,789,012.00".into();
+    // Item 26: a date alone. Item 28: a number alone.
+    draft.payment.check_date = "01/16/2026".into();
+    draft.payment.others_number = "654321".into();
+    let doc = filled_document("2200a-2020", &draft.to_print_field_map()).expect("2200a-2020");
+    for (cell, boxes) in [
+        ("p1c108", format!("{:11}01152026{:13}", "", "")),
+        ("p1c110", format!("{:11}01162026{:13}", "", "")),
+        ("p1c114", format!("{:5}654321{:21}", "", "")),
+    ] {
+        assert_eq!(printed_slots(&doc, cell).concat(), boxes, "{cell}");
+    }
 }

@@ -57,8 +57,9 @@ const USER_CHOSEN: &[(&str, &str)] = &[
         "Item 42 MCIT Due: rules/forms/1702rt-v2018c/calculations.json \
          1702rt-item42-mcit records the official computeP2Pt4I42 as \"Before \
          2020 and when IC 055 is selected, MCIT is 2% of gross; 2020+ leaves \
-         the enabled value user-controlled except nonpositive net forces \
-         zero\"; the page enables it once MCIT applies (enableMCITFields), and \
+         the enabled value user-controlled\" (what a net of zero or less puts \
+         at zero is item 43, which then takes the higher of items 41 and 42); \
+         the page enables it once MCIT applies (enableMCITFields), and \
          form_1702rt.rs keeps it as part_iv.item_42_mcit_due, an entry \
          form_1702rt_official.rs recompute clears while the return is not \
          subject to MCIT and, for a year before 2020, computes as 2% of item \
@@ -66,12 +67,12 @@ const USER_CHOSEN: &[(&str, &str)] = &[
     ),
 ];
 // Maintainer decision (1702EX shut rows locked like 1702MX) (2026-10-19):
-// 1702EX item 49, Schedule 1 items 17e-17h and
-// Schedule 2 rows 2-3 are no longer listed here. The official page keeps
-// them shut at load (rules/forms/1702ex-v2018c/fixtures/
-// runtime-control-inventory-v796.json: disabled), as it keeps 1702MX's
-// others rows, so their amounts stay computed as fields.json marks them and
-// the page locks the rows (screen_form_module rows_annual_corporate.rs).
+// 1702EX Schedule 1 items 17e-17h and Schedule 2 rows 2-3 are not listed
+// here. The official page opens each of them only after the row above it is
+// complete; this program keeps such rows in the "(more...)" table under Item
+// 17i and Item 4 instead, so their amounts stay computed as fields.json marks
+// them and the page locks the rows (draft_locks::annual_corporate
+// EX_ATTACHED_ROWS). Item 49 has no such table: it is typed (FILER_TYPED).
 
 /// Amount boxes the rules corpus marks computed although the official page
 /// leaves them open for the filer to type (the corpus is read only, see
@@ -94,7 +95,23 @@ const USER_CHOSEN: &[(&str, &str)] = &[
 /// 1701MS's marks Part IV item 2 computed, an input of its own item 3
 /// calculation. The probe never bound them, so the page could not type a
 /// 1701 filer's sales or most of Schedule 4.
+/// 2000's DS106 day count is in a popup the page opens with the ATC, so the
+/// corpus calls it hidden; the filer types it there once the answer is Yes.
+/// 2550M's corpus marks Schedule 5's direct input tax and both input tax
+/// amounts of Schedule 4 computed, inputs of their own calculations there.
+/// 2550Q's Items 35 and 36 are likewise inputs of Item 37's calculation.
+/// The tax paid with an earlier return (1707 Item 16, 1707A Item 18B, 1702EX
+/// Item 47) is disabled at load and opened by Amended Return Yes, so the
+/// corpus calls it computed; `draft_locks::previous_payment` keeps it shut on
+/// any other return.
 const FILER_TYPED: &[(&str, &str)] = &[
+    (
+        "frm2000:numOfDays",
+        "DS106's number of days: a text box of three digits, shut at load \
+         (inventory source line 1721) and beside the question's Yes and No \
+         (lines 1696 and 1702); calculations.json 2000-atc-ds106 multiplies by \
+         days / 365, and form_2000.rs keeps it as ds106_term_days",
+    ),
     (
         "frm1601FQ:txtTax23",
         "Item 23 Remittances Made, 1st Month: enabled at load (inventory source line 784)",
@@ -353,6 +370,87 @@ const FILER_TYPED: &[(&str, &str)] = &[
         "frm2552:txtPg2P4I5Amount",
         "2552 Part IV Item 5 amount: disabled at load in rules/forms/2552-v2018/fixtures/runtime-control-inventory-v796.json (L1357) until Item 11 is Primary/Secondary Offering and row 5 is open; not in rules/forms/2552-v2018/calculations.json",
     ),
+    (
+        "txtinputtaxSched5",
+        "2550M Schedule 5 Input Tax directly attributable: enabled at load in \
+         rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json \
+         (source lines 1519 and 1560); rules/forms/2550m-v2007/calculations.json \
+         2550m-s5-allocation adds it to the ratable portion (\"total = direct + \
+         allocated\"), and form_2550m.rs keeps it as schedule_5.direct_input_tax",
+    ),
+    (
+        "txtinputtaxSched4",
+        "2550M Schedule 4 Input Tax directly attributable: enabled at load in \
+         rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json \
+         (source line 1455); an input of rules/forms/2550m-v2007/calculations.json \
+         2550m-s4-allocation (\"total = direct + allocated\"), and form_2550m.rs \
+         keeps it as schedule_4.direct_input_tax",
+    ),
+    (
+        "txtInputTaxnotDirectSched4",
+        "2550M Schedule 4 Input Tax not directly attributable: enabled at load in \
+         the same inventory (source line 1464); the amount 2550m-s4-allocation \
+         takes the sales to government's share of, kept as \
+         schedule_4.not_direct_input_tax",
+    ),
+    (
+        "frm2550qv2024:lessOutputVat",
+        "2550Q Item 35 Output VAT on Uncollected Receivables: enabled at load in \
+         rules/forms/2550q-v2024/fixtures/runtime-control-inventory-v796.json \
+         (source line 1886); an input of rules/forms/2550q-v2024/calculations.json \
+         2550q-item37, and form_2550q.rs keeps it as \
+         part_iv.item_35b_less_output_vat_uncollected",
+    ),
+    (
+        "frm2550qv2024:addOutputVat",
+        "2550Q Item 36 Output VAT on Recovered Uncollected Receivables Previously \
+         Deducted: enabled at load in the same inventory (source line 1907); an \
+         input of 2550q-item37, kept as part_iv.item_36b_add_output_vat_recovered",
+    ),
+    (
+        "frm1706:txtFMVLI",
+        "1706 Item 30C (printed Schedule 4 item 1B) Fair Market Value: enabled at \
+         load in rules/forms/1706-v2018/fixtures/runtime-control-inventory-v796.json \
+         (source line 1263) and shut only on a foreclosure (BIR-Form1706.hta \
+         foreclosure()); compareFMVLI fills it from Item 29 and the filer types \
+         over it, as for several properties; form_1706.rs keeps what is typed as \
+         fair_market_value_own",
+    ),
+    (
+        "frm1707:txtPg1P2I15TaxPaidInPrevRtrn",
+        "1707 Item 16 Tax Paid in Return Previously Filed: disabled at load in \
+         rules/forms/1707-v2021/fixtures/runtime-control-inventory-v796.json \
+         (source line 952) until Item 2 Amended Return is Yes (BIR-Form1707v2021.hta \
+         isAmended, lines 4218-4226); an input of \
+         rules/forms/1707-v2021/calculations.json 1707-item16-tax-payable, and \
+         form_1707.rs keeps it as tax_paid_previous",
+    ),
+    (
+        "frm1707Av2021:txtI16BTotalTaxPaid",
+        "1707A Item 18B Tax Paid in Return Previously Filed: disabled at load in \
+         rules/forms/1707a-v2021/fixtures/runtime-control-inventory-v796.json \
+         (source line 774) until Amended Return is Yes (BIR-Form1707Av2021.hta \
+         checkAmendedForItem16A, lines 3439-3448); an input of \
+         rules/forms/1707a-v2021/calculations.json 1707a-item16c-paid, and \
+         form_1707a.rs keeps it as tax_paid_previous",
+    ),
+    (
+        "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled",
+        "1702EX Item 47 Tax Paid in Return Previously Filed: disabled at load in \
+         rules/forms/1702ex-v2018c/fixtures/runtime-control-inventory-v796.json \
+         (source line 1554) until Item 3 Amended Return is Yes \
+         (BIR-Form1702EXv2018C.hta lines 5355-5361); its overallTotal adds it to \
+         the credits and payments (line 5560), and form_1702ex.rs keeps it as \
+         previously_filed",
+    ),
+    (
+        "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtAmt",
+        "1702EX Item 49, the second row of Other Tax Credits/Payments: disabled at \
+         load in the same inventory (source line 1600) until Item 48 has its \
+         description and an amount (BIR-Form1702EXv2018C.hta enableCompleteRows \
+         'otherTax1', lines 5737-5743), and form_1702ex.rs keeps it as \
+         other_credits[1].amount",
+    ),
 ];
 
 const EXCESS_MCIT_1702RT: &str = "1702RT Schedule IV column C (Excess MCIT over \
@@ -363,6 +461,116 @@ const EXCESS_MCIT_1702RT: &str = "1702RT Schedule IV column C (Excess MCIT over 
      source lines 3188 and 3215, like row 1's at 3161); the samples leave the \
      normal income tax at zero, so probing saw the box echo the MCIT and bound \
      it to /schedule_4/rows/N/mcit";
+
+/// 1702MX boxes the official page opens while the return is filled in, so the
+/// filer types them, although the corpus, which read the page as it loads,
+/// marks them computed: [`FILER_TYPED`] by row, `(boxes, evidence)`, lines of
+/// BIR-Form1702MXv2018C.hta. The form asks for a row's text and amounts
+/// together (`Please provide complete data on ...`).
+const MX_OPENED: &[(&[&str], &str)] = &[
+    (
+        &["txtPg2Sc2It15B"],
+        "Schedule 2 item 15B: open at load (L1919); computePg2Sc2It15 puts the \
+         rate's figure in it when the rate or an amount changes, and \
+         computePg2Sc2It15B takes what the filer types over it",
+    ),
+    (
+        &["txtPg2Sc2It18C"],
+        "Schedule 2 item 18C: enableMCITFields opens it with IC 055 (L10926) and \
+         computePg2Sc2It18C works nothing out (L15035); calculations.json \
+         1702mx-schedule2-item18-mcit",
+    ),
+    (
+        &[
+            "txtPg2Sc3It30A",
+            "txtPg2Sc3It30B",
+            "txtPg2Sc3It30C",
+            "txtPg2Sc3It31",
+            "txtPg2Sc3It31A",
+            "txtPg2Sc3It31B",
+            "txtPg2Sc3It31C",
+        ],
+        "Schedule 3 items 30 and 31: checkNullRow_OnBlur45 opens a row's amounts \
+         and the next row's text once its own text is typed (L2378-2443)",
+    ),
+    (
+        &[
+            "txtPg3Sc5Itm17dA",
+            "txtPg3Sc5Itm17dB",
+            "txtPg3Sc5Itm17dC",
+            "txtPg3Sc5It17e",
+            "txtPg3Sc5Itm17eA",
+            "txtPg3Sc5Itm17eB",
+            "txtPg3Sc5Itm17eC",
+            "txtPg3Sc5It17f",
+            "txtPg3Sc5Itm17fA",
+            "txtPg3Sc5Itm17fB",
+            "txtPg3Sc5Itm17fC",
+            "txtPg3Sc5It17g",
+            "txtPg3Sc5Itm17gA",
+            "txtPg3Sc5Itm17gB",
+            "txtPg3Sc5Itm17gC",
+            "txtPg3Sc5It17h",
+            "txtPg3Sc5Itm17hA",
+            "txtPg3Sc5Itm17hB",
+            "txtPg3Sc5Itm17hC",
+            "txtPg3Sc5It17i",
+            "txtPg3Sc5Itm17iA",
+            "txtPg3Sc5Itm17iB",
+            "txtPg3Sc5Itm17iC",
+        ],
+        "Schedule 5 items 17d to 17i: checkNullRow_OnBlur45, as Schedule 3's \
+         items 30 and 31 (L3339-3570)",
+    ),
+    (
+        &[
+            "txtPg6Sc6I2CA",
+            "txtPg3Sc6I2CB",
+            "txtPg6Sc6I2CC",
+            "txtPg6Sc6I3CA",
+            "txtPg4Sc6I3CB",
+            "txtPg6Sc6I3CC",
+            "txtPg3Sc6I4CA",
+            "txtPg3Sc6I4CB",
+            "txtPg3Sc6I4CC",
+        ],
+        "Schedule 6 rows 2 to 4: checkNullRow_OnBlur4 opens a row's amounts once \
+         its description and its legal basis are typed",
+    ),
+    (
+        &[
+            "txtPg4Sc10Itm2A",
+            "txtPg4Sc10Itm2B",
+            "txtPg4Sc10Itm2C",
+            "txtPg4Sc10Itm3",
+            "txtPg4Sc10Itm3A",
+            "txtPg4Sc10Itm3B",
+            "txtPg4Sc10Itm3C",
+            "txtPg4Sc10Itm5A",
+            "txtPg4Sc10Itm5B",
+            "txtPg4Sc10Itm5C",
+            "txtPg4Sc10Itm6",
+            "txtPg4Sc10Itm6A",
+            "txtPg4Sc10Itm6B",
+            "txtPg4Sc10Itm6C",
+            "txtPg4Sc10Itm7A",
+            "txtPg4Sc10Itm7B",
+            "txtPg4Sc10Itm7C",
+            "txtPg4Sc10Itm8",
+            "txtPg4Sc10Itm8A",
+            "txtPg4Sc10Itm8B",
+            "txtPg4Sc10Itm8C",
+        ],
+        "Schedule 10 items 2, 3, 5, 6, 7 and 8: checkNullRow_OnBlur45, as \
+         Schedule 3's items 30 and 31 (L4605-4887)",
+    ),
+];
+
+/// Whether `key` is one of [`MX_OPENED`].
+fn mx_opened(key: &str) -> bool {
+    key.strip_prefix("frm1702MX:")
+        .is_some_and(|stem| MX_OPENED.iter().any(|(stems, _)| stems.contains(&stem)))
+}
 
 /// Runtime row families whose generated rows are filer-typed although the
 /// family's static corpus entry is marked computed. The official 2200A
@@ -999,6 +1207,15 @@ pub const SHUT_REASON: &str = "shut on the official page from load (its runtime-
 /// the entry. They are bound to the one path they echo.
 const GATED_ENTRY: &[(&str, &str)] = &[
     (
+        "frm1706:txtFMVLI",
+        "Item 30C: worked out from Item 29 (`compareFMVLI`) and typed over by the \
+         filer (rules/forms/1706-v2018/fixtures/runtime-control-inventory-v796.json: \
+         enabled at load); form_1706.rs `recompute` clears the typed amount on a \
+         foreclosure, where the official foreclosure() shuts the box",
+    ),
+    ("frm1701A:txt42A", A_ADD_MORE_LINE),
+    ("frm1701A:txt51A", A_ADD_MORE_LINE),
+    (
         "frm1701MS:txtToBeRefunded1",
         "Item 31 \"To be refunded\" amount: the filer types it once the box \
          is ticked (official validate: \"The total amount in Item 31 must \
@@ -1047,6 +1264,14 @@ const GATED_ENTRY: &[(&str, &str)] = &[
     ("frm1702q:Sched4:txtOthrTxCrdts1", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt0", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt1", GATED_1702Q_SCHEDULE),
+    ("frm1702q:Sched2:txtTax10", GATED_1702Q_RATE),
+    ("frm1702q:Sched3:txtTax5", GATED_1702Q_RATE),
+    (
+        "frm2000:numOfDays",
+        "DS106's number of days: the filer types it under the question's Yes; \
+         form_2000.rs `recompute` clears it when the answer is not Yes or no \
+         row holds DS106 (the official page's ds106BtnFunc resets it)",
+    ),
     (
         "frm1702RT:txtPg4Sc4I1C1",
         "Schedule IV item 1 Year: typed by the filer like items 2 and 3; \
@@ -1064,6 +1289,21 @@ const GATED_ENTRY: &[(&str, &str)] = &[
         "Schedule IV item 1 B) MCIT: typed by the filer; cleared with its \
          row while the return is not subject to MCIT",
     ),
+    (
+        "frm1702MX:txtPg2Sc2It15B",
+        "Schedule 2 item 15B: the filer types it over the form's own figure; \
+         form_1702mx_official.rs recompute brings that figure back when the \
+         rate or an amount behind it changes, as computePg2Sc2It15 does",
+    ),
+    (
+        "frm1702MX:txtPg2Sc2It18C",
+        "Schedule 2 item 18C MCIT: typed by the filer; form_1702mx_official.rs \
+         recompute clears it while IC 055 does not apply \
+         (enableMCITFields(false)), which the incorporation date decides",
+    ),
+    ("frm1702MX:txtPg3Sc6I4CA", MX_ADD_MORE_LINE),
+    ("frm1702MX:txtPg3Sc6I4CB", MX_ADD_MORE_LINE),
+    ("frm1702MX:txtPg3Sc6I4CC", MX_ADD_MORE_LINE),
     ("frm1702MX:txtPg7Sc9I1", MX_SCHEDULE_9_ROW_1),
     ("frm1702MX:txtPg7Sc9I1CA", MX_SCHEDULE_9_ROW_1),
     ("frm1702MX:txtPg7Sc9I1CB", MX_SCHEDULE_9_ROW_1),
@@ -1150,6 +1390,14 @@ const GATED_1702Q_SCHEDULE: &str = "1702Q schedule entry the filer types once it
      the untracked official HTA runtime) and Schedule 3 while `mcit_open` does not \
      hold, and overwrites Schedule 2 item 6 under OSD (port behaviour)";
 
+/// Why each 1702Q rate is in [`GATED_ENTRY`].
+const GATED_1702Q_RATE: &str = "1702Q rate the filer types where the official page leaves it \
+     at 0.00: Schedule 2 item 10 for a special or exempt ATC and for a year that ends in \
+     August or in July 2020 (tracked rule record rules/forms/1702q-v2018c/validations.json \
+     1702q-change-008, Sched2Item10TaxRate), Schedule 3 item 5 for a year that ends from \
+     July 2020 to December 2023 or from May to December 2024 (Sched3Item5TaxRate); \
+     form_1702q.rs shows the form's own rate otherwise (`forced_regular_rate`, `form_1702q_mcit_rate`)";
+
 const MX_SCHEDULE_9_ROW_1: &str = "1702MX Schedule 9 item 1 (Year, A, B and F): typed by \
      the filer like items 2 and 3; form_1702mx_official.rs recompute clears \
      every Schedule 9 row while the return is not subject to MCIT \
@@ -1160,11 +1408,22 @@ const MX_NOLCO_SCHED_7_1: &str = "1702MX Schedule 7.1 items 4-6 (A-D): enabled a
      form_1702mx_official.rs recompute clears Schedule 7.1 rows 4-6 when OSD is chosen \
      (methodOfDeductionsOptional), which /deduction_method decides";
 
+const A_ADD_MORE_LINE: &str = "1701A items 42 and 51, column A: typed by the filer like the \
+     line's description and its column B (rules/forms/1701a-v2018/fixtures/\
+     runtime-control-inventory-v796.json; the official enablePartIVA and enablePartIVB \
+     open all three boxes of the line together); once the table holds two or more rows, \
+     form_1701a.rs recompute writes OTHERS and the table's subtotal there";
+
 const RT_ADD_MORE_LINE: &str = "1702RT: the amount of an item with an \"(Add more...)\" \
      table (Part IV item 54, Schedule I item 17i, Schedule II item 4, Schedule V \
      items 3, 6 and 8), typed by the filer like its description; once the table \
      holds two or more rows, form_1702rt_official.rs recompute writes OTHERS and \
      the table's subtotal there (FORM_1702RT_MODALS, saveModalTable)";
+
+const MX_ADD_MORE_LINE: &str = "1702MX: an amount of Schedule 6 item 4, which has an \"(Add more...)\" \
+     table, typed by the filer like its description; once the table holds two or \
+     more rows, form_1702mx_official.rs recompute writes OTHERS and the table's \
+     subtotals there (modalTablePg3Sc6)";
 
 /// Project `fields.json` onto the boxes the assistant needs.
 pub fn catalog(fields_json: &str) -> Result<Vec<BoxDef>, String> {
@@ -1186,7 +1445,7 @@ pub fn catalog(fields_json: &str) -> Result<Vec<BoxDef>, String> {
             let key = text(field, "field_key");
             let chosen_by_user = USER_CHOSEN.iter().any(|(k, _)| *k == key);
             let computed_by_form = COMPUTED_BY_FORM.iter().any(|(k, _)| *k == key);
-            let typed_by_user = FILER_TYPED.iter().any(|(k, _)| *k == key);
+            let typed_by_user = FILER_TYPED.iter().any(|(k, _)| *k == key) || mx_opened(&key);
             let from_profile = PROFILE_NOT_COMPUTED.iter().any(|(k, _)| *k == key);
             BoxDef {
                 label: text(field, "label"),
@@ -2795,6 +3054,12 @@ fn decide_probed(
             .into_iter()
             .min_by_key(|(path, value_kind, _)| {
                 (
+                    // The printed line of an (Add more...) table is an entry
+                    // of its own, not one of the table's rows.
+                    path.contains("/more_rows/")
+                        && GATED_ENTRY
+                            .iter()
+                            .any(|(k, why)| *k == key && *why == MX_ADD_MORE_LINE),
                     !evidence
                         .real_echoes
                         .contains(&(key.to_string(), path.clone())),

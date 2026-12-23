@@ -33691,7 +33691,59 @@
               "field_kind": null,
               "x": 18.0,
               "y": 385.08,
-              "w": 318.46,
+              "w": 108.26,
+              "h": 12.0,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p1c162b",
+              "writer_key": "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized",
+              "field_name": "p1c162b",
+              "field_kind": "text",
+              "x": 126.26,
+              "y": 385.08,
+              "w": 13.4,
+              "h": 12.0,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p1c162b-i",
+                  "source_index": 2064,
+                  "name": "p1c162b",
+                  "max_length": 1,
+                  "inset": [
+                    0.48,
+                    0.48,
+                    0.48,
+                    0.48
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 9.0,
+                    "line_height": 11.04,
+                    "letter_spacing": 0.0,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p1c162c",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 139.66,
+              "y": 385.08,
+              "w": 196.8,
               "h": 12.0,
               "hit_box": null,
               "inputs": [],
@@ -57238,7 +57290,7 @@
             {
               "type": "rect",
               "x": 30.77,
-              "y": 846.11,
+              "y": 845.68,
               "w": 179.73,
               "h": 0.43,
               "fill": "#000000",
@@ -57436,7 +57488,7 @@
             {
               "type": "rect",
               "x": 30.65,
-              "y": 857.39,
+              "y": 856.96,
               "w": 179.62,
               "h": 0.43,
               "fill": "#000000",
@@ -137204,6 +137256,15 @@
         "catalog_id": null,
         "printed": "5 ATC, other code",
         "reason": "the box at the end of the second ATC row (the other-code row); the model: other_selected"
+      },
+      {
+        "writer_key": "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized",
+        "html_ids": [
+          "p1c162b"
+        ],
+        "catalog_id": null,
+        "printed": "13 Method of Deduction Itemized Deduction",
+        "reason": "the box BIR's page shows as a picture"
       }
     ],
     "derived_joins": [
@@ -137303,12 +137364,6 @@
           "frm1702MX:txtPg1I2YearEnd"
         ],
         "reason": "prints from derived:year_end_mm1/mm2/yy1/yy2 (the print map shapes Item 2 over its four digit boxes for the sheet)"
-      },
-      {
-        "writer_keys": [
-          "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized"
-        ],
-        "reason": "item 13 Itemized Deduction box: the frozen sheet draws it without an input (only the OSD box p1c56 has one); printing it needs a fillable box in html-frozen/1702mx-2018c/index.html (reported on #113)"
       },
       {
         "writer_keys": [

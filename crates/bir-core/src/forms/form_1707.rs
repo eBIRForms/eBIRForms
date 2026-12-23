@@ -1521,6 +1521,26 @@ mod tests {
         assert_eq!(fields["frm1707:txtPg1P2I13AppTaxRate"], "");
     }
 
+    /// Item 16, the tax paid with the return an amended one replaces, comes
+    /// off the tax due; on an original return there is none.
+    #[test]
+    fn the_tax_already_paid_comes_off_an_amended_return() {
+        let mut draft = sample();
+        draft.set_amended(true);
+        draft.tax_paid_previous = 45_000.0;
+        draft.recompute();
+        assert_eq!(draft.tax_payable, 15_000.0);
+        assert_eq!(draft.total_amount_payable, 15_000.0);
+        assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+        let filed = draft.to_bir_field_map();
+        assert_eq!(filed["frm1707:txtPg1P2I15TaxPaidInPrevRtrn"], "45,000.00");
+        assert_eq!(filed["frm1707:txtPg1P2I16TaxPayable"], "15,000.00");
+        draft.set_amended(false);
+        draft.recompute();
+        assert_eq!(draft.tax_paid_previous, 0.0);
+        assert_eq!(draft.tax_payable, 60_000.0);
+    }
+
     #[test]
     fn penalties_on_an_overpayment_are_payable_alone() {
         let mut draft = sample();

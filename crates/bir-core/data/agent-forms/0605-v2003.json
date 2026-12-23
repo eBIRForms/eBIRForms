@@ -88,7 +88,7 @@
 {"group":"frm0605:itemMannerOfPayment","item":"17","key":"frm0605:itemMannerOfPayment:_3","kind":"radio","label":"17 Manner of Payment: Tax Deposit/Advance Payment","options":[{"value":"true"},{"value":"false"}],"required":"optional"},
 {"group":"frm0605:itemMannerOfPayment","item":"17","key":"frm0605:itemMannerOfPayment:_4","kind":"radio","label":"17 Manner of Payment: Income Tax Second Installment","options":[{"value":"true"},{"value":"false"}],"required":"optional"},
 {"group":"frm0605:itemMannerOfPayment","item":"17","key":"frm0605:itemMannerOfPayment:_5","kind":"radio","label":"17 Manner of Payment: Others (Specify)","options":[{"value":"true"},{"value":"false"}],"required":"optional"},
-{"item":"17","key":"frm0605:txtOthersName","kind":"text","label":"Item 17","required":"conditional"},
+{"item":"17","key":"frm0605:txtOthersName","kind":"text","label":"17 Others (Specify)","required":"conditional"},
 {"group":"frm0605:itemMannerOfPayment","item":"17","key":"frm0605:itemMannerOfPaymentB:_1","kind":"radio","label":"17 Manner of Payment: Preliminary/Final Assessment/Deficiency Tax","options":[{"value":"true"},{"value":"false"}],"required":"optional"},
 {"group":"frm0605:itemMannerOfPayment","item":"17","key":"frm0605:itemMannerOfPaymentB:_2","kind":"radio","label":"17 Manner of Payment: Accounts Receivable/Delinquent Account","options":[{"value":"true"},{"value":"false"}],"required":"optional"},
 {"item":"19","key":"frm0605:txtTax19","kind":"text","label":"19 Basic Tax / Deposit / Advance Payment","required":"required"},

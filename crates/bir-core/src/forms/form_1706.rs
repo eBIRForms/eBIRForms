@@ -323,8 +323,13 @@ pub struct Form1706Draft {
     pub taxable_base_option: Option<Form1706TaxableBase>,
     pub gross_selling_price: Option<f64>,
     pub bid_price: Option<f64>,
-    /// 30C, computed by `compareFMVLI`.
+    /// 30C, worked out from Item 29 (`compareFMVLI`) unless the filer types it.
     pub fair_market_value: Option<f64>,
+    /// 30C as the filer typed it over Item 29's: a sale of several properties
+    /// takes the higher value of each. `None` while the form works it out;
+    /// the stored draft then leaves it out, so an older one stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fair_market_value_own: Option<f64>,
     pub taxable_installment: Option<f64>,
     pub unutilized_proceeds: Option<f64>,
     #[serde(default)]
@@ -384,23 +389,12 @@ impl_masked_format!(
     id
 );
 
-/// The four Item 29 sums `compareFMVLI` compares, blank fields as `NaN`.
-fn fmv_strict_max(a: Option<f64>, b: Option<f64>, c: Option<f64>, d: Option<f64>) -> Option<f64> {
-    let (a, b, c, d) = (js_num(a), js_num(b), js_num(c), js_num(d));
-    let ab = a + b;
-    let cd = c + d;
-    let bc = b + c;
-    let ad = a + d;
-    if ab > cd && ab > bc && ab > ad {
-        Some(ab)
-    } else if cd > bc && cd > ad && cd > ab {
-        Some(cd)
-    } else if bc > ad && bc > ab && bc > cd {
-        Some(bc)
-    } else if ad > ab && ad > cd && ad > bc {
-        Some(ad)
-    } else {
-        None
+/// The higher of the two fair market values Item 29 takes for the land or for
+/// the improvements; a blank one counts as zero.
+fn higher_fmv(declared: Option<f64>, per_bir: Option<f64>) -> Option<f64> {
+    match (declared, per_bir) {
+        (None, None) => None,
+        (a, b) => Some(a.unwrap_or(0.0).max(b.unwrap_or(0.0))),
     }
 }
 
@@ -467,6 +461,7 @@ impl Form1706Draft {
             gross_selling_price: Some(0.0),
             bid_price: Some(0.0),
             fair_market_value: Some(0.0),
+            fair_market_value_own: None,
             taxable_installment: Some(0.0),
             unutilized_proceeds: None,
             others_description: String::new(),
@@ -547,6 +542,7 @@ impl Form1706Draft {
                 self.others_amount = None;
                 self.others_description.clear();
                 self.fair_market_value = None;
+                self.fair_market_value_own = None;
                 self.gross_selling_price = None;
                 self.fmv_land_tax_declaration = None;
                 self.fmv_land_zonal = None;
@@ -564,6 +560,29 @@ impl Form1706Draft {
             }
         }
         self.recompute();
+    }
+
+    /// Item 30C as the filer types it, or `None` to work it out from Item 29
+    /// again: blank or zero does, and so does every amount typed in Item 29
+    /// after it (`computeFMVLI`). `recompute` fills the box.
+    pub fn type_fair_market_value(&mut self, own: Option<f64>) {
+        self.fair_market_value_own = own;
+        self.fair_market_value = Some(0.0);
+    }
+
+    /// Item 30C as Item 29 gives it: the higher land value plus the higher
+    /// value of the improvements, which is the highest of the four sums
+    /// `compareFMVLI` compares. `None` while Item 29 is blank.
+    fn fair_market_value_from_item_29(&self) -> Option<f64> {
+        let land = higher_fmv(self.fmv_land_tax_declaration, self.fmv_land_zonal);
+        let improvements = higher_fmv(
+            self.fmv_improvements_tax_declaration,
+            self.fmv_improvements_bir,
+        );
+        match (land, improvements) {
+            (None, None) => None,
+            (land, improvements) => Some(land.unwrap_or(0.0) + improvements.unwrap_or(0.0)),
+        }
     }
 
     /// Item 20.
@@ -609,16 +628,22 @@ impl Form1706Draft {
         self.unutilized_proceeds = cents_opt(self.unutilized_proceeds);
         self.others_amount = cents_opt(self.others_amount);
 
-        // compareFMVLI: only a strict maximum replaces Item 30C.
-        if let Some(max) = fmv_strict_max(
-            self.fmv_land_tax_declaration,
-            self.fmv_improvements_tax_declaration,
-            self.fmv_land_zonal,
-            self.fmv_improvements_bir,
-        ) {
-            self.fair_market_value = Some(cents(max));
+        // Item 30C: a blank box of Item 29 counts as zero and equal sums as the
+        // highest, where the page's strict comparisons leave the box as it was
+        // (rules/forms/1706-v2018/calculations.json 1706-fmv-tie-stale). A
+        // foreclosure shuts it (`foreclosure()`), so nothing typed stays there.
+        self.fair_market_value_own =
+            cents_opt(self.fair_market_value_own).filter(|own| *own != 0.0);
+        if self.transaction_type == Some(Form1706TransactionType::ForeclosureSale)
+            && self.fair_market_value_own.take().is_some()
+        {
+            self.fair_market_value = Some(0.0);
         }
-        self.fair_market_value = cents_opt(self.fair_market_value);
+        self.fair_market_value = cents_opt(
+            self.fair_market_value_own
+                .or_else(|| self.fair_market_value_from_item_29())
+                .or(self.fair_market_value),
+        );
 
         if let Some(base) = self.official_taxable_base() {
             self.taxable_base = base;
@@ -716,10 +741,6 @@ impl Form1706Draft {
         };
         let (b1, b2, b3, _) = split_tin(&self.buyer_tin);
         let buyer_branch = format!("{:0>5}", self.buyer_branch_code.trim());
-        let higher = |a: Option<f64>, b: Option<f64>| match (a, b) {
-            (None, None) => String::new(),
-            (a, b) => official_amount(a.unwrap_or(0.0).max(b.unwrap_or(0.0))),
-        };
         let land = (self.fmv_land_tax_declaration, self.fmv_land_zonal);
         let improvement = (
             self.fmv_improvements_tax_declaration,
@@ -764,7 +785,7 @@ impl Form1706Draft {
                     String::new()
                 },
             );
-            put(&format!("sched1_fmv{row}"), higher(a, b));
+            put(&format!("sched1_fmv{row}"), amount_text(higher_fmv(a, b)));
         }
         put("sched1_total", amount_text(self.fair_market_value));
         put(
@@ -1267,6 +1288,7 @@ impl FormValidator for Form1706Draft {
             ("fmv_improvements_bir", self.fmv_improvements_bir),
             ("gross_selling_price", self.gross_selling_price),
             ("bid_price", self.bid_price),
+            ("fair_market_value_own", self.fair_market_value_own),
             ("taxable_installment", self.taxable_installment),
             ("unutilized_proceeds", self.unutilized_proceeds),
             ("others_amount", self.others_amount),
@@ -1484,6 +1506,7 @@ pub(crate) mod tests {
             gross_selling_price: Some(0.0),
             bid_price: Some(0.0),
             fair_market_value: Some(0.0),
+            fair_market_value_own: None,
             taxable_installment: Some(0.0),
             unutilized_proceeds: None,
             others_description: String::new(),
@@ -1533,6 +1556,146 @@ pub(crate) mod tests {
         assert_eq!(draft.tax_payable, 102_000.0);
         assert_eq!(draft.total_amount_payable, 102_000.0);
         assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+    }
+
+    /// A lot without improvements: Item 30C is the higher of its two values,
+    /// so the tax is 6% of 1,500,000.
+    #[test]
+    fn a_lot_without_improvements_is_taxed_on_its_higher_fair_market_value() {
+        let mut draft = sample();
+        draft.fmv_land_tax_declaration = Some(1_000_000.0);
+        draft.fmv_land_zonal = Some(1_500_000.0);
+        draft.fmv_improvements_tax_declaration = None;
+        draft.fmv_improvements_bir = None;
+        draft.gross_selling_price = Some(1_200_000.0);
+        draft.recompute();
+        assert_eq!(draft.fair_market_value, Some(1_500_000.0));
+        assert_eq!(draft.taxable_base, 1_500_000.0);
+        assert_eq!(draft.tax_due, 90_000.0);
+        assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+        let filed = draft.to_bir_field_map();
+        assert_eq!(filed["frm1706:txtFMVLI"], "1,500,000.00");
+        assert_eq!(filed["frm1706:txtTax"], "1,500,000.00");
+        assert_eq!(filed["frm1706:txtRate"], "90,000.00");
+        let printed = draft.to_print_field_map();
+        assert_eq!(printed["derived:sched1_fmv1"], "1,500,000.00");
+        assert_eq!(printed["derived:sched1_fmv2"], "");
+        assert_eq!(printed["derived:sched1_total"], "1,500,000.00");
+    }
+
+    /// Whichever boxes of Item 29 are filled, and equal ones too, Item 30C is
+    /// the highest of the four sums the page compares.
+    #[test]
+    fn item_30c_is_the_highest_sum_of_item_29() {
+        for (land, zonal, improvements, bir, highest) in [
+            // All four, one sum the highest: as the official page.
+            (Some(100.0), Some(80.0), Some(50.0), Some(10.0), 150.0),
+            (Some(100.0), Some(120.0), Some(50.0), Some(60.0), 180.0),
+            (Some(100.0), Some(120.0), Some(50.0), Some(40.0), 170.0),
+            (Some(130.0), Some(120.0), Some(50.0), Some(60.0), 190.0),
+            // Equal values.
+            (Some(100.0), Some(100.0), Some(50.0), Some(50.0), 150.0),
+            (Some(100.0), Some(100.0), Some(50.0), Some(60.0), 160.0),
+            (Some(100.0), Some(120.0), Some(0.0), Some(0.0), 120.0),
+            // Boxes left blank.
+            (Some(100.0), None, None, None, 100.0),
+            (None, Some(120.0), None, None, 120.0),
+            (Some(100.0), Some(120.0), None, None, 120.0),
+            (Some(100.0), None, Some(50.0), None, 150.0),
+            (None, Some(120.0), None, Some(60.0), 180.0),
+            (None, None, None, Some(60.0), 60.0),
+        ] {
+            let mut draft = sample();
+            draft.fmv_land_tax_declaration = land;
+            draft.fmv_land_zonal = zonal;
+            draft.fmv_improvements_tax_declaration = improvements;
+            draft.fmv_improvements_bir = bir;
+            draft.recompute();
+            assert_eq!(
+                draft.fair_market_value,
+                Some(highest),
+                "{land:?} {zonal:?} {improvements:?} {bir:?}"
+            );
+        }
+    }
+
+    /// Item 30C takes an amount of the filer's own (several properties, each
+    /// with its higher value), which stands until Item 29 is typed again.
+    #[test]
+    fn item_30c_keeps_the_filers_own_amount() {
+        let mut draft = sample();
+        draft.type_fair_market_value(Some(2_600_000.0));
+        draft.recompute();
+        assert_eq!(draft.fair_market_value, Some(2_600_000.0));
+        assert_eq!(draft.tax_due, 156_000.0);
+        assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+        assert_eq!(draft.to_bir_field_map()["frm1706:txtFMVLI"], "2,600,000.00");
+        assert_eq!(
+            draft.to_print_field_map()["derived:sched1_total"],
+            "2,600,000.00"
+        );
+        // Stored and read back.
+        let stored = serde_json::to_string(&draft).unwrap();
+        let mut read: Form1706Draft = serde_json::from_str(&stored).unwrap();
+        read.recompute();
+        assert_eq!(read.fair_market_value, Some(2_600_000.0));
+        // Emptied, it is Item 29's again.
+        draft.type_fair_market_value(None);
+        draft.recompute();
+        assert_eq!(draft.fair_market_value, Some(1_700_000.0));
+        // The box takes no minus.
+        draft.type_fair_market_value(Some(-1.0));
+        draft.recompute();
+        assert!(!messages(&draft).is_empty());
+    }
+
+    /// `foreclosure()` shuts Item 30C: an amount typed there goes, and the box
+    /// follows Item 29.
+    #[test]
+    fn a_foreclosure_works_item_30c_out_from_item_29_only() {
+        let mut draft = sample();
+        draft.type_fair_market_value(Some(2_600_000.0));
+        draft.transaction_type = Some(Form1706TransactionType::ForeclosureSale);
+        draft.recompute();
+        assert_eq!(draft.fair_market_value_own, None);
+        assert_eq!(draft.fair_market_value, Some(1_700_000.0));
+        // With Item 29 blank nothing of it stays either.
+        let mut draft = sample();
+        draft.fmv_land_tax_declaration = None;
+        draft.fmv_land_zonal = None;
+        draft.fmv_improvements_tax_declaration = None;
+        draft.fmv_improvements_bir = None;
+        draft.type_fair_market_value(Some(2_600_000.0));
+        draft.recompute();
+        assert_eq!(draft.fair_market_value, Some(2_600_000.0));
+        draft.transaction_type = Some(Form1706TransactionType::ForeclosureSale);
+        draft.recompute();
+        assert_eq!(draft.fair_market_value, Some(0.0));
+    }
+
+    /// A return stored before the box could be typed has no amount of the
+    /// filer's own; one with Item 29 blank keeps what it holds.
+    #[test]
+    fn an_older_return_reads_item_30c_from_item_29() {
+        let mut stored = serde_json::to_value(sample()).unwrap();
+        // Stored as before, so an older return opens and saves unchanged.
+        assert_eq!(stored.get("fair_market_value_own"), None);
+        let mut draft: Form1706Draft = serde_json::from_value(stored.clone()).unwrap();
+        draft.recompute();
+        assert_eq!(draft.fair_market_value_own, None);
+        assert_eq!(draft.fair_market_value, Some(1_700_000.0));
+        for field in [
+            "fmv_land_tax_declaration",
+            "fmv_land_zonal",
+            "fmv_improvements_tax_declaration",
+            "fmv_improvements_bir",
+        ] {
+            stored[field] = serde_json::Value::Null;
+        }
+        stored["fair_market_value"] = serde_json::json!(900_000.0);
+        let mut draft: Form1706Draft = serde_json::from_value(stored).unwrap();
+        draft.recompute();
+        assert_eq!(draft.fair_market_value, Some(900_000.0));
     }
 
     #[test]

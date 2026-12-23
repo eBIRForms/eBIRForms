@@ -1662,7 +1662,16 @@ impl Form1702ExDraft {
         };
         for (index, row) in self.other_credits.iter().enumerate() {
             let label = format!("Page 2 Part 4 Item {}", 48 + index);
-            described(std::slice::from_ref(row), &label, &mut err);
+            // The message stands at the box of the row that is missing.
+            let missing = if row.description.is_empty() {
+                "description"
+            } else {
+                "amount"
+            };
+            let mut at_box = |_: &str, message: &str| {
+                err(&format!("other_credits[{index}].{missing}"), message);
+            };
+            described(std::slice::from_ref(row), &label, &mut at_box);
         }
         described(
             fixed_slice(&self.other_deductions, FORM_1702EX_OTHER_DEDUCTION_ROWS),
@@ -2063,6 +2072,74 @@ mod tests {
         assert_eq!(d.reconciliation_total, 2_420_001.0);
         assert_eq!(d.reconciled_taxable_income, 2_400_001.0);
         assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+    }
+
+    /// Items 47 to 49: the tax paid with the return an amended one replaces
+    /// and both other tax credits count in item 50; on an original return
+    /// item 47 is empty.
+    #[test]
+    fn the_tax_already_paid_and_both_other_credits_count() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        let mut d = sample();
+        d.is_amended = true;
+        d.previously_filed = 300.0;
+        d.other_credits = vec![credit("Credit A", 1_500.0), credit("Credit B", 700.0)];
+        d.recompute();
+        // The sample's 1,000.00 withheld in the fourth quarter, and these.
+        assert_eq!(d.total_credits, 3_500.0);
+        assert_eq!(d.net_payable, -3_500.0);
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        let filed = d.to_bir_field_map();
+        for (key, text) in [
+            ("txtPg2Pt4I47TaxPaidInReturnPrevFiled", "300.00"),
+            ("txtPg2Pt4I48OtherTaxCrPmtAmt", "1,500.00"),
+            ("txtPg2Pt4I49OtherTaxCrPmtDesc", "CREDIT B"),
+            ("txtPg2Pt4I49OtherTaxCrPmtAmt", "700.00"),
+        ] {
+            assert_eq!(filed[&format!("frm1702EX:{key}")], text, "{key}");
+        }
+        d.is_amended = false;
+        d.recompute();
+        assert_eq!(d.previously_filed, 0.0);
+        assert_eq!(d.total_credits, 3_200.0);
+    }
+
+    /// An amount in item 48 or 49 without its description is asked for at
+    /// that item's description, a description without an amount at its amount.
+    #[test]
+    fn an_unfinished_other_credit_is_asked_for_at_its_own_box() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        for (index, item) in [(0, 48), (1, 49)] {
+            for (row, missing, said) in [
+                (
+                    credit("", 700.0),
+                    "description",
+                    format!("You have an empty data on Page 2 Part 4 Item {item}."),
+                ),
+                (
+                    credit("Credit B", 0.0),
+                    "amount",
+                    format!(
+                        "You entered a data on Page 2 Part 4 Item {item}. The amount should not be zero."
+                    ),
+                ),
+            ] {
+                let mut d = sample();
+                d.other_credits = vec![credit("Credit A", 1_500.0); index];
+                d.other_credits.push(row);
+                d.recompute();
+                assert_eq!(
+                    d.validate_on(today()),
+                    [(format!("other_credits[{index}].{missing}"), said)]
+                );
+            }
+        }
     }
 
     #[test]

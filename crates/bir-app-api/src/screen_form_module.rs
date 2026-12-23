@@ -176,6 +176,10 @@ export interface ScreenFormOpened {
     pools: Record<string, string>;
     /** The lettered pages this Draft's added rows print on ("Page 2-A"), and the box where the filer counts attachments; null when there are none. For the line under that box only. */
     extra_pages?: ScreenFormExtraPages | null;
+    /** Rows the return holds past a table's last row on the page: the table's first box -> what the page says under it. Empty when every row shows. */
+    held_rows?: Record<string, string>;
+    /** Open boxes the form put an amount in and the filer may type over: what the page says under each (2000's Schedule 1 tax due). */
+    tips?: Record<string, string>;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -280,6 +284,8 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The lines under the open boxes the filer may type over, as this fill leaves them (see `ScreenFormOpened.tips`). */
+    tips?: Record<string, string>;
     /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
     moved_rows?: Record<string, string>;
     /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */
@@ -299,6 +305,10 @@ export interface ScreenFormValidated {
     blank?: string[] | null;
     /** The lettered pages the added rows print on (see `ScreenFormOpened.extra_pages`). */
     extra_pages?: ScreenFormExtraPages | null;
+    /** Rows held past what a table shows (see `ScreenFormOpened.held_rows`). */
+    held_rows?: Record<string, string>;
+    /** The blank boxes' reasons that move with an answer (see `ScreenFormOpened.waits`): a rate its row's ATC has none of. */
+    waits?: Record<string, string>;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
 }
@@ -3228,6 +3238,8 @@ fn message_keys(kind: AgentFormKind, field: &str, on_screen: &BTreeSet<String>) 
     }
     // A 2550M schedule row has no draft binding of its own.
     keys.extend(rows_2550m::error_keys(kind, field));
+    // A 2000 Schedule 1 tax due is the host's to write.
+    keys.extend(rows_dst_pt_vat::error_keys(kind, field));
     // 1800/1801 boxes the host writes (PR 10, rows_donor_estate.rs).
     keys.extend(rows_donor_estate::error_keys(kind, field));
     // A penalty item's message names the model's field.
@@ -3273,6 +3285,8 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
+    // 2000's DS106 number of days shows blank until it is typed.
+    rows_dst_pt_vat::values(kind, &mut map);
     added_rows::values(kind, draft, &mut map);
     // A box the form fixes shows the value it files (1600WP item 11: No); the field map, XML and print are unchanged.
     for (form, key, shown) in rows_withholding::FIXED_BY_FORM {
@@ -4355,6 +4369,10 @@ fn lock_note(reason: &str) -> &'static str {
     {
         return spec.lock;
     }
+    // 2550M Schedule 4's reason is already the filer's words.
+    if reason == bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK {
+        return bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK;
+    }
     if reason.starts_with("computed") {
         NOTE_COMPUTED
     } else if reason == Lock::Profile.reason() || reason.contains("from the tax profile") {
@@ -4413,6 +4431,12 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
         && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft).is_some()
     {
         keys.push(spec.key.to_string());
+    }
+    // 2550M's Schedule 4 amounts read 0.00 while shut, so their note is drawn too.
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft).is_some()
+    {
+        keys.extend(bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.map(str::to_string));
     }
     keys
 }
@@ -4602,6 +4626,8 @@ fn opened_json(
         another: build.another,
     });
     let extra_pages = extra_pages::answer(kind, &status, &draft, mark.as_ref());
+    let held_rows = rows_dst_pt_vat::held_rows(kind, &draft);
+    let tips = rows_dst_pt_vat::tips(kind, &draft);
     put_sample_mark(&mut draft, mark.as_ref());
     let period_parts: Vec<Value> = parts
         .iter()
@@ -4617,7 +4643,7 @@ fn opened_json(
     // nothing for a form it does not own).
     let mut waits = rows_withholding::waits(kind);
     waits.extend(rows_monthly::waits(kind));
-    waits.extend(rows_dst_pt_vat::waits(kind));
+    waits.extend(rows_dst_pt_vat::waits(kind, &draft));
     waits.extend(rows_annual_corporate::waits(kind));
     waits.extend(rows_annual_individual::waits(kind));
     waits.extend(rows_as_needed::waits(kind, &draft));
@@ -4652,6 +4678,8 @@ fn opened_json(
         "penalties": penalty_groups,
         "pools": pool_texts,
         "extra_pages": extra_pages,
+        "held_rows": held_rows,
+        "tips": tips,
         "period_parts": period_parts,
         "period_set": sample.as_ref().is_some_and(|build| build.other.is_none()),
         "profile_differs": differs,
@@ -5868,8 +5896,12 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     agent::prepare_for_writes(kind, &mut base).map_err(host_error)?;
     added_rows::before_writes(kind, &mut base, row_keys.iter());
     // A row with a live-locked cell is not removable: deleting it would
-    // bypass the same lock that refuses a write to that cell.
+    // bypass the same lock that refuses a write to that cell. The tax due of
+    // a 2000 Schedule 1 row is only what the row comes to, and goes with it.
     for key in &row_keys {
+        if agent::draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some() {
+            continue;
+        }
         if let Some(reason) = agent::draft_locks::draft_lock(kind, &base, key, None) {
             return Err(host_error(reason));
         }
@@ -5877,25 +5909,29 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     // Probe first: a custom row editor owns the visible slot -> backing row mapping, and a
     // static binding can describe the paper slot rather than that mapping. Binding paths are
     // the fallback for a row whose visible cells are already blank but whose hidden values exist.
+    // Where rows stay as typed the binding is the row, and a probe cannot tell: emptying the last
+    // row takes the blank rows above it along.
+    let bound = || {
+        row_keys
+            .iter()
+            .find_map(|key| row_location_from_binding(kind, key))
+    };
     let mut location = None;
-    let mut probe = base.clone();
-    let unlocked = BTreeSet::new();
-    for key in &row_keys {
-        let before_step = probe.clone();
-        let mut single = Map::new();
-        single.insert(key.clone(), Value::String(String::new()));
-        let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
-        if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
-            location = Some(found);
-            break;
+    if !row_moves::rows_stay(kind.form_code()) {
+        let mut probe = base.clone();
+        let unlocked = BTreeSet::new();
+        for key in &row_keys {
+            let before_step = probe.clone();
+            let mut single = Map::new();
+            single.insert(key.clone(), Value::String(String::new()));
+            let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
+            if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
+                location = Some(found);
+                break;
+            }
         }
     }
-    if location.is_none() {
-        location = row_keys
-            .iter()
-            .find_map(|key| row_location_from_binding(kind, key));
-    }
-    let Some((path, index)) = location else {
+    let Some((path, index)) = location.or_else(bound) else {
         // A row can be only tentative input: the page opened its drawer and the host refused
         // every cell, so no backing object exists to remove. Clearing those visible cells is
         // safe here because there is no row below them that could be shifted under the writes.
@@ -5945,6 +5981,13 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
         HostValue::Object(Vec::new()),
     ]);
     with_row_removed(screen_form_fill(&fill_arguments), true)
+}
+
+/// The value the open page takes for box `key` as `draft` stands, where its
+/// list has values of its own (`catalogs::listed_choice`).
+#[cfg(feature = "agent")]
+pub(crate) fn listed_choice(kind: AgentFormKind, key: &str, draft: &Value) -> Option<String> {
+    catalogs::listed_choice(kind, key, draft)
 }
 
 /// What the page's own fill makes of `edits` on `draft`.
@@ -6215,6 +6258,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         "removes": removes,
         "relocks": relocks,
         "relock_notes": relock_notes,
+        "tips": rows_dst_pt_vat::tips(kind, &draft),
         // The row this fill wrote, when the return re-sorted its rows: its
         // boxes, to the boxes it shows in now, so its drawer follows it; or,
         // when no row is certain, that the rows changed order.
@@ -6275,6 +6319,14 @@ pub(crate) fn page_gate_refusal(
     {
         return None;
     }
+    // Item 12 of 1701MS is one question with the options of both columns:
+    // column B's wait for a joint return, column A's are every filer's.
+    if code == "1701MS"
+        && key == "frm1701MS:txtTaxpayerNo12"
+        && agent::chosen_option(kind, key, value).is_some_and(|option| !option.ends_with('1'))
+    {
+        return None;
+    }
     if kind == AgentFormKind::Form2551Q
         && key == bir_core::forms::agent::draft_locks::item16_2551q::KEY
         && let Some(reason) = bir_core::forms::agent::draft_locks::item16_2551q::lock_reason(draft)
@@ -6297,6 +6349,16 @@ pub(crate) fn page_gate_refusal(
         && let Some(reason) =
             bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft)
     {
+        return Some(reason.to_string());
+    }
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.contains(&key)
+        && let Some(reason) =
+            bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft)
+    {
+        return Some(reason.to_string());
+    }
+    if let Some(reason) = rows_annual_corporate::item_49_refusal(kind, draft, key, value) {
         return Some(reason.to_string());
     }
     if kind.form_code() == "1601FQ"
@@ -6509,7 +6571,7 @@ fn apply_screen_edits_here(
                     | Some(bir_core::forms::agent::Binding::Text { date: Some(_), .. })
             ) || (!recompute_gated.contains(key.as_str())
                 && (matches!(step, ChoiceStep::Set(_) | ChoiceStep::Untick) || sent_date));
-            usize::from(!opening_answer)
+            usize::from(!opening_answer || catalogs::answered_late(kind, key))
         });
     }
     // The draft paths this batch's picks write — a member's pick, a group
@@ -7594,6 +7656,8 @@ fn screen_form_validate(
             let penalty_groups = penalties::json(kind, &draft);
             let pool_texts = combs::pool_texts(kind, &draft);
             let extra_pages = extra_pages::answer(kind, &status, &draft, sample.as_ref());
+            let held_rows = rows_dst_pt_vat::held_rows(kind, &draft);
+            let waits = rows_dst_pt_vat::waits(kind, &draft);
             put_sample_mark(&mut draft, sample.as_ref());
             put_amendment_mark(&mut draft, amendment);
             Ok(json!({
@@ -7602,6 +7666,8 @@ fn screen_form_validate(
                 "options": options,
                 "errors": errors,
                 "extra_pages": extra_pages,
+                "held_rows": held_rows,
+                "waits": waits,
                 "fact_errors": fact_errors,
                 "off": off,
                 "penalties": penalty_groups,
@@ -9565,6 +9631,8 @@ mod tests {
     mod income_q;
     // 1602Q Item 20: the official form leaves it enabled in every amended state.
     mod item20_1602q;
+    // 1601EQ item 31: the filer says what happens to an over-remittance.
+    mod item31_1601eq;
     // PR 6: 1604C, 1604F and 1604E against their printed sheets.
     mod annual_1604;
     // PR 8: 1702RT, 1702MX, 1702EX and 1707A against their printed sheets.
@@ -9585,6 +9653,8 @@ mod tests {
     mod start_date;
     // The amended-return previous-payment gates.
     mod previous_payment;
+    // Boxes the official pages let the filer type and that count in the tax.
+    mod typed_boxes;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.
@@ -9612,6 +9682,10 @@ mod tests {
     // on every form (bug B17).
     mod sel_lists;
     mod unfillable;
+    // Every box the check asks for takes typing, whatever is chosen.
+    mod asked_boxes;
+    // What a new return copies is the last return's answer, on every form.
+    mod copied_answers;
     // Every form's RDO box offers the RDO catalog, never 1601C's leftover
     // "000" option script; "000" is no RDO.
     mod rdo_lists;
@@ -9637,6 +9711,8 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+    // The longest text each box takes is whole on the paper, on every form.
+    mod whole_texts_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
@@ -11602,7 +11678,9 @@ mod tests {
     #[test]
     fn catalog_locations_filter_cascade_and_roundtrip_all_excise_forms() {
         setup();
-        for code in ["2200A", "2200AN", "2200C", "2200M", "2200P", "2200S"] {
+        for code in [
+            "2200A", "2200AN", "2200C", "2200M", "2200P", "2200S", "2200T",
+        ] {
             let kind = kind_of(code).unwrap();
             let base = if code == "2200C" {
                 "/place"
@@ -11769,7 +11847,7 @@ mod tests {
 
     /// A row containing a live-locked cell cannot be deleted: deletion would
     /// bypass the lock a write to that cell would refuse. 1702EX Schedule 2
-    /// rows 2-3 are such rows (the attached schedule owns them).
+    /// rows 2-3 are such rows (they are entered in the (more...) rows).
     #[test]
     fn delete_row_refuses_a_live_locked_cell() {
         setup();
@@ -11791,7 +11869,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("BIR's program keeps this row shut"),
+                .contains("enter it in the Schedule 2 (more...) rows"),
             "{error}"
         );
     }
@@ -13315,6 +13393,58 @@ mod tests {
             json!({"frm1600WP:txtAtcCode1": ""}),
         );
         assert_eq!(cleared["draft"]["atc_rows"], json!([]));
+    }
+
+    /// 1600WP Part II: a row starts with its ATC, so an amount typed before it
+    /// is refused and leaves nothing behind. A row stored with an amount and no
+    /// ATC takes the ATC the filer chooses and keeps the amount, and Delete row
+    /// takes it away.
+    #[test]
+    fn rows_1600wp_an_amount_waits_for_its_atc() {
+        setup();
+        let [atc, base, withheld] = [
+            "frm1600WP:txtAtcCode1",
+            "frm1600WP:txtTaxBase1",
+            "frm1600WP:txtTaxbeWithHeld1",
+        ];
+        let answers = json!({
+            "frm1600WP:AnyTaxHeld_1": "true",
+            "frm1600WP:CategoryAgent": "G",
+        });
+        let answered = fill("1600WP", &open("1600WP", 7)["draft"], answers);
+        assert_eq!(answered["rejected"], json!({}));
+        let early = fill("1600WP", &answered["draft"], json!({ base: "10000" }));
+        assert_eq!(
+            early["rejected"],
+            json!({ base: "Choose this row's ATC first." })
+        );
+        assert_eq!(early["draft"]["atc_rows"], json!([]));
+
+        let chosen = fill("1600WP", &early["draft"], json!({ atc: "WB191" }));
+        let typed = fill("1600WP", &chosen["draft"], json!({ base: "10000" }));
+        assert_eq!(typed["rejected"], json!({}));
+        assert_eq!(amount(&typed["values"], withheld), 400.0);
+
+        let mut stored = typed["draft"].clone();
+        stored["atc_rows"][0]["atc_code"] = json!("");
+        let deleted = remove_row("1600WP", &stored, &[atc, base]);
+        assert_eq!(deleted["draft"]["atc_rows"], json!([]));
+        let named = fill("1600WP", &stored, json!({ atc: "WB191" }));
+        assert_eq!(named["rejected"], json!({}));
+        assert_eq!(named["draft"]["atc_rows"].as_array().unwrap().len(), 1);
+        assert_eq!(named["values"][atc], "WB191");
+        assert_eq!(amount(&named["values"], base), 10000.0);
+        assert_eq!(amount(&named["values"], withheld), 400.0);
+        let checked = validated("1600WP", &named["draft"]);
+        let about_rows = |error: &&Value| error["field"].as_str().unwrap().starts_with("atc_rows");
+        assert_eq!(
+            checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(about_rows),
+            None
+        );
     }
 
     /// N04: 1701A Items 42 and 51 "(add more...)" rows save; two rows fold
@@ -14935,7 +15065,7 @@ mod tests {
         assert_eq!(no["draft"]["schedule"], json!([]));
         assert_eq!(
             no["removes"]["message"],
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "Changing item 4 to No removes the 1 Part II ATC row you typed and clears items 20 to 23 and the penalties. Continue?"
         );
         let government = fill(
             "1601EQ",
@@ -14946,8 +15076,45 @@ mod tests {
         assert_eq!(government["draft"]["category"], "government");
         assert_eq!(
             government["removes"]["message"],
-            "Changing item 11 removes the 1 Part II ATC row you typed. Continue?"
+            "Changing item 11 removes the 1 Part II ATC row you typed and clears items 20 to 23 and the penalties. Continue?"
         );
+        // Items 20 to 23 go with the rows, whatever the amount; an amount
+        // sent along with the answer is the filer's next one.
+        let paid = fill(
+            "1601EQ",
+            &eq["draft"],
+            json!({"frm1601EQ:txtTax20": "1000", "frm1601EQ:ifRefund": "true"}),
+        );
+        assert_eq!(paid["values"]["frm1601EQ:ifRefund"], "true");
+        for answer in ["frm1601EQ:optWithheld:N", "frm1601EQ:optCategory:G"] {
+            let cleared = fill("1601EQ", &paid["draft"], json!({ answer: "true" }));
+            for item in ["frm1601EQ:txtTax20", "frm1601EQ:txtTax30"] {
+                assert_eq!(cleared["values"][item], "0.00", "{answer}");
+            }
+            assert_eq!(cleared["values"]["frm1601EQ:ifRefund"], "false");
+            let along = fill(
+                "1601EQ",
+                &paid["draft"],
+                json!({"frm1601EQ:txtTax20": "500", answer: "true"}),
+            );
+            assert_eq!(along["values"]["frm1601EQ:txtTax20"], "500.00", "{answer}");
+        }
+        // A return typed before its period is set comes in one fill.
+        let whole = fill(
+            "1601EQ",
+            &open("1601EQ", 3)["draft"],
+            json!({
+                "frm1601EQ:ifRefund": "true",
+                "frm1601EQ:txtTax22": "1000",
+                "frm1601EQ:txtTaxBase1": "250.5",
+                "frm1601EQ:txtAtcCd1": "WI010",
+                "frm1601EQ:optCategory:P": "true",
+                "frm1601EQ:optWithheld:Y": "true",
+                "frm1601EQ:optAmend:Y": "true",
+            }),
+        );
+        assert_eq!(whole["rejected"], json!({}));
+        assert_eq!(whole["values"]["frm1601EQ:ifRefund"], "true");
         // A cleared ATC in the same batch as an answer that closes the
         // section: the answer's question.
         let batch = fill(
@@ -15362,9 +15529,9 @@ mod tests {
     /// II ATC rows and Schedule 1's ten lists, 2550M's 36 Schedule 1 ATCs,
     /// 1601EQ's 30 Part II ATC rows, 1801's seven, 1600WP's two, 2551Q's
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
-    /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
+    /// rows (PR 3), and 2000's 14 Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 14 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {
@@ -15442,12 +15609,13 @@ mod tests {
         // 2200C, 2200M and 2200P (PR 11: their second RDO select,
         // rdoPg1Pt1I6RDO, repeats the item's RDO box and is not drawn), and
         // plus 2 for 0605's Items 6 and 8 (form-fields PR 1, B2: the ATC and
-        // tax type picks from the official lists):
-        // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2.
+        // tax type picks from the official lists), and plus 6 for 2200T's
+        // region, province and city of Items 10 and 11:
+        // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2 + 6.
         // Table cells are counted apart: the 36 2550M Schedule 1 ATC lists
         // (N03), 1601EQ's 30 and 1601FQ's 41 Part II ATC rows, 1601FQ
         // Schedule 1's ten lists, 2551Q's six, and the other forms' tables.
-        assert_eq!(supplied, 72);
+        assert_eq!(supplied, 78);
         assert_eq!(cells, CATALOG_TABLE_CELLS);
         let atc = catalogs::options(AgentFormKind::Form2551Q, &Value::Null);
         for row in 1..=6 {
@@ -20562,7 +20730,9 @@ mod tests {
                     && !note.contains('/')
                     && !note.contains("frm")
                     && !note.contains("field map")
-                    && Some(note) != locked(key)
+                    // The lock of 1702EX item 49 is the filer's words as it stands.
+                    && (Some(note) != locked(key)
+                        || note == rows_annual_corporate::EX_ITEM_49_WAITS)
             })
         };
         let mut out_push = |key: &str, entry: String| {
@@ -20982,7 +21152,7 @@ mod tests {
         // Ours whole where the official box takes a decimal point, each for
         // its reason: 1702RT's model is whole pesos (`WholePeso`) and its
         // sheet says "DO NOT enter Centavos"; the others are counts or a year.
-        const WHOLE_ANYWAY: [(&str, &str); 9] = [
+        const WHOLE_ANYWAY: [(&str, &str); 10] = [
             ("0605", "frm0605:txtNumOfInstallment"),
             ("1702RT", "frm1702RT:txtPg1I2Year"),
             ("1702RT", "frm1702RT:txtPg2Pt4I27Sales"),
@@ -20992,6 +21162,7 @@ mod tests {
             ("1702RT", "frm1702RT:txtPg2Pt4I42MinimumCorporate"),
             ("1702RT", "frm1702RT:txtPg2Pt5I57SpecialAllowable"),
             ("1702RT", "frm1702RT:txtPg2Pt5I58AddSpecialTax"),
+            ("2000", "frm2000:numOfDays"),
         ];
         let (mut whole_boxes, mut centavo_boxes) = (0, 0);
         let mut wrong = Vec::new();
@@ -21446,15 +21617,14 @@ mod tests {
             "{refused} date boxes refused for another rule"
         );
         closed.sort();
-        let mut schedule_dates: Vec<String> = (0..3)
-            .flat_map(|row| {
-                [
-                    format!("frm2000:sched2:txtPaymentDate{row}"),
-                    format!("frm2000:sched3:txtPaymentDate{row}"),
-                    format!("frm2000:sched4:txtRemittanceDate{row}"),
-                ]
-            })
-            .collect();
+        let mut schedule_dates: Vec<String> = [
+            ("sched2:txtPaymentDate", 14),
+            ("sched3:txtPaymentDate", 12),
+            ("sched4:txtRemittanceDate", 12),
+        ]
+        .into_iter()
+        .flat_map(|(stem, rows)| (0..rows).map(move |row| format!("frm2000:{stem}{row}")))
+        .collect();
         schedule_dates.sort();
         assert_eq!(closed, schedule_dates);
         // Every 2552 Part V date box drawn, and only those, waits for item
@@ -22825,7 +22995,7 @@ mod tests {
     /// print map onto its sheet. Within the boxes the lines fill them; past
     /// them the whole address prints as plain type across every line; too
     /// long for that, smaller type. Nothing is lost: the printed lines put
-    /// together are what the XML carries, and as much as the form keeps.
+    /// together are the address as typed, also where the XML keeps less.
     #[test]
     fn a_long_pooled_address_prints_whole_on_every_pooled_form() {
         setup();
@@ -22884,7 +23054,9 @@ mod tests {
                     // that much. 0619E and 0619F file nothing when BIR's own
                     // cut at character 127 lands inside an escape: the
                     // check refuses the return and says why.
-                    let refused = kept.is_empty() && {
+                    let typed = squeezed(&typed);
+                    assert!(typed.starts_with(&kept), "{code} {len}: files {kept}");
+                    if kept.is_empty() {
                         let errors = validated(code, draft)["errors"].to_string();
                         assert!(
                             ["0619E", "0619F"].contains(&code)
@@ -22893,14 +23065,8 @@ mod tests {
                             "{code} {len}: the XML files no address and nothing says why: {errors}"
                         );
                         refusals.push(format!("{code} {len}"));
-                        true
-                    };
-                    let expected = if !refused && kept.len() < squeezed(&typed).len() {
-                        kept.clone()
-                    } else {
-                        squeezed(&typed)
-                    };
-                    assert_eq!(squeezed(&text), expected, "{code} {len}: nothing is lost");
+                    }
+                    assert_eq!(squeezed(&text), typed, "{code} {len}: nothing is lost");
                     let sizes: Vec<f64> = printed.iter().filter_map(|(_, size)| *size).collect();
                     if len < capacity {
                         assert!(sizes.is_empty(), "{code} {len}: in the boxes {printed:?}");
@@ -23467,6 +23633,9 @@ mod tests {
                 // item 15D's four frequency boxes and its Others (specify)
                 // while 15D is not Yes.
                 ("1801", 7),
+                // The days of a DS106 debt instrument wait for the Yes to a
+                // term of less than a year.
+                ("2000", 1),
                 ("2000OT", 2),
                 // PR 11's host gates on the excise returns (rows_excise.rs):
                 // plus 1 for 2200A (item 15), plus 2 each for 2200AN,

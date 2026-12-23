@@ -33,7 +33,7 @@ fn f2_derived_columns_say_what_they_are() {
         );
     }
     // 2000 Schedule 1: Tax Rate is the ATC option's (or the DS106 term's).
-    for row in 0..3 {
+    for row in 0..14 {
         let key = format!("frm2000:sched1:txtTaxRate{row}");
         assert_eq!(note("2000", 6, &key), "Computed by the form.", "{key}");
     }

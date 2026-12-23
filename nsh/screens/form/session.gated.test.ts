@@ -123,7 +123,7 @@ test("G1 0605: the specify box is a gated box inside a drawn row, and the approv
   s.dispose();
 });
 
-test("G1 0619E item 4: item 14's whole row hides until Any Taxes Withheld = Yes; a stored value or a refusal keeps it drawn", async () => {
+test("G1 0619E item 4: item 14's whole row hides until Any Taxes Withheld = Yes; a stored value keeps it drawn", async () => {
   const s = await opened(at("0619E", 2025, 3));
   const k = "frm0619E:txtTax14";
   const id = s.itemIdForKey(k)!;
@@ -165,7 +165,19 @@ test("G1 0619E item 4: item 14's whole row hides until Any Taxes Withheld = Yes;
   inner.st.values[k] = "";
   inner.publish();
   expect(info().hidden).toBe(true);
-  // A refused edit on the shut box keeps it drawn too, with the host's own sentence (B16 unchanged).
+  // The answer shut the box, so text it still reports is older than the answer and leaves nothing on the page (session.shut.test.ts).
+  s.edit(k, "750.00");
+  await s.idle();
+  expect([s.boxMessageOf(k), s.refusalOf(k)]).toEqual(["", ""]);
+  expect(info().hidden).toBe(true);
+  s.dispose();
+});
+
+test("G1 0619E item 14: an edit refused on a box no answer has opened keeps it drawn, with the host's own sentence", async () => {
+  const s = await opened(at("0619E", 2025, 5));
+  const k = "frm0619E:txtTax14";
+  const info = () => s.row(s.itemIdForKey(k)!)();
+  expect(info().hidden).toBe(true);
   s.edit(k, "750.00");
   await s.idle();
   expect(s.boxMessageOf(k)).not.toBe("");
