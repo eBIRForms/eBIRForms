@@ -26,7 +26,7 @@ function Controls() {
       <View testID="mail-controls" class="w-full flex-row flex-wrap items-center gap-2">
         <If when={switched()}>
           <Segmented
-            testID="mail-whose"
+            testID="mail-switch"
             label="Whose mail"
             value={mail.box() ? "one" : "all"}
             options={[
