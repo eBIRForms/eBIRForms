@@ -252,6 +252,9 @@ fn turning_points(
         .collect()
 }
 
+/// What a form is filled with: its name in a fault, and the fields.
+type Filling = (String, BTreeMap<String, String>);
+
 /// `digits` nines as pesos and centavos.
 fn largest_amount(digits: usize) -> String {
     let mut pesos = String::new();
@@ -289,11 +292,8 @@ fn amount_keys(data: &SheetData) -> Vec<String> {
 /// letter, on one line at its size and on one line at all, and with one letter
 /// more; and every amount with one digit, with as many as a line holds, and
 /// with the largest there is.
-fn fillings(
-    data: &SheetData,
-    samples: &[(String, BTreeMap<String, String>)],
-) -> Vec<(String, BTreeMap<String, String>)> {
-    let mut all: Vec<(String, BTreeMap<String, String>)> = samples.to_vec();
+fn fillings(data: &SheetData, samples: &[Filling]) -> Vec<Filling> {
+    let mut all = samples.to_vec();
     let sample = &samples[0].1;
     let (rows, _) = crate::grow_tests::added_fields(data, 3, &mut BTreeSet::new());
     let mut grown = sample.clone();
@@ -336,7 +336,7 @@ fn fillings(
 /// a page is among the values looked at.
 #[test]
 fn no_value_loses_ink_to_its_box() {
-    let mut forms: BTreeMap<&str, Vec<(String, BTreeMap<String, String>)>> = BTreeMap::new();
+    let mut forms: BTreeMap<&str, Vec<Filling>> = BTreeMap::new();
     for sample in bir_sheet_test_fixtures::print_map_samples() {
         let samples = forms.entry(sample.slug).or_default();
         samples.push((sample.sample, sample.fields));
