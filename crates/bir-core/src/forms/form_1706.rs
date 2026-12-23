@@ -1116,6 +1116,12 @@ impl FormValidator for Form1706Draft {
                 "tct_number",
                 "TCT/OCT/CCT No. holds at most 20 letters, digits or dashes.",
             );
+        } else if !tct.chars().any(|c| c.is_ascii_alphanumeric()) {
+            // The filename drops the dashes, and would name no title.
+            err(
+                "tct_number",
+                "The TCT/OCT/CCT No. needs at least one letter or digit.",
+            );
         }
         if self.area_sold.trim().len() > 20 || !numbers_only(self.area_sold.trim()) {
             err(
@@ -1693,6 +1699,10 @@ mod tests {
         check(
             &|d| d.tct_number.clear(),
             "Please enter the TCT/OCT/CCT No.",
+        );
+        check(
+            &|d| d.tct_number = "--".into(),
+            "The TCT/OCT/CCT No. needs at least one letter or digit.",
         );
         check(
             &|d| d.principal_residence = None,

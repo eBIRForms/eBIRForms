@@ -101,3 +101,28 @@ test("unknown keys and unstructured Queue failures keep their full reason, witho
     } finally { f.restore(); }
   }
 });
+
+test("1606 and 1706: a title number of dashes only is refused on its box as the filer leaves it, and a letter or digit settles it", async () => {
+  createDemoTaxpayer();
+  const why = "The TCT/OCT/CCT No. needs at least one letter or digit.";
+  for (const form of ["1606", "1706"]) {
+    const key = `frm${form}:txtTCT`;
+    const s = new FormSession({ tin: DEMO.tin, formCode: form, year: 2025, period: 1, mode: "return" });
+    expect(await s.open()).toBeNull();
+    await s.idle();
+    const row = s.itemIdForKey(key)!;
+    const said = () => [s.row(row)().message, s.box(key).message(), ...s.row(row)().boxMessages.map((m) => m.sentence)];
+    expect([form, said().includes(why)]).toEqual([form, false]);
+    s.edit(key, "-");
+    s.blur(key);
+    await s.idle();
+    expect([form, said().includes(why)]).toEqual([form, true]);
+    expect([form, s.box(key).invalid()]).toEqual([form, true]);
+    s.edit(key, "T-1");
+    s.blur(key);
+    await s.idle();
+    expect([form, said().includes(why)]).toEqual([form, false]);
+    expect([form, s.box(key).invalid()]).toEqual([form, false]);
+    s.dispose();
+  }
+}, 120_000);

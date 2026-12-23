@@ -950,7 +950,10 @@ fn a_title_number_the_server_refuses_is_refused_by_the_form() {
         for (title, takes) in [
             ("ABCDEFGHIJ1234567890", true),
             ("ABCDEFGHIJ12345678901", false),
+            ("7", true),
             ("", false),
+            ("-", false),
+            ("--------------------", false),
             ("T 123", false),
             ("T/123", false),
             ("T_123", false),
