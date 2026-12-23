@@ -856,9 +856,10 @@ impl Form1702MXDraft {
         };
         let abc =
             |row: &Form1702MXRegimeAmounts| vec![v(&row.exempt), v(&row.special), v(&row.regular)];
-        // Each row's amounts and texts, its name, and the draft fields that
-        // hold the texts and the amounts.
-        let mut described_rows: Vec<(Vec<i64>, Vec<&str>, String, [String; 2])> = Vec::new();
+        /// A row's amounts and texts, its name, and the draft fields that hold
+        /// the texts and the amounts.
+        type DescribedRow<'a> = (Vec<i64>, Vec<&'a str>, String, [String; 2]);
+        let mut described_rows: Vec<DescribedRow> = Vec::new();
         for (offset, letter) in ['d', 'e', 'f', 'g', 'h', 'i'].into_iter().enumerate() {
             described_rows.push((
                 abc(&self.schedule_5.amounts[19 + offset]),
