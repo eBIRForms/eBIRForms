@@ -566,6 +566,8 @@ test("desktop: a TIN without a box says why, and what to do where there is somet
 test("desktop: in a narrow desktop window both columns can still be read", async () => {
   for (const width of [860, 700]) {
     const app = await start({ name: "small", width, height: 800, platform: "macos" }, { long: true });
+    // A computer's main window opens at the size nsh.json gives it: made smaller, it is laid out so.
+    await app.setViewport(width, 800);
     await app.waitFor("id:mail-letter");
     const [list, letter] = [app.layout("id:mail-list-pane")!, app.layout("id:mail-letter")!];
     expect(list.width).toBeGreaterThanOrEqual(230);
@@ -579,15 +581,21 @@ test("desktop: in a narrow desktop window both columns can still be read", async
   }
 });
 
-test("desktop: the keys alone: down the list, a letter opened with Enter, and Escape closes it", async () => {
-  const app = await start(WIDE, { boxes: "one" });
-  await app.waitUntil(() => says(app, "id:mail-heading") === "The BIR has your 0619E for Nov 2026");
-  await app.press(row("santos-1601c-nov"));
-  await app.waitUntil(() => says(app, "id:mail-heading") === "The BIR has your 1601C for Nov 2026");
-  await app.keyboard.press("tab");
-  await app.keyboard.press("enter");
-  await app.waitUntil(() => says(app, "id:mail-heading") === "The BIR has your 1601C for Oct 2026");
-  expect(says(app, "id:mail-fact-branch")).toBe("Cebu branch");
+test("desktop: the keys alone: from \"Find a TIN\" down the list with Tab, a letter opened with Enter, and Escape closes it", async () => {
+  // A press leaves the keyboard's focus where it is on a Mac, so the way begins in the field.
+  const app = await start(WIDE, { boxes: "firm", tins: 7 });
+  await app.waitFor("id:mail-find");
+  await app.type("id:mail-find", "aquino");
+  await app.waitUntil(() => listed(app).length === 5);
+  for (const [heading, branch] of [
+    ["The BIR has your 1601C for Nov 2026", "Quezon City branch"],
+    ["The BIR has your 0619E for Nov 2026", "Head office"],
+  ]) {
+    await app.keyboard.press("tab");
+    await app.keyboard.press("enter");
+    await app.waitUntil(() => says(app, "id:mail-fact-for") === "Aquino Printing" && says(app, "id:mail-fact-branch") === branch);
+    expect(says(app, "id:mail-heading")).toBe(heading);
+  }
   await app.keyboard.press("escape");
   await app.waitFor("id:mail-pick");
   expect(app.texts()).toContain("Pick a letter");
@@ -780,21 +788,20 @@ test("phone: the system's Back and a pull at its head close a letter too", async
 });
 
 test("phone: \"Share\" hands the letter's plain text to the system, and says nothing when the person closes the sheet", async () => {
-  for (const action of ["shared", "dismissed"]) {
-    const app = await start(PHONE, { boxes: "one" });
-    await app.fake("nsh-extra/share", "answer", [{ action }]);
-    await app.press(row("santos-1601c-oct"));
-    await app.waitFor("id:mail-share");
-    expect(app.shows("id:mail-copy-letter")).toBe(false);
-    await original(app, PHONE);
-    await app.waitFor("id:mail-original-text");
-    const text = says(app, "id:mail-original-text");
-    await app.press("id:mail-share");
-    const shares = (await app.fake("nsh-extra/share", "shares", [])) as unknown as Record<string, unknown>[];
-    expect(shares.length).toBe(1);
-    expect(shares[0]).toMatchObject({ title: "Tax Return Receipt Confirmation", text, anchored: true });
-    expect(app.texts().some((t) => t.includes("could not be shared"))).toBe(false);
-  }
+  const app = await start(PHONE, { boxes: "one" });
+  await app.fake("nsh-extra/share", "answer", [{ action: "shared" }]);
+  await app.press(row("santos-1601c-oct"));
+  await app.waitFor("id:mail-share");
+  expect(app.shows("id:mail-copy-letter")).toBe(false);
+  await original(app, PHONE);
+  await app.waitFor("id:mail-original-text");
+  const once = { title: "Tax Return Receipt Confirmation", text: says(app, "id:mail-original-text"), url: null, files: [], anchored: true };
+  await app.press("id:mail-share");
+  expect(await app.fake("nsh-extra/share", "shares")).toEqual([once]);
+  await app.fake("nsh-extra/share", "answer", [{ action: "dismissed" }]);
+  await app.press("id:mail-share");
+  expect(await app.fake("nsh-extra/share", "shares")).toEqual([once, once]);
+  expect(app.texts().some((t) => t.includes("could not be shared"))).toBe(false);
 });
 
 test("phone: where the system has no share sheet the button copies the letter's plain text", async () => {
