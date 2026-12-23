@@ -999,6 +999,45 @@ fn pr9_1606_1706_boxes_wait_for_their_answer() {
     );
 }
 
+/// A title number of dashes only names no title: the check the page runs
+/// after an edit and at Check puts the message on its box, and a stored
+/// return with one opens as it is. Any letter or digit settles it.
+#[test]
+fn v2018_1606_1706_a_title_number_of_dashes_is_refused_on_its_box() {
+    setup();
+    let why = "The TCT/OCT/CCT No. needs at least one letter or digit.";
+    let on_box = |answer: &Value, key: &str| {
+        answer["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["message"] == why && e["keys"] == json!([key]))
+    };
+    for code in ["1606", "1706"] {
+        let key = format!("frm{code}:txtTCT");
+        let fresh = open(code, 1);
+        assert!(!on_box(&fresh, &key), "{code}: an empty box has its own");
+        let check = |draft: &Value| {
+            call_async(
+                "screen_form_validate",
+                vec![code.into(), json(draft.clone())],
+            )
+            .unwrap()
+        };
+        let typed = fill(code, &fresh["draft"], json!({ &key: "-" }));
+        assert!(
+            on_box(&check(&typed["draft"]), &key),
+            "{code}: after the edit"
+        );
+        save(code, &typed["draft"]);
+        let stored = open(code, 1);
+        assert_eq!(stored["values"][&key], "-", "{code}: kept as typed");
+        assert!(on_box(&check(&stored["draft"]), &key), "{code}: Check");
+        let named = fill(code, &stored["draft"], json!({ &key: "T-1" }));
+        assert!(!on_box(&check(&named["draft"]), &key), "{code}");
+    }
+}
+
 /// Review F6 and fix check 6: 1606's and 1706's item 11 No, or the list's
 /// blank entry (1606 "", 1706 "0"), clears the relief chosen from its list,
 /// so the page asks first (`removes`) and offers Undo; nothing chosen asks

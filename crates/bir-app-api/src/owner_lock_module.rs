@@ -2910,7 +2910,7 @@ mod tests {
         }
         let room = Room::open("user-lost");
         call("set_owner_pin", pin("0817")).unwrap();
-        bir_core::rooms::release_held_device_stores();
+        bir_core::rooms::release_held_device_store(&Layout::at(room._folder.path()));
         for file in ["device.db", "device.db-wal", "device.db-shm"] {
             match std::fs::remove_file(room._folder.path().join(file)) {
                 Ok(()) => {}
