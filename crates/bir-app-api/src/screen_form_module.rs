@@ -610,7 +610,6 @@ fn override_texts(is_android: bool) -> Cow<'static, str> {
     }
     let words = [
         ("The BIR's own eBIRForms program", "The BIR's own program"),
-        ("The official eBIRForms program", "The official program"),
         ("(the eBIRForms page", "(the BIR's page"),
         ("\"eBIRForms keeps", "\"The BIR's own program keeps"),
     ];
@@ -11258,6 +11257,14 @@ mod tests {
         let none = Vec::<String>::new();
         assert_eq!(naming(&override_texts(true)), none);
         assert_ne!(naming(&override_texts(false)), none);
+        // "The official program" does not say whose: a text names the BIR.
+        for is_android in [true, false] {
+            let mut texts = Vec::new();
+            let overrides = serde_json::from_str(&override_texts(is_android)).unwrap();
+            shown(&overrides, &mut texts);
+            texts.retain(|text| text.to_lowercase().contains("the official "));
+            assert_eq!(texts, none);
+        }
         for file in [
             include_str!("../../../forms/forms-schema.json"),
             include_str!("../../../forms/screen-1700-v2018.json"),

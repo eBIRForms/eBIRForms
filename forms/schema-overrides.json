@@ -31353,7 +31353,7 @@
             },
             {
               "no": "",
-              "l": "Schedule 1 popup cells of the official program (unutilized sales proceeds; the 2018 sheet prints no box for them)",
+              "l": "Schedule 1 popup cells of the BIR's own program (unutilized sales proceeds; the 2018 sheet prints no box for them)",
               "k": [
                 "frm1706:txtSchedModal1",
                 "frm1706:txtSchedModal2",
@@ -32424,7 +32424,7 @@
           "items": [
             {
               "no": "",
-              "l": "The filer's profile copy the official page keeps (the 2021 sheet prints the parties in items 6 and 7, and the filer's name on page 2)",
+              "l": "The filer's profile copy the BIR's page keeps (the 2021 sheet prints the parties in items 6 and 7, and the filer's name on page 2)",
               "k": [
                 "frm1707:ProfileName",
                 "frm1707:ProfileAddress1",
@@ -32443,7 +32443,7 @@
             },
             {
               "no": "",
-              "l": "Taxpayer Identification Number (TIN) (the official page's copy; the sheet prints it on page 2)",
+              "l": "Taxpayer Identification Number (TIN) (the copy on the BIR's page; the sheet prints it on page 2)",
               "k": [
                 "frm1707:txtPg1TIN1",
                 "frm1707:txtPg1TIN2",
@@ -32453,7 +32453,7 @@
             },
             {
               "no": "",
-              "l": "Corporation: Domestic or Foreign (the official page's own question; the sheet draws no box)",
+              "l": "Corporation: Domestic or Foreign (a question of the BIR's page; the sheet draws no box)",
               "k": [
                 "frm1707:rdoCorpoDomestic",
                 "frm1707:rdoCorpoForeign"
@@ -49710,22 +49710,22 @@
             {
               "no": "29",
               "l": "Cash/Bank Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "30",
               "l": "Check",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "31",
               "l": "Tax Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "32",
               "l": "Others",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             }
           ]
         },
@@ -51353,87 +51353,87 @@
     },
     "frm2551Qv2018:txtAgency25": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency25, source line 1707) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber25": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber25, source line 1710) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate25": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate25, source line 1713) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount25": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount25, source line 1716) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAgency26": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency26, source line 1726) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber26": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber26, source line 1729) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate26": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate26, source line 1732) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount26": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount26, source line 1735) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAgency27": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency27, source line 1745) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber27": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber27, source line 1748) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate27": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate27, source line 1751) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount27": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount27, source line 1754) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtParticular28": {
       "label": "Particulars",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtParticular28, source line 1768) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAgency28": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency28, source line 1771) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber28": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber28, source line 1774) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate28": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate28, source line 1777) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount28": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount28, source line 1780) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:qtr_1": {
@@ -53546,22 +53546,22 @@
             {
               "no": "26",
               "l": "Cash/Bank Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "27",
               "l": "Check",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "28",
               "l": "Tax Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "29",
               "l": "Others",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             }
           ]
         },
