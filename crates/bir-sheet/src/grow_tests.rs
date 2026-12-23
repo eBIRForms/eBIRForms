@@ -1587,6 +1587,38 @@ fn the_page_labels_asked_for_are_those_the_filled_form_prints() {
     assert!(none > 44, "{none} forms keep to their own pages");
 }
 
+/// The app asks for the page labels after every edit of a return: the answer
+/// fills no sheet, whether the return keeps to its own pages or not, and one
+/// whose texts all fit one line puts no value in its box for it. Printing
+/// fills the sheet once, however many rows and pages it adds.
+#[test]
+fn asking_for_the_page_labels_fills_no_sheet() {
+    let sheets_filled = || crate::fill::SHEETS_FILLED.with(std::cell::Cell::get);
+    let passes = || crate::fill::PASSES.with(std::cell::Cell::get);
+    let mut forms = BTreeSet::new();
+    let (mut at_once, mut lettered) = (BTreeSet::new(), 0);
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let before = (sheets_filled(), passes());
+        let labels = crate::overflow_page_labels(sample.slug, &sample.fields).expect("labels");
+        assert_eq!(sheets_filled(), before.0, "{}", sample.sample);
+        if passes() == before.1 {
+            at_once.insert(sample.sample.clone());
+        }
+        lettered += usize::from(!labels.is_empty());
+        let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
+        crate::fill_sheet(&sheet, &sample.fields).expect("fill");
+        assert_eq!(sheets_filled(), before.0 + 1, "{}", sample.sample);
+        forms.insert(sample.slug);
+    }
+    assert_eq!(forms.len(), crate::embedded_slugs().len());
+    assert!(lettered > 10, "{lettered} samples");
+    assert!(
+        at_once.len() > 200,
+        "{} samples: {at_once:?}",
+        at_once.len()
+    );
+}
+
 /// Gives every box the lettered pages of a grown sheet repeat a value.
 fn fill_header(sheet: &SheetData, fields: &mut BTreeMap<String, String>) {
     let Some(grown) = crate::grow::grow_sheet(sheet, fields) else {

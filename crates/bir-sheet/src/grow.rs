@@ -133,8 +133,8 @@ pub(crate) struct GrownSheet {
 /// the form's own pages.
 ///
 /// `slug` names the form's sheet and `fields` is its print map, as for
-/// [`crate::fill_sheet`], which lays the return out in the same way; nothing is
-/// drawn.
+/// [`crate::fill_sheet`], which lays the return out in the same way. No sheet
+/// is filled for it, so that the app can ask after every edit.
 ///
 /// # Errors
 ///
@@ -143,7 +143,7 @@ pub fn overflow_page_labels(
     slug: &str,
     fields: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, crate::SheetDataError> {
-    let sheet = crate::embedded_sheet(slug)?;
+    let sheet = crate::shared_sheet(slug)?;
     Ok(grow_sheet(&sheet, fields).map_or_else(Vec::new, |grown| grown.page_labels))
 }
 
@@ -3921,7 +3921,7 @@ pub(crate) fn grow_sheet(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Option<GrownSheet> {
-    crate::fill::lay_out(data, fields).ok()?.0
+    crate::fill::grown_to_fit(data, fields, &crate::fill::OwnPages::of(data))
 }
 
 /// `data` grown by the rows `fields` adds to its tables and with the boxes
