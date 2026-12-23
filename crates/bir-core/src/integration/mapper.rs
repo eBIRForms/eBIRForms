@@ -279,6 +279,17 @@ impl FormMapper for Mapper2551Q {
             draft.tax_paid_previous = payload.previous_tax_paid;
         }
 
+        // Expected sales are compared with the sales on the return, and they do not say if they include this income.
+        if payload.metadata.contains_key("expected_sales")
+            && payload.income_sources.iter().any(Self::is_outside_2551q)
+        {
+            return Err(MapperError::ValidationFailed(vec![(
+                "metadata.expected_sales".to_string(),
+                "Expected sales cannot be used with income that Form 2551Q does not include"
+                    .to_string(),
+            )]));
+        }
+
         // Build Schedule 1 from income sources
         draft.schedule_1 = Self::build_schedule_rows(
             &payload.income_sources,
@@ -886,6 +897,27 @@ mod tests {
                 Err(MapperError::MissingField(_))
             ));
         }
+    }
+
+    #[test]
+    fn expected_sales_are_refused_beside_income_outside_the_return() {
+        let mut payload = test_payload();
+        payload.income_sources.push(IncomeSource {
+            category: IncomeCategory::PassiveIncome,
+            gross_amount: 50.0,
+            is_vat_exempt: false,
+            atc_code_override: None,
+            tax_rate_override: None,
+        });
+        assert!(Mapper2551Q.map(&payload, &test_profile()).is_ok());
+
+        payload
+            .metadata
+            .insert("expected_sales".to_string(), "1000000".to_string());
+        assert!(matches!(
+            Mapper2551Q.map(&payload, &test_profile()),
+            Err(MapperError::ValidationFailed(errors)) if errors[0].0 == "metadata.expected_sales"
+        ));
     }
 
     #[test]
