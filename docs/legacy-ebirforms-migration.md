@@ -3,7 +3,7 @@
 ## Use the migration
 
 In the eBIRForms app (the NSH desktop app), open **Settings > Import / Export**.
-Under **Import data** is **Import from BIR eBIRForms**:
+Under **Import data** is **Import from BIR eBIRForms** (on Android, **Import from an old Windows program**):
 
 - **Choose folder…** opens the computer's own folder dialog. Pick the old
   program's installation folder (on Windows normally `C:\eBIRForms`), or its

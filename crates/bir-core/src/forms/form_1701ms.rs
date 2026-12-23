@@ -1093,6 +1093,10 @@ pub struct Form1701MsDraft {
     #[serde(default)]
     pub carry_over_amount: f64,
 
+    /// Item 35, two digits; 0 is written `00`, as the page's box starts.
+    #[serde(default)]
+    pub number_of_attachments: u8,
+
     /// The perjury declaration check box.
     #[serde(default)]
     pub perjury_agreed: bool,
@@ -1156,6 +1160,7 @@ impl Form1701MsDraft {
             tcc_amount: 0.0,
             to_be_carried_over: false,
             carry_over_amount: 0.0,
+            number_of_attachments: 0,
             perjury_agreed: false,
             signatory_name: String::new(),
             authorized_representative: String::new(),
@@ -1376,9 +1381,12 @@ impl Form1701MsDraft {
             "addOtherCreditsPayments",
             self.other_credits_description.trim().to_uppercase(),
         );
-        // Items 32–35 and the payment details are not modelled; they stay as
-        // the page leaves them.
-        text("txtPg1I33NumberOfAttachments", "00".to_string());
+        // Item 35. The payment details are not modelled; they stay as the
+        // page leaves them.
+        text(
+            "txtPg1I33NumberOfAttachments",
+            format!("{:02}", self.number_of_attachments),
+        );
         // init() opens page 1 of 2.
         text("txtCurrentPage", "1".to_string());
         text("txtMaxPage", "2".to_string());
@@ -1482,6 +1490,17 @@ impl Form1701MsDraft {
         };
         put("month", format!("{:02}", self.month));
         put("year", self.taxable_year.to_string());
+        // Item 35's two boxes, as filed; blank until there is a count.
+        if self.number_of_attachments > 0 {
+            put(
+                "attachments_tens",
+                (self.number_of_attachments / 10 % 10).to_string(),
+            );
+            put(
+                "attachments_units",
+                (self.number_of_attachments % 10).to_string(),
+            );
+        }
         put(
             "civil_status",
             self.civil_status.label().to_ascii_uppercase(),
@@ -1970,6 +1989,9 @@ impl Form1701MsDraft {
                 }
             }
         }
+        if self.number_of_attachments > 99 {
+            err("number_of_attachments", "Item 35 holds at most two digits.");
+        }
         if self.to_be_refunded && self.to_be_issued_tcc {
             err(
                 "overpayment",
@@ -2220,6 +2242,7 @@ mod tests {
             tcc_amount: 0.0,
             to_be_carried_over: false,
             carry_over_amount: 0.0,
+            number_of_attachments: 0,
             perjury_agreed: true,
             signatory_name: String::new(),
             authorized_representative: String::new(),

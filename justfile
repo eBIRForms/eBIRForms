@@ -892,7 +892,7 @@ _package-mac-appstore args="":
     echo "   $PROVENANCE"
 
 # Google Play bundle (docs/platforms/android.md): an Android App Bundle for phones and tablets with the Play application
-# id com.buwiz.ebirforms (nsh.json keeps dev.goldcoders.bir for every other system and for development builds), the
+# id com.buwiz.forms (nsh.json keeps dev.goldcoders.bir for every other system and for development builds), the
 # target API level and backup switch of nsh.json's "android", and versionCode = the build number (App Store Connect's
 # next, as `just app` uses, or the number given: `just play-bundle 28`). Needs no secret: the bundle comes out UNSIGNED, and the owner signs it with the
 # upload key (`just play-sign`). nsh package always signs, with the debug key here; `android_bundle.py prepare` takes that
@@ -1013,12 +1013,12 @@ play-bundle *args:
     AAB="$root/{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-Android-{{VERSION}}-$BUILD.aab"
     rm -rf "$OUT" "$AAB"
     mkdir -p "$OUT"
-    (cd nsh && ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh package --target android --format aab --abi arm64-v8a,armeabi-v7a --id com.buwiz.ebirforms \
+    (cd nsh && ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh package --target android --format aab --abi arm64-v8a,armeabi-v7a --id com.buwiz.forms \
         --build "$BUILD" --app-version "{{VERSION}}" -o "$OUT")
     {{PYTHON}} scripts/android_bundle.py prepare "$OUT/{{APP_NAME}}.aab" "$AAB"
     # The proof: the bundle's own library is a release build with the production addresses, under its size ceiling, and
     # carries the Google client exactly when STORE_GMAIL=1.
-    if ! {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}; then
+    if ! {{PYTHON}} scripts/android_bundle.py check "$AAB" --package com.buwiz.forms --version-code "$BUILD" --target-sdk "$TARGET_SDK" ${GMAIL[@]+"${GMAIL[@]}"}; then
         # A refused bundle never keeps the signable name: play-sign signs the newest unsigned bundle, and this one is not it.
         mv -f "$AAB" "${AAB%.aab}-refused.aab"
         echo "❌ the bundle failed its check and was moved aside: ${AAB%.aab}-refused.aab" >&2

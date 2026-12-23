@@ -47061,7 +47061,7 @@
             },
             {
               "id": "p1c154",
-              "writer_key": "",
+              "writer_key": "derived:attachments_tens",
               "field_name": "p1c154",
               "field_kind": "text",
               "x": 568.25,
@@ -47099,7 +47099,7 @@
             },
             {
               "id": "p1c155",
-              "writer_key": "",
+              "writer_key": "derived:attachments_units",
               "field_name": "p1c155",
               "field_kind": "text",
               "x": 583.55,
@@ -99776,6 +99776,24 @@
         "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
       },
       {
+        "writer_key": "derived:attachments_tens",
+        "html_ids": [
+          "p1c154"
+        ],
+        "catalog_id": null,
+        "printed": "35 Number of Attachments (tens)",
+        "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
+      },
+      {
+        "writer_key": "derived:attachments_units",
+        "html_ids": [
+          "p1c155"
+        ],
+        "catalog_id": null,
+        "printed": "35 Number of Attachments (units)",
+        "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
+      },
+      {
         "writer_key": "derived:tin_digits",
         "html_ids": [
           "p2c5"
@@ -100864,7 +100882,7 @@
         "writer_keys": [
           "frm1701MS:txtPg1I33NumberOfAttachments"
         ],
-        "reason": "the upload always writes 00 (the model holds no attachment count); the item 35 boxes stay blank"
+        "reason": "prints from derived:attachments_tens / derived:attachments_units (the print map shapes Item 35 over its two digit boxes for the sheet)"
       },
       {
         "writer_keys": [

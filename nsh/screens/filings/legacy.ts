@@ -4,9 +4,6 @@
 import type { LegacyFiledReturn } from "../../bir";
 import { MONTHS, shortDate } from "../../lib/dates";
 
-/** The group's title. */
-export const LEGACY_TITLE = "Filed in BIR eBIRForms";
-
 /** How often a form is filed; null where the host's catalog has no such form. */
 export type LegacyFrequency = "Monthly" | "Quarterly" | "Annual" | "As needed" | null;
 

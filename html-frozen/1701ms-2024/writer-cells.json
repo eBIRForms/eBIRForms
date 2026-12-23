@@ -358,6 +358,18 @@
    "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
   },
   {
+   "writer_key": "derived:attachments_tens",
+   "html_id": "p1c154",
+   "printed": "35 Number of Attachments (tens)",
+   "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
+  },
+  {
+   "writer_key": "derived:attachments_units",
+   "html_id": "p1c155",
+   "printed": "35 Number of Attachments (units)",
+   "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
+  },
+  {
    "writer_key": "derived:tin_digits",
    "html_id": "p2c5",
    "printed": "Page 2 TIN (nine inputs; branch 00000 preprinted)",
@@ -1088,7 +1100,7 @@
   },
   {
    "writer_key": "frm1701MS:txtPg1I33NumberOfAttachments",
-   "reason": "the upload always writes 00 (the model holds no attachment count); the item 35 boxes stay blank"
+   "reason": "prints from derived:attachments_tens / derived:attachments_units (the print map shapes Item 35 over its two digit boxes for the sheet)"
   },
   {
    "writer_keys": [
