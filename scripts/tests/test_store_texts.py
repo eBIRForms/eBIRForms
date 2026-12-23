@@ -13,6 +13,21 @@ def text(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
+def google_whats_new() -> str:
+    return text("docs/stores/google/whats-new.md").split("```text", 1)[1].split("```", 1)[0].strip()
+
+
+def tin_check_digit(first_eight: str) -> int:
+    """The rule of `official_tin_check_digit` in crates/bir-core/src/validation.rs."""
+    total = 0
+    for index, digit in enumerate(first_eight):
+        number = ((int(digit) + 8 - index) % 10) * (256 >> index)
+        while number >= 10:
+            number = sum(int(d) for d in str(number))
+        total += number
+    return (10 - total % 10) % 10
+
+
 class StoreTextTests(unittest.TestCase):
     def test_the_removed_affiliation_sentence_has_no_replacement(self):
         for path in [ROOT / "PRIVACY_POLICY.md", *STORES.rglob("*")]:
@@ -48,6 +63,8 @@ class StoreTextTests(unittest.TestCase):
         google_full = google.split("## Full description", 1)[1].strip()
         self.assertLessEqual(len(short), 80)
         self.assertLessEqual(len(google_full), 4000)
+        google_notes = text("docs/stores/google/review-notes.md").split("```text", 1)[1].split("```", 1)[0].strip()
+        self.assertLessEqual(len(google_notes), 500)
         microsoft = text("docs/stores/microsoft/listing.md")
         microsoft_description = microsoft.split("## Description", 1)[1].split("## Search keywords", 1)[0].strip()
         self.assertLessEqual(len(microsoft_description), 4000)
@@ -59,16 +76,19 @@ class StoreTextTests(unittest.TestCase):
         mac = apple.split("## Mac", 1)[1].strip()
         self.assertLessEqual(len(ios), 4000)
         self.assertLessEqual(len(mac), 4000)
-        google = text("docs/stores/google/whats-new.md").split("```text", 1)[1].split("```", 1)[0].strip()
+        google = google_whats_new()
         microsoft = text("docs/stores/microsoft/whats-new.md").split("```text", 1)[1].split("```", 1)[0].strip()
         self.assertLessEqual(len(google), 500)
         self.assertLessEqual(len(microsoft), 1500)
         for body in (ios, mac, google, microsoft):
             lower = body.lower()
-            for phrase in ("natively", "no embedded web view", "save as pdf", "bir form 2307"):
+            for phrase in ("save as pdf", "bir form 2307"):
                 self.assertIn(phrase, lower)
             self.assertNotIn("confirmation", lower)
             self.assertNotIn("copy", lower)
+        for body in (ios, mac, microsoft):
+            for phrase in ("natively", "no embedded web view"):
+                self.assertIn(phrase, body.lower())
         self.assertIn("follows your edits live", mac)
         self.assertIn("follows your edits live", microsoft)
         self.assertNotIn("follows your edits live", ios)
@@ -81,10 +101,81 @@ class StoreTextTests(unittest.TestCase):
         sources = google_full.split("Source of government information\n", 1)[1]
         links = [line.rsplit(" ", 1)[1] for line in sources.splitlines() if line.startswith("• ")]
         self.assertEqual(links, ["https://www.bir.gov.ph", "https://www.bir.gov.ph/bir-forms",
-                                 "https://www.bir.gov.ph/tax-code"])
+                                 "https://www.bir.gov.ph/tax-code", "https://www.bir.gov.ph/tax-reminder"])
+        self.assertIn("No return is sent merely by editing, checking or printing", google_full)
+        self.assertIn("You need a Buwiz account to use the app", google_full)
+        self.assertIn("Once a TIN is on your Buwiz account, that profile's registration details are also kept in the account", google_full)
+        self.assertIn("This is not a receipt from the BIR", google_full)
+        self.assertIn("This is Buwiz's own check; the BIR has no part in it.", google_full)
+
+    def test_google_whats_new_compares_with_no_earlier_version(self):
+        self.assertNotRegex(google_whats_new().lower(), r"\bnow\b|\bno longer\b|\bnew\b|\bfirst version\b")
+
+    def test_store_texts_say_which_forms_the_app_files(self):
+        """docs/FORMS.md is the list; 2307 is not in it, and is only printed."""
+        rows = re.findall(r"^\| (\d{4}[A-Z]*) \|(?:[^|\n]*\|){3} (yes|no) \|", text("docs/FORMS.md"), re.M)
+        filed = [code for code, queue in rows if queue == "yes"]
+        kept = sorted(code for code, queue in rows if queue == "no")
+        self.assertEqual((len(rows), kept), (43, ["2200A", "2200AN", "2200M", "2200P"]))
+        bodies = {f"{store} listing": text(f"docs/stores/{store}/listing.md") for store in ("apple", "google", "microsoft")}
+        for name, body in {**bodies, "google what's new": google_whats_new()}.items():
+            self.assertIn(f"{len(rows) + 1} BIR forms", body, name)
+            self.assertRegex(body, rf"\b{len(filed)} of (them|the forms)\b", name)
+            self.assertIn("BIR Forms 2200A, 2200AN, 2200M and 2200P can be prepared and printed, but not filed from the app", body, name)
+            self.assertIn("BIR Form 2307 is a certificate to print", body, name)
+        self.assertIn(f"{len(filed)} of them can be filed from the app", text("README.md"))
+
+    def test_reviewers_get_a_tin_the_app_takes(self):
+        for store in ("apple", "google", "microsoft"):
+            notes = text(f"docs/stores/{store}/review-notes.md")
+            tins = set(re.findall(r"\b\d{3}-\d{3}-\d{3}\b", notes))
+            self.assertEqual(tins, {"000-123-453", "111-111-114"}, store)
+            for tin in tins:
+                digits = tin.replace("-", "")
+                self.assertEqual(tin_check_digit(digits[:8]), int(digits[8]), tin)
+        self.assertNotEqual(tin_check_digit("12345678"), 9, "a TIN like 123-456-789 is refused")
+        self.assertIn("TIN 000-123-453", text("docs/stores/google/review-notes.md").split("```text", 1)[1])
+
+    def test_reviewer_notes_quote_the_app_word_for_word(self):
+        """A button or sentence in double quotes stands in the app's own code; a phone says "device" where a computer says "computer"."""
+        comment = re.compile(r"/\*.*?\*/|(?<!:)//[^\n]*", re.S)
+        files = [path for folder in ("lib", "screens", "shell") for path in sorted((ROOT / "nsh" / folder).rglob("*.ts*")) if ".test." not in path.name]
+        files += [ROOT / "crates" / path for path in ("bir-app-api/src/tax_profile_module.rs", "bir-core/src/relay.rs", "bir-submit/src/client.rs")]
+        app = comment.sub("", "\n".join(path.read_text(encoding="utf-8") for path in files))
+        app = (app + app.replace("this computer", "this device")).lower()
+        for store in ("apple", "google", "microsoft"):
+            quoted = re.findall(r'"([^"\n]+)"', text(f"docs/stores/{store}/review-notes.md"))
+            self.assertGreater(len(quoted), 20, store)
+            for words in quoted:
+                self.assertIn(words.rstrip(".").lower(), app, f"{store}: {words}")
+
+    def test_google_app_content_answers_every_declaration(self):
+        sheet = text("docs/stores/google/app-content.md")
+        rows = dict(re.findall(r"^\| ([^|]+?) \| ([^|]+?) \|", sheet, re.M))
+        for name, answer in (("Privacy policy", "`https://forms.buwiz.com/privacy`"), ("Ads", "No, "), ("Advertising ID", "No, "),
+                             ("Sign-in details (app access)", "All of the app is restricted"), ("Government apps", "No, "),
+                             ("Financial features", '"My app doesn\'t provide any financial features"'),
+                             ("Health apps", '"My app doesn\'t provide any health features"'), ("News apps", "No"),
+                             ("Category", "Finance"), ("Contact email", "support@buwiz.com"), ("Package name", "`com.buwiz.forms`"), ("Website", "`https://forms.buwiz.com`"), ("Tags", "Up to five")):
+            self.assertTrue(rows.get(name, "").startswith(answer), f"{name}: {rows.get(name)}")
+        self.assertIn("app-content.md", text("docs/stores/google/README.md"))
+
+    def test_google_data_safety_answers_every_type_the_app_touches(self):
+        rows = dict(re.findall(r"^\| ([^|]+?) \| (Yes|No)", text("docs/stores/google/data-safety.md"), re.M))
+        for name in ("Name", "Email address", "Address", "Phone number", "User IDs", "Device or other IDs", "Diagnostics",
+                     "Financial info: other financial info", "Financial info: user payment info",
+                     "Other personal info / TIN / date of birth", "Photos (Photos and videos)", "Files and docs"):
+            self.assertEqual(rows.get(name), "Yes", name)
+        for name in ("Financial info: purchase history, credit score", "Messages: emails", "Contacts, microphone, location"):
+            self.assertEqual(rows.get(name), "No", name)
+
+    def test_google_encryption_answer_follows_the_policy(self):
+        row = next(line for line in text("docs/stores/google/data-safety.md").splitlines() if line.startswith("| Encrypted in transit? |"))
+        plain_http = "falling back to plain HTTP" in text("PRIVACY_POLICY.md")
+        self.assertEqual("**No** while" in row, plain_http, "the answer is No while the policy names plain HTTP, and Yes once it does not")
 
     def test_google_texts_name_no_government_program(self):
-        google = text("docs/stores/google/listing.md") + text("docs/stores/google/whats-new.md") + text("docs/stores/google/review-notes.md")
+        google = "".join(text(f"docs/stores/google/{name}.md") for name in ("listing", "whats-new", "review-notes", "app-content"))
         for phrase in ("ebirforms", "electronic bir"):
             self.assertNotIn(phrase, google.lower())
 
@@ -120,7 +211,7 @@ class StoreTextTests(unittest.TestCase):
             self.assertIn("Unlock Buwiz Forms", notes)
             self.assertIn("Print preview", notes)
             self.assertIn("Cancel queue", notes)
-            self.assertIn("reserved test TIN rows", notes)
+            self.assertIn("reserved test TIN", notes)
             self.assertIn("makes the return a draft again", notes)
             self.assertNotIn("stay Queued", notes)
             self.assertNotIn("Unlock eBIRForms", notes)
@@ -144,10 +235,10 @@ class StoreTextTests(unittest.TestCase):
         self.assertNotIn("Email:", plain)
 
     def test_privacy_policy_covers_the_102_account_facts(self):
-        policy = text("PRIVACY_POLICY.md")
+        policy = " ".join(text("PRIVACY_POLICY.md").split())
         for phrase in (
             "drafts: they do not reach the review queue",
-            "30 days after they were\n  uploaded",
+            "30 days after they were uploaded",
             "sealed with AES-256-GCM",
             "invite",
             "Ask to file",
@@ -158,27 +249,28 @@ class StoreTextTests(unittest.TestCase):
             "keeps no copy",
             "refuses a practice account before any ticket is issued",
             "one send already under way may still arrive once",
-            "including after\nconfirmation, until that record is deleted 30 days",
+            "including after confirmation, until that record is deleted about 30 days after it was made",
             "synced profile details",
-            "sharing invitations, requests and grants",
-            "when the account service turns that",
-            "This section applies only when the account service turns the Buwiz confirmation address",
-            "Queue does not send for a\npractice account",
+            "the sharing invitations you made, the requests to file you made or got, and the access you gave or were given",
+            "We turn the Buwiz confirmation address, the list of confirmations in the app (the account feed) and the copy on for an account.",
+            "Queue does not send for a practice account",
             "ever sent to the BIR",
             "last three root digits",
         ):
             self.assertIn(phrase, policy)
-        self.assertNotIn("TINs do\n  appear in them", policy)
+        self.assertNotIn("TINs do appear in them", policy)
         self.assertNotIn("No sale or sharing of personal data.", policy)
         self.assertNotIn("owner's profile details", policy.lower())
         self.assertNotIn("copied by account sync to the devices", policy.lower())
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
-    def test_claim_audits_and_readmes_are_102(self):
+    def test_claim_audits_and_readmes_name_their_version_and_base(self):
         for store in ("apple", "google", "microsoft"):
-            self.assertIn("1.0.2", text(f"docs/stores/{store}/README.md"))
+            self.assertIn("1.0.3", text(f"docs/stores/{store}/README.md"))
+            for path in sorted((STORES / store).iterdir()):
+                self.assertNotIn("1.0.2", path.read_text(encoding="utf-8"), path.name)
             audit = text(f"docs/stores/{store}/claim-audit.md")
-            self.assertIn("be097c22", audit)
+            self.assertRegex(audit, r"Audit base: `origin/main` `[0-9a-f]{8,9}` \(`[0-9a-f]{40}`\)")
             lower = audit.lower()
             for phrase in ("account sync", "verification", "sharing", "buwiz confirmation", "copy"):
                 self.assertIn(phrase, lower, f"{store}: {phrase}")
