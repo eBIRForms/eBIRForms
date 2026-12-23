@@ -1840,7 +1840,8 @@ mod tests {
 
         let (events, excluded) = build_desired_events(&db, &test_profile()).unwrap();
 
-        assert_eq!(events.len(), 12);
+        // The first two months of each quarter.
+        assert_eq!(events.len(), 8);
         assert_eq!(excluded, 0);
         assert!(events.iter().all(|event| event.form_code == "0619E"));
     }
@@ -1877,7 +1878,7 @@ mod tests {
             .iter()
             .filter(|event| event.form_code == "0619E")
             .count();
-        assert_eq!(periodic, 12, "the periodic events are unchanged");
+        assert_eq!(periodic, 8, "the periodic events are unchanged");
         let dated: Vec<_> = events
             .iter()
             .filter(|event| event.form_code != "0619E")
@@ -1900,15 +1901,15 @@ mod tests {
         let (_file, db) = test_database();
         db.set_setting(
             "deadline_overrides",
-            r#"[{"id":"broken"},{"id":"a","title":"Good","source_reference":"RMC","affected_form_codes":["0619E"],"original_deadline":"2026-10-12","adjusted_deadline":"2026-10-20","affected_regions":[],"affected_taxpayer_types":[],"effective_from":null,"effective_until":null,"expires_at":null}]"#,
+            r#"[{"id":"broken"},{"id":"a","title":"Good","source_reference":"RMC","affected_form_codes":["0619E"],"original_deadline":"2026-09-10","adjusted_deadline":"2026-09-22","affected_regions":[],"affected_taxpayer_types":[],"effective_from":null,"effective_until":null,"expires_at":null}]"#,
         )
         .unwrap();
         let (events, _) = build_desired_events(&db, &test_profile()).unwrap();
-        let september = events
+        let august = events
             .iter()
-            .find(|event| event.obligation_key == "2026:0619E:m09")
+            .find(|event| event.obligation_key == "2026:0619E:m08")
             .unwrap();
-        assert_eq!(september.body["start"]["date"], "2026-10-20");
+        assert_eq!(august.body["start"]["date"], "2026-09-22");
     }
 
     #[test]
