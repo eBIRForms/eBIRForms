@@ -24,6 +24,10 @@ case $1 in
     BIR_TEST_ISOLATED_CHILD=1 step ticks timeout 2400 cargo test --locked -p bir-app-api --lib -- --nocapture --test-threads=2 ticks_on_paper whole_texts_on_paper
     step tests-clippy own_files
     ;;
+  sheets)
+    step sheets cargo test --locked -p bir-sheet --features convert --no-fail-fast --test golden_fill --test print_missing_values --test fill_print_map_contract --test official_samples_print_parity
+    step core-all cargo test --locked -p bir-core --no-fail-fast
+    ;;
   app)
     step named cargo test --locked -p bir-app-api --lib -- p4_14_no_new_return_lists_a_note_shown_always check_refuses_a_negative_where_the_official_page_takes_no_minus
     step app timeout 4800 cargo test --locked -p bir-app-api --lib -- --skip emptied_boxes_on_paper --skip ticks_on_paper --skip whole_texts_on_paper
