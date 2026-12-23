@@ -592,7 +592,9 @@ fn pr4_form_2000_schedules_are_tables_of_their_printed_columns() {
             .find(|p| p["n"] == part_name)
             .unwrap_or_else(|| panic!("{part_name}"));
         let table = &part["items"][0];
-        assert_eq!(table["rows"], 3, "Schedule {n}");
+        // Three rows as printed; Add row opens the rest.
+        let rows = if n <= 2 { 14 } else { 12 };
+        assert_eq!(table["rows"], rows, "Schedule {n}");
         let row0: Vec<String> = table["keys"][0]
             .as_array()
             .unwrap()
@@ -778,6 +780,77 @@ fn pr4_form_2000_schedule_dates_take_typed_dates_once_item_13_opens_them() {
     for key in ["frm2000:txtTax15B", "frm2000:txtTax15C"] {
         assert_eq!(opened["lock_notes"][key], NOTE_COMPUTED, "{key}");
     }
+}
+
+/// 2000's schedules go on past the three printed rows: row 4 of Schedule 1
+/// offers the ATC list and takes its rate from the ATC, row 4 of Schedule 2
+/// takes a payment, every row counts in the totals, and a saved return
+/// shows them all when it opens again.
+#[test]
+fn form_2000_schedules_take_rows_past_the_printed_three() {
+    setup();
+    let opened = open("2000", 11);
+    let mut draft =
+        fill("2000", &opened["draft"], pick(&MODE, "frm2000:optMode_2"))["draft"].clone();
+    let list = |row: usize| -> Vec<Value> {
+        opened["options"][format!("drpATCCode{row}")]
+            .as_array()
+            .unwrap_or_else(|| panic!("row {row} offers the ATC list"))
+            .iter()
+            .map(|option| option["value"].clone())
+            .collect()
+    };
+    assert_eq!(list(3), list(0));
+    for row in 0..5 {
+        for (key, value) in [
+            // From DS101 on: each has a printed rate.
+            (format!("drpATCCode{row}"), format!("catalog:{}", row + 1)),
+            (format!("frm2000:sched1:txtTaxBase{row}"), "1000".into()),
+            (
+                format!("frm2000:sched2:txtPaymentDate{row}"),
+                format!("11/0{}/2020", row + 1),
+            ),
+            (
+                format!("frm2000:sched2:txtReceipt{row}"),
+                format!("OR{row}"),
+            ),
+            (format!("frm2000:sched2:txtAmountPaid{row}"), "10.50".into()),
+        ] {
+            let filled = fill("2000", &draft, json!({ &key: value }));
+            assert_eq!(filled["rejected"], json!({}), "{key}");
+            draft = filled["draft"].clone();
+        }
+    }
+    save("2000", &draft);
+    let reopened = open("2000", 11);
+    let rows = reopened["draft"]["schedule1"].as_array().unwrap();
+    assert_eq!(rows.len(), 5);
+    let values = &reopened["values"];
+    for row in 3..5 {
+        assert_eq!(
+            values[format!("frm2000:sched2:txtReceipt{row}")],
+            format!("OR{row}")
+        );
+        assert_eq!(
+            values[format!("frm2000:sched1:txtTaxRate{row}")],
+            bir_core::forms::form_2000::FORM_2000_ATC_OPTIONS[row + 1].rate_text
+        );
+        assert!(
+            reopened["options"][format!("drpATCCode{row}")]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|option| option["selected"] == true),
+            "row {row} shows its ATC"
+        );
+    }
+    let due: f64 = rows
+        .iter()
+        .map(|row| row["tax_due"].as_f64().unwrap())
+        .sum();
+    assert!(rows[4]["tax_due"].as_f64().unwrap() > 0.0);
+    assert!((amount(values, "frm2000:sched1:txtTotalDue1") - due).abs() < 0.005);
+    assert!((amount(values, "frm2000:sched2:txtTotalPayment1") - 52.5).abs() < 0.005);
 }
 
 /// Lesson 8: an answer that removes what the filer typed asks first

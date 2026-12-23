@@ -21209,15 +21209,14 @@ mod tests {
             "{refused} date boxes refused for another rule"
         );
         closed.sort();
-        let mut schedule_dates: Vec<String> = (0..3)
-            .flat_map(|row| {
-                [
-                    format!("frm2000:sched2:txtPaymentDate{row}"),
-                    format!("frm2000:sched3:txtPaymentDate{row}"),
-                    format!("frm2000:sched4:txtRemittanceDate{row}"),
-                ]
-            })
-            .collect();
+        let mut schedule_dates: Vec<String> = [
+            ("sched2:txtPaymentDate", 14),
+            ("sched3:txtPaymentDate", 12),
+            ("sched4:txtRemittanceDate", 12),
+        ]
+        .into_iter()
+        .flat_map(|(stem, rows)| (0..rows).map(move |row| format!("frm2000:{stem}{row}")))
+        .collect();
         schedule_dates.sort();
         assert_eq!(closed, schedule_dates);
         // Every 2552 Part V date box drawn, and only those, waits for item

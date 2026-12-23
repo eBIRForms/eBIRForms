@@ -511,8 +511,12 @@ pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
     let mut out = Map::new();
     match kind.form_code() {
         "2000" => {
-            for row in 0..bir_core::forms::form_2000::FORM_2000_ROWS {
-                out.insert(format!("frm2000:sched1:txtTaxRate{row}"), json!(RATE_WAITS));
+            // Every row with an ATC box, the printed three and those added.
+            let bindings = &kind.definition().bindings;
+            for row in 0..bir_core::forms::form_2000::FORM_2000_MAX_ROWS {
+                if bindings.contains_key(&format!("drpATCCode{row}")) {
+                    out.insert(format!("frm2000:sched1:txtTaxRate{row}"), json!(RATE_WAITS));
+                }
             }
         }
         "2553" => {

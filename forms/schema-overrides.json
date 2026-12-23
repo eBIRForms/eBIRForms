@@ -35504,83 +35504,19 @@
     },
     "chkSchedule1Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "drpATCCode{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxBase{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxRate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxDue{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "chkSchedule2Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched2:txtPaymentDate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched2:txtReceipt{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched2:txtAmountPaid{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "chkSchedule3Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched3:txtPaymentDate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched3:txtReceipt{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched3:txtAmountPaid{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "chkSchedule4Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtRCOCode{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtRemittanceDate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtBank{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtAmountRemitted{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtNumberFrom{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtNumberTo{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "frm2000:sched1:txtTaxBase0": {
       "label": "ATC / Tax Base (Schedule 1 row 1)",
@@ -36214,36 +36150,7 @@
           "n": "Schedule 1 – Summary of Computation of Taxes Due for the Month",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 1",
-              "grid": {
-                "cols": [
-                  "ATC",
-                  "Tax Base",
-                  "Tax Rate",
-                  "Tax Due"
-                ],
-                "keys": [
-                  [
-                    "drpATCCode0",
-                    "frm2000:sched1:txtTaxBase0",
-                    "frm2000:sched1:txtTaxRate0",
-                    "frm2000:sched1:txtTaxDue0"
-                  ],
-                  [
-                    "drpATCCode1",
-                    "frm2000:sched1:txtTaxBase1",
-                    "frm2000:sched1:txtTaxRate1",
-                    "frm2000:sched1:txtTaxDue1"
-                  ],
-                  [
-                    "drpATCCode2",
-                    "frm2000:sched1:txtTaxBase2",
-                    "frm2000:sched1:txtTaxRate2",
-                    "frm2000:sched1:txtTaxDue2"
-                  ]
-                ]
-              }
+              "table": "drpATCCode0"
             },
             {
               "no": "",
@@ -36258,32 +36165,7 @@
           "n": "Schedule 2 – Summary of Constructive Affixture for the Month",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 2",
-              "grid": {
-                "cols": [
-                  "Payment Date/s (MM/DD/YYYY)",
-                  "Revenue Official Receipt No. (if payment is made to RCO)",
-                  "Amount Paid"
-                ],
-                "keys": [
-                  [
-                    "frm2000:sched2:txtPaymentDate0",
-                    "frm2000:sched2:txtReceipt0",
-                    "frm2000:sched2:txtAmountPaid0"
-                  ],
-                  [
-                    "frm2000:sched2:txtPaymentDate1",
-                    "frm2000:sched2:txtReceipt1",
-                    "frm2000:sched2:txtAmountPaid1"
-                  ],
-                  [
-                    "frm2000:sched2:txtPaymentDate2",
-                    "frm2000:sched2:txtReceipt2",
-                    "frm2000:sched2:txtAmountPaid2"
-                  ]
-                ]
-              }
+              "table": "frm2000:sched2:txtPaymentDate0"
             },
             {
               "no": "",
@@ -36298,32 +36180,7 @@
           "n": "Schedule 3 – Summary of DST Payments/Purchases for the Month",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 3",
-              "grid": {
-                "cols": [
-                  "Payment Date/s (MM/DD/YYYY)",
-                  "Payment Reference No. (if paid thru eFPS) / Revenue Official Receipt No. (if payment is made to RCO)",
-                  "Amount Paid"
-                ],
-                "keys": [
-                  [
-                    "frm2000:sched3:txtPaymentDate0",
-                    "frm2000:sched3:txtReceipt0",
-                    "frm2000:sched3:txtAmountPaid0"
-                  ],
-                  [
-                    "frm2000:sched3:txtPaymentDate1",
-                    "frm2000:sched3:txtReceipt1",
-                    "frm2000:sched3:txtAmountPaid1"
-                  ],
-                  [
-                    "frm2000:sched3:txtPaymentDate2",
-                    "frm2000:sched3:txtReceipt2",
-                    "frm2000:sched3:txtAmountPaid2"
-                  ]
-                ]
-              }
+              "table": "frm2000:sched3:txtPaymentDate0"
             },
             {
               "no": "",
@@ -36338,44 +36195,7 @@
           "n": "Schedule 4 – Summary of Remittance from Collection on Sale of Loose Documentary Stamps",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 4",
-              "grid": {
-                "cols": [
-                  "RCO Code",
-                  "Remittance Date/s (MM/DD/YYYY)",
-                  "Authorized Agent Bank",
-                  "Amount Remitted",
-                  "Inclusive Numbers of Loose Stamps: From",
-                  "To"
-                ],
-                "keys": [
-                  [
-                    "frm2000:sched4:txtRCOCode0",
-                    "frm2000:sched4:txtRemittanceDate0",
-                    "frm2000:sched4:txtBank0",
-                    "frm2000:sched4:txtAmountRemitted0",
-                    "frm2000:sched4:txtNumberFrom0",
-                    "frm2000:sched4:txtNumberTo0"
-                  ],
-                  [
-                    "frm2000:sched4:txtRCOCode1",
-                    "frm2000:sched4:txtRemittanceDate1",
-                    "frm2000:sched4:txtBank1",
-                    "frm2000:sched4:txtAmountRemitted1",
-                    "frm2000:sched4:txtNumberFrom1",
-                    "frm2000:sched4:txtNumberTo1"
-                  ],
-                  [
-                    "frm2000:sched4:txtRCOCode2",
-                    "frm2000:sched4:txtRemittanceDate2",
-                    "frm2000:sched4:txtBank2",
-                    "frm2000:sched4:txtAmountRemitted2",
-                    "frm2000:sched4:txtNumberFrom2",
-                    "frm2000:sched4:txtNumberTo2"
-                  ]
-                ]
-              }
+              "table": "frm2000:sched4:txtRCOCode0"
             },
             {
               "no": "",
@@ -36407,6 +36227,119 @@
           ]
         }
       ]
+    },
+    "table:3:sched1": {
+      "no": "",
+      "label": "Schedule 1",
+      "templates": [
+        "drpATCCode{index}",
+        "frm2000:sched1:txtTaxBase{index}",
+        "frm2000:sched1:txtTaxRate{index}",
+        "frm2000:sched1:txtTaxDue{index}"
+      ],
+      "row_keys": {
+        "drpATCCode{index}": "drpATCCode{index}",
+        "frm2000:sched1:txtTaxBase{index}": "frm2000:sched1:txtTaxBase{index}",
+        "frm2000:sched1:txtTaxRate{index}": "frm2000:sched1:txtTaxRate{index}",
+        "frm2000:sched1:txtTaxDue{index}": "frm2000:sched1:txtTaxDue{index}"
+      },
+      "rows": [
+        0,
+        13
+      ],
+      "cols": [
+        "ATC",
+        "Tax Base",
+        "Tax Rate",
+        "Tax Due"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-13 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "table:3:sched2": {
+      "no": "",
+      "label": "Schedule 2",
+      "templates": [
+        "frm2000:sched2:txtPaymentDate{index}",
+        "frm2000:sched2:txtReceipt{index}",
+        "frm2000:sched2:txtAmountPaid{index}"
+      ],
+      "row_keys": {
+        "frm2000:sched2:txtPaymentDate{index}": "frm2000:sched2:txtPaymentDate{index}",
+        "frm2000:sched2:txtReceipt{index}": "frm2000:sched2:txtReceipt{index}",
+        "frm2000:sched2:txtAmountPaid{index}": "frm2000:sched2:txtAmountPaid{index}"
+      },
+      "rows": [
+        0,
+        13
+      ],
+      "cols": [
+        "Payment Date/s (MM/DD/YYYY)",
+        "Revenue Official Receipt No. (if payment is made to RCO)",
+        "Amount Paid"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-13 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "table:3:sched3": {
+      "no": "",
+      "label": "Schedule 3",
+      "templates": [
+        "frm2000:sched3:txtPaymentDate{index}",
+        "frm2000:sched3:txtReceipt{index}",
+        "frm2000:sched3:txtAmountPaid{index}"
+      ],
+      "row_keys": {
+        "frm2000:sched3:txtPaymentDate{index}": "frm2000:sched3:txtPaymentDate{index}",
+        "frm2000:sched3:txtReceipt{index}": "frm2000:sched3:txtReceipt{index}",
+        "frm2000:sched3:txtAmountPaid{index}": "frm2000:sched3:txtAmountPaid{index}"
+      },
+      "rows": [
+        0,
+        11
+      ],
+      "cols": [
+        "Payment Date/s (MM/DD/YYYY)",
+        "Payment Reference No. (if paid thru eFPS) / Revenue Official Receipt No. (if payment is made to RCO)",
+        "Amount Paid"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-11 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "table:3:sched4": {
+      "no": "",
+      "label": "Schedule 4",
+      "templates": [
+        "frm2000:sched4:txtRCOCode{index}",
+        "frm2000:sched4:txtRemittanceDate{index}",
+        "frm2000:sched4:txtBank{index}",
+        "frm2000:sched4:txtAmountRemitted{index}",
+        "frm2000:sched4:txtNumberFrom{index}",
+        "frm2000:sched4:txtNumberTo{index}"
+      ],
+      "row_keys": {
+        "frm2000:sched4:txtRCOCode{index}": "frm2000:sched4:txtRCOCode{index}",
+        "frm2000:sched4:txtRemittanceDate{index}": "frm2000:sched4:txtRemittanceDate{index}",
+        "frm2000:sched4:txtBank{index}": "frm2000:sched4:txtBank{index}",
+        "frm2000:sched4:txtAmountRemitted{index}": "frm2000:sched4:txtAmountRemitted{index}",
+        "frm2000:sched4:txtNumberFrom{index}": "frm2000:sched4:txtNumberFrom{index}",
+        "frm2000:sched4:txtNumberTo{index}": "frm2000:sched4:txtNumberTo{index}"
+      },
+      "rows": [
+        0,
+        11
+      ],
+      "cols": [
+        "RCO Code",
+        "Remittance Date/s (MM/DD/YYYY)",
+        "Authorized Agent Bank",
+        "Amount Remitted",
+        "Inclusive Numbers of Loose Stamps: From",
+        "To"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-11 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "frm2000:sched1:txtTaxRate{index}": {
+      "computed": true,
+      "kind": "text",
+      "evidence": "The rate is text (Form2000Draft::rate_text), filled from the ATC, in every row as in rows 0-2."
     }
   },
   "2000OT": {

@@ -3048,7 +3048,7 @@ fn p1_1801_schedules_are_tables_of_bound_rows() {
     );
 }
 
-/// D08: 2000's Schedule 1 ATC rows are its concrete rows 0-2 (the `{index}`
+/// D08: 2000's Schedule 1 ATC rows are numbered boxes (the `{index}`
 /// template is not shown). Both DS112 variants in two rows stay independent
 /// and ordered, keep their own tax due, reopen and print as chosen, and no
 /// UI token or template key reaches the saved draft.
