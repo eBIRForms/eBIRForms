@@ -2770,6 +2770,14 @@ export class FormSession {
       if (p > n && i > n && i <= p) return `${m[1]}${i - 1}`;
       return null;
     }, true);
+    // A sample types its rows again from the first one on when its period is set (rebuild): a row takes the place its code gives it.
+    const typed = this.st.typedEdits;
+    const rows = Object.keys(typed).filter((key) => stems.has(split(key)?.[1] ?? ""));
+    for (const key of rows.sort((x, y) => Number(split(x)![2]) - Number(split(y)![2]))) {
+      const text = typed[key];
+      delete typed[key];
+      typed[key] = text;
+    }
   }
 
   /** Delete one schedule row at once (no confirmation); Undo restores the draft exactly. */

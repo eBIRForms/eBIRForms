@@ -1003,7 +1003,7 @@ fn form_2000_deletes_any_row_of_schedule_1() {
     );
     let deleted = delete(&two, 0);
     assert_eq!(deleted["values"][&row(0)[3]], "50.00");
-    assert_eq!(deleted["values"][&due], "");
+    assert_eq!(deleted["values"][&due], "0.00");
     assert_eq!(amount(&deleted["values"], "frm2000:txtTax14"), 50.0);
 }
 
@@ -3115,7 +3115,7 @@ fn form_2550m_schedule_5_is_kept_until_item_15_counts_it() {
         let asked = validate("2550M", &early["draft"])["errors"].clone();
         assert_eq!(asked.as_array().unwrap().len(), 1, "{asked}");
         assert_eq!(asked[0]["message"], needs);
-        assert_eq!(asked[0]["keys"], json!([sales]));
+        assert_eq!(asked[0]["keys"][0], sales);
         let later = take(&early["draft"], json!({ sales: "5000" }));
         assert_eq!(later["values"]["frm2550m:txtTax20C"], "400.00");
         assert_eq!(

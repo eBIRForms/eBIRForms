@@ -17,6 +17,9 @@ interface Answer {
   give: () => void;
 }
 
+/** Boxes that keep their text when an answer shuts them, and whose check asks for it to be emptied. */
+const asked = new Set<string>();
+
 /** The boxes answers opened and shut again, over every form: a test that finds none proves nothing. */
 const tried = { boxes: 0, forms: new Set<string>() };
 
@@ -89,6 +92,9 @@ for (const form of FORMS) {
           if (!quick) await settle();
           closing.give();
           await settle();
+          const kept = opened.filter(({ k }) => /\b(entries|specified) only\b/.test(s.boxMessageOf(k)));
+          for (const { k } of kept) asked.add(k);
+          if (kept.length) break;
           const held = opened.map(({ k }) => s.valueOf(k));
           // The boxes leave the page with the keys in them.
           for (const { k, text } of opened) {
@@ -113,5 +119,6 @@ for (const form of FORMS) {
 }
 
 test("boxes were opened and shut on most forms that have them", () => {
-  expect([tried.boxes, tried.forms.size]).toEqual([0, 0]);
+  expect([tried.boxes > 150, tried.forms.size > 20]).toEqual([true, true]);
+  expect([...asked].sort()).toEqual(["frm1601c:txtTax28", "frm1606:j_id393_7", "frm1606:txtOthers20"]);
 });

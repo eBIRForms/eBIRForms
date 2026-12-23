@@ -147,8 +147,10 @@ for (const size of SIZES) {
     await reach(app, "id:fp-frm1601EQ:txtTax30");
     for (const sel of choices) expect(app.count(sel)).toBe(0);
     await reachUp(app, "id:fp-frm1601EQ:txtTax20");
+    // Clear of the page's head, which covers a box at the top edge.
+    await app.scroll("id:form-scroll", -200).catch(() => {});
     await app.type("id:fp-frm1601EQ:txtTax20", "1000");
-    await app.keyboard.press("tab");
+    await app.submit("id:fp-frm1601EQ:txtTax20");
     await reach(app, certificate);
     for (const sel of choices) expect(app.enabled(sel)).toBe(true);
     expect(ticked()).toEqual([]);
