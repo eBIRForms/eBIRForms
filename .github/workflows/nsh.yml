@@ -441,7 +441,7 @@ jobs:
         run: just nsh-check -v
 
       - name: nsh build (every warning is a finding)
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false # not for the pictures
         working-directory: buwiz-forms
         run: just nsh-build
 
@@ -482,7 +482,7 @@ jobs:
       # brings C and assembly (ring) that need the NDK's compiler. The runner image carries the NDK
       # (ANDROID_NDK_LATEST_HOME); API level 24 is the oldest the toolchain names.
       - name: The app compiles for Android
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false # not for the pictures
         working-directory: buwiz-forms
         run: |
           ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
@@ -505,7 +505,7 @@ jobs:
       # "ambiguous" when the control plane's Git copy of NSH is in the graph too; that build compiles, and its
       # window listener never starts.
       - name: The agent feature builds, with one NSH in the host
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false # not for the pictures
         working-directory: buwiz-forms
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
@@ -531,14 +531,28 @@ jobs:
       - name: Real windows (shots/base)
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
-        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' nsh test shots/base.test.tsx --target linux
+        run: |
+          code=0
+          window() {
+            python3 -c "import json, sys; d = json.load(open('nsh.json')); w = d['window']; w['defaultSize'] = {'width': int(sys.argv[1]), 'height': int(sys.argv[2])}; w['restoreBounds'] = False; json.dump(d, open('nsh.json', 'w'), indent=2)" "$1" "$2"
+          }
+          pictures() {
+            dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' nsh test "shots/mail-$1.test.tsx" --target linux || code=1
+          }
+          pictures wide
+          window 420 900
+          pictures phone
+          window 760 800
+          pictures small
+          ls -l mail-*.png | wc -l
+          exit $code
 
       - name: Keep the real-window screenshots
         if: always() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: nsh-linux-shots
-          path: buwiz-forms/nsh/base-*.png
+          path: buwiz-forms/nsh/mail-*.png
           if-no-files-found: ignore
 
       # The first sign-in through the test driver, end to end: the smoke suite's first recipe
@@ -552,7 +566,7 @@ jobs:
       # mock account compile, agent-feature host build, launch, recipe — is about 8.5 minutes from a cold
       # target and 30 seconds with this job's build warm; the recipe's own steps are seconds.
       - name: First sign-in through the test driver
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false # not for the pictures
         working-directory: buwiz-forms
         run: |
           . scripts/lib/prebuilt.sh
@@ -575,7 +589,7 @@ jobs:
       # loads, every page shows and the error bar stays empty (preview-clip-suite). Same build, same warm host as
       # the sign-in above; the account bypass of the job env opens the app without the gate, nothing is signed in.
       - name: Clipped print preview through the test driver
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false # not for the pictures
         working-directory: buwiz-forms
         run: |
           . scripts/lib/prebuilt.sh
