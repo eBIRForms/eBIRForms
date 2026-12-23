@@ -275,6 +275,11 @@ fn letter_text(letter: &AccountConfirmation, raw: &[u8]) -> HostResult {
     }))
 }
 
+/// The account whose letters are read. Signed out, there is none to open.
+fn letter_scope() -> Result<AccountScope, HostError> {
+    current_scope()?.ok_or_else(|| HostError::new(GONE))
+}
+
 fn read_letter(scope: &AccountScope, id: &str) -> HostResult {
     let (letter, raw) = confirmation_with_mail(scope, id).map_err(letter_error)?;
     letter_text(&letter, &raw)
@@ -285,7 +290,7 @@ fn open_mail_letter(
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
     crate::account_gate::ensure_unlocked()?;
     let id = arguments.string(0)?.to_owned();
-    let scope = current_scope()?.ok_or_else(|| HostError::new(GONE))?;
+    let scope = letter_scope()?;
     crate::cloud_account::spawn_account("mail-letter", move || read_letter(&scope, &id))
 }
 
@@ -442,7 +447,8 @@ pub(crate) mod tests {
 
     /// The page gets it from a thread of its own, which does not see this test's database.
     fn open(id: &str) -> Result<Value, String> {
-        read_letter(&current_scope().unwrap().unwrap(), id)
+        letter_scope()
+            .and_then(|scope| read_letter(&scope, id))
             .map(|text| to_json(&text))
             .map_err(|error| error.message().to_owned())
     }
