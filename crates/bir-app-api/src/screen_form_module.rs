@@ -9582,6 +9582,8 @@ mod tests {
     // on every form (bug B17).
     mod sel_lists;
     mod unfillable;
+    // Every box the check asks for takes typing, whatever is chosen.
+    mod asked_boxes;
     // Every form's RDO box offers the RDO catalog, never 1601C's leftover
     // "000" option script; "000" is no RDO.
     mod rdo_lists;
