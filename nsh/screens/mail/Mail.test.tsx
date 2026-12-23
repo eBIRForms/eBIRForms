@@ -566,6 +566,8 @@ test("desktop: a TIN without a box says why, and what to do where there is somet
 test("desktop: in a narrow desktop window both columns can still be read", async () => {
   for (const width of [860, 700]) {
     const app = await start({ name: "small", width, height: 800, platform: "macos" }, { long: true });
+    // A computer's main window opens at the size nsh.json gives it: made smaller, it is laid out so.
+    await app.setViewport(width, 800);
     await app.waitFor("id:mail-letter");
     const [list, letter] = [app.layout("id:mail-list-pane")!, app.layout("id:mail-letter")!];
     expect(list.width).toBeGreaterThanOrEqual(230);
