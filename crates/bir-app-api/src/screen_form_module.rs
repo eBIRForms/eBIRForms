@@ -1917,7 +1917,8 @@ fn screen_forms_index() -> HostResult {
 fn kind_of(form_code: &str) -> Result<AgentFormKind, HostError> {
     AgentFormKind::from_code(form_code).ok_or_else(|| {
         host_error(format!(
-            "unknown form `{form_code}`; use one of the 43 BIR form codes, e.g. 1601C"
+            "unknown form `{form_code}`; use one of the {} BIR form codes, e.g. 1601C",
+            AgentFormKind::all().len()
         ))
     })
 }
@@ -15408,6 +15409,20 @@ mod tests {
             );
         }
         assert!(rows.iter().any(|row| row["c"] == "0619E"));
+    }
+
+    /// An unknown form code is refused with the number of forms the form
+    /// library lists.
+    #[test]
+    fn an_unknown_form_code_is_refused_with_the_number_of_forms() {
+        use_ephemeral_database();
+        let index = call("screen_forms_index", vec![]).expect("index");
+        let listed = index.as_array().expect("array").len();
+        let refused = kind_of("9999").expect_err("no such form");
+        assert_eq!(
+            refused.message(),
+            format!("unknown form `9999`; use one of the {listed} BIR form codes, e.g. 1601C")
+        );
     }
 
     /// The Form library's list is served without building a form: what it
