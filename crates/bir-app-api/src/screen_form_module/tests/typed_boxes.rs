@@ -283,7 +283,7 @@ fn schedule_4_of_2550m_is_typed_up_to_2020_and_counts_in_item_20b() {
     }
     // Typed before item 13A they are kept, and Check asks at item 13A.
     let asks_for_13a = |draft: &Value| {
-        let asked = validate("2550M", draft)["errors"].clone();
+        let asked = validated("2550M", draft)["errors"].clone();
         assert_eq!(asked[0]["message"], needs, "{asked}");
         assert_eq!(asked[0]["keys"][0], "frm2550m:txtTax13A");
     };
@@ -317,7 +317,7 @@ fn schedule_4_of_2550m_is_typed_up_to_2020_and_counts_in_item_20b() {
     ] {
         assert_eq!(typed["values"][key], amount, "{key}");
     }
-    assert_eq!(validate("2550M", &typed["draft"])["errors"], json!([]));
+    assert_eq!(validated("2550M", &typed["draft"])["errors"], json!([]));
     assert_eq!(
         on_paper("2550M", "2550m-2007", &typed["draft"], direct),
         "4000.00"

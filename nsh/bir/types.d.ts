@@ -958,6 +958,8 @@ export interface ScreenFormOpened {
     extra_pages?: ScreenFormExtraPages | null;
     /** Rows the return holds past a table's last row on the page: the table's first box -> what the page says under it. Empty when every row shows. */
     held_rows?: Record<string, string>;
+    /** Open boxes the form put an amount in and the filer may type over: what the page says under each (2000's Schedule 1 tax due). */
+    tips?: Record<string, string>;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -1062,6 +1064,8 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The lines under the open boxes the filer may type over, as this fill leaves them (see `ScreenFormOpened.tips`). */
+    tips?: Record<string, string>;
     /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
     moved_rows?: Record<string, string>;
     /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */

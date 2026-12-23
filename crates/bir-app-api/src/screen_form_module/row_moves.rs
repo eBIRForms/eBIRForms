@@ -23,6 +23,12 @@
 use bir_core::forms::agent::AgentFormDef;
 use serde_json::{Map, Value};
 
+/// True for a form whose rows stay where they were typed: 2000, whose boxes
+/// count their rows from 0.
+pub(super) fn rows_stay(form_code: &str) -> bool {
+    form_code == "2000"
+}
+
 /// A box key split at its row number: `frm1601EQ:txtTaxBase7` is
 /// (`frm1601EQ:txtTaxBase`, 7).
 fn numbered(key: &str) -> Option<(&str, usize)> {
@@ -159,6 +165,9 @@ pub(super) fn row_moves(
     after: &Value,
 ) -> RowMoves {
     let mut answer = RowMoves::default();
+    if rows_stay(&def.form_code) {
+        return answer;
+    }
     let mut lists = Vec::new();
     changed_lists(before, after, &mut lists);
     let [(rows_before, rows_after)] = lists.as_slice() else {
