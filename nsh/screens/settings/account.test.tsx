@@ -333,9 +333,9 @@ for (const { name, size } of SIZES) {
   }, 90_000);
 
   test(`${name}: the owner makes a new recovery key, and the old one is replaced`, async () => {
-    const app = await openSettings(size, { solo: true, pin: "1234", signin: true }, "account");
+    const app = await openSettings(size, { solo: true, pin: "1234", signin: true, macLogin: name === "desktop" }, "account");
     await app.waitFor(ready);
-    expect(app.texts()).toContain(`None yet. Without one, only ${name === "phone" ? "this device's login" : "your Mac login"} can reset a forgotten PIN`);
+    expect(app.texts()).toContain(name === "phone" ? "None yet. Make one: it signs you in if you forget the PIN" : "None yet. Without one, only your Mac login can reset a forgotten PIN");
     await app.press("id:settings-recovery-btn");
     await app.waitFor("id:settings-recovery-key");
     expect(app.texts()).toContain("Write it down now. It is shown once and works once.");
@@ -375,10 +375,13 @@ for (const { name, size } of SIZES) {
   }, 60_000);
 }
 
-for (const os of ["windows", "linux"] as const) {
-  test(`${os}: the recovery key's hint names this computer's login`, async () => {
-    const app = await openSettings({ ...WIDE, platform: os } as unknown as typeof WIDE, { solo: true, pin: "1234", signin: true }, "account");
+for (const [os, macLogin, hint] of [
+  ["windows", true, "None yet. Without one, only this computer's login can reset a forgotten PIN"],
+  ["linux", false, "None yet. Make one: it signs you in if you forget the PIN"],
+] as const) {
+  test(`${os}: the recovery key's hint names only the ways in that are there`, async () => {
+    const app = await openSettings({ ...WIDE, platform: os } as unknown as typeof WIDE, { solo: true, pin: "1234", signin: true, macLogin }, "account");
     await app.waitFor("id:settings-security");
-    expect(app.texts()).toContain("None yet. Without one, only this computer's login can reset a forgotten PIN");
+    expect(app.texts()).toContain(hint);
   }, 60_000);
 }

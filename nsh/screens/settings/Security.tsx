@@ -27,6 +27,7 @@ export function SecurityCard() {
     if (security.recoveryKey()) return "Write it down now. It is shown once and works once.";
     if (!hasCode()) return "Made when you set a PIN or authenticator";
     if (app.authState().has_recovery_key) return "Signs you in if you forget the PIN. Making a new one cancels the old one";
+    if (!app.authState().mac_login_available) return "None yet. Make one: it signs you in if you forget the PIN";
     return loginCopy("None yet. Without one, only your Mac login can reset a forgotten PIN");
   };
   return (

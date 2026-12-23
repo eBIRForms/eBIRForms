@@ -86,7 +86,7 @@ function RecoveryKey() {
       <View class="items-center py-2">
         <Code testID="setup-key">{auth.setupKey() ?? ""}</Code>
       </View>
-      <If when={!TOUCH}>
+      <If when={!TOUCH && app.authState().mac_login_available}>
         <Text variant="meta" tone="fg2" class="text-center">{loginCopy("Lost both? Whoever can log in to this Mac can still reset the admin PIN.")}</Text>
       </If>
       <Actions right={<AppButton testID="setup-key-done" label="I wrote it down" variant="primary" onPress={auth.finishHelpdeskSetup} />} />

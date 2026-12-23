@@ -102,6 +102,8 @@ interface Params extends EmailParams {
   ownerResetCode?: boolean;
   /** The words a refused reset start brings, as the host would say them. */
   ownerResetSays?: string;
+  /** Whether the device's own login can prove the admin, whatever computer the test runs on. */
+  macLogin?: boolean;
   /** A verified reset proof is still waiting for its replacement PIN. */
   ownerPinResetWaiting?: boolean;
   /** The proof is present when Set PIN opens but has expired by the time Done is pressed. */
@@ -736,6 +738,10 @@ const authBroken = signal(true);
 /** Fakes for authFails and polls, put in after the seed (which reads the real auth_state). */
 function fakeAfterSeed(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
+  if (p.macLogin !== undefined) {
+    const real = bir.auth_state;
+    h.auth_state = () => ({ ...real(), mac_login_available: p.macLogin });
+  }
   if (p.authFails) {
     const real = bir.auth_state;
     h.auth_state = () => {

@@ -117,7 +117,9 @@ function submitOverride(): void {
   const t = target();
   if ("error" in t) return fail(t.error);
   if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
-  if (t.admin) return fail(loginCopy("That is the admin's TIN. Use the recovery key or your Mac login below."));
+  if (t.admin) {
+    return fail(loginCopy(app.authState().mac_login_available ? "That is the admin's TIN. Use the recovery key or your Mac login below." : "That is the admin's TIN. Use the recovery key below."));
+  }
   const a = app.authState();
   let opened = false;
   try {
