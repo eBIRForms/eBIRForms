@@ -35,7 +35,7 @@ there, but nobody has run it on that platform.
 | Global show/hide hotkey | untested | Win+Shift suggestion. |
 | Single-instance guard | untested | Named mutex plus the loopback ping. |
 | Window size and position memory | untested |  |
-| Print preview | untested | In-app window showing one picture per sheet, drawn by Blitz + `vello_cpu` (`nsh/src/print.rs`, `nsh/src/sheets.rs`). |
+| Print preview | untested | In-app window: each sheet is drawn from committed sheet data as native canvas operations (`nsh/src/print.rs`, `nsh/screens/print/SheetCanvas.tsx`). |
 | Export profile (Settings → Transfer) and Save as PDF (print preview) | untested | Native dialog. |
 | PIN or authenticator app lock | ✓ | Shared code. |
 | In-app notifications drawer and toasts | ✓ | Shared code. |
