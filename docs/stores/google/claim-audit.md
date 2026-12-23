@@ -75,7 +75,7 @@ Apart from Mail the What's New text names no account feature: no sync, verificat
 | Queue starts the real filing path but practice is refused before sealing/sending | `crates/bir-core/src/background_cron.rs` and `crates/bir-core/src/relay.rs` | TRUE for the app side; PROTOCOL for production enforcement |
 | Nothing from the practice account reaches the BIR | The refusal happens before seal/upload. | TRUE for the app side; PROTOCOL for production enforcement |
 | “Mail” shows the BIR's confirmation letters of a person's verified TINs, as the last button at the bottom of the screen | `nsh/screens/mail/`; `PRIVACY_POLICY.md` section 4 | TRUE for the app side; PROTOCOL for the account server |
-| In the review account Mail holds three test letters, each marked as a test letter | The account server makes them for practice accounts. | PROTOCOL; look at them on the final build before the notes are pasted |
+| In the review account Mail holds three test letters, each marked “Test letter, not from the BIR” | The account server makes them for practice accounts; the page marks them (`letterWords` in `nsh/screens/mail/model.ts`). | PROTOCOL; look at them on the final build before the notes are pasted |
 | Nobody can write, answer, send or delete in Mail | The page has no such button; the app's calls read letters and mark them as opened (`crates/bir-submit/src/confirmations.rs`). | TRUE |
 | Every account with a verified TIN has Mail | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER turned it on for everybody before these texts were entered |
 | Fixed review email/code | Play Console/server provisioning. | OWNER |
