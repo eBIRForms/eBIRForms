@@ -107,6 +107,7 @@ test("matchWords: an accent does not have to be typed, and typing it still match
 test("rowTitleOf: the row's printed number, with its caption after a dot", () => {
   expect(rowTitleOf({}, 0)).toBe("Row 1");
   expect(rowTitleOf({ start: 5 }, 2)).toBe("Row 7");
+  expect(rowTitleOf({ start: 4, row_numbers: ["D.1", "D.2"] }, 1)).toBe("Row D.2");
   expect(rowTitleOf({ row_labels: { caption: "Recipient", rows: ["Rent", "Fees"] } }, 1)).toBe("Row 2 · Fees");
 });
 

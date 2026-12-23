@@ -90,6 +90,16 @@ export function addRecent(list: RecentEntry[], opts: RecentInput): RecentEntry[]
   return list;
 }
 
+/** A return its new date names otherwise: its entry opens it there, in its place, and never what the old day has now. */
+export function moveRecent(list: RecentEntry[], from: RecentOpenOptions, to: RecentInput): RecentEntry[] {
+  const old = recentKey(from);
+  const next = recentEntry(to);
+  const at = list.findIndex((r) => r.key === old);
+  const place = at < 0 ? list.findIndex((r) => r.returnKey == null && sameReturn(r, from)) : at;
+  if (place < 0) return list;
+  return list.map((r, i) => (i === place ? next : r)).filter((r, i) => i === place || r.key !== next.key);
+}
+
 /** A return was changed and saved: it moves to the top (or joins there). */
 export function bumpRecent(list: RecentEntry[], opts: RecentInput): RecentEntry[] {
   const saved = recentEntry(opts);

@@ -70,7 +70,7 @@ import {
 import { app, store } from "../../shell";
 import { DRY_RUN_WORD } from "../../lib/statusWord";
 import { ItemRow, ProfileFold } from "./rows";
-import { ACCOUNT_FIX, existingOfferFor, filedOriginalStrip, FILED_KEPT, PERIOD_PART_LABELS, profileChangedNote, partName, profileDiffersNote, profileUpdatesNote, SAMPLE_NOTE, sectionNames } from "./schema";
+import { ACCOUNT_FIX, existingOfferFor, filedOriginalStrip, FILED_KEPT, NEW_RETURN_NOTE, PERIOD_PART_LABELS, profileChangedNote, partName, profileDiffersNote, profileUpdatesNote, SAMPLE_NOTE, sectionNames } from "./schema";
 import { formUi } from "./formUi";
 import { FormSession, type FormTarget, type Overlay, type SessionHooks, type ToastAction } from "./session";
 
@@ -89,12 +89,14 @@ export interface FormPageProps {
   mode: FormTarget["mode"];
   /** filed_original: the history snapshot. */
   snapshotId?: number;
+  /** sample: New return's answer, the period the form opens with. */
+  start?: FormTarget["start"];
   /** Parts open when the page first mounts. */
   openParts?: number[];
   /** The page wants to go (nothing calls it yet: the frame's own back does). */
   onClose?: () => void;
-  /** The page now shows another return (a sample became its return, an offer loaded one): the frame follows it. */
-  onOpenReturn?: (target: FormTarget) => void;
+  /** The page now shows another return (a sample became its return, an offer loaded one): the frame follows it. moved: the same return's old target, when its new date moved it. */
+  onOpenReturn?: (target: FormTarget, moved?: FormTarget) => void;
   /** Open the taxpayer's profile (the frame's panel). */
   onOpenProfile?: (section?: string, year?: number) => void;
   /** A toast; the kit's toast (needs a Toaster mounted) when not given. */
@@ -199,13 +201,13 @@ export function FormPage(props: FormPageProps) {
     // A write through the door: every cached read of the frame (Filings, Home, the profile) reads again.
     afterWrite: (name) => store.bump(name),
     onSaved: (t) => props.onSaved?.(t),
-    onRetarget: (t) => props.onOpenReturn?.(t),
+    onRetarget: (t, moved) => props.onOpenReturn?.(t, moved),
     onOpenProfile: (section, year) => props.onOpenProfile ? props.onOpenProfile(section, year) : app.go("profile", { edit: section, year, fromForm: true }),
     // A queue or a cancel-queue needs no hook of its own: the session tells afterWrite its host function's name and store.bump(name) starts the
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
   };
   const s = new FormSession(
-    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId, openParts: props.openParts },
+    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId, start: props.start, openParts: props.openParts },
     hooks,
   );
   props.onSession?.(s);
@@ -684,9 +686,18 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
 function Notes(props: { s: FormSession }) {
   const s = props.s;
   const h = () => s.header();
+  /** Opened by New return as a form that asks for its own period. */
+  const asksItself = () => {
+    const start = s.target().start;
+    return start !== undefined && Object.keys(start).length === 0;
+  };
   return (
     <View class="gap-4" classList={{ "mb-4": Boolean(h()) }}>
-      <If when={h().sample}>
+      {/* New return: a period it asked for needs no note. */}
+      <If when={h().sample && asksItself()}>
+        <Text testID="fp-new-return-note" variant="meta" tone="fg2">{NEW_RETURN_NOTE}</Text>
+      </If>
+      <If when={h().sample && !s.target().start}>
         <Text testID="fp-sample-note" variant="meta" tone="fg2">{TOUCH ? SAMPLE_NOTE.replace("the + button or Cmd/Ctrl+N", "the + button") : SAMPLE_NOTE}</Text>
       </If>
       <If when={h().profileUpdates.length}>
@@ -868,7 +879,13 @@ function PartCard(props: PartCardProps) {
       onLayout={(e) => props.onTop(e.bounds.origin.y, e.bounds.size.height)}
     >
       <View class="sticky top-0 z-10 rounded-t-(--radius-card) bg-card" classList={{ "rounded-b-(--radius-card)": !info().open, "border-b border-border": info().open }}>
-        <ListRow testID={`fp-part-${pi}-toggle`} accessibilityLabel={partName(p, pi)} onPress={() => s.togglePart(pi)}>
+        {/* The hover fill keeps the card's corners inside its border (radius 12 less 1): all four while the part is closed, the upper two while it is open. */}
+        <ListRow
+          testID={`fp-part-${pi}-toggle`}
+          accessibilityLabel={partName(p, pi)}
+          class={info().open ? "rounded-t-[11px]" : "rounded-[11px]"}
+          onPress={() => s.togglePart(pi)}
+        >
           <Icon name={info().open ? "chevron-down" : "chevron-right"} tone="fg3" />
           <Text variant="control" class="min-w-0 flex-1 font-semibold">{partName(p, pi)}</Text>
           <Text variant="meta" tone="fg3">{`${info().items} item${info().items === 1 ? "" : "s"}`}</Text>

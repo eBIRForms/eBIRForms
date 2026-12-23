@@ -493,7 +493,7 @@ fn page_and_core_locks(
             draft,
             profile_draft,
             None,
-            BTreeSet::new(),
+            Known::default(),
         )
     })
     .and_then(|result| result)

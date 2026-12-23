@@ -305,7 +305,17 @@ fn assert_page_geometry_matches_oracle(
     let native = native_geometry(&filled.papers[paper_index].pages[page_index]);
     assert_rects_match_oracle(&native.rects, &oracle.rects);
     assert_eq!(native.cells, oracle.cells, "page 2 cell geometry");
+    let sheet = bir_sheet::embedded_sheet(&filled.slug).unwrap();
+    let printed = &sheet.papers[paper_index].pages[page_index].captions;
     for (id, position) in &oracle.captions {
+        // The oracle leaves BIR's zeros behind a branch; native prints the
+        // branch in their place (`branch_tests`).
+        let zeros = printed
+            .iter()
+            .any(|caption| caption.id == *id && caption.text.chars().all(|c| c == '0' || c == ' '));
+        if zeros && !native.captions.contains_key(id) {
+            continue;
+        }
         assert_eq!(
             native.captions.get(id),
             Some(position),
@@ -515,10 +525,11 @@ fn simultaneous_rule6_insertions_shift_like_the_oracle() {
 }
 
 #[test]
-fn rule6_band_shifts_preprinted_branch_backing_with_its_digit() {
+fn rule6_band_shifts_the_branch_with_its_boxes() {
     let long = "ITEM 41 SPECIFY TEXT WITH ENOUGH WORDS TO WRAP INTO A RULE 6 BAND ".repeat(5);
     let fields = BTreeMap::from([
         ("frm1701A:txt41Desc".to_string(), long),
+        ("frm1701A:txtSpouseTIN3".to_string(), "453".to_string()),
         (
             "frm1701A:txtSpouseBranchCode".to_string(),
             "00001".to_string(),
@@ -544,11 +555,8 @@ fn rule6_band_shifts_preprinted_branch_backing_with_its_digit() {
         .iter()
         .find(|run| run.slot_index == Some(4) && run.text.text == "1")
         .expect("the final injected spouse branch digit");
-    let backing = final_run.backing.as_ref().expect("digit backing");
-    close(backing.x, final_slot.x);
-    close(backing.y, final_slot.y);
-    close(backing.w, final_slot.w);
-    close(backing.h, final_slot.h);
+    close(final_run.text.x, final_slot.x);
+    close(final_run.text.y, final_slot.y);
 }
 
 /// Rule 6 fields whose lines break at other words than the HTML oracle's:

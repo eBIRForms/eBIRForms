@@ -59,9 +59,7 @@ pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
     ex_attached_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
-use bir_core::forms::form_1702rt::{
-    FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft, Form1702RTModal,
-};
+use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
 use serde_json::{Map, Value, json};
 
 use super::{schema_entry, schema_keys, set_draft_path};
@@ -474,8 +472,7 @@ pub(super) const RT_MCIT_NO_NET_NOTE: &str =
     "Shut while net taxable income is zero or less: MCIT is then zero.";
 
 /// What 1707A's printed row 4 waits for while it is blank.
-pub(super) const A_ROW4_WAITS: &str =
-    "Shows row 4 of the continuation below, or OTHERS once that has more rows.";
+pub(super) const A_ROW4_WAITS: &str = "Shows row 4.1 below, or OTHERS once there are more rows.";
 /// What 1702RT's Schedule IIIA item 4 year waits for.
 pub(super) const RT_NOLCO_YEAR_WAITS: &str =
     "Shows this year once Schedule III item 3 is a net operating loss.";
@@ -650,6 +647,102 @@ fn short_part(part: &str) -> &str {
     part.split(" · ").next().unwrap_or(part)
 }
 
+/// The item an (Add more...) table's heading starts with, and the schedule
+/// it names: "Item 54 — Other tax credits" is item 54, "Schedule I Item 17i
+/// — Other deductions" item 17i of Schedule I.
+fn heading_item(heading: &str) -> Option<(&str, &str)> {
+    let (schedule, rest) = heading.split_once("Item ")?;
+    let schedule = schedule.trim();
+    let no = rest.split_whitespace().next()?;
+    ((schedule.is_empty() || schedule.starts_with("Schedule "))
+        && no.starts_with(|c: char| c.is_ascii_digit()))
+    .then_some((schedule, no))
+}
+
+/// The heading of the block a key is drawn in.
+fn heading_of(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"]
+        .as_array()?
+        .iter()
+        .flat_map(|part| part["items"].as_array().into_iter().flatten())
+        .find(|item| {
+            item["f"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|f| f["k"] == key)
+                || item["keys"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.as_array().into_iter().flatten())
+                    .any(|k| k == key)
+        })
+        .and_then(|item| item["l"].as_str().map(str::to_string))
+}
+
+/// Where a question says a box is: its schedule or part, and its item's
+/// number. An added row is its item's; a box with neither has its heading.
+fn asked_place(code: &str, key: &str) -> Option<(String, String)> {
+    let (part, no) = placement(code, key)?;
+    let part = short_part(&part).to_string();
+    if !no.is_empty() {
+        return Some((part, no));
+    }
+    let heading = heading_of(code, key).unwrap_or_default();
+    match heading_item(&heading) {
+        Some(("", no)) => Some((part, no.to_string())),
+        Some((schedule, no)) => Some((schedule.to_string(), no.to_string())),
+        None if heading.is_empty() || heading.contains("(more...)") => {
+            Some((part, item_above(code, key).unwrap_or_default()))
+        }
+        None => Some((part, String::new())),
+    }
+}
+
+/// The number of the item a "(more...)" table whose heading has none goes
+/// on from: the one drawn above it (1702EX's added rows).
+fn item_above(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"].as_array()?.iter().find_map(|part| {
+        let items = part["items"].as_array()?;
+        let at = items.iter().position(|item| {
+            item["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|row| row.as_array().into_iter().flatten())
+                .any(|k| k == key)
+        })?;
+        items[..at]
+            .iter()
+            .rev()
+            .filter_map(|item| item["no"].as_str())
+            .find(|no| !no.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// Items as a question names them: "item 54", "items 1 and 2 of Schedule
+/// IV", "12 items of Schedule I" past four, the part alone for boxes the
+/// form gives no item.
+fn named_items(part: &str, items: &[String]) -> String {
+    let of = if part.starts_with("Schedule") {
+        format!(" of {part}")
+    } else {
+        String::new()
+    };
+    match items {
+        [] => part.to_string(),
+        [one] => format!("item {one}{of}"),
+        [first @ .., last] if items.len() <= 4 => {
+            format!("items {} and {last}{of}", first.join(", "))
+        }
+        _ => format!("{} items of {part}", items.len()),
+    }
+}
+
 /// Every entry box (bound, on the page, not one of this edit's) whose
 /// draft field held something before this edit and holds something else
 /// after it: cleared or replaced by the form's own recompute. A row that
@@ -706,33 +799,44 @@ fn cleared_entries(
         }
     }
     if !lost.is_empty() {
-        let moved = super::added_rows::moved(kind, before, after);
+        let moved = super::added_rows::moved(kind, before, after, edits);
         let refilled = super::added_rows::refilled(kind, before, after);
         lost.retain(|key| !moved.contains(key) && !refilled.contains(key));
     }
     if lost.is_empty() {
         return None;
     }
-    let mut parts: Vec<String> = Vec::new();
+    let mut parts: Vec<(String, Vec<String>)> = Vec::new();
     for key in &lost {
-        if let Some((part, _)) = placement(code, key) {
-            let part = short_part(&part).to_string();
-            if !parts.contains(&part) {
-                parts.push(part);
-            }
+        let Some((part, no)) = asked_place(code, key) else {
+            continue;
+        };
+        let at = parts.iter().position(|(named, _)| *named == part);
+        let at = at.unwrap_or_else(|| {
+            parts.push((part, Vec::new()));
+            parts.len() - 1
+        });
+        let items = &mut parts[at].1;
+        if !no.is_empty() && !items.contains(&no) {
+            items.push(no);
         }
     }
+    let parts: Vec<String> = parts
+        .iter()
+        .map(|(part, items)| named_items(part, items))
+        .collect();
     let trigger = edits
         .keys()
-        .find_map(|key| placement(code, key))
+        .find_map(|key| asked_place(code, key))
         .map(|(part, no)| {
-            if no.is_empty() {
-                short_part(&part).to_string()
-            } else if part.starts_with("Schedule") {
-                format!("item {no} of {}", short_part(&part))
-            } else {
-                format!("item {no}")
-            }
+            named_items(
+                &part,
+                if no.is_empty() {
+                    &[]
+                } else {
+                    std::slice::from_ref(&no)
+                },
+            )
         })
         .unwrap_or_else(|| "this answer".to_string());
     let n = lost.len();
@@ -760,14 +864,16 @@ fn cleared_entries(
 /// - 1702RT: Part III's payment rows are items 23 to 26 (the official
 ///   labels run three ahead, form_1702rt_official.rs validate), Schedule I's
 ///   sixth OTHERS row is 17h (the official alert reuses 17g), and the date
-///   of incorporation is item 10. Its (Add more...) alerts ("Item 54.2",
-///   "Item i.2") read the printed item and the row ([`rt_popup_row`]).
+///   of incorporation is item 10.
 /// - 1702MX: the registered name is item 8 and the registered address item
 ///   9 (the date of incorporation is item 10).
-/// - 1702EX: its "(more...)" pop-up alerts name rows the sheet does not
-///   print ("item 17.2"); they read the printed item and the row
-///   ([`ex_popup_row`]). Its other messages name their printed item.
-const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 11] = [
+/// - 1700: the fourth employer on prints as 4.1, 4.2, … (the official alerts
+///   say 4_1).
+///
+/// 1702EX's and 1702RT's alerts on added rows ("item 17.2", "Item 54.2",
+/// "Item i.2") name them as the paper and the page do.
+const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 12] = [
+    ("1700", "employers[", "Item 4_", "Item 4."),
     ("1707A", "year_end", "on Item 1", "on Item 2"),
     (
         "1707A",
@@ -831,68 +937,56 @@ const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 11] = [
     ),
 ];
 
-/// 1702EX's "(more...)" pop-ups: the official alerts number their rows
-/// "17.1", "17.2", ..., which the printed sheet does not print; the sheet
-/// prints the item the pop-up belongs to (Schedule 1 item 17i, Schedule 2
-/// item 4, Schedule 3 items 3, 6 and 8; html-frozen/1702ex-2018/index.html)
-/// and the page lists the pop-up's rows under it. `(field prefix, official
-/// number, printed item)`, from form_1702ex.rs POPUP_*.
-const EX_POPUP_ITEMS: [(&str, &str, &str); 5] = [
-    ("other_deductions[", "17.", "17i"),
-    ("special_rows[", "4.", "4"),
-    ("non_deductible[", "3.", "3"),
-    ("non_taxable_income[", "6.", "6"),
-    ("special_deductions_s3[", "8.", "8"),
-];
-
-/// A 1702EX pop-up alert ("... on item 17.2") read with the printed item
-/// and the pop-up row: "... on item 17i (row 2)".
-fn ex_popup_row(field: &str, message: &str) -> Option<String> {
-    let (_, official, printed) = EX_POPUP_ITEMS
-        .iter()
-        .find(|(prefix, _, _)| field.starts_with(prefix))?;
-    let marker = format!("on item {official}");
-    let at = message.rfind(&marker)?;
-    let row = &message[at + marker.len()..];
-    if row.is_empty() || !row.chars().all(|c| c.is_ascii_digit()) {
-        return None;
+/// The boxes a 1702RT (Add more...) alert is about: the named box of the row
+/// it reads ("Page 4 Item 8.2 Amount ..."), else the item's own line. Page 4
+/// prints an item 8 in two schedules, so the number alone never places it.
+pub(super) fn popup_row_keys(
+    kind: AgentFormKind,
+    field: &str,
+    message: &str,
+    on_screen: &BTreeSet<String>,
+) -> Vec<String> {
+    let Some(modal) = field.strip_prefix("more_rows.").and_then(|row_name| {
+        FORM_1702RT_MODALS
+            .into_iter()
+            .find(|modal| kind.form_code() == "1702RT" && modal.row_name() == row_name)
+    }) else {
+        return Vec::new();
+    };
+    let amount = if modal.has_legal_basis() { 3 } else { 2 };
+    let numbered = format!("Page {} Item {}.", modal.page(), modal.item());
+    let row = message.strip_prefix(&numbered).and_then(|rest| {
+        let (n, what) = rest.split_once(' ')?;
+        let column = match what {
+            what if what.starts_with("Description") => 1,
+            what if what.starts_with("Legal Basis") => 2,
+            _ => amount,
+        };
+        Some(format!("frm1702RT:{}.{n}C{column}", modal.row_name()))
+    });
+    if let Some(key) = row.filter(|key| on_screen.contains(key)) {
+        return vec![key];
     }
-    Some(format!("{}on item {printed} (row {row})", &message[..at]))
+    (1..=amount)
+        .map(|column| format!("frm1702RT:{}C{column}", modal.row_name()))
+        .filter(|key| on_screen.contains(key))
+        .collect()
 }
 
-/// The printed item of a 1702RT (Add more...) table: Part IV item 54,
-/// Schedule I item 17i, Schedule II item 4 and Schedule V items 3, 6 and 8
-/// (html-frozen/1702rt-2018c/index.html). The official alerts number the
-/// table's rows from the item's own number ("Item 54.2"), and Schedule I's
-/// from its letter alone ("Item i.2").
-fn rt_printed_item(modal: Form1702RTModal) -> &'static str {
-    match modal {
-        Form1702RTModal::Schedule1Item17i => "17i",
-        other => other.item(),
-    }
-}
-
-/// A 1702RT (Add more...) alert ("Page 2 Item 54.2 Description should not
-/// be blank.", form_1702rt_official.rs validate, field
-/// `more_rows.<row name>`) read with the printed item and the table row:
-/// "Page 2 Item 54 (row 2) Description should not be blank.".
-fn rt_popup_row(field: &str, message: &str) -> Option<String> {
-    let row_name = field.strip_prefix("more_rows.")?;
-    let modal = FORM_1702RT_MODALS
-        .into_iter()
-        .find(|modal| modal.row_name() == row_name)?;
-    let marker = format!("Page {} Item {}.", modal.page(), modal.item());
-    let rest = message.strip_prefix(&marker)?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "Page {} Item {} (row {digits}){}",
-        modal.page(),
-        rt_printed_item(modal),
-        &rest[digits.len()..]
-    ))
+/// A 1707A alert about a row of the "(add more...)" pop-up, which counts the
+/// rows from 1 ("on row 2 Schedule 1 Additional Items"), with the row's
+/// number on the page and the paper: "on row 4.2 Schedule 1". The schedule's
+/// printed rows keep theirs; only the pop-up's alerts say "Additional Items".
+fn capital_gains_added_row(field: &str, message: &str) -> Option<String> {
+    let (schedule, index) = field.strip_suffix(']')?.split_once('[')?;
+    let rows = bir_sheet::added_rows::added_rows("1707A").find(|rows| rows.rows == schedule)?;
+    let n = (index.parse::<usize>().ok()? + 2).checked_sub(rows.printed_rows)?;
+    let said = message.replace(" Additional Items", "");
+    (n > 0 && said != message).then(|| {
+        let number = rows.number(n);
+        said.replace(&format!("row {n}"), &format!("row {number}"))
+            .replace(&format!("Row {n}"), &format!("Row {number}"))
+    })
 }
 
 /// Each message the form's validation gives, with an item number the
@@ -900,13 +994,10 @@ fn rt_popup_row(field: &str, message: &str) -> Option<String> {
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
     let code = kind.form_code();
     for (field, message) in errors.iter_mut() {
-        let popup = match code {
-            "1702EX" => ex_popup_row(field, message),
-            "1702RT" => rt_popup_row(field, message),
-            _ => None,
-        };
-        if let Some(reworded) = popup {
-            *message = reworded;
+        if code == "1707A"
+            && let Some(named) = capital_gains_added_row(field, message)
+        {
+            *message = named;
             continue;
         }
         if let Some((_, _, official, printed)) =
@@ -1186,4 +1277,89 @@ pub(super) fn notices(kind: AgentFormKind, draft: &Value) -> Vec<Value> {
         }));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_names_the_item_of_an_added_row() {
+        for (code, key, says) in [
+            ("1702RT", "frm1702RT:txtPg2Pt4I54.2C1", "item 54"),
+            (
+                "1702RT",
+                "frm1702RT:txtPg3Sc1I17i.{index}C1",
+                "item 17i of Schedule I",
+            ),
+            (
+                "1702MX",
+                "frm1702MX:txtPg6Sc6_2Col1",
+                "item 4 of Schedule 6",
+            ),
+        ] {
+            let key = key.replace("{index}", "2");
+            let (part, no) = asked_place(code, &key).expect(&key);
+            assert_eq!(named_items(&part, &[no]), says, "{code} {key}");
+        }
+    }
+
+    #[test]
+    fn a_question_counts_the_items_of_a_part_past_four() {
+        let items = |n: usize| (1..=n).map(|no| no.to_string()).collect::<Vec<_>>();
+        assert_eq!(named_items("Part IV", &items(2)), "items 1 and 2");
+        assert_eq!(
+            named_items("Schedule IV", &items(4)),
+            "items 1, 2, 3 and 4 of Schedule IV"
+        );
+        assert_eq!(named_items("Part IV", &items(5)), "5 items of Part IV");
+        assert_eq!(named_items("Part II", &[]), "Part II");
+    }
+
+    /// Boxes the forms print outside their items: a page's own copy of the
+    /// name (item 8 of Part I), the signatories, the line of business, and
+    /// 1702MX's instructions A and B above Schedule 2.
+    const OUTSIDE_THE_ITEMS: &[&str] = &[
+        "1702EX frm1702EX:txtLOB",
+        "1702EX frm1702EX:txtPg2RegisteredName",
+        "1702EX frm1702EX:txtPg3RegisteredName",
+        "1702MX frm1702MX:InstAPg2Part4",
+        "1702MX frm1702MX:InstBPg2Part4",
+        "1702MX frm1702MX:txtPg2RegisteredName",
+        "1702MX frm1702MX:txtPg3RegisteredName",
+        "1702MX frm1702MX:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtPg1Pt2Signatory1",
+        "1702RT frm1702RT:txtPg1Pt2Signatory2",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin1",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin2",
+        "1702RT frm1702RT:txtPg2RegisteredName",
+        "1702RT frm1702RT:txtPg3RegisteredName",
+        "1702RT frm1702RT:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtSignaturePresident",
+        "1702RT frm1702RT:txtSignatureTreasurer",
+    ];
+
+    /// Every entry box of the forms that ask this way has an item to name,
+    /// but those the forms print outside their items.
+    #[test]
+    fn every_entry_box_these_forms_ask_about_names_its_item() {
+        assert_eq!(
+            asked_place("1702EX", "frm1702EX:txtPg3Pt6S2I4_1Col1"),
+            Some(("Schedule 2".to_string(), "4".to_string()))
+        );
+        let mut unnamed: Vec<String> = Vec::new();
+        for code in ASKS_FIRST {
+            let kind = AgentFormKind::from_code(code).expect(code);
+            let on_page = schema_keys(code);
+            for key in kind.definition().bindings.keys() {
+                if on_page.contains(key)
+                    && asked_place(code, key).is_none_or(|(_, no)| no.is_empty())
+                {
+                    unnamed.push(format!("{code} {key}"));
+                }
+            }
+        }
+        unnamed.sort();
+        assert_eq!(unnamed, OUTSIDE_THE_ITEMS);
+    }
 }

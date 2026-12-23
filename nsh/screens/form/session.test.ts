@@ -4,7 +4,7 @@ import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
-import type { SchemaItem } from "./contract";
+import type { FormSchema, SchemaItem } from "./contract";
 import { controlGroups, dateRanges, onePeriods, splitOptionKey } from "./schema";
 import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
 import { Print } from "../print/native";
@@ -143,6 +143,44 @@ test("validation messages bind to their items: by key, then item number, then TI
   expect(bindError({ field: "x", message: "Registered Address is too long", keys: [] }, items, none)).toBe("1:3");
   expect(bindError({ field: "x", message: "zzz", keys: [] }, items, none)).toBe("0:0");
   s.dispose();
+});
+
+test("a message that cites a page binds on that page, in the part or schedule it names", async () => {
+  const on = async (code: string) => {
+    const schema = (await bir.screen_form_schema(code)) as FormSchema;
+    const items = schema.parts.flatMap((p, pi) => p.items.map((it, ii) => ({ id: `${pi}:${ii}`, it, part: p.n })));
+    return (message: string) => {
+      const id = bindError({ field: "x", message, keys: [] }, items, () => undefined)!;
+      const hit = items.find((x) => x.id === id)!;
+      return [hit.part.split(" · ")[0], hit.it.no, hit.it.p];
+    };
+  };
+  const rt = await on("1702RT");
+  expect(rt("Item Page 4 Schedule V Item 10 must be equal Item 39 on Page 2 Part IV")).toEqual(["Schedule V", "10", 4]);
+  expect(rt("Please provide data on Page 4 Schedule 5 Item 3.")).toEqual(["Schedule V", "3", 4]);
+  expect(rt("Page 4 Schedule IIIA Item 5-7 Year Incurred cannot be equal to Page 1 Item 2 Year Ended.")[0]).toBe("Schedule IIIA");
+  expect(rt("Please provide a Registered Name on Page 1 Part I Item 8")).toEqual(["Part I", "8", 1]);
+  // Page 1 prints no numbered item 9 here: the words find it, never page 3's item 9.
+  expect(rt("Please provide a Registered Address on Page 1 Part I Item 9")[2]).toBe(1);
+  // The part a 1701 message names, not the first item 11 of the return.
+  const i1701 = await on("1701");
+  expect(i1701("Page 4 Part IX Item 11 must be equal to Item 23 on Page 2 Part V Schedule 3.A")).toEqual(["Part IX", "11", 4]);
+});
+
+test("a message that names a schedule lands in it, on a part that carries both names and on an item written with #", async () => {
+  const schema = (await bir.screen_form_schema("1701")) as FormSchema;
+  const items = schema.parts.flatMap((p, pi) => p.items.map((it, ii) => ({ id: `${pi}:${ii}`, it, part: p.n })));
+  const on = (message: string) => items.find((x) => x.id === bindError({ field: "x", message, keys: [] }, items, () => undefined))!;
+  for (const [message, schedule, no] of [
+    ["Please complete details in Page 3 Schedule 5 Item #1.", "Schedule 5", "1"],
+    ["Please complete details in Page 3 Schedule 5 Item #2.", "Schedule 5", "2"],
+    ["Page 3 Part V Schedule 6 Item 3", "Schedule 6", "3"],
+  ]) {
+    const hit = on(message);
+    expect(hit.part).toContain(`· ${schedule} `);
+    expect(hit.it.no).toBe(no);
+    expect(hit.it.p).toBe(3);
+  }
 });
 
 test("touched-only errors: a message shows after its row was left, all of them after Check", async () => {
@@ -618,7 +656,7 @@ test("the three heaviest forms build a session without error", async () => {
     counts[code] = s.fieldCount();
     s.dispose();
   }
-  expect(counts).toEqual({ "1702RT": 364, "1700": 289, "1701": 379 }); // PR 3: each year-end pair is one period field
+  expect(counts).toEqual({ "1702RT": 362, "1700": 289, "1701": 379 }); // PR 3: each year-end pair is one period field; 1702RT's name is one box
 });
 
 test("preview click mapping: the TIN lights its four boxes, split options box alone, unmapped keys give nothing", async () => {

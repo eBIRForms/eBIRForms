@@ -137,7 +137,7 @@ export function ScheduleControl(props: ScheduleInput) {
                     onPress={() => props.onOpenRow(r())}
                   >
                     <View class="h-5.5 min-w-7.5 items-center justify-center rounded-(--radius-ctl) bg-hover px-1.5">
-                      <Code tone="fg2">{String(rowParts(props.item, r()).n)}</Code>
+                      <Code tone="fg2">{rowParts(props.item, r()).n}</Code>
                     </View>
                     <View class="min-w-0 flex-1">
                       <If when={rowParts(props.item, r()).caption}>

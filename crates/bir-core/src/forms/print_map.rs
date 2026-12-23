@@ -42,6 +42,13 @@ pub fn tin_digits(tin: &str) -> String {
     format!("{tin1}{tin2}{tin3}{branch}")
 }
 
+/// A stored TIN as a header comb with BIR's printed zeros in its last five
+/// boxes takes it: nine digits then the five of the branch; the digits of a
+/// partial TIN alone, so that the printed zeros stay.
+pub fn header_tin(tin: &str) -> String {
+    tin_digits(tin).trim_end().to_string()
+}
+
 /// Formats a compact 12–14 digit TIN with standard BIR dashes
 /// (`000-123-453-00000` / `000-123-453-000`) for plain text print cells
 /// that have no comb ticks or preprinted dashes. Leaves blank, already-dashed,
@@ -93,6 +100,29 @@ pub fn blank_unset_date_parts(fields: &mut BTreeMap<String, String>, keys: &[&st
             if !trimmed.is_empty() && trimmed.bytes().all(|b| b == b'0') {
                 value.clear();
             }
+        }
+    }
+}
+
+/// Prints the listed date keys with two digits a month and a day, one for
+/// each box: a month or a day alone (`3`), or a whole date (`3/05/2025`).
+/// Upload XML is unaffected.
+pub fn two_digit_date_parts<'a>(
+    fields: &mut BTreeMap<String, String>,
+    keys: impl IntoIterator<Item = &'a str>,
+) {
+    for key in keys {
+        if let Some(value) = fields.get_mut(key) {
+            let parts: Vec<String> = value
+                .split('/')
+                .map(|part| match part.trim() {
+                    digit if digit.len() == 1 && digit.bytes().all(|b| b.is_ascii_digit()) => {
+                        format!("0{digit}")
+                    }
+                    _ => part.to_string(),
+                })
+                .collect();
+            *value = parts.join("/");
         }
     }
 }
@@ -318,6 +348,15 @@ mod tests {
     }
 
     #[test]
+    fn a_header_tin_holds_its_branch_and_a_partial_tin_only_its_digits() {
+        assert_eq!(header_tin("246-813-579-00012"), "24681357900012");
+        assert_eq!(header_tin("246813579012"), "24681357900012");
+        assert_eq!(header_tin("246813579"), "24681357900000");
+        assert_eq!(header_tin("24681357"), "24681357");
+        assert_eq!(header_tin(""), "");
+    }
+
+    #[test]
     fn empty_tin_prints_blank_cells_and_keeps_the_name_in_place() {
         assert_eq!(tin_digits(""), " ".repeat(14));
         assert_eq!(
@@ -336,6 +375,27 @@ mod tests {
             digits_of(&fields, &["a", "b", "c", "missing"]),
             "12345600000"
         );
+    }
+
+    #[test]
+    fn two_digit_date_parts_fill_every_box_of_a_month_and_a_day() {
+        let mut fields: BTreeMap<String, String> = [
+            ("mm", "3"),
+            ("dd", "25"),
+            ("date", "3/05/2025"),
+            ("blank", ""),
+            ("other", "3"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        two_digit_date_parts(&mut fields, ["mm", "dd", "date", "blank", "absent"]);
+        assert_eq!(fields["mm"], "03");
+        assert_eq!(fields["dd"], "25");
+        assert_eq!(fields["date"], "03/05/2025");
+        assert_eq!(fields["blank"], "");
+        assert_eq!(fields["other"], "3");
+        assert!(!fields.contains_key("absent"));
     }
 
     #[test]

@@ -194,13 +194,18 @@ export function resolveTyped(options: readonly ChoiceOption[], text: string, val
   return { kind: "revert", note: `“${t}” fits ${fits.length} choices. Pick one from the list. ${kept}` };
 }
 
+/** A schedule row's number as the paper prints it: "3", an added row's "4.1". */
+export function rowNumber(item: Pick<SchemaItem, "start" | "row_numbers">, row: number): string {
+  return item.row_numbers?.[row] ?? String((item.start ?? 1) + row);
+}
+
 /** A schedule row's number as printed, and its preprinted caption ("" when it has none). */
-export function rowParts(item: Pick<SchemaItem, "start" | "row_labels">, row: number): { n: number; caption: string } {
-  return { n: (item.start ?? 1) + row, caption: item.row_labels?.rows[row] ?? "" };
+export function rowParts(item: Pick<SchemaItem, "start" | "row_labels" | "row_numbers">, row: number): { n: string; caption: string } {
+  return { n: rowNumber(item, row), caption: item.row_labels?.rows[row] ?? "" };
 }
 
 /** The drawer's title of a row: "Row 3", with its caption after a dot where the sheet prints one. */
-export function rowTitleOf(item: Pick<SchemaItem, "start" | "row_labels">, row: number): string {
+export function rowTitleOf(item: Pick<SchemaItem, "start" | "row_labels" | "row_numbers">, row: number): string {
   const { n, caption } = rowParts(item, row);
   return caption ? `Row ${n} · ${caption}` : `Row ${n}`;
 }

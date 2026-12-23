@@ -7,8 +7,8 @@ import { probing, registerMeasure, reportBoxFrame } from "./layoutProbe";
 import { AppButton, CalendarButton, Chip, Code, DateField, DateTouchField, Dropdown, Icon, type IconName, ListRow, Segmented, Switch, Text, TextField, Tooltip } from "../../ui";
 import type { FieldControlProps, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "./contract";
 import { FieldControl, RadioGroupControl, ScheduleControl } from "./controls";
-import { choiceLabel, controlGroups, controlWidth, dateParts, dateRanges, emptyCell, isTinItem, needsText, oneDates, onePeriods, radioGroups, tinWeights, type ControlGroup, type DateRange, type OneDate } from "./schema";
-import { rowHead, tinSegment } from "./controls/model";
+import { choiceLabel, controlGroups, controlWidth, dateParts, dateRanges, emptyCell, isTinItem, needsText, oneDates, onePeriods, radioGroups, tinWeights, tinWidths, type ControlGroup, type DateRange, type OneDate } from "./schema";
+import { rowHead, rowNumber, tinSegment } from "./controls/model";
 import { PeriodField, RangeField } from "./periodField";
 import type { AskCard, ElectionCard, FormSession, RowFill, RowInfo } from "./session";
 import { dateRange, periodDay, splitDay } from "./dateRules";
@@ -95,7 +95,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
   const cols = it.cols || [];
   const columns = cols.map((col, index) => ({ index, col })).filter((c) => c.col.t !== "hidden");
   const numbered = !it.row_labels || it.numbered !== false;
-  const rowName = (r: number) => (numbered ? String((it.start ?? 1) + r) : it.row_labels?.rows[r] || String((it.start ?? 1) + r));
+  const rowName = (r: number) => (numbered ? rowNumber(it, r) : it.row_labels?.rows[r] || rowNumber(it, r));
   const openRow = signal<number | null>(null);
   // A close that forced the open row's amount box to leave waits for the write's answer; a way out asked while it waits
   // is the close the answer judges (otherwise the first close's own target would swallow it).
@@ -393,6 +393,7 @@ function Controls(props: {
   ] as string[]);
   if (isTinItem(it)) {
     const weights = tinWeights(fs);
+    const widths = tinWidths(fs);
     return (
       <View class="gap-1.5">
         <If
@@ -403,17 +404,15 @@ function Controls(props: {
                 <If when={!hid().includes(f.k)}>
                   <View class="flex-row items-center gap-1.5">
                     {j ? <Text testID={`fp-tin-sep-${props.id}-${j}`} tone="fg3">-</Text> : null}
-                    {/* The 76 pt box is the 5-digit branch code's (the grid's 1.4 weight); a lone whole-TIN box keeps
-                        its own width (14 digits do not fit 58 pt); every other box is 58. */}
-                    <FieldControl {...fieldProps(s, f, () => false, f.l, weights[j] > 1 ? 76 : fs.length === 1 ? controlWidth(f, 320) : 58)} />
+                    <FieldControl {...fieldProps(s, f, () => false, f.l, widths[j])} />
                   </View>
                 </If>
               ))}
             </View>
           }
         >
-          {/* Under 600 pt the boxes are one grid that fills the row: equal columns, the last 1.4 only for the
-              5-digit branch code, 6 pt gaps, no dashes (PR 8). */}
+          {/* Under 600 pt the boxes are one grid that fills the row: equal columns, the last 1.4 for the
+              branch code, 6 pt gaps, no dashes (PR 8). */}
           <View testID={`fp-tin-grid-${props.id}`} class="flex-row gap-1.5">
             {fs.map((f, j) => (
               <If when={!hid().includes(f.k)}>
@@ -901,6 +900,14 @@ export function ItemRow(props: RowProps) {
           </View>
         </If>
         <Controls s={s} id={id} it={it} narrow={props.narrow} info={info} describedBy={describedBy} errorDescription={errorDescription} pulseOpacity={highlightOpacity} pulsedGroup={pulsedGroup} />
+        <If when={info().extraPages}>
+          {(pages) => (
+            <View testID={`fp-extra-pages-${pages().key}`} class="mt-1.5 flex-row items-start gap-1.5">
+              <Icon name="info" size={14} tone="fg3" />
+              <Text variant="meta" tone="fg3" class="min-w-0 flex-1">{pages().sentence}</Text>
+            </View>
+          )}
+        </If>
         <If when={info().profileAsk}>
           {(pa) => (
             <If when={pa().ok} else={<Text variant="meta" tone="fg3" testID={`fp-profile-ask-${id}`}>{pa().text}</Text>}>
