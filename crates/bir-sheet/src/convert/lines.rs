@@ -10,10 +10,12 @@ use crate::model::{RectRule, RuleData, identity_matrix};
 /// Two lengths of the committed sheets are one within this.
 const SAME: f64 = 0.005;
 
-/// Lines BIR's file draws again after the white field over them: the form, the
-/// page and, for each, its left edge and top in the frozen page and its top on
-/// BIR's page.
-const DRAWN_AGAIN: &[(&str, usize, &[(f64, f64, f64)])] = &[
+/// A form, one of its pages (counted from 1) and what is known of its lines.
+type OnPage<Line> = (&'static str, usize, &'static [Line]);
+
+/// Lines BIR's file draws again after the white field over them: for each, its
+/// left edge and top in the frozen page and its top on BIR's page.
+const DRAWN_AGAIN: &[OnPage<(f64, f64, f64)>] = &[
     (
         "0605-1999",
         1,
@@ -50,9 +52,9 @@ const DRAWN_AGAIN: &[(&str, usize, &[(f64, f64, f64)])] = &[
 ];
 
 /// Lines to write on that BIR types as underscores, over the line of their
-/// row: the form, the page and, for each, its left edge and top in the frozen
-/// page. Their foot on BIR's page is their top in the frozen one.
-const WRITING_LINES: &[(&str, usize, &[(f64, f64)])] = &[
+/// row: for each, its left edge and top in the frozen page. Their foot on BIR's
+/// page is their top in the frozen one.
+const WRITING_LINES: &[OnPage<(f64, f64)>] = &[
     // Items 30 and 31.
     ("1702mx-2018c", 2, &[(30.77, 846.11), (30.65, 857.39)]),
     // "Others (specify)", after "XA".
