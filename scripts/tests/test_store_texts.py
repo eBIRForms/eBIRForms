@@ -176,11 +176,11 @@ class StoreTextTests(unittest.TestCase):
         self.assertNotIn("copied by account sync to the devices", policy.lower())
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
-    def test_claim_audits_and_readmes_are_102(self):
-        for store in ("apple", "google", "microsoft"):
-            self.assertIn("1.0.2", text(f"docs/stores/{store}/README.md"))
+    def test_claim_audits_and_readmes_name_their_version_and_base(self):
+        for store, version in (("apple", "1.0.2"), ("google", "1.0.3"), ("microsoft", "1.0.2")):
+            self.assertIn(version, text(f"docs/stores/{store}/README.md"))
             audit = text(f"docs/stores/{store}/claim-audit.md")
-            self.assertIn("be097c22", audit)
+            self.assertRegex(audit, r"Audit base: `origin/main` `[0-9a-f]{8,9}` \(`[0-9a-f]{40}`\)")
             lower = audit.lower()
             for phrase in ("account sync", "verification", "sharing", "buwiz confirmation", "copy"):
                 self.assertIn(phrase, lower, f"{store}: {phrase}")

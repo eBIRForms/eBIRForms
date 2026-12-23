@@ -1,19 +1,21 @@
 # Claim audit for Google Play store text
 
-Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`), with server behavior taken from the 1.0.2 relay/account protocol and PRs A1-A8/#1155. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
+Audit base: `origin/main` `44fa57fd7` (`44fa57fd71757dc24888b96656a3b06045492a86`), with server behavior taken from the relay/account protocol. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
 
 ## Listing
 
-The owner's Google Play scope is title and icon only. The short and full descriptions stay original; the 1.0.2 account-feature news is only in the What's New text. That is an owner scope decision, so the listing deliberately omits the sync/verification/sharing/confirmation claims audited below even where they are true.
+The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing, and leaves out account sync, TIN verification, sharing, the Buwiz confirmation address and the copy of a confirmation.
 
 | Claim | Evidence | Verdict |
 |---|---|---|
+| Disclaimer: an independent app, not a government app, representing neither the BIR nor any government entity | The owner's statement; `test_store_texts.py` holds the exact words. | OWNER |
+| The three BIR pages under “Source of government information” | Each address answered on 23 December 2026. | TRUE; re-check before submission |
 | App name “Buwiz Forms” | `nsh/nsh.json` names the app `Buwiz Forms`; the lock screen says `Unlock Buwiz Forms`. | TRUE |
 | Short description exactly “Prepare, check, print and file Philippine BIR tax returns.” | `docs/stores/google/listing.md`; prepare/check/print/send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`. | TRUE |
 | Prepares, validates, prints and files Philippine BIR returns on Android phones and tablets | Form, validation, print and send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; Android packaging is in `scripts/android_bundle.py` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
 | Offline-first profiles, drafts, filings, settings and app lock in the app's own storage | Local profile/draft/settings rows are in `crates/bir-core`; the Android sandboxed app storage claim is platform behavior. | TRUE for local storage; OWNER for exact store wording |
 | Preparing, checking and printing work without a connection after signing in | The print/check paths are local; the filing worker is the network path. | TRUE |
-| Queue starts filing; editing/checking/printing alone sends nothing; Buwiz checks permission and the app seals the return for the filing service | `crates/bir-core/src/background_cron.rs` and `crates/bir-submit/src/client.rs`. | TRUE |
+| Queue starts filing; editing/checking/printing alone sends nothing; Buwiz checks permission and the app seals the return for the filing service, which returns a signed receipt | `crates/bir-core/src/background_cron.rs`, `crates/bir-submit/src/client.rs`, and `verify_receipt` in `crates/bir-submit/src/trust.rs`. | TRUE |
 | Receipt tracking can read a user-chosen mailbox from the device with an app password | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | A device PIN protects the locked app | `nsh/screens/auth/LockPage.tsx` and the PIN code in `crates/bir-core`. | TRUE |
 | Covers 44 BIR forms in this release | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package, and the app registry adds BIR Form 2307 as an additional print-only form for 44 total; merged `cf86c8c07` says every one of the 44 frozen BIR forms prints. | TRUE |
@@ -22,11 +24,12 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 
 | Claim | Evidence | Verdict |
 |---|---|---|
-| Account tax profiles can appear on other devices after sign-in | Merged #1170 (`19eeef711`) reads the account's tax profiles after sign-in/app start/refresh and creates missing local branch profiles while keeping locally typed fields. | TRUE for account-row sync; the complete registration-details write-back is A8 protocol behavior and is deliberately not claimed |
-| TIN verification in the app is optional and uses photos or PDF papers | Merged #1165 (`55ab75df7`) adds the optional verification section, uploads and retry behavior. | TRUE |
-| Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
-| Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints, including 2307; Android presents the sheet through `nsh/src/print_android.rs`. | TRUE |
-| The What's New text makes no Buwiz confirmation-address or copy claim | The account-feed UI ships in 1.0.2 (merged A6 #1252) and the copy UI ships with A7 (#1266, merging next), but production `TIN_MAIL` rollout is server-controlled outside this repository: nothing of them shows until the account service turns them on, so the What's New text leaves them out. | TRUE for omission at the audit base |
+| Printing and print preview are produced natively, with no embedded web view | `nsh/nsh.json` excludes `webview`; `crates/bir-sheet` draws every sheet and its PDF; `nsh/src/print_android.rs` shows it. | TRUE |
+| Printing opens Android's print preview and print manager with the final PDF for all 44 forms, BIR Form 2307 among them; Save as PDF is a choice there | `sheets/` holds 44 forms; `nsh/src/print_android.rs` hands the finished PDF to Android's print manager, whose own list has Save as PDF. The emulator recipe is `agent-recipes/e2e/android-native-print-suite.json`. | TRUE for the repository; re-check on the release artifact |
+| Added rows and long texts print whole inside the form, and a full page goes on to a lettered page | `crates/bir-sheet/src/grow.rs` with `grow_tests.rs`; for long texts #1335, with `long_text_tests.rs` and `ops/whole_text_tests.rs`. | TRUE with #1335 |
+| Peso boxes show amounts the way the form files them | `nsh/screens/form/controls/model.ts` and `nsh/ui/mask.ts`, with `amountShape.test.ts` for all 44 forms. | TRUE |
+
+The What's New text names no account feature: no sync, verification, sharing, Buwiz confirmation address or copy.
 
 ## Forbidden/brand wording
 
@@ -41,6 +44,8 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 |---|---|---|
 | “Prepare, file and print your BIR returns.” / “Continue with email” / “Enter your email” / “Check your email” | `nsh/screens/auth/signInCards.tsx` | TRUE |
 | “Just me or my business” | `nsh/screens/auth/Setup.tsx` | TRUE |
+| Print preview opens Android's own print screen, with Save as PDF among its choices | `nsh/src/print_android.rs`; `fp-print` in `nsh/screens/form/FormPage.tsx` | TRUE |
+| The privacy policy opens from Settings, General, Privacy policy | `nsh/screens/settings/General.tsx` | TRUE |
 | “Set a PIN for this device” and “Done” | `nsh/screens/auth/SetPinPage.tsx` | TRUE |
 | “Unlock Buwiz Forms” | `nsh/screens/auth/LockPage.tsx` | TRUE |
 | “Verify this TIN”, “Use my phone”, “Choose files” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
@@ -59,4 +64,4 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 
 ## Remaining owner-only steps
 
-Enter the app name, listing, reviewer notes, Data safety answers and content-rating answers in Play Console against the exact 1.0.2 bundle, then publish them. This audit enters nothing and submits nothing.
+Enter the app name, listing, reviewer notes, Data safety answers and content-rating answers in Play Console against the exact 1.0.3 bundle, then publish them. This audit enters nothing and submits nothing.
