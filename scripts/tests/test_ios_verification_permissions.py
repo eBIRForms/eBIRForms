@@ -2,6 +2,7 @@
 
 import json
 import plistlib
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -38,6 +39,23 @@ class IosVerificationPermissionTests(unittest.TestCase):
                 # AppFunctionality purpose explicitly covers preventing fraud and implementing security measures.
                 self.assertEqual(entry["NSPrivacyCollectedDataTypePurposes"],
                                  ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+
+    def test_the_app_privacy_sheet_names_the_manifests_types_and_their_lines(self):
+        """docs/stores/apple/privacy-answers.md has one row for each collected type, and each row cites its lines."""
+        manifest = ROOT / "assets/ios/PrivacyInfo.xcprivacy"
+        with manifest.open("rb") as file:
+            collected = [entry["NSPrivacyCollectedDataType"] for entry in plistlib.load(file)["NSPrivacyCollectedDataTypes"]]
+        lines = [line.strip() for line in manifest.read_text(encoding="utf-8").splitlines()]
+        sheet = (ROOT / "docs/stores/apple/privacy-answers.md").read_text(encoding="utf-8")
+        table = sheet.split("## Data types", 1)[1].split("\n## ", 1)[0]
+        rows = re.findall(r"^\| ([^|]+?)(?: — [^|]*)? \| App Functionality \| Yes \| No \| "
+                          r"`assets/ios/PrivacyInfo\.xcprivacy:(\d+)-(\d+)` \|$", table, re.MULTILINE)
+        named = ["NSPrivacyCollectedDataType" + name.replace(" ", "") for name, _, _ in rows]
+        self.assertEqual(sorted(named), sorted(collected))
+        for name, (_, first, last) in zip(named, rows):
+            with self.subTest(collected=name):
+                block = lines[int(first) - 1:int(last)]
+                self.assertEqual((block[0], block[2], block[-1]), ("<dict>", f"<string>{name}</string>", "</dict>"))
 
     def test_a_changed_or_macos_camera_sentence_fails(self):
         config = json.loads((ROOT / "nsh/nsh.json").read_text(encoding="utf-8"))
