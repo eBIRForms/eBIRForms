@@ -356,6 +356,8 @@ export interface MailWaiting {
     /** With the branch, as 000-123-453-00000. */
     tin: string;
     form: string;
+    /** The form's title in the app's form library. */
+    form_name: string | null;
     period: MailPeriod | null;
     amended: boolean;
     /** Unix seconds; null when the return does not say it. */
