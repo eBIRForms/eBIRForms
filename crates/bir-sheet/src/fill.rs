@@ -2436,9 +2436,9 @@ impl<'a> FillPass<'a> {
                     .filter_map(|work| work.rect_box)
                     .collect();
                 strip_rect_separators(&mut page.rules, &mut page.captions, &boxes);
-                let branches = self.printed_branch_boxes(paper_index, page_index);
+                let taken = self.closing_boxes_taken(paper_index, page_index);
                 page.captions
-                    .retain(|caption| !printed_zeros_in(caption, &branches));
+                    .retain(|caption| !printed_digits_in(caption, &taken));
             }
         }
         filled.validate()?;
@@ -2754,7 +2754,8 @@ impl<'a> FillPass<'a> {
             return;
         };
         let cell = work.cell.clone();
-        let ordered: Vec<CombSlotData> = cell
+        let (paper, page) = (work.paper, work.page);
+        let mut ordered: Vec<CombSlotData> = cell
             .comb_slots
             .iter()
             .filter(|slot| slot.input.is_some())
@@ -2762,6 +2763,14 @@ impl<'a> FillPass<'a> {
             .collect();
         if ordered.is_empty() {
             return;
+        }
+        // A number takes the closing boxes too where BIR prints digits in
+        // them (1702-Q's rates). A TIN's hold its branch, printed below.
+        if !is_identifier_cell(key, caption) {
+            let closing = closing_boxes(&cell);
+            if self.printed_digits_in_any(paper, page, closing) {
+                ordered.extend_from_slice(closing);
+            }
         }
         let print_repadded;
         let print = {
@@ -2893,8 +2902,18 @@ impl<'a> FillPass<'a> {
                 .copied()
                 .map(|c| c.to_string())
                 .unwrap_or_default();
-            self.add_slot_char(cell_id, slot, &ch);
+            self.add_slot_char_even_without_input(cell_id, slot, &ch, None);
         }
+    }
+
+    /// Whether BIR prints digits of its own in one of `boxes`.
+    fn printed_digits_in_any(&self, paper: usize, page: usize, boxes: &[CombSlotData]) -> bool {
+        let boxes: Vec<_> = boxes.iter().map(box_of).collect();
+        !boxes.is_empty()
+            && self.data.papers[paper].pages[page]
+                .captions
+                .iter()
+                .any(|caption| printed_digits_in(caption, &boxes))
     }
 
     fn add_slot_char(&mut self, cell_id: &str, slot: &CombSlotData, text: &str) {
@@ -4243,21 +4262,22 @@ impl<'a> FillPass<'a> {
         }
     }
 
-    /// The boxes in which a branch prints where the sheet has no input of
-    /// its own, so that BIR's printed zeros there give way to it.
-    fn printed_branch_boxes(&self, paper: usize, page: usize) -> Vec<(f64, f64, f64, f64)> {
+    /// The closing boxes a value prints in, one of them or the whole cell, so
+    /// that the digits BIR prints there give way to it: a branch, a rate.
+    fn closing_boxes_taken(&self, paper: usize, page: usize) -> Vec<(f64, f64, f64, f64)> {
         self.cells
             .values()
             .filter(|work| (work.paper, work.page) == (paper, page))
-            .flat_map(|work| {
-                work.runs.iter().filter_map(|run| {
-                    let slot =
-                        work.cell.comb_slots.iter().find(|slot| {
-                            slot.input.is_none() && run.slot_index == Some(slot.index)
-                        })?;
-                    (!run.text.text.trim().is_empty()).then_some((slot.x, slot.y, slot.w, slot.h))
+            .map(|work| (work, closing_boxes(&work.cell)))
+            .filter(|(work, closing)| {
+                work.runs.iter().any(|run| {
+                    !run.text.text.trim().is_empty()
+                        && run
+                            .slot_index
+                            .is_none_or(|index| closing.iter().any(|slot| slot.index == index))
                 })
             })
+            .flat_map(|(_, closing)| closing.iter().map(box_of))
             .collect()
     }
 
@@ -5666,15 +5686,29 @@ fn branch_five(raw: &str) -> Option<String> {
     (!digits.is_empty()).then(|| format!("{:0>5}", &digits[last..]))
 }
 
-/// Whether `caption` is a zero, or a row of them, that starts in `boxes`.
-fn printed_zeros_in(caption: &TextData, boxes: &[(f64, f64, f64, f64)]) -> bool {
+/// The boxes of a comb after the last one the sheet opens for a value: BIR
+/// prints digits of its own in some of them (a TIN's branch, 1702-Q's rates).
+fn closing_boxes(cell: &CellData) -> &[CombSlotData] {
+    let open = cell
+        .comb_slots
+        .iter()
+        .rposition(|slot| slot.input.is_some());
+    &cell.comb_slots[open.map_or(0, |last| last + 1)..]
+}
+
+fn box_of(slot: &CombSlotData) -> (f64, f64, f64, f64) {
+    (slot.x, slot.y, slot.w, slot.h)
+}
+
+/// Whether `caption` is a digit, or a row of them, that starts in `boxes`.
+fn printed_digits_in(caption: &TextData, boxes: &[(f64, f64, f64, f64)]) -> bool {
     let text = caption.text.trim();
     let (left, baseline) = (
         caption.x + caption.transform[4],
         caption.anchor_y + caption.transform[5],
     );
     !text.is_empty()
-        && text.chars().all(|c| c == '0' || c == ' ')
+        && text.chars().all(|c| c.is_ascii_digit() || c == ' ')
         && boxes.iter().any(|(x, y, w, h)| {
             (x - 1.0..x + w).contains(&left) && (*y..=y + h).contains(&baseline)
         })

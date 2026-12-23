@@ -1345,10 +1345,11 @@ fn with_native_departures(
     expected
 }
 
-/// The oracle leaves a head-office branch to the zeros BIR prints in boxes
-/// without an input; native prints the filed branch there, `00000` included,
-/// so those combs hold what the return files.
-fn with_filed_branches(
+/// The oracle leaves the digits BIR prints in a comb's closing boxes, which
+/// have no input: a head-office branch's zeros, 1702-Q's rates. Native prints
+/// the value there, a branch of `00000` included, so those combs hold what
+/// the return files and nothing else.
+fn with_values_in_closing_boxes(
     data: &bir_sheet::SheetData,
     fields: &BTreeMap<String, String>,
     mut expected: BTreeMap<String, GoldenCell>,
@@ -1366,7 +1367,7 @@ fn with_filed_branches(
             .filter(|slot| slot.input.is_none())
             .count();
         let filed = match (cell.comb_slots.len(), bare) {
-            (14, 5) => fields.get(&cell.writer_key),
+            (14, 5) | (2, 1) | (12, 3) => fields.get(&cell.writer_key),
             // `branch_tests` pins which branch key these five boxes hold.
             (5, 5) => fields.iter().find_map(|(key, value)| {
                 let key = key.to_ascii_lowercase();
@@ -1644,7 +1645,8 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &actual,
             &mut matched_row_siblings,
         );
-        let expected_cells = with_filed_branches(&data, &sample.fields, expected_cells, &actual);
+        let expected_cells =
+            with_values_in_closing_boxes(&data, &sample.fields, expected_cells, &actual);
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
