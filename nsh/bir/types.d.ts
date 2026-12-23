@@ -956,6 +956,8 @@ export interface ScreenFormOpened {
     pools: Record<string, string>;
     /** The lettered pages this Draft's added rows print on ("Page 2-A"), and the box where the filer counts attachments; null when there are none. For the line under that box only. */
     extra_pages?: ScreenFormExtraPages | null;
+    /** Rows the return holds past a table's last row on the page: the table's first box -> what the page says under it. Empty when every row shows. */
+    held_rows?: Record<string, string>;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -1079,6 +1081,8 @@ export interface ScreenFormValidated {
     blank?: string[] | null;
     /** The lettered pages the added rows print on (see `ScreenFormOpened.extra_pages`). */
     extra_pages?: ScreenFormExtraPages | null;
+    /** Rows held past what a table shows (see `ScreenFormOpened.held_rows`). */
+    held_rows?: Record<string, string>;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
 }

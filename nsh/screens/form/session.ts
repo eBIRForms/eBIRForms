@@ -213,6 +213,8 @@ export interface RowInfo {
   boxNotes?: { key: string; sentence: string }[];
   /** The line under the attachment count box about the return's lettered pages, while the box takes typing; null for none. */
   extraPages: { key: string; sentence: string } | null;
+  /** What a table says of the rows the return holds past its last one; "" when every row shows. */
+  heldRows: string;
   /** G1: every drawn box of the row is one another answer keeps shut — the whole row (number and title too) is not drawn. */
   hidden: boolean;
   /** G1: the row's drawn box keys that are gated away; the rest draw (a schedule's cells are never listed: its grid stays). */
@@ -387,6 +389,8 @@ interface St {
   poolTexts: Record<string, string>;
   /** The lettered pages the added rows print on (the host's `extra_pages`), or null: only the line under the count box reads it. */
   extraPages: ScreenFormExtraPages | null;
+  /** The host's `held_rows`: a table's first box -> its line about the rows the page does not show. */
+  heldRows: Record<string, string>;
   typed: Set<string>;
   typedEdits: Record<string, string>;
   periodParts: Map<string, ScreenFormPeriodPart>;
@@ -524,7 +528,7 @@ function freshState(target: FormTarget): St {
     target, back: null, loading: true, error: "", draft: null, status: "Draft", editable: true, neverFiled: false, storedPeriod: null,
     values: {}, options: {}, locks: {}, lockNotes: {}, notesAlways: new Set(), profile: new Set(), profileEdit: new Set(),
     editing: new Set(), opened: new Set(), focusKey: null, profileOpen: new Set(), sample: target.mode === "sample",
-    blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {}, extraPages: null,
+    blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {}, extraPages: null, heldRows: {},
     typed: new Set(), typedEdits: {}, periodParts: new Map(), periodSet: false, periodValues: {}, periodHeld: null, periodIncomplete: false, periodAsked: null,
     periodAnswered: null, periodComplete: false, periodSeq: 0, periodToken: 0, periodInFlight: null, opens: null,
     existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, receiptQuestion: null, confirmedAt: null, amends: null, filedOriginal: null,
@@ -1434,6 +1438,7 @@ export class FormSession {
     s.penalties = r.penalties || [];
     s.poolTexts = r.pools || {};
     s.extraPages = r.extra_pages ?? null;
+    s.heldRows = r.held_rows || {};
     s.profileUpdates = r.profile_updates || [];
     s.profileDiffers = r.profile_differs || [];
     s.profilePrerequisites = r.profile_prerequisites || [];
@@ -2926,6 +2931,7 @@ export class FormSession {
         if (Array.isArray(r.penalties)) st.penalties = r.penalties;
         if (r.pools) st.poolTexts = r.pools;
         st.extraPages = r.extra_pages ?? null;
+        st.heldRows = r.held_rows || {};
         st.factErrors = Array.isArray(r.fact_errors) ? r.fact_errors : [];
         this.syncComputed();
         this.setErrors(r.errors);
@@ -5621,6 +5627,7 @@ export class FormSession {
       boxMessages: shownKeys.map((k) => ({ key: k, sentence: s.boxMessages[k] })),
       boxNotes: keys.filter((k) => this.rowPrints(k) && this.shownBoxNote(k)).map((k) => ({ key: k, sentence: s.boxNotes[k] })),
       extraPages: this.extraPagesAt(keys),
+      heldRows: it.rows ? keys.map((k) => s.heldRows[k]).find(Boolean) || "" : "",
       hidden: this.rowHidden(id, it, todoHere, Boolean(shown[id])),
       hiddenBoxes,
       notes: this.lockNotesFor(it),

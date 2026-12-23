@@ -149,6 +149,14 @@ fn html_cell(slug: &str, writer_key: &str) -> String {
     panic!("{slug}: {writer_key} is joined")
 }
 
+fn validate(code: &str, draft: &Value) -> Value {
+    call_async(
+        "screen_form_validate",
+        vec![code.into(), json(draft.clone())],
+    )
+    .unwrap()
+}
+
 /// The page's radio-group answer, the way form_page.js sends it: the
 /// picked box true, the others false.
 fn pick(keys: &[&str], picked: &str) -> Value {
@@ -881,6 +889,64 @@ fn form_2000_schedules_take_rows_past_the_printed_three() {
     assert!(rows[4]["tax_due"].as_f64().unwrap() > 0.0);
     assert!((amount(values, "frm2000:sched1:txtTotalDue1") - due).abs() < 0.005);
     assert!((amount(values, "frm2000:sched2:txtTotalPayment1") - 52.5).abs() < 0.005);
+}
+
+/// A stored 2000 with more rows than a schedule's table has says so under
+/// that table, on open and on every check, and the total counts them. A row
+/// deleted above brings the next one onto the page.
+#[test]
+fn form_2000_says_how_many_rows_it_holds_past_the_page() {
+    setup();
+    let paid = "frm2000:sched2:txtPaymentDate0";
+    let atc = "drpATCCode0";
+    let opened = open("2000", 11);
+    assert_eq!(opened["held_rows"], json!({}));
+    let mut draft =
+        fill("2000", &opened["draft"], pick(&MODE, "frm2000:optMode_2"))["draft"].clone();
+    let hold = |draft: &mut Value, first: usize, second: usize| {
+        draft["schedule1"] = (0..first)
+            .map(|_| json!({"atc_code": "DS102", "description": "", "tax_base": 1000.0, "tax_due": 0.0}))
+            .collect();
+        draft["schedule2"] = (0..second)
+            .map(|n| json!({"date": "11/02/2020", "receipt_number": format!("OR{n}"), "amount": 10.0}))
+            .collect();
+    };
+    hold(&mut draft, 14, 14);
+    assert_eq!(validate("2000", &draft)["held_rows"], json!({}));
+
+    hold(&mut draft, 15, 17);
+    let draft = fill(
+        "2000",
+        &draft,
+        json!({ "frm2000:sched2:txtReceipt0": "OR" }),
+    )["draft"]
+        .clone();
+    let one = "This return holds 1 more row than the page shows. It counts in the total.";
+    let three = "This return holds 3 more rows than the page shows. They count in the total.";
+    assert_eq!(
+        validate("2000", &draft)["held_rows"],
+        json!({ atc: one, paid: three })
+    );
+    save("2000", &draft);
+    let reopened = open("2000", 11);
+    assert_eq!(reopened["held_rows"], json!({ atc: one, paid: three }));
+    let total = amount(&reopened["values"], "frm2000:sched2:txtTotalPayment1");
+    assert!((total - 170.0).abs() < 0.005, "{total}");
+
+    let deleted = remove_row(
+        "2000",
+        &reopened["draft"],
+        &[
+            paid,
+            "frm2000:sched2:txtReceipt0",
+            "frm2000:sched2:txtAmountPaid0",
+        ],
+    );
+    assert_eq!(deleted["values"]["frm2000:sched2:txtReceipt13"], "OR14");
+    assert_eq!(
+        validate("2000", &deleted["draft"])["held_rows"][paid],
+        "This return holds 2 more rows than the page shows. They count in the total."
+    );
 }
 
 /// Lesson 8: an answer that removes what the filer typed asks first

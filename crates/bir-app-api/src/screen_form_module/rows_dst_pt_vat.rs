@@ -550,6 +550,53 @@ pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
     out
 }
 
+/// 2000's schedules: the draft's list, a box each row has on the page, and
+/// the table's first box.
+const DST_TABLES: [(&str, &str, &str); 4] = [
+    ("schedule1", "drpATCCode", "drpATCCode0"),
+    (
+        "schedule2",
+        "frm2000:sched2:txtPaymentDate",
+        "frm2000:sched2:txtPaymentDate0",
+    ),
+    (
+        "schedule3",
+        "frm2000:sched3:txtPaymentDate",
+        "frm2000:sched3:txtPaymentDate0",
+    ),
+    (
+        "schedule4",
+        "frm2000:sched4:txtRCOCode",
+        "frm2000:sched4:txtRCOCode0",
+    ),
+];
+
+/// What a 2000 schedule says when the return holds more rows than its table
+/// has on the page, by the table's first box: how many, and that they count.
+/// The table's own rows are the schema's.
+pub(super) fn held_rows(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    if kind.form_code() != "2000" {
+        return out;
+    }
+    let shown = super::schema_keys("2000");
+    for (list, row_box, first) in DST_TABLES {
+        let limit = (0..)
+            .take_while(|row| shown.contains(&format!("{row_box}{row}")))
+            .count();
+        let says = match typed_rows_from(draft, list, limit) {
+            0 => continue,
+            1 => "This return holds 1 more row than the page shows. It counts in the total."
+                .to_string(),
+            more => format!(
+                "This return holds {more} more rows than the page shows. They count in the total."
+            ),
+        };
+        out.insert(first.into(), json!(says));
+    }
+    out
+}
+
 fn amount_of(row: &Value, field: &str) -> f64 {
     row[field].as_f64().unwrap_or(0.0)
 }
@@ -563,8 +610,14 @@ fn rows<'a>(draft: &'a Value, list: &str) -> Vec<&'a Value> {
 
 /// Rows of a 2000 payment or remittance schedule the filer typed into.
 fn typed_rows(draft: &Value, list: &str) -> usize {
+    typed_rows_from(draft, list, 0)
+}
+
+/// [`typed_rows`] of the list's rows from index `from` on.
+fn typed_rows_from(draft: &Value, list: &str, from: usize) -> usize {
     rows(draft, list)
         .into_iter()
+        .skip(from)
         .filter(|row| {
             row.as_object().is_some_and(|fields| {
                 fields.values().any(|value| match value {

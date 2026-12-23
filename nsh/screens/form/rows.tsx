@@ -900,6 +900,12 @@ export function ItemRow(props: RowProps) {
           </View>
         </If>
         <Controls s={s} id={id} it={it} narrow={props.narrow} info={info} describedBy={describedBy} errorDescription={errorDescription} pulseOpacity={highlightOpacity} pulsedGroup={pulsedGroup} />
+        <If when={Boolean(info().heldRows)}>
+          <View testID={`fp-held-rows-${it.keys?.[0]?.[0] ?? id}`} class="mt-1.5 flex-row items-start gap-1.5">
+            <Icon name="info" size={14} tone="fg3" />
+            <Text variant="meta" tone="fg3" class="min-w-0 flex-1">{info().heldRows}</Text>
+          </View>
+        </If>
         <If when={info().extraPages}>
           {(pages) => (
             <View testID={`fp-extra-pages-${pages().key}`} class="mt-1.5 flex-row items-start gap-1.5">
