@@ -1907,12 +1907,20 @@ fn ms_part_reset(key: &str, value: &Value) -> Option<MsPartReset> {
     Some(party)
 }
 
-/// True for a 1701MS source/rate/deduction write whose official click resets
-/// Part II through Part VI (including Part V Item 6). Session batch writers
-/// put these choices before dependent amounts so the batch's final answers,
-/// not JSON object order, decide the result.
-pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
-    ms_part_reset(key, value).is_some()
+/// Where a batch writes a 1701MS box, so that its final answers decide the
+/// result and not the order its boxes come in. The official click on a
+/// source, rate or deduction option resets Part II through Part VI (Part V
+/// Item 6 included), so the chosen options come before the other boxes. An
+/// option sent as "false" writes another option's answer, so it comes before
+/// the chosen one.
+pub fn ms_part_reset_order(key: &str, value: &Value) -> usize {
+    if ms_part_reset(key, value).is_some() {
+        1
+    } else if ms_part_reset(key, &Value::Bool(true)).is_some() {
+        0
+    } else {
+        2
+    }
 }
 
 /// Where a batch writes a box that others of the batch set too, so its own
@@ -1946,6 +1954,16 @@ fn write_bound_box(
     key: &str,
     value: &Value,
 ) -> Result<(), String> {
+    // A code that names one entry of 2000's ATC list picks that entry.
+    if let Some(row) = draft_locks::dst_pt_vat::dst_atc_row(kind, key)
+        && let Some(option) =
+            crate::forms::form_2000::form_2000_only_entry(value_text(value).trim())
+    {
+        let mut typed = parse::<crate::forms::form_2000::Form2000Draft>(kind, draft)?;
+        typed.place_atc(row, option);
+        *draft = to_json(&typed)?;
+        return Ok(());
+    }
     let employer_row = (kind.form_code() == "1701")
         .then(|| {
             if key.contains("chkPg2IShed1a_1") {

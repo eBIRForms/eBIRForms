@@ -5973,6 +5973,13 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     with_row_removed(screen_form_fill(&fill_arguments), true)
 }
 
+/// The value the open page takes for box `key` as `draft` stands, where its
+/// list has values of its own (`catalogs::listed_choice`).
+#[cfg(feature = "agent")]
+pub(crate) fn listed_choice(kind: AgentFormKind, key: &str, draft: &Value) -> Option<String> {
+    catalogs::listed_choice(kind, key, draft)
+}
+
 /// What the page's own fill makes of `edits` on `draft`.
 #[cfg(all(test, feature = "agent"))]
 pub(crate) fn filled_by_the_page(code: &str, draft: &Value, edits: Value) -> Value {
