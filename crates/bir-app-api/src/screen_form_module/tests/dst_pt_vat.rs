@@ -2916,3 +2916,163 @@ fn form_2000_a_ds106_term_of_less_than_a_year_takes_its_days() {
     );
     assert_eq!(amount(&whole["values"], due), 1849.32);
 }
+
+/// 2550M Schedule 5, the whole way: with exempt sales in Item 15 both of its
+/// input tax amounts are typed. The form takes the exempt sales' share of
+/// the amount that is not directly attributable, adds the direct one
+/// (rules/forms/2550m-v2007/calculations.json 2550m-s5-allocation), and
+/// carries the sum to Item 20C, which raises the VAT due by as much. The
+/// amounts are those BIR's own package was given in its recorded run, so its
+/// file is the measure, line by line.
+#[test]
+fn form_2550m_schedule_5_is_typed_and_counts_in_item_20c() {
+    setup();
+    let recorded =
+        include_str!("../../../../bir-core/tests/sample-payloads/2550M-062022.official.xml");
+    let [direct, shared] = ["txtinputtaxSched5", "txtAmountInputnotDirectSched5"];
+    let take = |draft: &Value, edits: Value| -> Value {
+        let filled = fill("2550M", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        filled
+    };
+    let opened = open("2550M", 6);
+    let sold = take(
+        &opened["draft"],
+        json!({
+            "frm2550m:txtTax13A": "250000.01",
+            "frm2550m:txtTax14": "40000",
+            "frm2550m:txtTax15": "12345.67",
+            "frm2550m:txtTax18E": "20000",
+        }),
+    );
+    // Schedule 5 left empty: BIR's page takes the return as it is
+    // (validations.json 2550m-s5-002), with nothing in Item 20C.
+    assert_eq!(validate("2550M", &sold["draft"])["errors"], json!([]));
+    assert_eq!(sold["values"]["frm2550m:txtTax20C"], "0.00");
+    // Output tax 30,000.00 less the purchases' 2,400.00.
+    assert_eq!(sold["values"]["frm2550m:txtTax22"], "27,600.00");
+
+    let typed = take(&sold["draft"], json!({ direct: "100", shared: "300" }));
+    assert_eq!(validate("2550M", &typed["draft"])["errors"], json!([]));
+    // 12,345.67 / 302,345.68 * 300.00 = 12.25, and 100.00 with it.
+    for (key, amount) in [
+        ("frm2550m:txtTax15", "12,345.67"),
+        ("frm2550m:txtTax16A", "302,345.68"),
+        (direct, "100.00"),
+        ("txtTotSaleSched5", "12,345.67"),
+        (shared, "300.00"),
+        ("txtSumTotalSaleSched5", "302,345.68"),
+        ("txtProductnotDirectSched5", "12.25"),
+        ("txtTotal20CSched5", "112.25"),
+        ("frm2550m:txtTax20C", "112.25"),
+    ] {
+        assert_eq!(typed["values"][key], amount, "{key}");
+        assert!(
+            recorded.contains(&format!("<div>{key}={amount}{key}=</div>")),
+            "{key} in BIR's file"
+        );
+    }
+    // Item 21 is 2,400.00 less 112.25, so the VAT due is higher by 112.25.
+    assert_eq!(typed["values"]["frm2550m:txtTax21"], "2,287.75");
+    for key in ["frm2550m:txtTax22", "frm2550m:txtTax26"] {
+        assert_eq!(typed["values"][key], "27,712.25", "{key}");
+    }
+
+    // Saved, opened again and filed, the return still carries them.
+    let saved = save("2550M", &typed["draft"]);
+    let reopened = open("2550M", 6);
+    assert_eq!(reopened["draft"], saved["draft"], "reopens as stored");
+    let stored: bir_core::forms::form_2550m::Form2550MDraft =
+        serde_json::from_value(reopened["draft"].clone()).unwrap();
+    let payload = bir_core::official_xml::write(
+        bir_core::official_xml::layout(bir_core::forms::form_2550m::FORM_2550M_FORM_ID).unwrap(),
+        &stored.to_bir_field_map(),
+    )
+    .unwrap();
+    let filed = |payload: &str| -> Vec<String> {
+        payload
+            .split("<div>")
+            .filter(|line| line.contains("Sched5") || line.contains("txtTax20C"))
+            .map(|line| line.split("</div>").next().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(filed(&payload).len(), 7);
+    assert_eq!(filed(&payload), filed(recorded));
+    assert!(payload.contains("frm2550m:txtTax22=27,712.25frm2550m:txtTax22="));
+}
+
+/// 2550M Schedule 5 opens with Item 15, as BIR's page opens it
+/// (rules/forms/2550m-v2007/validations.json 2550m-s5-001): an amount typed
+/// before is refused with the page's message, and Item 15 may come in the
+/// same step in any order.
+#[test]
+fn form_2550m_schedule_5_opens_with_exempt_sales() {
+    setup();
+    let [direct, shared] = ["txtinputtaxSched5", "txtAmountInputnotDirectSched5"];
+    let needs = "Please enter a valid value on Item 15 to be able to load the Schedule 5.";
+    let opened = open("2550M", 6);
+    let early = fill(
+        "2550M",
+        &opened["draft"],
+        json!({ direct: "100", shared: "300" }),
+    );
+    assert_eq!(early["rejected"], json!({ direct: needs, shared: needs }));
+    assert_eq!(early["draft"], opened["draft"]);
+    let together = fill(
+        "2550M",
+        &opened["draft"],
+        json!({ direct: "100", shared: "300", "frm2550m:txtTax15": "5000" }),
+    );
+    assert_eq!(together["rejected"], json!({}));
+    assert_eq!(together["values"][direct], "100.00");
+    assert_eq!(together["values"][shared], "300.00");
+}
+
+/// 2550M: Item 15 cleared after Schedule 5 was typed. The two amounts stay,
+/// Check asks for Item 15 at its own box, and either way out works: Item 15
+/// typed again, or the two amounts emptied, one by one.
+#[test]
+fn form_2550m_item_15_cleared_after_schedule_5_has_two_ways_out() {
+    setup();
+    let [direct, shared] = ["txtinputtaxSched5", "txtAmountInputnotDirectSched5"];
+    let [sales, carried] = ["frm2550m:txtTax15", "frm2550m:txtTax20C"];
+    let needs = "Please enter a valid value on Item 15 to be able to load the Schedule 5.";
+    // The draft after the edits, with Item 20C and what Check asks.
+    let after = |draft: &Value, edits: Value| -> (Value, Value, Value) {
+        let filled = fill("2550M", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        let asked = validate("2550M", &filled["draft"])["errors"].clone();
+        (
+            filled["draft"].clone(),
+            filled["values"][carried].clone(),
+            asked,
+        )
+    };
+    let opened = open("2550M", 6);
+    let (typed, total, asked) = after(
+        &opened["draft"],
+        json!({ sales: "5000", direct: "100", shared: "300" }),
+    );
+    // Item 15 is all the sales there are, so its share is the whole 300.00.
+    assert_eq!((&total, &asked), (&json!("400.00"), &json!([])));
+
+    // The page sends an emptied amount as 0.
+    for cleared in ["0", "0.00"] {
+        let (without, _, asked) = after(&typed, json!({ sales: cleared }));
+        assert_eq!(without["schedule_5"], typed["schedule_5"], "{cleared:?}");
+        let asked = asked.as_array().unwrap();
+        assert_eq!(asked.len(), 1, "{cleared:?}: {asked:?}");
+        assert_eq!(asked[0]["message"], needs);
+        assert_eq!(asked[0]["keys"][0], sales, "the message is at Item 15");
+
+        let (again, total, asked) = after(&without, json!({ sales: "5000" }));
+        assert_eq!(again, typed, "typed again, nothing is lost");
+        assert_eq!((&total, &asked), (&json!("400.00"), &json!([])));
+
+        let (one, _, asked) = after(&without, json!({ direct: "" }));
+        assert_eq!(asked[0]["message"], needs, "one amount is still there");
+        let (none, total, asked) = after(&one, json!({ shared: "" }));
+        assert_eq!(none["schedule_5"], opened["draft"]["schedule_5"]);
+        assert_eq!((&total, &asked), (&json!("0.00"), &json!([])));
+    }
+}

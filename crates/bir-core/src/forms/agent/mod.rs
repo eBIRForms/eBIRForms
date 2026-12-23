@@ -2169,6 +2169,16 @@ fn write_bound_box_here(
                     d.set_purchase(Purchase::Others, v);
                 });
             }
+            "txtinputtaxSched5" => {
+                return write_2550m_schedule_5(kind, draft, key, &text, |s, v| {
+                    s.direct_input_tax = v;
+                });
+            }
+            "txtAmountInputnotDirectSched5" => {
+                return write_2550m_schedule_5(kind, draft, key, &text, |s, v| {
+                    s.not_direct_input_tax = v;
+                });
+            }
             _ => {}
         }
     }
@@ -2364,6 +2374,23 @@ fn write_2550m_base_amount(
     set(&mut typed, amount);
     *draft = to_json(&typed)?;
     Ok(())
+}
+
+/// One of 2550M's two typed Schedule 5 amounts, through the typed draft: the
+/// path writer cannot create the schedule's record, which a return has only
+/// once one of them is typed.
+fn write_2550m_schedule_5(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    key: &str,
+    text: &str,
+    set: impl FnOnce(&mut crate::forms::form_2550m::Form2550MAllocation, f64),
+) -> Result<(), String> {
+    let mut written = Ok(());
+    write_2550m_base_amount(kind, draft, key, text, |typed, amount| {
+        written = typed.set_schedule_5(amount, set);
+    })?;
+    written
 }
 
 /// The page's batch for one 0605 split date: `[month, day, year]` as the

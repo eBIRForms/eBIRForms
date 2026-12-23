@@ -96,6 +96,8 @@ const USER_CHOSEN: &[(&str, &str)] = &[
 /// 1701 filer's sales or most of Schedule 4.
 /// 2000's DS106 day count is in a popup the page opens with the ATC, so the
 /// corpus calls it hidden; the filer types it there once the answer is Yes.
+/// 2550M's corpus marks Schedule 5's direct input tax computed, an input of
+/// its own calculation there.
 const FILER_TYPED: &[(&str, &str)] = &[
     (
         "frm2000:numOfDays",
@@ -361,6 +363,14 @@ const FILER_TYPED: &[(&str, &str)] = &[
     (
         "frm2552:txtPg2P4I5Amount",
         "2552 Part IV Item 5 amount: disabled at load in rules/forms/2552-v2018/fixtures/runtime-control-inventory-v796.json (L1357) until Item 11 is Primary/Secondary Offering and row 5 is open; not in rules/forms/2552-v2018/calculations.json",
+    ),
+    (
+        "txtinputtaxSched5",
+        "2550M Schedule 5 Input Tax directly attributable: enabled at load in \
+         rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json \
+         (source lines 1519 and 1560); rules/forms/2550m-v2007/calculations.json \
+         2550m-s5-allocation adds it to the ratable portion (\"total = direct + \
+         allocated\"), and form_2550m.rs keeps it as schedule_5.direct_input_tax",
     ),
 ];
 

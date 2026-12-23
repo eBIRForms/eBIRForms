@@ -153,6 +153,10 @@ pub struct Form2550MSalesRow {
     pub output_tax: f64,
 }
 
+/// `showSched5`'s alert while Item 15 holds no exempt sales.
+const SCHEDULE_5_NEEDS_ITEM_15: &str =
+    "Please enter a valid value on Item 15 to be able to load the Schedule 5.";
+
 /// Schedule 4 / 5 inputs: input tax directly attributable, and the input tax
 /// not directly attributable that the page allocates by sales.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -641,6 +645,26 @@ impl Form2550MDraft {
         *base = amount;
         *input = tax;
         self.recompute();
+    }
+
+    /// One of Schedule 5's two typed amounts on blur. The page opens the
+    /// schedule only with exempt sales in Item 15 (`showSched5`), so an amount
+    /// before them is refused with its message. With both amounts back at zero
+    /// the schedule is as on a new return.
+    pub fn set_schedule_5(
+        &mut self,
+        amount: f64,
+        set: impl FnOnce(&mut Form2550MAllocation, f64),
+    ) -> Result<(), String> {
+        let amount = cents(amount);
+        if amount != 0.0 && self.exempt_sales <= 0.0 {
+            return Err(SCHEDULE_5_NEEDS_ITEM_15.to_string());
+        }
+        let mut typed = self.schedule_5.unwrap_or_default();
+        set(&mut typed, amount);
+        self.schedule_5 = (typed != Form2550MAllocation::default()).then_some(typed);
+        self.recompute();
+        Ok(())
     }
 
     /// A Schedule 2 amount on blur: `round` and `getInputTaxCompute` (12%).
@@ -1676,10 +1700,9 @@ impl Form2550MDraft {
             );
         }
         if self.schedule_5.is_some() && self.exempt_sales <= 0.0 {
-            err(
-                "schedule_5",
-                "Please enter a valid value on Item 15 to be able to load the Schedule 5.",
-            );
+            // Item 15's to answer, as in the page's own rule; emptying the
+            // schedule's two amounts answers it too.
+            err("exempt_sales", SCHEDULE_5_NEEDS_ITEM_15);
         }
 
         // `round` keeps 12 integer digits; `numbersonly` takes no minus sign.

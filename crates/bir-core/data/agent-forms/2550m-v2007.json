@@ -433,6 +433,7 @@
 "txtRecogLife3B9": {"path":"/schedule_3b/9/recognized_life","type":"whole"},
 "txtTaxableSaleSched4": {"path":"/sales_to_government","type":"amount"},
 "txtTotSaleSched5": {"path":"/exempt_sales","type":"amount"},
+"txtinputtaxSched5": {"path":"/schedule_5/direct_input_tax","type":"amount"},
 "txtlessStdTaxSched4": {"path":"/standard_input_tax_government","type":"amount"}
 },
 "boxes": [
@@ -561,7 +562,7 @@
 {"computed":true,"key":"txtTotalInputSaletoGovernmentSched4","kind":"text","label":"Schedule amount","required":"computed"},
 {"key":"txtlessStdTaxSched4","kind":"text","label":"Schedule amount","required":"optional"},
 {"computed":true,"key":"txtTotal20BSched4","kind":"text","label":"Schedule 4 closed to expense (to Item 20B)","required":"computed"},
-{"computed":true,"key":"txtinputtaxSched5","kind":"text","label":"Schedule amount","required":"computed"},
+{"key":"txtinputtaxSched5","kind":"text","label":"Schedule amount","required":"optional"},
 {"key":"txtTotSaleSched5","kind":"text","label":"Schedule amount","required":"optional"},
 {"key":"txtAmountInputnotDirectSched5","kind":"text","label":"Schedule amount","required":"optional"},
 {"computed":true,"key":"txtProductnotDirectSched5","kind":"text","label":"Schedule 5 Ratable portion of Input Tax not directly attributable","required":"computed"},

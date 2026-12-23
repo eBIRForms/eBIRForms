@@ -49719,7 +49719,8 @@
     },
     "txtinputtaxSched5": {
       "label": "Schedule 5 Input Tax directly attributable",
-      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched5 at \"Schedule 5 Input Tax directly attributable\"."
+      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched5 at \"Schedule 5 Input Tax directly attributable\". The filer types it: rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json records it enabled at load (source lines 1519 and 1560), rules/forms/2550m-v2007/calculations.json 2550m-s5-allocation adds it to the ratable portion, and crates/bir-core/data/agent-forms/2550m-v2007.json binds it (probe.rs FILER_TYPED).",
+      "computed": false
     },
     "txtmodalTotalSched6AppliedCurrent": {
       "label": "Schedule 6 Total Applied (to Item 23A)",
