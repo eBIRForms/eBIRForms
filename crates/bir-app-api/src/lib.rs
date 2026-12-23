@@ -24,6 +24,7 @@ pub mod host_lock;
 pub mod hotkey_combo;
 pub mod legacy_import_module;
 pub mod logging;
+pub mod mail_module;
 pub mod native_print;
 pub mod open_room;
 pub mod owner_lock_module;

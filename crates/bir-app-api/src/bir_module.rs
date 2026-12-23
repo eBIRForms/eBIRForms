@@ -6047,6 +6047,7 @@ pub fn module() -> HostModule {
         .function("pull_device_filings", |_| pull_device_filings())
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::account_confirmations_module::register(module);
+    let module = crate::mail_module::register(module);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
     let module = crate::cloud_pin_reset::register(module);
@@ -6062,8 +6063,9 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::account_confirmations_module::DECLARATIONS,
+            crate::mail_module::DECLARATIONS,
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
             crate::cloud_pin_reset::DECLARATIONS,
