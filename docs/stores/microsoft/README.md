@@ -21,4 +21,4 @@ Paste-ready and answer-sheet text for the Microsoft Store 1.0.3 listing and revi
 
 Owner-only inputs not in these files: Partner Center test-account provisioning with its fixed sign-in code and its reserved test TIN 111-111-114, prepared and tried on the final build as step 5 of `docs/stores/google/README.md` says, publisher/legal/contact fields, screenshots, pricing/availability, final privacy declarations that depend on server-side retention, the `.msix` to upload, and the actual Partner Center upload/release/signing.
 
-The audit base is `origin/main` `0ae09c840154048c678e1446f41a3c38cf501ec3`.
+The audit base is `origin/main` `e3c3f065bffbf5f09183e226afbff774450d65a4`.

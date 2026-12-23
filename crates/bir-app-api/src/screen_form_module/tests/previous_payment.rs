@@ -13,8 +13,25 @@ fn gate_key(spec: &Spec) -> String {
     )
 }
 
+/// The forms that ask before Amended No clears the box, and how the question
+/// names it.
+fn asks_first(code: &str) -> Option<&'static str> {
+    match code {
+        "2550M" => Some("item 23D"),
+        "1702EX" => Some("item 47"),
+        _ => None,
+    }
+}
+
+/// What an original return shows and files in the shut box: 1702-EX's page
+/// writes a bare 0 there, the others 0.00.
+fn shut_amount(code: &str) -> &'static str {
+    if code == "1702EX" { "0" } else { "0.00" }
+}
+
 fn gate_flow(spec: &Spec) {
     let code = spec.form_code;
+    let shut = shut_amount(code);
     let kind = kind_of(code).unwrap();
     let opened = open(code, 1);
     assert_eq!(
@@ -26,12 +43,12 @@ fn gate_flow(spec: &Spec) {
         "{code}: fresh opening note"
     );
     assert_eq!(
-        opened["values"][spec.key], "0.00",
+        opened["values"][spec.key], shut,
         "{code}: fresh opening value"
     );
     assert_eq!(
         agent::field_map(kind, &opened["draft"]).unwrap()[spec.key],
-        "0.00",
+        shut,
         "{code}: unamended field map carries the shut box as zero"
     );
 
@@ -86,23 +103,20 @@ fn gate_flow(spec: &Spec) {
         0.0,
         "{code}: closing the gate clears the model"
     );
-    assert_eq!(
-        no["values"][spec.key], "0.00",
-        "{code}: cleared value shown"
-    );
+    assert_eq!(no["values"][spec.key], shut, "{code}: cleared value shown");
     assert_eq!(
         no["relocks"][spec.key], spec.lock,
         "{code}: closing the gate shuts the box"
     );
-    if code == "2550M" {
+    if let Some(asked) = asks_first(code) {
         assert_eq!(
             no["relock_notes"][spec.key], spec.lock,
             "{code}: the removal question is the one clearing announcement"
         );
         assert!(
-            no["removes"]["message"].as_str().is_some_and(|message| {
-                message.contains("Changing Amended Return to No clears item 23D")
-            }),
+            no["removes"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains(asked)),
             "{code}: the removal question names the clearing: {:?}",
             no["removes"]
         );
@@ -114,7 +128,7 @@ fn gate_flow(spec: &Spec) {
     }
     assert_eq!(
         agent::field_map(kind, &no["draft"]).unwrap()[spec.key],
-        "0.00",
+        shut,
         "{code}: closing the gate leaves zero in the field map"
     );
 
@@ -183,7 +197,7 @@ fn amended_return_previous_payment_legacy_dormant_amounts_clear_on_open() {
             if official_load_keeps_it {
                 "42.00"
             } else {
-                "0.00"
+                shut_amount(code)
             },
             "{code}: dormant legacy amount sent"
         );
@@ -237,17 +251,17 @@ fn amended_return_previous_payment_yes_to_no_save_records_the_clearing() {
         let saved = save(code, &typed["draft"]);
         let id = stored_id(&saved);
         let no = fill(code, &saved["draft"], json!({spec.no_key: "true"}));
-        if code == "2550M" {
+        if let Some(asked) = asks_first(code) {
             assert_eq!(
                 no["relock_notes"][spec.key], spec.lock,
-                "2550M: the removal question is the one clearing announcement"
+                "{code}: the removal question is the one clearing announcement"
             );
             assert!(
                 no["removes"]["message"]
                     .as_str()
                     .unwrap_or("")
-                    .contains("item 23D"),
-                "2550M: removal prompt names item 23D: {no}"
+                    .contains(asked),
+                "{code}: removal prompt names {asked}: {no}"
             );
         } else {
             assert_eq!(no["relock_notes"][spec.key], spec.cleared);

@@ -30,6 +30,7 @@ import { addRecent, bumpRecent, loadRecent, moveRecent, recentEntry, recentOpenO
 import type { FormTarget } from "../screens/form/FormPage";
 import { bumpRoomGeneration, saveNowDetailed } from "../screens/form/session";
 import { formUi } from "../screens/form/formUi";
+import { bellLetters, boxesOf, letterWords, returnsByLetter, whoOf } from "../screens/mail/model";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
@@ -62,7 +63,7 @@ export interface Prefs {
   /** The form page's part navigator is compact. */
   compactFormNav: boolean;
 }
-/** One entry of the notifications panel: a submission or a BIR confirmation, newest first. */
+/** One entry of the notifications panel: a submission, a BIR confirmation or a new letter, newest first. */
 export interface Notification {
   id: string;
   title: string;
@@ -72,6 +73,8 @@ export interface Notification {
   /** A SQLite timestamp (UTC). */
   when: string;
   unread: boolean;
+  /** The letter it tells of: Mail opens it. */
+  letter?: string;
 }
 /** What openReturn takes: the return's identity, and how the form page should open it. */
 export interface OpenReturnOptions {
@@ -811,10 +814,16 @@ export function toast(message: string, icon?: string, action?: { label: string; 
 
 // ---------------------------------------------------------------- navigation
 
-/** The view the frame shows: a view that needs a taxpayer is Home while none exists. */
+/** Mail is there only while the account's server has it switched on, and never in a session of one taxpayer (the mail is the account's). */
+const mailOn = (): boolean => store.mailState().on;
+
+/** A view that cannot show now, so that Home does: one that needs a taxpayer while none exists, Mail while it is switched off. */
+const standsBack = (v: ViewName): boolean => (ROUTES[v].needsTaxpayer && isFresh()) || (v === "mail" && !mailOn());
+
+/** The view the frame shows: Home in the place of one that stands back. */
 const view = computed<ViewName>(() => {
   const v = route().view;
-  return ROUTES[v].needsTaxpayer && isFresh() ? "home" : v;
+  return standsBack(v) ? "home" : v;
 });
 
 function sameParams(a: ViewParams, b: ViewParams): boolean {
@@ -1025,7 +1034,7 @@ function navigate(name: ViewName | "cron_tasks", params: ViewParams, from: Selec
       target = name;
     }
     const meta = ROUTES[target];
-    if ((meta.needsTaxpayer && isFresh()) || (meta.dev && !devRouteAllowed(target))) {
+    if (standsBack(target) || (meta.dev && !devRouteAllowed(target))) {
       target = "home";
       params = {};
     }
@@ -1047,7 +1056,7 @@ export function replace(name: ViewName, params: ViewParams = {}): void {
   if (cloudLocked()) return;
   leave(() => {
     const meta = ROUTES[name];
-    if ((meta.needsTaxpayer && isFresh()) || (meta.dev && !devRouteAllowed(name))) return;
+    if (standsBack(name) || (meta.dev && !devRouteAllowed(name))) return;
     route.set({ view: name, params, seq: ++seq });
     closeTransient();
   });
@@ -1486,6 +1495,29 @@ function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
 
 // ---------------------------------------------------------------- notifications
 
+/** How many new letters the bell lists; Mail has them all. */
+const BELL_LETTERS = 7;
+
+/** Every new letter that no return on this device tells of, the newest first; none while Mail is off. */
+const newLetters = computed<Notification[]>(() => {
+  if (!mailOn()) return [];
+  const seen = readIds();
+  const here = returnsByLetter(store.returns("filed") as ReturnRow[]);
+  return bellLetters(store.mailLetters(), boxesOf(store.mailState(), store.taxpayers(), []), here).map((row) => {
+    const id = `letter:${row.id}`;
+    return {
+      id,
+      title: letterWords(row.letter).heading,
+      sub: `New letter · ${whoOf(row)}`,
+      icon: row.letter.test ? "flask-conical" : "mail",
+      tone: row.letter.test ? "neutral" : "success",
+      when: new Date(row.letter.received_at * 1000).toISOString().slice(0, 19).replace("T", " "),
+      unread: !seen.has(id),
+      letter: row.id,
+    };
+  });
+});
+
 /**
  * Submissions sent and confirmation emails received, newest first: the return's own status is the record. A send the worker only
  * simulated (`isDryRun`: a dry run, a practice account, a Buwiz test TIN) is a test send, not a submission: it says the host's one
@@ -1521,24 +1553,28 @@ const notifications = computed<Notification[]>(() => {
       unread: !seen.has(id),
     });
   }
-  return items;
+  const letters = newLetters().slice(0, BELL_LETTERS);
+  return letters.length === 0 ? items : [...items, ...letters].sort((a, b) => (a.when === b.when ? 0 : a.when < b.when ? 1 : -1));
 });
 const unreadCount = computed(() => notifications().filter((n) => n.unread).length);
 
 function markAllRead(): void {
   const next = new Set(readIds());
-  for (const n of notifications()) next.add(n.id);
+  // The letters past the list too: they come up into it as the ones above them are opened.
+  for (const n of [...notifications(), ...newLetters()]) next.add(n.id);
   readIds.set(next);
   writeLocal(KEYS.read, [...next]);
 }
 
-/** A notification is about a filed return: read it, and show Filings. */
+/** A notification is about a filed return or a new letter: read it, and show Filings, or the letter in Mail. */
 function openNotification(id: string): void {
+  const letter = notifications().find((n) => n.id === id)?.letter;
   const next = new Set(readIds());
   next.add(id);
   readIds.set(next);
   writeLocal(KEYS.read, [...next]);
-  go("filings");
+  if (letter === undefined) go("filings");
+  else go("mail", { letter });
 }
 
 // ---------------------------------------------------------------- polls
@@ -1563,7 +1599,8 @@ function pollEvents(keys: RegExp = POLL_KEYS): void {
     eventChangeToken = token;
   }
   if (refresh) store.forgetWhere(keys);
-  const said = eventToast(takeFresh(knownEvents, notifications()));
+  // A letter is no event of this device's returns: the bell's dot and Mail's count tell of it.
+  const said = eventToast(takeFresh(knownEvents, notifications().filter((n) => n.letter === undefined)));
   if (said) toast(said.message, said.icon);
 }
 
@@ -2049,7 +2086,7 @@ async function loadKept(start?: string): Promise<void> {
   recent.set(loadRecent(await readLocal<unknown>(KEYS.recent, [])));
   // First run against this database: what already happened is not news.
   const storedRead = await readLocal<string[] | null>(KEYS.read, null);
-  const ids = storedRead ?? notifications().map((n) => n.id);
+  const ids = storedRead ?? [...notifications(), ...newLetters()].map((n) => n.id);
   readIds.set(new Set(ids));
   if (!storedRead) writeLocal(KEYS.read, ids);
   knownEvents = new Set(notifications().map((n) => n.id));
@@ -2320,6 +2357,10 @@ export const app = {
   route: readOnly(route),
   /** The view that shows. */
   view,
+  /** Mail is switched on for this account: its row, its tab and its page are there. */
+  mailOn,
+  /** How many of its letters nobody here has read. */
+  mailNew: (): number => store.mailState().new_count,
   params: (): ViewParams => route().params,
   canBack: () => lastAlive(history()) >= 0,
   /** The page Back would show (a header names it, a sub-page asks whether its parent is there); null when there is none. */

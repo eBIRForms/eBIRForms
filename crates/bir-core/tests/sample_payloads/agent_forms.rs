@@ -6,7 +6,7 @@
 //! Regenerate after a form, sample or fields.json change with
 //! `UPDATE_AGENT_FORMS=1 cargo test -p bir-core --test sample_payloads_test agent_forms`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use bir_core::forms::agent::{self, AgentFormDef, AgentFormKind, Binding, probe};
@@ -73,6 +73,17 @@ fn pinned_text(def: &AgentFormDef) -> String {
     out.push_str(&fields.join(",\n"));
     out.push_str("\n}\n");
     out
+}
+
+/// The lines only one of the two texts has: what to change in a pinned file.
+fn changed_lines(pinned: &str, derived: &str) -> String {
+    let old: BTreeSet<&str> = pinned.lines().collect();
+    let new: BTreeSet<&str> = derived.lines().collect();
+    old.difference(&new)
+        .map(|line| format!("- {line}"))
+        .chain(new.difference(&old).map(|line| format!("+ {line}")))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
@@ -198,8 +209,14 @@ fn agent_forms_are_derived_from_the_samples() {
         if update {
             std::fs::write(&path, &text).expect("write pinned agent form");
         } else {
-            if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
-                stale.push(kind.package());
+            let pinned = std::fs::read_to_string(&path).unwrap_or_default();
+            if pinned != text {
+                stale.push(format!(
+                    "{}\n{}",
+                    kind.package(),
+                    changed_lines(&pinned, &text)
+                ));
+                continue;
             }
             // The pinned file is what the app loads.
             assert_eq!(kind.definition(), &def, "{}", kind.package());
@@ -207,7 +224,8 @@ fn agent_forms_are_derived_from_the_samples() {
     }
     assert!(
         stale.is_empty(),
-        "agent form data is stale for {stale:?}; run UPDATE_AGENT_FORMS=1 cargo test -p bir-core --test sample_payloads_test agent_forms"
+        "agent form data is stale; run UPDATE_AGENT_FORMS=1 cargo test -p bir-core --test sample_payloads_test agent_forms\n{}",
+        stale.join("\n")
     );
 }
 

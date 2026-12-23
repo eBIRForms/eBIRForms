@@ -122,6 +122,9 @@
    "Item 15D Yes.": "Needs item 15D = Yes",
    "Amended Return Yes.": "Needs Amended Return = Yes"
   },
+  "2000": {
+   "DS106 term question Yes.": "Needs the DS106 question = Yes"
+  },
   "2000OT": {
    "Nature is real property.": "Needs item 12 = a sale of real property",
    "Amended Return Yes.": "Needs Amended Return = Yes"

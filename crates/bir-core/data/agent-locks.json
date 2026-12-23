@@ -967,7 +967,22 @@
     ]
   },
   "2000-v2018": {
-    "host_written": [],
+    "host_written": [
+      "frm2000:sched1:txtTaxDue0",
+      "frm2000:sched1:txtTaxDue1",
+      "frm2000:sched1:txtTaxDue10",
+      "frm2000:sched1:txtTaxDue11",
+      "frm2000:sched1:txtTaxDue12",
+      "frm2000:sched1:txtTaxDue13",
+      "frm2000:sched1:txtTaxDue2",
+      "frm2000:sched1:txtTaxDue3",
+      "frm2000:sched1:txtTaxDue4",
+      "frm2000:sched1:txtTaxDue5",
+      "frm2000:sched1:txtTaxDue6",
+      "frm2000:sched1:txtTaxDue7",
+      "frm2000:sched1:txtTaxDue8",
+      "frm2000:sched1:txtTaxDue9"
+    ],
     "occurrence_aliases": {},
     "penalty_groups": [
       {

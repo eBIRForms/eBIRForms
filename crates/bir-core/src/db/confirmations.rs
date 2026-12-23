@@ -1,5 +1,6 @@
 //! Account-server confirmation feed state and cached confirmation rows.
 
+use bir_submit::MailAccess;
 use rusqlite::{OptionalExtension, params};
 
 use super::{Database, DbError};
@@ -88,6 +89,14 @@ pub struct AccountConfirmation {
     pub matched_return_key: Option<String>,
     pub receipt_id: Option<i64>,
     pub raw_fetched_at: Option<String>,
+    /// The account's own letter, or one that another account lets it read.
+    pub access: bir_submit::MailAccess,
+    /// A letter of a test TIN. It is not from the BIR and confirms nothing.
+    pub test: bool,
+    pub is_new: bool,
+    /// Whether the return here with this ticket is an amended one; `None`
+    /// while no return here has it.
+    pub amended: Option<bool>,
 }
 
 impl std::fmt::Debug for AccountConfirmation {
@@ -122,7 +131,9 @@ fn state_from_row(
     })
 }
 
-fn confirmation_from_row(row: &rusqlite::Row<'_>) -> Result<AccountConfirmation, rusqlite::Error> {
+pub(super) fn confirmation_from_row(
+    row: &rusqlite::Row<'_>,
+) -> Result<AccountConfirmation, rusqlite::Error> {
     Ok(AccountConfirmation {
         server_url: row.get(0)?,
         account_key: row.get(1)?,
@@ -142,19 +153,30 @@ fn confirmation_from_row(row: &rusqlite::Row<'_>) -> Result<AccountConfirmation,
         matched_return_key: row.get(15)?,
         receipt_id: row.get(16)?,
         raw_fetched_at: row.get(17)?,
+        access: if row.get::<_, String>(18)? == MailAccess::Lent.as_str() {
+            MailAccess::Lent
+        } else {
+            MailAccess::Own
+        },
+        test: row.get(19)?,
+        is_new: row.get(20)?,
+        amended: row.get(21)?,
     })
 }
 
-const CONFIRMATION_COLUMNS: &str = "server_url, account_key, id, profile_id, tin, file_name,
-    form_type, period, bir_received_at, received_at, stored_at, size_bytes, ticket,
-    sent_through_share, match_state, matched_return_key, receipt_id, raw_fetched_at";
+pub(super) const CONFIRMATION_COLUMNS: &str = "server_url, account_key, id, profile_id, tin,
+    file_name, form_type, period, bir_received_at, received_at, stored_at, size_bytes, ticket,
+    sent_through_share, match_state, matched_return_key, receipt_id, raw_fetched_at,
+    access, test, is_new, amended";
 
-/// One locally Submitted relay send the account feed can match. `return_key`
-/// is the draft row's durable key inside this database.
+/// One relay send that waits for the account feed's confirmation. `return_key`
+/// is its durable key inside this database: the stored return's, or that of the
+/// kept original when the return was amended before the confirmation came.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SubmittedRelayDraft {
     pub return_key: String,
-    pub draft_id: i64,
+    /// The stored return; `None` for a kept original.
+    pub draft_id: Option<i64>,
     pub tin: String,
     pub form_code: String,
     pub taxable_year: u16,
@@ -163,6 +185,7 @@ pub struct SubmittedRelayDraft {
     pub submission_filename: Option<String>,
     pub relay_ticket_jti: String,
     pub submitted_dry_run: bool,
+    pub is_amended: bool,
 }
 
 impl std::fmt::Debug for SubmittedRelayDraft {
@@ -189,7 +212,7 @@ fn json_text<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
         .filter(|text| !text.is_empty())
 }
 
-fn json_bool(value: &serde_json::Value, key: &str) -> bool {
+pub(super) fn json_bool(value: &serde_json::Value, key: &str) -> bool {
     value
         .get(key)
         .and_then(serde_json::Value::as_bool)
@@ -248,13 +271,19 @@ fn save_state_with(
     Ok(())
 }
 
-fn insert_confirmation_with(
+/// Store a letter; the answer is whether it is a new one here. Of a letter that
+/// is here already only its place in the account can change (the TIN came to
+/// this account, or its mail is lent now). Its match, its mail and its read
+/// mark stay.
+pub(super) fn insert_confirmation_with(
     conn: &rusqlite::Connection,
     server_url: &str,
     account_key: &str,
     item: &bir_submit::BirConfirmation,
 ) -> Result<bool, rusqlite::Error> {
-    let match_state = if item.sent_through_share {
+    // A lent letter with a ticket is this account's own send through a share.
+    let sent_here = item.access == MailAccess::Lent && item.ticket.is_some();
+    let match_state = if item.sent_through_share && !sent_here {
         "shared"
     } else if item.ticket.is_none() {
         "unmatched"
@@ -265,8 +294,9 @@ fn insert_confirmation_with(
         "INSERT OR IGNORE INTO account_confirmations
             (server_url, account_key, id, profile_id, tin, file_name, form_type,
              period, bir_received_at, received_at, stored_at, size_bytes, ticket,
-             sent_through_share, match_state)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+             sent_through_share, match_state, access, test, is_new)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+             ?18)",
         params![
             server_url,
             account_key,
@@ -283,34 +313,60 @@ fn insert_confirmation_with(
             item.ticket,
             item.sent_through_share as i64,
             match_state,
+            item.access.as_str(),
+            item.test,
+            item.is_new,
         ],
     )?;
+    if changes == 0 {
+        conn.execute(
+            "UPDATE account_confirmations SET profile_id = ?4, access = ?5, test = ?6
+             WHERE server_url = ?1 AND account_key = ?2 AND id = ?3",
+            params![
+                server_url,
+                account_key,
+                item.id,
+                item.profile_id,
+                item.access.as_str(),
+                item.test,
+            ],
+        )?;
+    }
     Ok(changes > 0)
 }
 
 impl Database {
     /// Every waiting relay send, keyed by the plaintext jti written at send
     /// completion or by the already verified receipt payload on older rows.
+    /// An original that was amended before its confirmation came waits too: its
+    /// kept copy is the whole stored row of then.
     pub fn submitted_relay_drafts(&self) -> Result<Vec<SubmittedRelayDraft>, DbError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, tin, form_code, taxable_year, quarter, period_key, data_json
+            "SELECT 'form_draft:' || id, id, tin, form_code, taxable_year, quarter, period_key,
+                    data_json
              FROM form_drafts
-             WHERE status IN ('Submitted', 'Filed')",
+             WHERE status IN ('Submitted', 'Filed')
+             UNION ALL
+             SELECT 'amendment_snapshot:' || id, NULL, tin, form_code, taxable_year, NULL,
+                    period_key, draft_json
+             FROM amendment_snapshots
+             WHERE status_at_revert IN ('Submitted', 'Filed')",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<i64>>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, Option<i64>>(4)?,
-                row.get::<_, Option<String>>(5)?,
-                row.get::<_, String>(6)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, Option<i64>>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, String>(7)?,
             ))
         })?;
         let mut drafts = Vec::new();
         for row in rows {
-            let (id, tin, form_code, year, quarter, period_key, data_json) = row?;
+            let (return_key, draft_id, tin, form_code, year, quarter, period_key, data_json) = row?;
             let Ok(data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
                 continue;
             };
@@ -321,8 +377,8 @@ impl Database {
                 continue;
             };
             drafts.push(SubmittedRelayDraft {
-                return_key: format!("form_draft:{id}"),
-                draft_id: id,
+                return_key,
+                draft_id,
                 tin,
                 form_code,
                 taxable_year: year as u16,
@@ -331,6 +387,7 @@ impl Database {
                 submission_filename: json_text(&data, "submission_filename").map(str::to_owned),
                 relay_ticket_jti: jti,
                 submitted_dry_run: json_bool(&data, "submitted_dry_run"),
+                is_amended: json_bool(&data, "is_amended"),
             });
         }
         Ok(drafts)
@@ -410,8 +467,7 @@ impl Database {
         Ok(())
     }
 
-    /// Cache a feed item. Feed metadata is immutable: an existing row is left
-    /// exactly as it is, including its match state and raw bytes.
+    /// Cache a feed item; false when it is here already.
     pub fn insert_account_confirmation(
         &self,
         server_url: &str,
@@ -452,12 +508,15 @@ impl Database {
             "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
                  WHERE server_url = ?1 AND account_key = ?2
                    AND ticket IS NOT NULL AND match_state IN ('pending', 'unmatched')
+                   AND test = 0
                  ORDER BY stored_at DESC"
         ))?;
         let rows = stmt.query_map(params![server_url, account_key], confirmation_from_row)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(DbError::from)
     }
 
+    /// The account's own letters that confirmed no return here. A lent letter
+    /// is another person's, and a test letter is for no return.
     pub fn list_unmatched_account_confirmations(
         &self,
         server_url: &str,
@@ -467,6 +526,7 @@ impl Database {
             "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
                  WHERE server_url = ?1 AND account_key = ?2
                    AND match_state IN ('unmatched', 'shared')
+                   AND access = 'own' AND test = 0
                  ORDER BY stored_at DESC"
         ))?;
         let rows = stmt.query_map(params![server_url, account_key], confirmation_from_row)?;
@@ -487,6 +547,29 @@ impl Database {
                      ORDER BY stored_at DESC LIMIT 1"
                 ),
                 params![server_url, account_key, return_key],
+                confirmation_from_row,
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    /// The confirmation of a kept original: its own when it came after the
+    /// amendment, else the one with the receipt that confirmed it before.
+    pub fn account_confirmation_for_original(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        original: &super::AmendmentSnapshot,
+    ) -> Result<Option<AccountConfirmation>, DbError> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
+                     WHERE server_url = ?1 AND account_key = ?2
+                       AND (matched_return_key = 'amendment_snapshot:' || ?3 OR receipt_id = ?4)
+                     ORDER BY stored_at DESC LIMIT 1"
+                ),
+                params![server_url, account_key, original.id, original.receipt_id],
                 confirmation_from_row,
             )
             .optional()
@@ -599,6 +682,9 @@ mod tests {
             size_bytes: 1200,
             ticket: ticket.map(str::to_owned),
             sent_through_share: false,
+            access: bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
         }
     }
 
@@ -611,6 +697,9 @@ mod tests {
         );
         let mut changed = item("c1", 100, Some("jti"));
         changed.form_type = Some("changed".into());
+        changed.profile_id = "another-row".into();
+        changed.access = MailAccess::Lent;
+        changed.is_new = true;
         assert!(
             !db.insert_account_confirmation("server", "account", &changed)
                 .unwrap()
@@ -621,6 +710,8 @@ mod tests {
             .unwrap();
         assert_eq!(stored.form_type.as_deref(), Some("2551Qv2018"));
         assert_eq!(stored.match_state, "pending");
+        assert_eq!(stored.profile_id, "another-row");
+        assert_eq!((stored.access, stored.is_new), (MailAccess::Lent, false));
         assert!(
             db.store_account_confirmation_raw("server", "account", "c1", b"first")
                 .unwrap()
@@ -690,12 +781,28 @@ mod tests {
         shared.sent_through_share = true;
         db.insert_account_confirmation("server", "account", &shared)
             .unwrap();
-        assert_eq!(
-            db.account_confirmations_for_match("server", "account")
-                .unwrap()
-                .len(),
-            1
-        );
+        // Another person's letter is no letter of this account's returns,
+        // except when this account sent the return.
+        let mut lent = item("lent", 97, None);
+        lent.access = MailAccess::Lent;
+        db.insert_account_confirmation("server", "account", &lent)
+            .unwrap();
+        let mut sent_here = item("lent, sent here", 96, Some("jti"));
+        sent_here.access = MailAccess::Lent;
+        sent_here.sent_through_share = true;
+        db.insert_account_confirmation("server", "account", &sent_here)
+            .unwrap();
+        let mut test = item("test", 95, None);
+        test.test = true;
+        db.insert_account_confirmation("server", "account", &test)
+            .unwrap();
+        let to_match: Vec<String> = db
+            .account_confirmations_for_match("server", "account")
+            .unwrap()
+            .into_iter()
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(to_match, ["ticketed", "lent, sent here"]);
         assert_eq!(
             db.list_unmatched_account_confirmations("server", "account")
                 .unwrap()

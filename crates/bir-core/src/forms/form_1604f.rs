@@ -360,7 +360,12 @@ impl Form1604fDraft {
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         let (first, rest) = super::print_map::split_print_ends(&self.registered_address, 40, 31);
-        let zip: String = self.zip_code.trim().chars().take(4).collect();
+        let mut zip = self.zip_code.trim();
+        if zip.chars().count() > 4 {
+            // Whole over its four boxes, after the box that says "7A ZIP Code".
+            let over = "derived:address2_zip@32-35";
+            fields.insert(over.to_string(), std::mem::take(&mut zip).to_string());
+        }
         fields.insert("derived:address1".to_string(), first);
         fields.insert(
             "derived:address2_zip".to_string(),
@@ -910,6 +915,19 @@ mod tests {
         draft.tax_relief = false;
         draft.recompute();
         assert!(draft.tax_relief_details.is_empty());
+    }
+
+    #[test]
+    fn a_long_zip_code_prints_whole_over_its_four_boxes() {
+        let over = "derived:address2_zip@32-35";
+        let mut draft = sample();
+        let print = draft.to_print_field_map();
+        assert_eq!(print["derived:address2_zip"], format!("{:31}1100", ""));
+        assert!(!print.contains_key(over));
+        draft.zip_code = "1100-A".into();
+        let print = draft.to_print_field_map();
+        assert_eq!(print["derived:address2_zip"].trim(), "");
+        assert_eq!(print[over], "1100-A");
     }
 
     #[test]

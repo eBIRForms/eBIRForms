@@ -133,8 +133,8 @@ pub(crate) struct GrownSheet {
 /// the form's own pages.
 ///
 /// `slug` names the form's sheet and `fields` is its print map, as for
-/// [`crate::fill_sheet`], which lays the return out in the same way; nothing is
-/// drawn.
+/// [`crate::fill_sheet`], which lays the return out in the same way. No sheet
+/// is filled for it, so that the app can ask after every edit.
 ///
 /// # Errors
 ///
@@ -143,7 +143,7 @@ pub fn overflow_page_labels(
     slug: &str,
     fields: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, crate::SheetDataError> {
-    let sheet = crate::embedded_sheet(slug)?;
+    let sheet = crate::shared_sheet(slug)?;
     Ok(grow_sheet(&sheet, fields).map_or_else(Vec::new, |grown| grown.page_labels))
 }
 
@@ -2909,13 +2909,26 @@ fn paginate(
             needs_a_page(page, header_bottom, y, entered)
                 && needs_a_page(page, y, f64::INFINITY, entered)
         };
+        // The notes under a table stay with its last row: alone they would
+        // stand under a repeated heading that heads nothing.
+        let parts_notes = |y: f64| {
+            grown_tables.iter().any(|table| {
+                let under = |cell: &CellData| cell.y > y - 1.0 && cell.y < table.end - 0.5;
+                y > table.first_row + 0.5
+                    && y < table.end - 0.5
+                    && !page
+                        .cells
+                        .iter()
+                        .any(|cell| takes_values(cell) && under(cell))
+            })
+        };
         // The page keeps what fits: it is cut at the lowest section start
         // that fits, or, where added rows run on below that, at the lowest
         // row, else at the lowest place no item crosses.
         let place = |strict: bool| {
             let lowest = |places: &mut dyn Iterator<Item = f64>| -> Option<f64> {
                 places
-                    .filter(|y| allowed(y) && (!strict || both_needed(*y)))
+                    .filter(|y| allowed(y) && (!strict || both_needed(*y) && !parts_notes(*y)))
                     .reduce(f64::max)
             };
             let section = lowest(
@@ -3310,6 +3323,9 @@ fn paginate(
         }
         rules.extend(frame_top);
         rules.extend(heading_foot);
+        if let Some(line) = junction_line {
+            end_at_sides(&mut rules, line, source.width);
+        }
         end_shades_at_lines(&mut rules, source.width);
         close_foot(&mut kept_rules);
         page.rules = kept_rules;
@@ -3837,6 +3853,58 @@ fn frame_closes(
     }
 }
 
+/// How far apart the frames of a form's parts end at most, from side to side.
+const FRAMES_ALIKE: f64 = 1.5;
+
+/// Ends the line across the page from `top` to `foot`, the first under a
+/// lettered page's header, flush with the sides that go down from it. It is
+/// the top line of the frame that stands there on the form's own page, and the
+/// frame of the part that moved may be a hair wider or narrower (1701-MS's
+/// Part III). What the header keeps of that frame's own sides, a stub under
+/// the line, goes where a side of the moved part starts in the line.
+fn end_at_sides(rules: &mut Vec<RuleData>, (top, foot): (f64, f64), width: f64) {
+    let sides: Vec<((f64, f64), f64)> = rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let (y0, y1) = rule_extent(rule);
+            (is_upright(rule) && y0 < top + LINE_MAX && y1 > top + 2.0 * LINE_MAX)
+                .then(|| (rect_across(rect), y0))
+        })
+        .collect();
+    let left = sides.iter().min_by(|a, b| a.0.0.total_cmp(&b.0.0)).copied();
+    let right = sides.iter().max_by(|a, b| a.0.1.total_cmp(&b.0.1)).copied();
+    let (Some(((left, _), left_from)), Some(((_, right), right_from))) = (left, right) else {
+        return;
+    };
+    let near = |end: f64, side: f64| (end - side).abs() < FRAMES_ALIKE;
+    rules.retain(|rule| {
+        let RuleData::Rect(rect) = rule else {
+            return true;
+        };
+        let (y0, y1) = rule_extent(rule);
+        let (x0, x1) = rect_across(rect);
+        let stub = is_upright(rule) && (y0 - top).abs() < 0.05 && y1 <= top + 2.0 * LINE_MAX;
+        !(stub
+            && ((near(x0, left) && left_from <= foot) || (near(x1, right) && right_from <= foot)))
+    });
+    for rule in rules.iter_mut() {
+        if !is_across(rule, width) || (rule_extent(rule).0 - top).abs() > 0.05 {
+            continue;
+        }
+        let RuleData::Rect(rect) = rule else {
+            continue;
+        };
+        let (x0, x1) = rect_across(rect);
+        let x0 = if near(x0, left) { left } else { x0 };
+        let x1 = if near(x1, right) { right } else { x1 };
+        rect.x = (x0 - rect.matrix[4]) / rect.matrix[0];
+        rect.w = (x1 - x0) / rect.matrix[0];
+    }
+}
+
 /// The page's lowest full-width line, when only notes follow it.
 fn footer_line(page: &FormPageData) -> Option<f64> {
     let line = page
@@ -3921,7 +3989,7 @@ pub(crate) fn grow_sheet(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Option<GrownSheet> {
-    crate::fill::lay_out(data, fields).ok()?.0
+    crate::fill::grown_to_fit(data, fields, &crate::fill::OwnPages::of(data))
 }
 
 /// `data` grown by the rows `fields` adds to its tables and with the boxes

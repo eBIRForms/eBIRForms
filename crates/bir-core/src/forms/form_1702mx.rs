@@ -186,6 +186,23 @@ pub struct Form1702MXSchedule2 {
     pub items: [Form1702MXRegimeAmounts; 19],
     pub item_14_special_rate: PercentInput,
     pub item_14_regular_rate: PercentInput,
+    /// Item 15 at the special rate as the filer typed it over the form's own
+    /// figure ([`Form1702MXDraft::set_item_15_special`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_15_special_typed: Option<Form1702MXTypedTax>,
+    /// Whether Item 18C is the filer's to type: IC 055 applies. While it
+    /// does not, the item holds a zero, which is not an answer once it does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub item_18_open: bool,
+}
+
+/// A tax the filer typed over the form's own figure. It stands while that
+/// figure stays `over`: a change to the rate or to an amount behind it
+/// brings the form's figure back, as the official page does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct Form1702MXTypedTax {
+    pub amount: WholePeso,
+    pub over: WholePeso,
 }
 
 /// Schedule 3 has Items 20 through 33 (fourteen fixed rows).
@@ -583,6 +600,26 @@ impl Form1702MXDraft {
             }
         }
         self.official_recompute();
+    }
+
+    /// Schedule 2 Item 15 at the special rate, typed over the form's own
+    /// figure ([`Form1702MXTypedTax`]). An emptied item shows that figure.
+    pub fn set_item_15_special(&mut self, typed: Option<WholePeso>) {
+        self.schedule_2.item_15_special_typed = None;
+        self.recompute();
+        let over = self.schedule_2.items[14].special.value_or_zero();
+        self.schedule_2.item_15_special_typed = typed
+            .filter(|amount| *amount != over)
+            .map(|amount| Form1702MXTypedTax { amount, over });
+        self.recompute();
+    }
+
+    /// Schedule 2 Item 18C, the minimum tax the filer types while IC 055
+    /// applies. An emptied item is blank, not a zero.
+    pub fn set_item_18_mcit(&mut self, typed: Option<WholePeso>) {
+        self.schedule_2.items[17].regular =
+            typed.map_or_else(WholePesoInput::blank, WholePesoInput::from_amount);
+        self.recompute();
     }
 }
 

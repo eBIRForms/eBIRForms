@@ -47,6 +47,7 @@ pub(crate) mod form_2550q;
 pub(crate) mod form_2551q;
 pub(crate) mod form_2552;
 pub(crate) mod form_2553;
+mod official_open_boxes;
 pub mod penalty_items;
 mod rendered_print_parity;
 mod returns_the_server_reads;

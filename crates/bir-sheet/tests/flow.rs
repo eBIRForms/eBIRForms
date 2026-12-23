@@ -40,6 +40,19 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
     assert!(text.contains("Second paragraph."));
     assert!(!text.contains("fallback must not print"));
     assert!(!text.contains("<b>"));
+    assert!(text.contains("<bir@example.test>"));
+
+    let no_sender = ReceiptPage {
+        from: String::new(),
+        ..receipt
+    };
+    let strips = receipt_strips(&no_sender, 612.0, 936.0);
+    assert!(
+        strips[0]
+            .captions
+            .iter()
+            .all(|line| !line.text.contains('<'))
+    );
 }
 
 #[test]
