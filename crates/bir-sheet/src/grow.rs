@@ -2501,8 +2501,14 @@ pub(crate) fn worked_out(slug: &str) -> &'static HashSet<String> {
     FORMS.get(slug).unwrap_or(&NONE)
 }
 
-/// The cells of `grown` that print an entry the filer made in `fields`: a
-/// value the form does not work out, or in an added row any value but zero.
+/// Whether a printed value says something: a box the filer left alone shows
+/// nothing or a zero.
+pub(crate) fn says_something(value: &str) -> bool {
+    value != "false" && value.contains(|c: char| c.is_alphanumeric() && c != '0')
+}
+
+/// The cells of `grown` that print an entry the filer made in `fields`: any
+/// value but zero in an added row, or one that the form does not work out.
 /// `keys` are the grown sheet's, `own` the form's.
 fn entered_cells(
     grown: &SheetData,
@@ -2520,9 +2526,7 @@ fn entered_cells(
             .chain([form_cell])
             .filter_map(|id| own.get(id))
             .any(|key| !worked_out.contains(key));
-        let added =
-            cell.id.contains('+') && value.contains(|c: char| c.is_ascii_digit() && c != '0');
-        !value.is_empty() && value != "false" && (typed || added)
+        says_something(value) && (typed || cell.id.contains('+'))
     };
     grown
         .papers
@@ -3112,21 +3116,33 @@ fn paginate(
             );
             break;
         }
+        // A row that goes on from the page before has no line over it.
+        let goes_on = !page.rules.iter().any(|rule| {
+            let (y0, y1) = rule_extent(rule);
+            let on_cut = y0 < cut + 1.0 && (y0 >= cut - 0.3 || y1 > cut + 0.3);
+            on_cut && is_across(rule, source.width)
+        });
         let mut band_end = top - room;
         for (band, &(heading_top, heading_bottom, left)) in bands.iter().enumerate() {
             band_end += heading_bottom - heading_top;
             // Each band ends where the next (or the moved rows) begins; the
-            // line under it is the next one's top border.
+            // line under it is the next one's top border, or over a row that
+            // goes on the band's own.
             let dy = band_end - heading_bottom;
+            let own_foot = goes_on && band + 1 == bands.len();
             let rows_from = page_rows_from(source, page, left);
             for rule in rows_from.rules {
                 let (y0, y1) = rule_extent(rule);
                 let border = y0 >= heading_bottom - 1.5 && y1 - y0 <= LINE_MAX;
+                let foot = own_foot
+                    && border
+                    && y0 < heading_bottom + 1.0
+                    && is_across(rule, source.width);
                 // The top band's top border is the line under the header.
                 if band == 0 && y0 <= heading_top + BOUNDARY_NEAR && at_boundary(rule, dy) {
                     continue;
                 }
-                if y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border {
+                if foot || (y0 >= heading_top - 0.2 && y1 <= heading_bottom + 0.5 && !border) {
                     let mut copy = rule.clone();
                     shift_rule(&mut copy, dy);
                     rules.push(copy);

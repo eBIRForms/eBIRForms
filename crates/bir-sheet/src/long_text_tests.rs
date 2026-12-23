@@ -202,6 +202,18 @@ fn a_number_prints_on_one_line_in_every_box() {
     ];
     /// No number prints smaller than this in a box that holds it at 6 pt.
     const NUMBER_LEAST_PT: f64 = 5.9;
+    /// The boxes too narrow for a number: a tax type code, a tax declaration's
+    /// number and class, and a unit of measure. None takes an amount.
+    const TOO_NARROW: [&str; 8] = [
+        "0605-1999 p1c18",
+        "0619f-2018 p1c20",
+        "1801-2018 p2c138",
+        "1801-2018 p2c141",
+        "1801-2018 p2c147",
+        "1801-2018 p2c150",
+        "2200p-2020 p2c378",
+        "2200p-2020 p2c392",
+    ];
     let text_fields = text_fields();
     let (mut faults, mut count, mut least) = (Vec::new(), 0, (f64::INFINITY, String::new()));
     let mut narrow = BTreeSet::new();
@@ -244,11 +256,11 @@ fn a_number_prints_on_one_line_in_every_box() {
         }
     }
     eprintln!(
-        "{count} numbers, the smallest at {:.2} pt in {}; {} boxes too narrow for them",
-        least.0,
-        least.1,
-        narrow.len()
+        "{count} numbers, the smallest at {:.2} pt in {}",
+        least.0, least.1,
     );
+    let narrow: Vec<&str> = narrow.iter().map(String::as_str).collect();
+    assert_eq!(narrow, TOO_NARROW, "the boxes too narrow for a number");
     assert!(count > 1000, "only {count} numbers");
     assert!(
         least.0 >= NUMBER_LEAST_PT,
@@ -981,6 +993,18 @@ fn a_text_longer_than_a_page_goes_on_in_its_column() {
                 for cell in page.cells.iter().filter(own) {
                     parts += 1;
                     got += &printed(cell);
+                    // The page's header or the table's repeated heading ends
+                    // with a line over the part that goes on.
+                    let over = page.rules.iter().any(|rule| {
+                        let (_, foot) = crate::grow::rule_extent(rule);
+                        crate::grow::is_across(rule, page.width) && (foot - cell.cell.y).abs() < 4.0
+                    });
+                    if parts > 1 && !over {
+                        faults.push(format!(
+                            "{slug} {key}: no line over {} at {:.1}",
+                            cell.cell.id, cell.cell.y
+                        ));
+                    }
                     let bottom = cell.cell.y + cell.cell.h;
                     if bottom > page.height {
                         faults.push(format!("{slug} {key}: {} ends at {bottom}", cell.cell.id));

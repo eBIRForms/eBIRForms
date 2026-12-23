@@ -550,12 +550,12 @@ pub(crate) fn ink_under_baseline(text: &TextData, marks: &str) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// How far the outline of the tallest character of `text` reaches over its
-/// baseline, in points of its frame.
-pub(crate) fn ink_over_baseline(text: &TextData) -> f64 {
+/// How far the outline of the tallest of `marks` reaches over the baseline
+/// of `text`, in points of its frame.
+pub(crate) fn ink_over_baseline(text: &TextData, marks: &str) -> f64 {
     let font = caption_font(&text.face, text.weight, text.italic);
     let face = font.measures(text.size);
-    text.text
+    marks
         .chars()
         .filter_map(|mark| {
             let bounds = face.glyphs.bounds(face.charmap.map(mark)?)?;
@@ -567,14 +567,17 @@ pub(crate) fn ink_over_baseline(text: &TextData) -> f64 {
 /// The least white between the ink of a one-line value and the line drawn
 /// under its box, in points of its frame.
 pub(crate) const VALUE_INK_CLEAR_PT: f64 = 0.25;
-/// The thickest line a form rules a row with.
-const ROW_LINE_MAX_PT: f64 = 1.5;
+/// The thickest line a form rules a row with: the frame of 2550M.
+const ROW_LINE_MAX_PT: f64 = 2.0;
 /// How far from the edge of a box its line is drawn at most, outside it or
 /// (the heavy rule along the foot of a box) inside it.
 const ROW_LINE_REACH_PT: f64 = 2.0;
 /// No character of a value reaches deeper under its baseline than this part
 /// of its type size.
 const DEEPEST_INK_EMS: f64 = 0.3;
+/// No character of a value reaches higher over its baseline than this part of
+/// its type size.
+const TALLEST_INK_EMS: f64 = 1.0;
 
 /// The black horizontal lines among the rules of one page or strip.
 pub(crate) fn row_lines(rules: &[RuleData]) -> Vec<&RectRule> {
@@ -636,21 +639,43 @@ pub(crate) fn line_over(lines: &[&RectRule], cell: &CellData) -> Option<f64> {
         .max_by(f64::total_cmp)
 }
 
+/// The largest type `text` can print in between two lines `white` points
+/// apart: its own ink, and that of any digit or comma, keeps
+/// `VALUE_INK_CLEAR_PT` from both.
+pub(crate) fn largest_type_between_lines(text: &TextData, white: f64) -> f64 {
+    if white >= (TALLEST_INK_EMS + DEEPEST_INK_EMS) * text.size + 2.0 * VALUE_INK_CLEAR_PT {
+        return text.size;
+    }
+    let marks = format!("0123456789,{}", text.text);
+    let ink = ink_over_baseline(text, &marks) + ink_under_baseline(text, &marks);
+    (text.size * (white - 2.0 * VALUE_INK_CLEAR_PT) / ink).min(text.size)
+}
+
 /// How far `text` can rise in `cell`: its top ink stays inside the box and
 /// `VALUE_INK_CLEAR_PT` under the line over it.
 fn room_over(lines: &[&RectRule], cell: &CellData, text: &TextData) -> f64 {
     let ceiling =
         line_over(lines, cell).map_or(cell.y, |line| (line + VALUE_INK_CLEAR_PT).max(cell.y));
-    (value_baseline(text) - ink_over_baseline(text) - ceiling).max(0.0)
+    (value_baseline(text) - ink_over_baseline(text, &text.text) - ceiling).max(0.0)
 }
 
-/// Raises the values of a table row whose ink would come nearer than
+/// How far `text` can sink in `cell`: its lowest ink stays inside the box and
+/// `VALUE_INK_CLEAR_PT` over the line under it.
+fn room_under(lines: &[&RectRule], cell: &CellData, text: &TextData) -> f64 {
+    let foot = cell.y + cell.h;
+    let floor =
+        line_under_box(lines, cell).map_or(foot, |line| (line - VALUE_INK_CLEAR_PT).min(foot));
+    (floor - value_baseline(text) - ink_under_baseline(text, &text.text)).max(0.0)
+}
+
+/// Moves the values of a table row whose ink would come nearer than
 /// `VALUE_INK_CLEAR_PT` to the line under its box: the one-line values of
 /// the row rise together by what the row lacks, so they keep one baseline,
 /// and no further than the top ink of each stays in its box and the same
-/// distance under the line over it. No box, line or type size changes. A
-/// value over a writing line inside its box stands where the fill put it.
-fn raise_rows_clear_of_their_lines(
+/// distance under the line over it. A row whose ink runs into the line over
+/// it sinks the same way. No line or type size changes. A value over a
+/// writing line inside its box stands where the fill put it.
+fn move_rows_clear_of_their_lines(
     placed: &mut [Vec<TextData>],
     cells: &[crate::model::FilledCell],
     rules: &[RuleData],
@@ -673,9 +698,20 @@ fn raise_rows_clear_of_their_lines(
     for mut row_cells in tops.into_values() {
         row_cells.sort_by(|a, b| a.0.total_cmp(&b.0));
         for row in row_cells.chunk_by(|lower, taller| taller.0 - lower.0 <= ROW_HEIGHT_REACH_PT) {
-            let mut lack = 0.0_f64;
+            let (mut lack, mut hidden) = (0.0_f64, 0.0_f64);
             for &(_, cell_index) in row {
                 let cell = &cells[cell_index].cell;
+                if let Some(line) = line_over(&lines, cell) {
+                    for text in placed[cell_index]
+                        .iter()
+                        .filter(|text| sits_on_pixel_grid(text))
+                    {
+                        let white = value_baseline(text) - line;
+                        if white < TALLEST_INK_EMS * text.size {
+                            hidden = hidden.max(ink_over_baseline(text, &text.text) - white);
+                        }
+                    }
+                }
                 let Some(line) = line_under_box(&lines, cell) else {
                     continue;
                 };
@@ -690,31 +726,56 @@ fn raise_rows_clear_of_their_lines(
                     }
                 }
             }
-            if lack <= 0.0 {
+            let room = |of: fn(&[&RectRule], &CellData, &TextData) -> f64| {
+                row.iter()
+                    .flat_map(|&(_, cell_index)| {
+                        let (cell, lines) = (&cells[cell_index].cell, &lines);
+                        placed[cell_index]
+                            .iter()
+                            .filter(|text| sits_on_pixel_grid(text))
+                            .map(move |text| of(lines, cell, text))
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let down = if lack > 0.0 {
+                -lack.min(room(room_over))
+            } else if hidden > 0.0 {
+                (hidden + VALUE_INK_CLEAR_PT).min(room(room_under))
+            } else {
                 continue;
-            }
-            let room = row
-                .iter()
-                .flat_map(|&(_, cell_index)| {
-                    let cell = &cells[cell_index].cell;
-                    let lines = &lines;
-                    placed[cell_index]
-                        .iter()
-                        .filter(|text| sits_on_pixel_grid(text))
-                        .map(move |text| room_over(lines, cell, text))
-                })
-                .fold(f64::INFINITY, f64::min);
-            let raise = lack.min(room);
-            if raise <= 0.0 {
-                continue;
-            }
+            };
             for &(_, cell_index) in row {
                 for text in &mut placed[cell_index] {
                     if sits_on_pixel_grid(text) {
-                        text.anchor_y -= raise;
+                        text.anchor_y += down;
                     }
                 }
             }
+        }
+    }
+}
+
+/// Opens the box of a one-line value to its ink, as far as its cell goes: the
+/// box leaves a margin inside the lines of its row, and painters clip to it,
+/// which in a low row would take the top off the value.
+fn open_boxes_to_their_ink(placed: &mut [Vec<TextData>], cells: &[crate::model::FilledCell]) {
+    for (texts, cell) in placed.iter_mut().zip(cells) {
+        let (cell_top, cell_foot) = (cell.cell.y, cell.cell.y + cell.cell.h);
+        for text in texts {
+            let baseline = value_baseline(text);
+            let foot = text.y + text.h;
+            let near = baseline - TALLEST_INK_EMS * text.size < text.y
+                || baseline + DEEPEST_INK_EMS * text.size > foot;
+            if !near || !text.clip || !sits_on_pixel_grid(text) {
+                continue;
+            }
+            let top = (baseline - ink_over_baseline(text, &text.text))
+                .max(cell_top)
+                .min(text.y);
+            let foot = (baseline + ink_under_baseline(text, &text.text))
+                .min(cell_foot)
+                .max(foot);
+            (text.y, text.h) = (top, foot - top);
         }
     }
 }
@@ -745,10 +806,11 @@ const ROW_HEIGHT_REACH_PT: f64 = 1.0;
 /// away sits in a different part of its cell and stays.
 ///
 /// Last, a row whose ink would come nearer than `VALUE_INK_CLEAR_PT` to the
-/// line drawn under its boxes (among `rules`) rises by what it lacks
-/// (`raise_rows_clear_of_their_lines`), off the grid: it ends less than one
-/// pixel above its exact place, which the grid may have put it up to a pixel
-/// under.
+/// line drawn under its boxes (among `rules`) rises by what it lacks, and one
+/// whose ink runs into the line over them sinks
+/// (`move_rows_clear_of_their_lines`), off the grid: it ends less than one
+/// pixel from its exact place. The box of a value then opens to its ink
+/// (`open_boxes_to_their_ink`).
 fn placed_values(
     cells: &[crate::model::FilledCell],
     rules: &[RuleData],
@@ -809,7 +871,8 @@ fn placed_values(
             }
         }
     }
-    raise_rows_clear_of_their_lines(&mut placed, cells, rules, matrix);
+    move_rows_clear_of_their_lines(&mut placed, cells, rules, matrix);
+    open_boxes_to_their_ink(&mut placed, cells);
     placed
 }
 
@@ -3244,6 +3307,9 @@ mod continued_row_tests;
 
 #[cfg(test)]
 pub(crate) mod row_line_clearance_tests;
+
+#[cfg(test)]
+mod whole_text_tests;
 
 #[cfg(test)]
 mod x_mark_tests;

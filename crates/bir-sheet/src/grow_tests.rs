@@ -22,7 +22,7 @@ enum Kind {
 
 /// One value of an added row, where the closing test looks for it.
 #[derive(Debug)]
-struct AddedValue {
+pub(crate) struct AddedValue {
     schedule: String,
     /// The key the value is written under.
     key: String,
@@ -118,7 +118,7 @@ fn mapped(slug: &str, definition: &PopupScheduleDef) -> Option<&'static AddedRow
 /// The fields of a return with `extra` rows past every repeatable schedule's
 /// printed rows, and the added rows' text values. Registry schedules whose
 /// table is not mapped yet are named in `waiting`.
-fn added_fields(
+pub(crate) fn added_fields(
     data: &SheetData,
     extra: usize,
     waiting: &mut BTreeSet<String>,
@@ -862,7 +862,7 @@ fn home_pages(data: &SheetData) -> BTreeMap<&str, usize> {
 
 /// The print key of every keyed cell, whatever joins it: its text, an
 /// amount's pesos and centavos, a date's parts, a tick box.
-fn every_cell_key(data: &SheetData) -> BTreeMap<String, String> {
+pub(crate) fn every_cell_key(data: &SheetData) -> BTreeMap<String, String> {
     let mut keys: BTreeMap<String, String> = key_cells(data)
         .into_iter()
         .flat_map(|(key, ids)| ids.into_iter().map(move |id| (id, key.clone())))
@@ -974,11 +974,29 @@ fn the_worked_out_boxes_are_the_forms_own() {
     );
 }
 
-/// The lettered pages of a filled form that no entry of the filer needs (a
-/// value in one of `entries`, any but zero in an added row, or a text carried
-/// on) and on which no whole part of the form starts, by the values they do
-/// print.
-fn pages_not_needed(filled: &FilledSheet, entries: &BTreeSet<String>) -> Vec<String> {
+/// The cells of a filled form that show an entry of the filer: a value but
+/// zero in one of `entries` or in an added row, or a text carried on.
+fn shown_entries(filled: &FilledSheet, entries: &BTreeSet<String>) -> BTreeSet<String> {
+    let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+    pages
+        .flat_map(|page| &page.cells)
+        .filter(|cell| {
+            let id = &cell.cell.id;
+            let own = id.split(['+', '~']).next().unwrap_or(id);
+            let printed = cell.runs.iter().map(|run| run.text.text.as_str());
+            let said = printed
+                .collect::<String>()
+                .contains(|c: char| c.is_alphabetic() || ('1'..='9').contains(&c));
+            said && !id.contains('@') && (id.contains(['+', '~']) || entries.contains(own))
+        })
+        .map(|cell| cell.cell.id.clone())
+        .collect()
+}
+
+/// The lettered pages of a filled form that show none of the filer's entries,
+/// `shown`, and on which no whole part of the form starts, by the values they
+/// do print.
+fn pages_not_needed(filled: &FilledSheet, shown: &BTreeSet<String>) -> Vec<String> {
     let mut empty = Vec::new();
     for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
         if !page.cells.iter().any(|cell| cell.cell.id.contains('@')) {
@@ -994,11 +1012,7 @@ fn pages_not_needed(filled: &FilledSheet, entries: &BTreeSet<String>) -> Vec<Str
             })
             .filter(|(_, text)| !text.trim().is_empty())
             .collect();
-        let entry = printed.iter().any(|(id, text)| {
-            let own = id.split(['+', '~']).next().unwrap_or(id);
-            let amount = id.contains('+') && text.contains(|c: char| ('1'..='9').contains(&c));
-            id.contains('~') || amount || entries.contains(own)
-        });
+        let entry = printed.iter().any(|(id, _)| shown.contains(*id));
         let part = page
             .captions
             .iter()
@@ -1112,7 +1126,8 @@ fn every_page_made_by_growing_is_needed() {
         let mut faults = Vec::new();
         let filled = crate::fill_sheet(data, &case.fields).expect("a filled sheet");
         let entries = entry_cells(data);
-        for page in pages_not_needed(&filled, &entries) {
+        let shown = shown_entries(&filled, &entries);
+        for page in pages_not_needed(&filled, &shown) {
             faults.push(format!("{}: a page holds only {page}", case.name));
         }
         let Some(grown) = crate::grow::grow_sheet(data, &case.fields) else {
@@ -1120,7 +1135,8 @@ fn every_page_made_by_growing_is_needed() {
         };
         each_lettered_page(data, &grown.data, |limit, before, page, start| {
             pages.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            if let Some((free, tall)) = block_that_fitted(limit, before, page, start, &entries) {
+            let block = block_that_fitted(limit, before, page, start, (&entries, &shown));
+            if let Some((free, tall)) = block {
                 faults.push(format!(
                     "{}: {free:.1} free, the first moved block is {tall:.1} tall",
                     case.name
@@ -2169,28 +2185,35 @@ fn donor_rows_twice(fields: &mut BTreeMap<String, String>) {
     fields.extend(again);
 }
 
-/// Each lettered page with what moved onto it: (sample, page before it,
-/// the lettered page, the top of the moved rows).
-fn lettered_pages(
-    mut each: impl FnMut(&str, f64, &crate::model::FormPageData, &crate::model::FormPageData, f64),
-) {
-    for mut sample in bir_sheet_test_fixtures::print_map_samples() {
+/// The samples that grow, two of them with rows enough for a lettered page of
+/// their own: (sample, sheet, values, grown sheet).
+fn samples_that_grow()
+-> impl Iterator<Item = (String, SheetData, BTreeMap<String, String>, SheetData)> {
+    let samples = bir_sheet_test_fixtures::print_map_samples().into_iter();
+    samples.filter_map(|mut sample| {
         if sample.sample == "1800-03112025" {
             donor_rows_twice(&mut sample.fields);
         }
         let sheet = crate::embedded_sheet(sample.slug).expect("sheet");
-        // Rows enough for a lettered page of their own.
         if ["2200M-03132025", "1701A-122025-joint-many"].contains(&sample.sample.as_str()) {
             let (added, _) = added_fields(&sheet, 30, &mut BTreeSet::new());
             for (key, value) in added {
                 sample.fields.entry(key).or_insert(value);
             }
         }
-        let Some(grown) = crate::grow::grow_sheet(&sheet, &sample.fields) else {
-            continue;
-        };
-        each_lettered_page(&sheet, &grown.data, |limit, before, page, (start, _)| {
-            each(&sample.sample, limit, before, page, start);
+        let grown = crate::grow::grow_sheet(&sheet, &sample.fields)?.data;
+        Some((sample.sample, sheet, sample.fields, grown))
+    })
+}
+
+/// Each lettered page with what moved onto it: (sample, page before it,
+/// the lettered page, the top of the moved rows).
+fn lettered_pages(
+    mut each: impl FnMut(&str, f64, &crate::model::FormPageData, &crate::model::FormPageData, f64),
+) {
+    for (sample, sheet, _, grown) in samples_that_grow() {
+        each_lettered_page(&sheet, &grown, |limit, before, page, (start, _)| {
+            each(&sample, limit, before, page, start);
         });
     }
 }
@@ -2239,14 +2262,15 @@ fn each_lettered_page(
 /// How much is free on `before` and how tall the first block of `page` is,
 /// where that block would have fitted there: the section a cut at a section
 /// start moves, else the first row with the boxes and labels that reach under
-/// it and the rows under it that hold none of `entries`, such as its total.
-/// `goes_on` says that another lettered page follows.
+/// it and the rows under it that hold none of `entries`, such as its total, or
+/// that none of the entries `shown` follow. `goes_on` says that another
+/// lettered page follows.
 fn block_that_fitted(
     limit: f64,
     before: &crate::model::FormPageData,
     page: &crate::model::FormPageData,
     (start, goes_on): (f64, bool),
-    entries: &BTreeSet<String>,
+    (entries, shown): (&BTreeSet<String>, &BTreeSet<String>),
 ) -> Option<(f64, f64)> {
     let sections = || {
         page.captions
@@ -2288,7 +2312,7 @@ fn block_that_fitted(
         rows().any(|cell| {
             let own = cell.id.split(['+', '~']).next().unwrap_or(&cell.id);
             (cell.y - y).abs() < 1.0 && entries.contains(own)
-        })
+        }) && rows().any(|cell| cell.y > y - 1.0 && shown.contains(&cell.id))
     };
     let next = rows()
         .map(|cell| cell.y)
@@ -2309,26 +2333,22 @@ fn block_that_fitted(
 /// the first block that moved onto its lettered page.
 #[test]
 fn a_page_keeps_every_block_that_fits_before_its_lettered_page() {
-    let mut checked = BTreeSet::new();
-    let mut loose = Vec::new();
-    let slugs: BTreeMap<String, String> = bir_sheet_test_fixtures::print_map_samples()
-        .into_iter()
-        .map(|sample| (sample.sample, sample.slug.to_owned()))
-        .collect();
-    let mut entries: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    lettered_pages(|sample, limit, before, page, start| {
-        checked.insert(sample.to_string());
-        let slug = &slugs[sample];
-        let entries = entries
-            .entry(slug.clone())
-            .or_insert_with(|| entry_cells(&crate::embedded_sheet(slug).expect("embedded sheet")));
-        if let Some((free, tall)) = block_that_fitted(limit, before, page, (start, false), entries)
-        {
-            loose.push(format!(
-                "{sample}: {free:.1} free on the page before, the first moved block is {tall:.1} tall"
-            ));
-        }
-    });
+    let (mut checked, mut loose) = (BTreeSet::new(), Vec::new());
+    for (sample, sheet, fields, grown) in samples_that_grow() {
+        let entries = entry_cells(&sheet);
+        let filled = crate::fill_sheet(&sheet, &fields).expect("a filled sheet");
+        let shown = shown_entries(&filled, &entries);
+        each_lettered_page(&sheet, &grown, |limit, before, page, (start, _)| {
+            checked.insert(sample.clone());
+            let start = (start, false);
+            let block = block_that_fitted(limit, before, page, start, (&entries, &shown));
+            if let Some((free, tall)) = block {
+                loose.push(format!(
+                    "{sample}: {free:.1} free on the page before, the first moved block is {tall:.1} tall"
+                ));
+            }
+        });
+    }
     assert!(
         checked.contains("1701A-122025-joint-many"),
         "the 1701-A sample has a lettered page: {checked:?}"

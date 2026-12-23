@@ -1326,6 +1326,29 @@ fn row_text(work: &CellWork) -> Option<(AmountRow, f64)> {
     })
 }
 
+/// The right edge of an amount in `cell`, clear of the side of the cell.
+fn amount_right(cell: &CellData, text: &TextData) -> f64 {
+    (text.x + text.w).min(cell.x + cell.w - AMOUNT_GAP_PT)
+}
+
+/// What `cell` leaves an amount with its gap on both sides, its right edge
+/// where it is.
+fn amount_room(cell: &CellData, text: &TextData) -> f64 {
+    match text.align {
+        TextAlign::Right => amount_right(cell, text) - cell.x - AMOUNT_GAP_PT,
+        _ => cell.w - 2.0 * AMOUNT_GAP_PT,
+    }
+}
+
+/// The measure of an amount as it is drawn.
+fn amount_measure(text: &TextData) -> TextMeasure {
+    TextMeasure {
+        face: Face::Arimo,
+        word_spacing_pt: text.word_spacing,
+        letter_spacing_pt: text.letter_spacing,
+    }
+}
+
 /// The clear space a text keeps from the lines on both sides of its box, pt.
 pub(crate) const TEXT_SIDE_PT: f64 = 2.0;
 
@@ -1618,6 +1641,7 @@ impl<'a> FillPass<'a> {
         self.align_row_amounts();
         self.keep_converted_text_off_ink();
         self.unify_group_font_sizes();
+        self.fit_low_rows();
         // The texts of a row take its size too, and may lower its amounts.
         self.unify_amount_sizes();
         for _ in 0..SIZE_ROUNDS_MAX {
@@ -1631,6 +1655,41 @@ impl<'a> FillPass<'a> {
         self.continue_printed_prefixes();
         self.continue_long_texts();
         self
+    }
+
+    /// A value on one line in a row too low for its type prints smaller, so
+    /// that its ink keeps clear of the lines over and under the row; no text
+    /// under 7 pt on the paper for it and no amount under 6 pt.
+    fn fit_low_rows(&mut self) {
+        let text_floor = self.one_line_floor();
+        let amount_floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
+        let data = self.data;
+        let lines_of = |paper: &'a crate::model::SheetPaperData| -> Vec<Vec<&'a RectRule>> {
+            let pages = paper.pages.iter();
+            pages
+                .map(|page| crate::ops::row_lines(&page.rules))
+                .collect()
+        };
+        let lines: Vec<_> = data.papers.iter().map(lines_of).collect();
+        for work in self.cells.values_mut() {
+            let lines = &lines[work.paper][work.page];
+            let amount = amount_row(work).is_some();
+            if !amount && row_value(work).is_none() {
+                continue;
+            }
+            let (Some(over), Some(under)) = (
+                crate::ops::line_over(lines, &work.cell),
+                crate::ops::line_under_box(lines, &work.cell),
+            ) else {
+                continue;
+            };
+            let text = &mut work.runs[0].text;
+            let largest = crate::ops::largest_type_between_lines(text, under - over);
+            let floor = if amount { amount_floor } else { text_floor };
+            if largest < text.size {
+                text.size = floor_size(largest).max(floor).min(text.size);
+            }
+        }
     }
 
     /// The typed values of one table row print at one size: the smallest
@@ -1779,26 +1838,26 @@ impl<'a> FillPass<'a> {
             row: AmountRow,
             column: Option<usize>,
             table: usize,
-            /// The size that keeps the gap on both sides at full width.
-            clear: f64,
+            /// The part of its width that keeps the gap on both sides at 6 pt.
+            width: f64,
             size: f64,
         }
         let columns = plain_value_columns(self.own);
         let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
-        let measure = self.plain_measure(None);
         let mut amounts: Vec<Amount> = Vec::new();
         for (cell_id, work) in &self.cells {
             let Some((row, size)) = amount_row(work) else {
                 continue;
             };
             let source = own_id(cell_id);
-            let room = work.cell.w - 2.0 * AMOUNT_GAP_PT;
+            let text = &work.runs[0].text;
+            let width = amount_measure(text).width(&text.text, floor);
             amounts.push(Amount {
                 cell: cell_id.clone(),
                 row,
                 column: columns.get(source).copied(),
                 table: amounts.len(),
-                clear: measure.fit(room, &work.runs[0].text.text, PLAIN_MAX_PT),
+                width: (amount_room(&work.cell, text) / width).min(1.0),
                 size,
             });
         }
@@ -1831,16 +1890,16 @@ impl<'a> FillPass<'a> {
         for amount in &amounts {
             let table = tables
                 .entry(amount.table)
-                .or_insert((amount.clear, amount.size));
-            *table = (table.0.min(amount.clear), table.1.min(amount.size));
+                .or_insert((amount.width, amount.size));
+            *table = (table.0.min(amount.width), table.1.min(amount.size));
         }
         for amount in amounts {
-            let (clear, size) = tables[&amount.table];
+            let (width, size) = tables[&amount.table];
             if size >= floor - FIT_EPSILON_PT {
                 continue;
             }
-            let (size, width) = if clear >= floor * AMOUNT_WIDTH_MIN {
-                (floor, clear / floor)
+            let (size, width) = if width >= AMOUNT_WIDTH_MIN {
+                (floor, width)
             } else {
                 ((size / AMOUNT_WIDTH_MIN).min(floor), AMOUNT_WIDTH_MIN)
             };
@@ -1875,7 +1934,6 @@ impl<'a> FillPass<'a> {
         }
         let columns = plain_value_columns(self.own);
         let floor = a4_min_text_pt_for_sheet(self.data) * AMOUNT_MIN_PT / PLAIN_TEXT_MIN_PT;
-        let measure = self.plain_measure(None);
         let mut amounts: Vec<Amount> = Vec::new();
         for (cell_id, work) in &self.cells {
             let Some((row, _)) = amount_row(work) else {
@@ -1883,18 +1941,13 @@ impl<'a> FillPass<'a> {
             };
             let source = own_id(cell_id);
             let text = &work.runs[0].text;
-            // What the box leaves the amount with its gap on both sides.
-            let right = (text.x + text.w).min(work.cell.x + work.cell.w - AMOUNT_GAP_PT);
-            let room = match text.align {
-                TextAlign::Right => right - work.cell.x - AMOUNT_GAP_PT,
-                _ => work.cell.w - 2.0 * AMOUNT_GAP_PT,
-            };
-            let clear = measure.fit(room, &text.text, text.size);
+            let room = amount_room(&work.cell, text);
+            let clear = amount_measure(text).fit(room, &text.text, text.size);
             amounts.push(Amount {
                 cell: cell_id.clone(),
                 row,
                 column: columns.get(source).copied(),
-                right,
+                right: amount_right(&work.cell, text),
                 size: clear.max(floor.min(text.size)),
             });
         }
@@ -2188,9 +2241,6 @@ impl<'a> FillPass<'a> {
             })
     }
 
-    fn print_floor(&self) -> f64 {
-        print_floor_for_sheet(self.data)
-    }
     fn default_size(&self, input: &InputData) -> f64 {
         default_input_size(self.data, input)
     }
@@ -2624,12 +2674,8 @@ impl<'a> FillPass<'a> {
             let identifier = is_identifier_cell(key, caption);
             let generated_input = Self::generated_plain_input(ordered[0].input.as_ref());
             let measure = self.plain_measure(generated_input.as_ref());
-            let size = if identifier || is_amount_comb_value(print) {
-                measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
-            } else {
-                fit_line(&measure, cell.w, print, self.print_floor())
-            };
             let fitted = if identifier || is_amount_comb_value(print) {
+                let size = measure.fit(plain_room(cell.w), print, PLAIN_MAX_PT);
                 (print.to_string(), size, false)
             } else {
                 self.fit_long_box_text(cell_id, &cell, print, generated_input.as_ref())
@@ -2833,12 +2879,8 @@ impl<'a> FillPass<'a> {
             let identifier = is_identifier_cell(key, caption);
             let input = Self::generated_plain_input(cell.inputs.first());
             let measure = self.plain_measure(input.as_ref());
-            let size = if identifier || is_amount_comb_value(print) {
-                measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
-            } else {
-                fit_line(&measure, cell.w, print, self.print_floor())
-            };
             let fitted = if identifier || is_amount_comb_value(print) {
+                let size = measure.fit(plain_room(cell.w), print, PLAIN_MAX_PT);
                 (print.to_string(), size, false)
             } else {
                 self.fit_long_box_text(cell_id, &cell, print, input.as_ref())
@@ -2955,6 +2997,8 @@ impl<'a> FillPass<'a> {
             let peso_right = (cell_width - dot_rel_x + 1.8).max(10.0);
             let peso_width = (dot_rel_x - 3.0).max(10.0);
             let cents_left = (dot_rel_x + 1.8).min(cell_width - 8.0);
+            // From a point after the mark to the side of the box.
+            let cents_width = (cell_width - cents_left - 1.0).max(1.0);
             let fitting_input =
                 input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
                     .unwrap_or_else(|| input.clone());
@@ -2964,6 +3008,10 @@ impl<'a> FillPass<'a> {
                 .as_ref()
                 .map(|fit| fit.font_size_pt)
                 .unwrap_or_else(|| self.default_size(&input));
+            let size = size.min(
+                self.measure(&input)
+                    .fit(cents_width, &cents_text, size + 0.01),
+            );
             let input_id = input.id.clone();
             self.add_generated_run(
                 cell_id,
@@ -2989,7 +3037,7 @@ impl<'a> FillPass<'a> {
                 (
                     cell.x + cents_left + 1.0,
                     cell.y + 0.75,
-                    (cell_width - cents_left - 2.0).max(1.0),
+                    cents_width,
                     (cell.h - 1.5).max(1.0),
                 ),
                 Some(&input),
@@ -5495,12 +5543,16 @@ pub(crate) fn shrunk_room(room: f64) -> f64 {
     (room - 1.0).max(room.min(1.0))
 }
 
+/// The size at which `text` stands on one line in a box `width` wide, as far
+/// from both its sides as every other text set over letter boxes.
 fn fit_line(measure: &TextMeasure, width: f64, text: &str, min_pt: f64) -> f64 {
-    measure.fit(
-        (width - 2.0).max((width - 1.0).min(1.0)),
-        text,
-        PLAIN_MAX_PT.max(min_pt),
-    )
+    measure.fit(plain_room(width), text, PLAIN_MAX_PT.max(min_pt))
+}
+
+/// What a box `width` wide leaves a text set over its letter boxes, clear of
+/// both its sides (`amountless_text_rect` draws it there).
+fn plain_room(width: f64) -> f64 {
+    (width - 2.0 * TEXT_OFF_INK_PT).max(1.0)
 }
 
 fn fit_two_lines(
@@ -6797,7 +6849,7 @@ mod tests {
             letter_spacing_pt: 0.0,
         };
         let text = "aa aaaaaaaaa aaaaaaaaaa";
-        let widths = vec![55.51, 92.84];
+        let widths = vec![57.51, 94.84];
         let expected = plain_lines_exhaustive_reference(text, &widths, &measure, 4.5);
         let actual = plain_lines(text, &widths, &measure, 4.5);
         assert_eq!(actual, expected);
