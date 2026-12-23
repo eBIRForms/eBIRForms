@@ -5847,7 +5847,15 @@ pub(crate) fn fill_standing(
     let joined = added_rows::joined(kind, draft, fields);
     let mut refused = joined.refused.clone();
     added_rows::before_writes(kind, draft, joined.fields.keys());
-    for (key, value) in &joined.fields {
+    // The message means its final answers, not the order its boxes come in:
+    // the same order as the assistant's own fill (`Session::form_fill`).
+    let mut ordered: Vec<_> = joined.fields.iter().collect();
+    ordered.sort_by_key(|(key, value)| !bir_core::forms::agent::not_chosen(kind, key, value));
+    if kind.form_code() == "1701MS" {
+        ordered.sort_by_key(|(key, value)| bir_core::forms::agent::ms_part_reset_order(key, value));
+    }
+    ordered.sort_by_key(|(key, _)| bir_core::forms::agent::batch_order(kind, key));
+    for (key, value) in ordered {
         if let Err(why) = bir_core::forms::agent::fill(kind, draft, key, value, None) {
             refused.insert(key.clone(), why.into());
         }

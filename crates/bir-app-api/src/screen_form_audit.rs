@@ -1833,11 +1833,11 @@ fn effective_census_classifies_every_control_of_all_44_forms() {
     // (PR 11: their second RDO select, rdoPg1Pt1I6RDO, repeats the item's
     // RDO box and is not drawn); plus 2 for 0605's Items 6 and 8
     // (form-fields PR 1, B2: the ATC and tax type picks from the official
-    // lists):
-    // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2. Table cells are counted apart (the 36 2550M
-    // Schedule 1 ATC lists, N03; catalog_lists_have_unique_values_across_the_schema
+    // lists); plus 6 for 2200T's region, province and city of Items 10 and 11:
+    // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2 + 6. Table cells are counted apart (the 36
+    // 2550M Schedule 1 ATC lists, N03; catalog_lists_have_unique_values_across_the_schema
     // checks every one).
-    assert_eq!(supplied, 72, "catalog lists, dependent ones included");
+    assert_eq!(supplied, 78, "catalog lists, dependent ones included");
     // The six 2551Q Schedule 1 ATC lists left the field count because they
     // are table cells now: each is a census control with no field dropdown,
     // sits in the schema's Schedule 1 table under a dropdown column, and
@@ -3048,7 +3048,7 @@ fn p1_1801_schedules_are_tables_of_bound_rows() {
     );
 }
 
-/// D08: 2000's Schedule 1 ATC rows are its concrete rows 0-2 (the `{index}`
+/// D08: 2000's Schedule 1 ATC rows are numbered boxes (the `{index}`
 /// template is not shown). Both DS112 variants in two rows stay independent
 /// and ordered, keep their own tax due, reopen and print as chosen, and no
 /// UI token or template key reaches the saved draft.

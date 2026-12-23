@@ -207,6 +207,40 @@ pub(crate) fn sample_1702mx_schedule_6_rows() -> Form1702MXDraft {
     d
 }
 
+/// Every box the official page opens while the return is filled in: the rows
+/// of Schedules 3, 5, 6 and 10 it opens one by one, the special rate's tax
+/// typed over the form's own figure, and a minimum tax still to be typed.
+pub(crate) fn sample_1702mx_opened_rows() -> Form1702MXDraft {
+    let mut d = sample_1702mx();
+    let row = |n: i64| [peso(100 + n), peso(200 + n), peso(300 + n)];
+    for n in 0..6 {
+        let amounts = &mut d.schedule_5.amounts[19 + n];
+        [amounts.exempt, amounts.special, amounts.regular] = row(n as i64);
+        d.schedule_5.other_descriptions_17d_to_17i[n] = format!("Deduction {}", n + 1);
+    }
+    for (n, name) in ["Fringe", "Rd cost", "Seminar"].into_iter().enumerate() {
+        let entry = &mut d.schedule_6.rows[n + 1];
+        entry.description = name.into();
+        entry.legal_basis = format!("Rr {}", n + 1);
+        let amounts = &mut entry.amounts;
+        [amounts.exempt, amounts.special, amounts.regular] = row(10 + n as i64);
+    }
+    for n in 0..2 {
+        let amounts = &mut d.schedule_3.items_20_to_33[10 + n];
+        [amounts.exempt, amounts.special, amounts.regular] = row(20 + n as i64);
+    }
+    d.schedule_3.item_30_description = "First credit".into();
+    d.schedule_3.item_31_description = "Second credit".into();
+    for index in [1usize, 2, 4, 5, 6, 7] {
+        let amounts = &mut d.schedule_10.items[index];
+        [amounts.exempt, amounts.special, amounts.regular] = row(30 + index as i64);
+        d.schedule_10.descriptions[index] = format!("Difference {index}");
+    }
+    d.set_item_15_special(Some(WholePeso(75_000)));
+    d.set_item_18_mcit(None);
+    d
+}
+
 #[test]
 fn form_1702mx_schedule_6_rows_sample_payload_is_current() {
     let draft = sample_1702mx_schedule_6_rows();
@@ -236,5 +270,6 @@ pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
         serde_json::to_value(sample_1702mx()).expect("sample serializes"),
         serde_json::to_value(sample_1702mx_fiscal()).expect("sample serializes"),
         serde_json::to_value(sample_1702mx_schedule_6_rows()).expect("sample serializes"),
+        serde_json::to_value(sample_1702mx_opened_rows()).expect("sample serializes"),
     ]
 }

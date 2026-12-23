@@ -1385,6 +1385,27 @@ mod tests {
         );
     }
 
+    /// Item 18B, the tax paid with the return an amended one replaces, comes
+    /// off the tax due with item 18A's.
+    #[test]
+    fn the_tax_already_paid_comes_off_an_amended_return() {
+        let mut d = sample();
+        d.set_amended(true);
+        d.tax_paid_previous = 45_000.0;
+        d.recompute();
+        // 87,685.09 less 15,000.50 of item 18A and 45,000.00.
+        assert_eq!(d.tax_payable, 27_684.59);
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        assert_eq!(
+            d.to_bir_field_map()["frm1707Av2021:txtI16BTotalTaxPaid"],
+            "45,000.00"
+        );
+        d.set_amended(false);
+        d.recompute();
+        assert_eq!(d.tax_paid_previous, 0.0);
+        assert_eq!(d.tax_payable, 72_684.59);
+    }
+
     #[test]
     fn overpayment_with_penalties_pays_penalties_only() {
         let mut d = sample();

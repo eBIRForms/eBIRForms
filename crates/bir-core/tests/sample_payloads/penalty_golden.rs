@@ -3,6 +3,7 @@
 //! for a fixed set of trigger dates and filing dates around the 2026
 //! official holidays. `penalty_due_dates_golden.txt` was written by this same module
 //! run on the e86b1424 tree; this test recomputes it on the current code.
+//! A sample added later joins it with the lines this module computes for it.
 //!
 //! For each form's sample drafts (`super::agent_seeds`), each penalty
 //! declaration: the due date and the computed surcharge, interest and

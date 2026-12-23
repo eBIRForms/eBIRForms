@@ -15,7 +15,8 @@
 //! `new Date().getYear()`. Under the HTA host (Internet Explorer) that is the
 //! four-digit year, so every return filed since 2021 takes the `>= 20`
 //! branch: Item 40 (rate), Item 42 (MCIT) and Part V Item 57 are entered by
-//! the filer, and Item 41 is Item 39 times the rate.
+//! the filer, and Item 41 is Item 39 times the rate. After a net loss Item 41
+//! is zero and Item 43, the higher of Items 41 and 42, is the MCIT.
 //!
 //! Item 42 on a return for a taxable year before 2020 is computed instead
 //! (maintainer decision (pre-2020 MCIT is 2% of gross), 2026-10-19): 2% of Item
@@ -1604,6 +1605,38 @@ mod tests {
             osd.part_iv.item_41_normal_income_tax_due,
             percent_of(osd.part_iv.item_39_net_taxable_income_or_loss, 30)
         );
+    }
+
+    /// From 2020 a net loss, or no net taxable income, leaves the MCIT due:
+    /// item 41 is zero and items 43 and 14 are item 42, as the official
+    /// page's own functions leave them (a loss of 500,000 on a gross income
+    /// of 1,000,000 with 20,000 typed).
+    #[test]
+    fn from_2020_a_loss_year_owes_the_mcit() {
+        for (salaries, net) in [(1_500_000, -500_000), (1_000_000, 0)] {
+            let mut draft = Form1702RTDraft::new_from_profile(&profile(), 2025, 12);
+            draft.deduction_method = Form1702RTDeductionMethod::Itemized;
+            draft.part_iv.item_40_income_tax_rate_percent = 25;
+            draft.part_iv.item_27_sales = WholePeso(1_000_000);
+            draft.part_iv.item_42_mcit_due = WholePeso(20_000);
+            draft.schedule_1.salaries_wages_allowances = WholePeso(salaries);
+            draft.recompute();
+            assert!(draft.subject_to_mcit());
+            let p4 = &draft.part_iv;
+            assert_eq!(p4.item_39_net_taxable_income_or_loss, WholePeso(net));
+            assert_eq!(p4.item_41_normal_income_tax_due, ZERO);
+            assert_eq!(p4.item_42_mcit_due, WholePeso(20_000));
+            assert_eq!(p4.item_43_tax_due, WholePeso(20_000));
+            assert_eq!(draft.part_ii.item_14_tax_due, WholePeso(20_000));
+            let fields = draft.field_map();
+            for key in [
+                "frm1702RT:txtPg2Pt4I42MinimumCorporate",
+                "frm1702RT:txtPg2Pt4I43TotalIncomeTax",
+                "frm1702RT:txtPg1Pt2I14IncomeTax",
+            ] {
+                assert_eq!(fields[key], "20,000", "{key}");
+            }
+        }
     }
 
     /// Maintainer decisions (pre-2020 MCIT is 2% of gross; pre-2020 1702RT

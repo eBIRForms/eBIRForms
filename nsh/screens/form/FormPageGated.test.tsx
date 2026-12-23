@@ -88,4 +88,77 @@ for (const size of SIZES) {
     await app.waitFor("id:fp-frm2551Qv2018:txtTaxReliefSpecify", { state: "gone", timeout: 15000 });
     expect(app.count("id:fp-frm2551Qv2018:txtTaxReliefSpecify")).toBe(0);
   });
+
+  test(`G1 ${size.name}: 2000's number of days follows the DS106 question's Yes, and the tax due follows the days`, async () => {
+    // Schedule 1's first row is DS106 (the seventh ATC of the list); item 14 is published as `probe <value>`.
+    const app = await page(size.options, {
+      formCode: "2000", year: 2025, period: 11, openParts: [8], probeKey: "frm2000:txtTax14",
+      setup: [{ edits: { drpATCCode0: "catalog:6", "frm2000:sched1:txtTaxBase0": "1000000" } }],
+    });
+    const DAYS = "id:fp-frm2000:numOfDays";
+    const taxDue = (amount: string) => app.waitUntil(() => app.texts().includes(`probe ${amount}`), { timeout: 15000 });
+    await taxDue("7,500.00");
+    await reach(app, "id:fp-ds106modYes");
+    expect(app.count(DAYS)).toBe(0);
+    await app.press("id:fp-ds106modYes");
+    await app.waitFor(DAYS, { timeout: 15000 });
+    // Blank until typed, so three digits go in as typed.
+    expect(app.value(DAYS)).toBe("");
+    await app.type(DAYS, "120");
+    await taxDue("2,465.75");
+    expect(app.value(DAYS)).toBe("120");
+    // No while the box still has the keyboard: it goes with what was typed, stays away, and leaves nothing to do.
+    await app.press("id:fp-ds106modNo");
+    await app.waitFor(DAYS, { state: "gone", timeout: 15000 });
+    await taxDue("7,500.00");
+    await app.wait(1500);
+    expect(app.count(DAYS)).toBe(0);
+    expect(app.texts().filter((t) => /Needs the DS106 question/.test(t))).toEqual([]);
+    // Yes again: the box is blank, and takes the days of the new answer.
+    await app.press("id:fp-ds106modYes");
+    await app.waitFor(DAYS, { timeout: 15000 });
+    expect(app.value(DAYS)).toBe("");
+    await app.type(DAYS, "30");
+    await taxDue("616.44");
+  });
+
+  test(`G1 ${size.name}: 0619E item 14's amount goes with a No given while its box has the keyboard`, async () => {
+    // Item 18, the total, is published as `probe <value>`.
+    const app = await page(size.options, { formCode: "0619E", year: 2025, period: 3, openParts: [0, 2], probeKey: "frm0619E:txtTax18" });
+    const AMOUNT = "id:fp-frm0619E:txtTax14";
+    const answers = ["Y", "N"].map((answer) => `id:fp-frm0619E:optWithheld:${answer}`);
+    await reach(app, answers[0]);
+    await app.press(answers[0]);
+    await app.waitFor(AMOUNT, { timeout: 15000 });
+    await app.type(AMOUNT, "500");
+    await app.press(answers[1]);
+    await app.waitFor(AMOUNT, { state: "gone", timeout: 15000 });
+    await app.wait(1500);
+    expect(app.count(AMOUNT)).toBe(0);
+    expect(app.texts()).toContain("probe 0.00");
+    expect(app.texts().filter((t) => /^Needs /.test(t))).toEqual([]);
+  });
+
+  test(`G1 ${size.name}: 1601EQ item 31's three choices come with an over-remittance and take one tick at a time`, async () => {
+    const app = await page(size.options, { formCode: "1601EQ", year: 2025, period: 1, openParts: [2] });
+    const [carried, refund, certificate] = ["ifCarriedOver", "ifRefund", "ifIssueCert"].map((name) => `id:fp-frm1601EQ:${name}`);
+    const choices = [carried, refund, certificate];
+    const ticked = () => choices.filter((sel) => app.accessibility(sel)?.checked === "true");
+    await reach(app, "id:fp-frm1601EQ:txtTax30");
+    for (const sel of choices) expect(app.count(sel)).toBe(0);
+    await reachUp(app, "id:fp-frm1601EQ:txtTax20");
+    // Clear of the page's head, which covers a box at the top edge.
+    await app.scroll("id:form-scroll", -200).catch(() => {});
+    await app.type("id:fp-frm1601EQ:txtTax20", "1000");
+    await app.submit("id:fp-frm1601EQ:txtTax20");
+    await reach(app, certificate);
+    for (const sel of choices) expect(app.enabled(sel)).toBe(true);
+    expect(ticked()).toEqual([]);
+    for (const sel of [refund, certificate, carried]) {
+      await app.press(sel);
+      await app.waitUntil(() => ticked().length === 1 && ticked()[0] === sel, { timeout: 15000 });
+    }
+    await app.press(carried);
+    await app.waitUntil(() => ticked().length === 0, { timeout: 15000 });
+  });
 }

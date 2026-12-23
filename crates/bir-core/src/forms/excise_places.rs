@@ -8,6 +8,7 @@
 //! The names are for the page and the print; the upload carries the codes. An
 //! `Ñ` is written out here (`DASMARIÑAS`), where those files hold a `?`.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use serde::Deserialize;
@@ -160,7 +161,7 @@ mod tests {
 /// One line for a printed comb that several items share: each `(slot,
 /// text)` starts at its slot and is cut one slot short of the next part (and
 /// at `width`), so the values sit under their own captions.
-pub fn shared_comb_line(parts: &[(usize, &str)], width: usize) -> String {
+fn shared_comb_line(parts: &[(usize, &str)], width: usize) -> String {
     let mut slots = vec![' '; width];
     for (index, (start, text)) in parts.iter().enumerate() {
         let end = parts
@@ -172,6 +173,54 @@ pub fn shared_comb_line(parts: &[(usize, &str)], width: usize) -> String {
         }
     }
     slots.into_iter().collect::<String>().trim_end().to_string()
+}
+
+/// The boxes of a comb that Region, Province and City share, by the first of
+/// each and the comb's number of boxes.
+pub type PlaceBoxes = ([usize; 3], usize);
+
+/// Item 10 or 11 of a sheet whose region, province and city share one comb
+/// under the captions Region, Province and City: their names, each in its own
+/// boxes (see [`shared_comb`]).
+pub fn shared_place_comb(
+    key: &str,
+    place: [&str; 3],
+    (first, boxes): PlaceBoxes,
+) -> BTreeMap<String, String> {
+    let [region, province, city] = place;
+    let names = super::print_map::place_names(region, province, city);
+    let items: Vec<(usize, &str)> = first
+        .into_iter()
+        .zip(names.iter().map(String::as_str))
+        .collect();
+    shared_comb(key, &items, boxes)
+}
+
+/// The values of a printed comb that several items share, under its `key`:
+/// each of `items` (its first box and its text) a letter a box from there on.
+/// An item longer than its own boxes, which end where the next item's start,
+/// prints whole over them: it goes under `{key}@{first box}-{last box}`.
+pub fn shared_comb(key: &str, items: &[(usize, &str)], boxes: usize) -> BTreeMap<String, String> {
+    let mut values = BTreeMap::new();
+    let mut letters = Vec::new();
+    for (index, (first, text)) in items.iter().enumerate() {
+        let end = items.get(index + 1).map_or(boxes, |(next, _)| *next);
+        let text = text.trim();
+        if text.chars().count() <= end - first {
+            letters.push((*first, text));
+        } else {
+            values.insert(format!("{key}@{first}-{}", end - 1), text.to_string());
+        }
+    }
+    let mut line = vec![' '; boxes];
+    for (first, text) in letters {
+        for (slot, ch) in line[first..].iter_mut().zip(text.chars()) {
+            *slot = ch;
+        }
+    }
+    let line: String = line.into_iter().collect();
+    values.insert(key.to_string(), line.trim_end().to_string());
+    values
 }
 
 /// The contact number and email that share one printed comb (2200-A,
@@ -204,7 +253,52 @@ pub fn contact_email_comb_line(
 
 #[cfg(test)]
 mod shared_comb_tests {
-    use super::{contact_email_comb_line, shared_comb_line};
+    use super::{contact_email_comb_line, shared_comb, shared_comb_line, shared_place_comb};
+
+    fn values(pairs: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_shared_comb_keeps_every_item_whole_in_its_own_boxes() {
+        // A text that fills its boxes to the last one, one a letter longer.
+        assert_eq!(
+            shared_comb(
+                "line",
+                &[(0, "09171234567"), (12, "RETAIL"), (20, "4711")],
+                24
+            ),
+            values(&[("line", "09171234567 RETAIL  4711")])
+        );
+        assert_eq!(
+            shared_comb("line", &[(0, "0917"), (4, "12345"), (8, "4711")], 12),
+            values(&[("line", "0917    4711"), ("line@4-7", "12345")])
+        );
+        assert_eq!(
+            shared_comb("line", &[(0, "12345"), (4, ""), (8, "47111")], 12),
+            values(&[("line", ""), ("line@0-3", "12345"), ("line@8-11", "47111")])
+        );
+        assert_eq!(
+            shared_comb("line", &[(0, " "), (4, "")], 8),
+            values(&[("line", "")])
+        );
+    }
+
+    #[test]
+    fn a_place_prints_its_names_each_in_its_own_boxes() {
+        let boxes = ([0, 5, 24], 40);
+        assert_eq!(
+            shared_place_comb("place", ["130000000", "137400000", "137404000"], boxes),
+            values(&[("place", "NCR  NCR THIRD DISTRICT QUEZON CITY"),])
+        );
+        assert_eq!(
+            shared_place_comb("place", ["040000000", "", "00"], boxes),
+            values(&[("place", ""), ("place@0-4", "REGION IV-A")])
+        );
+    }
 
     #[test]
     fn contact_email_line_keeps_long_values_whole() {

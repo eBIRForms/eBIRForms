@@ -506,7 +506,20 @@ pub(super) mod tests {
     ///   `frm2551Qv2018:txtTaxReliefSpecify` `disabled: true` at load
     ///   (ordinal 28), and this port's field map
     ///   (form_2551q_xml.rs) writes it only while `tax_relief` (item 12 Yes).
+    /// - 2000's DS106 number of days: the inventory
+    ///   (rules/forms/2000-v2018/fixtures/runtime-control-inventory-v796.json)
+    ///   records `frm2000:numOfDays` `disabled: true` at load beside the
+    ///   question's radios, and this port's computation (form_2000.rs
+    ///   `recompute`) keeps the days only while the answer is Yes.
     const CORPUS_GAPS_B16: &[(&str, &str, &str, &str)] = &[
+        (
+            "2000",
+            "frm2000:numOfDays",
+            "DS106 term question Yes.",
+            "rules/forms/2000-v2018/fixtures/runtime-control-inventory-v796.json \
+             records numOfDays disabled at load; form_2000.rs recompute zeroes \
+             ds106_term_days unless ds106_term_under_a_year",
+        ),
         (
             "0619E",
             "frm0619E:txtTax14",
