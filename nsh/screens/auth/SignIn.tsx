@@ -4,7 +4,7 @@
 // is nothing to protect: "Open without signing in".
 import { cleanup, keymap, signal, View } from "nsh";
 import { app } from "../../shell";
-import { AppButton, DigitCells, PinCells, Text, TextField } from "../../ui";
+import { AppButton, DigitCells, loginCopy, PinCells, Text, TextField } from "../../ui";
 import { signInLine } from "./logic";
 import { dismissWaitingNotice, returnsWaitingNotice } from "../settings/cloud";
 import { Actions, AuthCard, ErrorLine, Heading, Labelled, TextLink } from "./parts";
@@ -16,7 +16,7 @@ type CodeBox = "pin" | "totp" | "recovery" | "adminPin" | "adminTotp";
 export function SignIn() {
   const forAdmin = () => auth.tin().length === 9 && auth.tin() === (app.authState().admin_root ?? "000000000");
   const clientOwnerTin = () => app.clientSignInEntry() && forAdmin();
-  const line = () => (clientOwnerTin() ? CLIENT_ENTRY_OWNER_PROOF : signInLine({ forgot: auth.forgot(), forAdmin: forAdmin(), helpdesk: app.isHelpdesk() }));
+  const line = () => (clientOwnerTin() ? CLIENT_ENTRY_OWNER_PROOF : loginCopy(signInLine({ forgot: auth.forgot(), forAdmin: forAdmin(), helpdesk: app.isHelpdesk(), deviceLogin: app.authState().mac_login_available })));
   const failed = () => Boolean(auth.error());
   // The TIN's ninth digit hands the keys to the code box that shows, and Backspace in an empty code box hands them back (like the
   // cells of one code: a digit forward at the end, a step back at the start).
@@ -129,7 +129,7 @@ export function SignIn() {
           <View class="items-center">
             <AppButton
               testID="auth-mac-login"
-              label={auth.busy() ? "Waiting for your Mac login…" : "Use my Mac login instead"}
+              label={loginCopy(auth.busy() ? "Waiting for your Mac login…" : "Use my Mac login instead")}
               variant="ghost"
               size="sm"
               icon="laptop"

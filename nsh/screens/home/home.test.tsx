@@ -333,6 +333,20 @@ test("desktop: an archived taxpayer is left out of Home", async () => {
 });
 
 for (const { name, size } of SIZES) {
+  test(`${name}: taxpayers that could not be read say so with Try again, never the welcome`, async () => {
+    const app = await open(ENTRY, { ...size, ...asking({ unread: true }) });
+    await app.waitFor("id:home", { timeout: 30000 });
+    expect(app.shows("id:home-welcome")).toBe(false);
+    await app.waitFor("id:home-unread");
+    expect(app.texts()).toContain("Your tax profiles could not be read");
+    await app.press("id:home-unread-retry");
+    expect(app.shows("id:home-unread")).toBe(true);
+    await app.press("id:demo-taxpayers-heal");
+    await app.press("id:home-unread-retry");
+    await app.waitFor("id:home-dashboard");
+    expect(app.texts()).toContain("Juana Santos");
+  }, 60_000);
+
   test(`${name}: a fresh install shows the welcome with three steps, and the button adds the first taxpayer`, async () => {
     const app = await open(ENTRY, { ...size, ...asking({ demo: false, readout: true }) });
     await app.waitFor("id:home-welcome", { timeout: 30000 });

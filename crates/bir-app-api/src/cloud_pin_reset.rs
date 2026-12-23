@@ -3,6 +3,7 @@
 
 use std::sync::Mutex;
 
+use bir_core::account_session::TokenError;
 use bir_core::cloud_account::{self, BlockingHttp};
 use bir_core::pin_reset::{self, PinResetError};
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
@@ -80,13 +81,17 @@ fn bearer(
     now: i64,
 ) -> Result<(String, String, String), PinResetError> {
     let stored = crate::cloud_account::load_stored()
-        .map_err(|_| PinResetError::Unavailable)?
-        .ok_or(PinResetError::Unavailable)?;
-    let owner =
-        bir_core::account_session::OwnerKey::of(&stored).ok_or(PinResetError::Unavailable)?;
-    let (token, _credential) =
-        bir_core::account_session::access_token_with_credential(http, now, false, &owner)
-            .map_err(|_| PinResetError::Unavailable)?;
+        .map_err(|_| PinResetError::Trouble)?
+        .ok_or(PinResetError::SignedOut)?;
+    let owner = bir_core::account_session::OwnerKey::of(&stored).ok_or(PinResetError::SignedOut)?;
+    let (token, _credential) = bir_core::account_session::access_token_with_credential(
+        http, now, false, &owner,
+    )
+    .map_err(|error| match error {
+        TokenError::Offline(_) => PinResetError::Offline,
+        TokenError::SignedOut => PinResetError::SignedOut,
+        TokenError::Other(_) => PinResetError::Trouble,
+    })?;
     Ok((stored.server_url, stored.user_id, token))
 }
 
@@ -144,14 +149,14 @@ fn check_value(outcome: &str, error: Option<&PinResetError>) -> HostResult {
 pub(crate) fn verify_now(http: &mut dyn cloud_account::Http, code: &str, now: i64) -> HostResult {
     let pending = pending_lock().clone();
     let Some(pending) = pending else {
-        return check_value("unavailable", Some(&PinResetError::Unavailable));
+        return check_value("unavailable", Some(&PinResetError::CodeSpent));
     };
     let (server_url, user_id, token) = match bearer(http, now) {
         Ok(found) => found,
         Err(error) => return check_value("unavailable", Some(&error)),
     };
     if server_url != pending.server_url || user_id != pending.user_id {
-        return check_value("unavailable", Some(&PinResetError::Unavailable));
+        return check_value("unavailable", Some(&PinResetError::CodeSpent));
     }
     match pin_reset::verify(http, &server_url, &token, &pending.request_id, code) {
         Ok(_verified) => {

@@ -39,6 +39,13 @@ either way: 500 MB for the base module's compressed download, and a notice to us
 ([Google's page](https://support.google.com/googleplay/android-developer/answer/9859372)).
 
 Printing on Android uses native `bir-sheet` PDF bytes handed to Android's `PrintDocumentAdapter` (no web view or `print-overrides/` files).
+After a change under `nsh/android/src`, build its jar again from the repository root:
+
+```sh
+out="$(mktemp -d)"
+javac --release 11 -cp "$ANDROID_HOME/platforms/android-36/android.jar" -d "$out" nsh/android/src/com/buwiz/forms/print/*.java
+jar --create --date=2026-12-17T00:00:00Z --file nsh/android/libs/native-pdf-print.jar -C "$out" .
+```
 
 Sending: a release build files through the Buwiz relay, as on the desktops. A debug or development build, a test
 environment (`EBIR_TEST_ENV`) or an agent launch (`GPUI_AGENT`) only simulates, or sends through a Buwiz server on
@@ -164,8 +171,8 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 | App name | Buwiz Forms |
 | Developer account | Hexuria (organization; Google also shows the organization's legal name and address) |
 | Contact email | support@buwiz.com |
-| Website | https://ebirforms.buwiz.com |
-| Privacy policy | https://ebirforms.buwiz.com/privacy |
+| Website | https://forms.buwiz.com |
+| Privacy policy | https://forms.buwiz.com/privacy |
 | Category | Finance; free, no ads |
 | Countries | Philippines only |
 | Languages | English and Filipino |

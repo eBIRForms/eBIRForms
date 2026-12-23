@@ -21,6 +21,7 @@ export interface DebugLockParams {
   resetCode?: boolean;
   resetWrong?: boolean;
   resetExpired?: boolean;
+  resetFails?: boolean;
   clientEnded?: boolean;
   totp?: boolean;
   retry?: boolean;
@@ -115,6 +116,7 @@ const stub: LockInterface = {
   },
   startReset: async () => {
     calls.set([...calls(), "startReset"]);
+    if (current.resetFails === true) throw new Error("the call failed");
     return current.resetCode === true ? { kind: "code", expires_in: 600 } : { kind: "unavailable", message: null };
   },
   verifyReset: async (code) => {
