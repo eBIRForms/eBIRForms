@@ -922,7 +922,7 @@ impl Session {
         // the official runtime, so apply those reset choices before any dependent
         // amounts; the stable sort keeps unrelated input order unchanged.
         if kind.form_code() == "1701MS" {
-            pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
+            pending.sort_by_key(|(key, value)| agent::ms_part_reset_order(key, value));
         }
         pending.sort_by_key(|(key, _)| agent::batch_order(kind, key));
         // Rows join an item's line as they do on the page (added_rows.rs).
@@ -1052,6 +1052,11 @@ impl Session {
             }
             for key in &filled {
                 if not_shown.iter().any(|hidden| hidden == key) {
+                    continue;
+                }
+                // A box whose list has values of its own takes one of them.
+                if let Some(listed) = crate::screen_form_module::listed_choice(kind, key, &draft) {
+                    edits.insert(key.clone(), json!(listed));
                     continue;
                 }
                 // Words as the call gave them, not in the upload's capitals:
@@ -1336,7 +1341,7 @@ impl Session {
         refused.extend(joined.refused.clone());
         let mut ordered: Vec<(&String, &Value)> = fields.iter().collect();
         if kind.form_code() == "1701MS" {
-            ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
+            ordered.sort_by_key(|(key, value)| agent::ms_part_reset_order(key, value));
         }
         ordered.sort_by_key(|(key, _)| agent::batch_order(kind, key));
         added_rows::before_writes(kind, &mut draft, fields.keys());
@@ -7511,7 +7516,8 @@ mod tests {
             json!({"code": "2000", "year": 2026, "period": 6, "tin": TIN}),
         )
         .unwrap();
-        let [base, due, shut] = [
+        let [atc, base, due, shut] = [
+            "drpATCCode0",
             "frm2000:sched1:txtTaxBase0",
             "frm2000:sched1:txtTaxDue0",
             "frm2000:sched1:txtTaxDue1",
@@ -7559,10 +7565,26 @@ mod tests {
                 told["edits"].clone(),
             );
             assert_eq!(window["rejected"], json!({}), "{told}");
+            // Its ATC list takes a value of its own only.
+            if let Some(chosen) = told["edits"].get(atc) {
+                let listed = window["options"][atc].as_array().unwrap();
+                let option = listed.iter().find(|option| option["value"] == *chosen);
+                assert_eq!(option.map(|option| &option["selected"]), Some(&json!(true)));
+            }
             let stored = session.open.as_ref().unwrap().draft.clone();
             for row in 0..2 {
-                for held in ["atc_code", "tax_base", "tax_due", "typed_tax_due"] {
-                    let of = |draft: &Value| draft["schedule1"][row].get(held).cloned();
+                for held in [
+                    "atc_code",
+                    "description",
+                    "tax_base",
+                    "tax_due",
+                    "typed_tax_due",
+                ] {
+                    // As the page reads them: 2000.0 is 2000 there.
+                    let of = |draft: &Value| {
+                        let held = draft["schedule1"][row].get(held).cloned();
+                        held.map(|held| crate::bir_module::to_json(&crate::bir_module::json(held)))
+                    };
                     assert_eq!(of(&window["draft"]), of(&stored), "{held}: {told}");
                     // A filing picked up from the account writes the same.
                     assert_eq!(of(&standing), of(&stored), "{held}: {fields}");
@@ -7589,6 +7611,20 @@ mod tests {
         assert_eq!(stored["schedule1"][0].get("typed_tax_due"), None);
         let fields = call(&mut session, "form.fields", json!({})).unwrap();
         assert_eq!(read(&fields, due), "1,500.00", "the form's own again");
+
+        // An ATC given by its code is the list's entry, and Check takes it.
+        let stored = fill(&mut session, json!({due: "30", base: "3000", atc: "DS124"}));
+        assert_eq!(stored["schedule1"][0]["tax_due"], 30.0);
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "2000", "year": 2026, "period": 6, "tin": TIN, "stored": true,
+                   "fields": {base: "3000"}}),
+        )
+        .unwrap();
+        assert_eq!(checked["computed"][due], "30.00", "{checked}");
+        let errors = checked["field_errors"].to_string();
+        assert!(!errors.contains("is not an ATC"), "{errors}");
     }
 
     /// A filing picked up from the account means its final answers, whatever
@@ -7638,6 +7674,57 @@ mod tests {
             agent::compute(kind, &mut standing).unwrap();
             let map = agent::field_map(kind, &standing).unwrap();
             assert_eq!(agent::parse_amount(&map[typed.0]), Some(shown), "{code}");
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+        }
+    }
+
+    /// The other options of 1701MS's item 11, sent as "false" beside the
+    /// chosen one, never take its place: from the assistant, for its check,
+    /// and in a filing from the account, in any order.
+    #[test]
+    fn the_chosen_source_of_1701ms_stands_beside_the_others() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_scratch(&mut session);
+        let options = [("a", "business"), ("b", "mixed"), ("c", "profession")];
+        let box_of = |option: &str| format!("frm1701MS:txtTaxpayerNo11{option}");
+        for (chosen, source) in options {
+            for chosen_first in [true, false] {
+                let mut sent = options.map(|(option, _)| option);
+                sent.sort_by_key(|option| (*option == chosen) != chosen_first);
+                let fields: Map<String, Value> = sent
+                    .into_iter()
+                    .map(|option| (box_of(option), json!((option == chosen).to_string())))
+                    .collect();
+                call(
+                    &mut session,
+                    "form.open",
+                    json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN}),
+                )
+                .unwrap();
+                let open = session.open.as_ref().unwrap();
+                let (kind, mut standing) = (open.kind, open.draft.clone());
+                let refused = crate::bir_module::fill_standing(kind, &mut standing, &fields);
+                assert!(refused.is_empty(), "{refused:?}");
+                assert_eq!(standing["taxpayer"]["source"], source, "{fields:?}");
+
+                let checked = call(
+                    &mut session,
+                    "form.check",
+                    json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN,
+                           "stored": true, "fields": fields}),
+                )
+                .unwrap();
+                let discarded = checked["discarded"].as_array().unwrap();
+                assert!(!discarded.contains(&json!(box_of(chosen))), "{checked}");
+
+                let done = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+                let draft = &session.open.as_ref().unwrap().draft;
+                assert_eq!(draft["taxpayer"]["source"], source, "{done}");
+                call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+            }
         }
     }
 
