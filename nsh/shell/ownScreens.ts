@@ -2,6 +2,8 @@
 // Every one is here, behind the one rule that keeps the app open meanwhile on Android (lib/ownScreen.ts). A new button uses one of
 // these, or adds its own here: scripts/tests/test_own_screens.py refuses the system's calls anywhere else, and ownScreens.test.tsx
 // walks through every entry.
+// Whoever comes back to such a screen within the limit (Home, then the app switcher) and leaves it with Back gets the page without
+// the PIN, because the app hears the same "cancelled" as from the person who opened it.
 import { Picker, platform, type PickFilesOptions, type PickImagesOptions } from "nsh";
 import { Camera, type TakePhotoOptions } from "nsh-extra";
 import { bir, type ImportResult, type LegacyScanAnswer } from "../bir";
