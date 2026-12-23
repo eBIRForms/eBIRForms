@@ -1,4 +1,4 @@
-# App Store Connect age-rating answers for 1.0.2
+# App Store Connect age-rating answers for 1.0.3
 
 Apple's age-rating form changed in 2026: it asks content questions per topic with frequency choices, plus feature questions (user content, messaging, advertising, purchases, controls). The exact live form in App Store Connect is the authority; the owner answers and attests to what is shown there. This file is the factual answer sheet a person can use, with the repository line that backs each answer. Where the repository cannot prove an answer the row says UNPROVEN and what would prove it; nothing here guesses a legal answer.
 

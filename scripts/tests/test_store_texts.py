@@ -125,16 +125,29 @@ class StoreTextTests(unittest.TestCase):
             self.assertIn("BIR Form 2307 is a certificate to print", body, name)
         self.assertIn(f"{len(filed)} of them can be filed from the app", text("README.md"))
 
-    def test_google_reviewer_gets_a_tin_the_app_takes(self):
-        notes = text("docs/stores/google/review-notes.md")
-        tins = set(re.findall(r"\b\d{3}-\d{3}-\d{3}\b", notes))
-        self.assertEqual(tins, {"000-123-453", "111-111-114"})
-        for tin in tins:
-            digits = tin.replace("-", "")
-            self.assertEqual(tin_check_digit(digits[:8]), int(digits[8]), tin)
+    def test_reviewers_get_a_tin_the_app_takes(self):
+        for store in ("apple", "google", "microsoft"):
+            notes = text(f"docs/stores/{store}/review-notes.md")
+            tins = set(re.findall(r"\b\d{3}-\d{3}-\d{3}\b", notes))
+            self.assertEqual(tins, {"000-123-453", "111-111-114"}, store)
+            for tin in tins:
+                digits = tin.replace("-", "")
+                self.assertEqual(tin_check_digit(digits[:8]), int(digits[8]), tin)
         self.assertNotEqual(tin_check_digit("12345678"), 9, "a TIN like 123-456-789 is refused")
-        short = notes.split("```text", 1)[1]
-        self.assertIn("TIN 000-123-453", short)
+        self.assertIn("TIN 000-123-453", text("docs/stores/google/review-notes.md").split("```text", 1)[1])
+
+    def test_reviewer_notes_quote_the_app_word_for_word(self):
+        """A button or sentence in double quotes stands in the app's own code; a phone says "device" where a computer says "computer"."""
+        comment = re.compile(r"/\*.*?\*/|(?<!:)//[^\n]*", re.S)
+        files = [path for folder in ("lib", "screens", "shell") for path in sorted((ROOT / "nsh" / folder).rglob("*.ts*")) if ".test." not in path.name]
+        files += [ROOT / "crates" / path for path in ("bir-app-api/src/tax_profile_module.rs", "bir-core/src/relay.rs", "bir-submit/src/client.rs")]
+        app = comment.sub("", "\n".join(path.read_text(encoding="utf-8") for path in files))
+        app = (app + app.replace("this computer", "this device")).lower()
+        for store in ("apple", "google", "microsoft"):
+            quoted = re.findall(r'"([^"\n]+)"', text(f"docs/stores/{store}/review-notes.md"))
+            self.assertGreater(len(quoted), 20, store)
+            for words in quoted:
+                self.assertIn(words.rstrip(".").lower(), app, f"{store}: {words}")
 
     def test_google_app_content_answers_every_declaration(self):
         sheet = text("docs/stores/google/app-content.md")
@@ -253,8 +266,10 @@ class StoreTextTests(unittest.TestCase):
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
     def test_claim_audits_and_readmes_name_their_version_and_base(self):
-        for store, version in (("apple", "1.0.2"), ("google", "1.0.3"), ("microsoft", "1.0.2")):
-            self.assertIn(version, text(f"docs/stores/{store}/README.md"))
+        for store in ("apple", "google", "microsoft"):
+            self.assertIn("1.0.3", text(f"docs/stores/{store}/README.md"))
+            for path in sorted((STORES / store).iterdir()):
+                self.assertNotIn("1.0.2", path.read_text(encoding="utf-8"), path.name)
             audit = text(f"docs/stores/{store}/claim-audit.md")
             self.assertRegex(audit, r"Audit base: `origin/main` `[0-9a-f]{8,9}` \(`[0-9a-f]{40}`\)")
             lower = audit.lower()

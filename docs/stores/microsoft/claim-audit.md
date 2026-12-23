@@ -1,6 +1,6 @@
 # Claim audit for Microsoft Store text
 
-Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`), with server behavior taken from the 1.0.2 relay/account protocol and PRs A1-A8/#1155. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Partner Center or operations fact. No Partner Center page was opened.
+Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3`), with server behavior taken from the relay/account protocol and PRs A1-A8/#1155. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Partner Center or operations fact. No Partner Center page was opened.
 
 ## Listing
 
@@ -19,7 +19,7 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | Papers are encrypted for storage; unsent drafts are deleted after 30 days | Verification-server protocol behavior. | PROTOCOL |
 | Sharing is owner-controlled by invite or Ask to file; view cannot send, file can send while approved | Owner actions are in `nsh/screens/home/AccessRequests.tsx`; invite/ask/grant semantics are the A4 protocol. | TRUE for visible owner actions; PROTOCOL for full enforcement |
 | The asker does not learn the owner's email; an invitee sees the inviter's email | A4 sharing protocol. | PROTOCOL |
-| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts ship in 1.0.2 but stay server-gated: the account-feed UI is merged A6 work (#1252) and the copy UI is A7 work (#1266, merging next), while production `TIN_MAIL` rollout is server-controlled outside this repository, so nothing of them shows until the account service turns them on. The privacy policy keeps the conditional data-use text for when it does. | TRUE for omission at the audit base |
+| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts are in the app but stay server-gated: production `TIN_MAIL` is controlled outside this repository, so nothing of them shows until the account service turns them on. The privacy policy keeps the conditional data-use text for when it does. | TRUE for omission at the audit base |
 | Receipt tracking can still read a user-chosen mailbox from the device | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | No analytics, advertising, crash reporting or usage tracking | No such sender exists in the repository; logging is local. | TRUE |
 | Photos/files are used only for chosen verification papers | Windows verification uses file picking or the phone hand-off; verification controls are in `nsh/screens/taxpayer/VerificationSection.tsx`. | TRUE |
@@ -28,13 +28,12 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 
 | Claim | Evidence | Verdict |
 |---|---|---|
-| “Buwiz Forms is the new name of eBIRForms” | `nsh/nsh.json` names the app and window `Buwiz Forms`; the exact Microsoft keyword line keeps `eBIRForms`. | TRUE |
-| Account tax profiles can appear on other devices after sign-in | Merged #1170 (`19eeef711`) reads the account's tax profiles after sign-in/app start/refresh and creates missing local branch profiles while keeping locally typed fields. | TRUE for account-row sync; the complete registration-details write-back is A8 protocol behavior and is deliberately not claimed |
-| TIN verification in the app is optional and uses photos or PDF papers | Merged #1165 (`55ab75df7`) adds the optional verification section, uploads and retry behavior. | TRUE |
-| Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
-| Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints on the native canvas, including 2307. | TRUE |
-| On Windows the preview follows edits live with a form guide and toolbar | `cf86c8c07` and `nsh/screens/print/PreviewWindow.tsx` implement the desktop preview, icon toolbar and Form guide. | TRUE for Windows |
-| The What's New text makes no Buwiz confirmation-address or copy claim | The account-feed UI ships in 1.0.2 (merged A6 #1252) and the copy UI ships with A7 (#1266, merging next), but production `TIN_MAIL` rollout is server-controlled outside this repository: nothing of them shows until the account service turns them on, so the What's New text leaves them out. | TRUE for omission at the audit base |
+| Printing, print preview and Save as PDF are produced natively, with no embedded web view | `nsh/nsh.json` leaves `webview` out; `crates/bir-sheet` draws the forms; `nsh/src/print.rs` hands the finished PDF to the system. | TRUE |
+| On Windows the preview follows edits live with a form guide and toolbar for all 44 forms, BIR Form 2307 included; Print opens the Windows print dialog, and Save as PDF writes the PDF | `nsh/screens/print/PreviewWindow.tsx`; `PrintDlgEx` in `nsh/src/print/windows.rs`; `sheets/` holds 44 forms. | TRUE for Windows |
+| Added rows print inside their table, a long text prints whole in its own box, and a full page goes on to a lettered page (2-A, 2-B) | `crates/bir-sheet/src/grow.rs` with `grow_tests.rs`; for long texts `tall_rows.rs`, `long_text_tests.rs` and `ops/whole_text_tests.rs`. | TRUE |
+| New return asks for the date, month or quarter on the forms that are named by one | `nsh/shell/NewReturn.tsx`; merged #1326. | TRUE |
+| The registered name and address are one box each, and peso boxes show amounts the way the form files them | `crates/bir-app-api/src/screen_form_module.rs`; merged #1328 and #1337. | TRUE |
+| The text names no account feature: no account sync, verification, sharing, Buwiz confirmation address or copy | The text itself; `test_store_texts.py` refuses “confirmation” and “copy” in it. | TRUE |
 
 ## Forbidden/brand wording
 
@@ -50,14 +49,19 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | “Just me or my business” | `nsh/screens/auth/Setup.tsx` | TRUE |
 | “Set a PIN for this device” and “Done” | `nsh/screens/auth/SetPinPage.tsx` | TRUE |
 | “Unlock Buwiz Forms” | `nsh/screens/auth/LockPage.tsx` | TRUE |
+| “Unlock faster next time” with “Not now”, only where the device offers a face, a fingerprint or Windows Hello | `nsh/screens/auth/BiometricOffer.tsx` | TRUE |
+| “New tax profile”, “Create taxpayer”, “Choose taxpayer type”, “Choose forms”, “Save forms”, “New return”, “Open form”, “Check”, “No problems found.”, “Queue”, “Queue this return?”, “Continue” | `nsh/screens/taxpayer/NewTaxpayer.tsx`, `FormsTab.tsx` and `TaxpayerPage.tsx`; `nsh/shell/NewReturn.tsx`; `nsh/screens/form/FormPage.tsx` and `session.ts`. `test_store_texts.py` looks for every quoted text of the notes in the app. | TRUE |
 | “Verify this TIN”, “Use my phone”, “Choose files” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
-| Windows TIN verification uses no camera; it offers Choose files or the phone link | `nsh/screens/taxpayer/VerificationSection.tsx:192-197` takes the camera path only on iOS/Android and the desktop dialog offers the hand-off/Choose files. | TRUE |
+| Windows TIN verification uses no camera; it offers Choose files or the phone link | `pressTile` in `nsh/screens/taxpayer/VerificationSection.tsx` takes the camera path only on iOS/Android and the desktop dialog offers the hand-off/Choose files. | TRUE |
 | The practice account refuses papers and sharing | Practice verification writes are refused by `crates/bir-app-api/src/tax_profile_module.rs`; practice sharing/copy behavior is account-protocol enforcement. | TRUE for papers; PROTOCOL for sharing refusal |
 | The exact practice verification refusal “This is a practice account: Buwiz never reviews its papers.” | `crates/bir-app-api/src/tax_profile_module.rs` | TRUE |
-| The review account carries reserved test TIN rows marked “Test TIN”, and Queue practice uses one | The account protocol reserves `000-000-000` and `111-111-114` as test roots for test-labelled accounts; an active test TIN is sendable, while `account_practice` is refused first. | PROTOCOL for the test-TIN mechanism; OWNER for provisioning the review account with one |
-| After the practice refusal the return is a draft again with the server sentence | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. | TRUE for the app side |
+| The review account carries the reserved test TIN 111-111-114 marked “Test TIN”, and Queue practice uses it | The account protocol reserves `000-000-000` and `111-111-114` as test roots for test-labelled accounts; an active test TIN is sendable, while `account_practice` is refused first. | PROTOCOL for the test-TIN mechanism; OWNER for provisioning the review account with it and its details |
+| After the practice refusal the return is a draft again with the server sentence and its code “(account_practice)” | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. | TRUE for the app side |
 | Queue starts the real filing path but practice is refused before sealing/sending | `crates/bir-core/src/background_cron.rs` and `crates/bir-core/src/relay.rs` | TRUE for the app side; PROTOCOL for production enforcement |
 | Nothing from the practice account reaches the BIR | The refusal happens before seal/upload. | TRUE for the app side; PROTOCOL for production enforcement |
+| The TIN 000-123-453 passes the check digit | `official_tin_check_code` in `crates/bir-core/src/validation.rs`; `test_store_texts.py` works it out. | TRUE |
+| “This TIN is not activated” for a taxpayer that is not on the account | `queueNow` in `nsh/screens/form/session.ts`; `nsh/screens/form/FormPage.tsx`. | TRUE |
+| No sign-in email is sent for the review account, and its code can be used again | The account server. | PROTOCOL; try it on the final build before the notes are pasted |
 | Fixed review email/code | Partner Center/server provisioning. | OWNER |
 | Certification/review notes are plain text and under 2,000 characters | `docs/stores/microsoft/review-notes.md` is paste-ready plain text and is guarded by `scripts/tests/test_store_texts.py`. | TRUE |
 
@@ -69,4 +73,4 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 
 ## Remaining owner-only steps
 
-Enter the app name, listing, exact keywords, reviewer notes, data-safety answers and age-rating answers in Partner Center against the exact 1.0.2 package, then publish them. This audit enters nothing and submits nothing.
+Enter the app name, listing, exact keywords, reviewer notes, data-safety answers and age-rating answers in Partner Center against the exact 1.0.3 package, then publish them. This audit enters nothing and submits nothing.

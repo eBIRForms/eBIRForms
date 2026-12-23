@@ -1,4 +1,4 @@
-# Microsoft Store age-rating answers for 1.0.2
+# Microsoft Store age-rating answers for 1.0.3
 
 Microsoft uses the IARC questionnaire for the Store's age ratings. The questionnaire is dynamic: the first category answer changes the later questions, and the owner must answer and attest to the exact questions shown in Partner Center. This file is the factual answer sheet a person can use; it is not a substitute for reading the live questionnaire.
 
