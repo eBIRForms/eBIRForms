@@ -790,6 +790,7 @@
    "rounds": [],
    "cuts": [],
    "centavos": [
+    "frm2000:numOfDays",
     "frm2000:sched1:txtTaxBase0",
     "frm2000:sched1:txtTaxBase1",
     "frm2000:sched1:txtTaxBase10",
@@ -2256,7 +2257,9 @@
    ],
    "cuts": [],
    "centavos": [
-    "frm1702q:Sched1:txtTax10B"
+    "frm1702q:Sched1:txtTax10B",
+    "frm1702q:Sched2:txtTax10",
+    "frm1702q:Sched3:txtTax5"
    ],
    "minus": [
     "frm1702q:Sched1:txtTax8A",
@@ -4368,6 +4371,7 @@
     "txtIncomePaymentSch89",
     "txtTaxableSaleSched4",
     "txtTotSaleSched5",
+    "txtinputtaxSched5",
     "txtlessStdTaxSched4"
    ],
    "minus": [

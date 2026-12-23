@@ -38,6 +38,17 @@
 //!   PR 2's `rows_withholding::removes` does for the quarterly withholding
 //!   returns.
 //!
+//! - 2000 Schedule 1's tax due is computed from the row's ATC and base;
+//!   for DS010 the filer types it (`Form2000AtcRow::tax_due_is_manual`,
+//!   which the official page's `computeSched1TaxDue` leaves enabled). The
+//!   box opens and shuts with the row's ATC (bir-core's
+//!   `draft_locks::dst_pt_vat`).
+//! - 2000 Schedule 1's DS106 on a term of less than a year is taxed by the
+//!   day: the filer types the number of days under the question's Yes
+//!   (the official popup's `frm2000:numOfDays`). The box is there while the
+//!   answer is Yes, `recompute` clears it otherwise, and the row's rate and
+//!   tax due follow it.
+//!
 //! Field keys, the official XML and the print map are the forms' own and
 //! unchanged.
 
@@ -51,18 +62,23 @@ pub(super) use bir_core::forms::agent::draft_locks::dst_pt_vat::{
     CLASSIFICATION_LOCK, PRINTED_LOCK,
 };
 use bir_core::forms::agent::draft_locks::dst_pt_vat::{
-    PT_FIRST_ITEM, PT_ROWS, misplaced_entry, printed_option, same_entry,
+    PT_FIRST_ITEM, PT_ROWS, dst_tax_due_row, misplaced_entry, printed_option, same_entry,
 };
 use bir_core::forms::agent::{self, AgentFormKind};
 use bir_core::forms::form_2000::Form2000Draft;
 use bir_core::forms::form_2553::{FORM_2553_ATC_OPTIONS, Form2553AtcOption, Form2553Draft};
 use serde_json::{Map, Value, json};
 
+/// The number of days of 2000's DS106 (the official popup's box).
+const DS106_DAYS: &str = "frm2000:numOfDays";
+
 /// A box this module writes or closes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Cell {
     /// A 2000 Schedule 2, 3 or 4 box (`frm2000:sched<n>:...`).
     DstSchedule(u8),
+    /// The tax due of 2000 Schedule 1 row `.0` (from 0).
+    DstTaxDue(usize),
     /// 2553 row `14 + .0` column C (taxable amount).
     PtAmount(usize),
     /// 2553 row `14 + .0` column D (tax rate).
@@ -80,6 +96,9 @@ pub(super) enum Cell {
 /// What a 2000 Schedule 1 rate waits for while it is blank (PR 2's words
 /// for the same box on 1601EQ and 1601FQ).
 pub(super) const RATE_WAITS: &str = "Shows the ATC's rate once this row's ATC is chosen.";
+/// What the rate says on a DS010 row, whose tax due the filer types
+/// (`Form2000AtcRow::tax_due_is_manual`).
+pub(super) const RATE_NONE_DS010: &str = "DS010 has no rate of its own. Type the tax due.";
 /// What 2553's item 18A waits for.
 pub(super) const ATC_18_WAITS: &str = "Shows the classification of the ATC chosen in 18B.";
 /// The 2553 rows' short printed names, rows 14-17.
@@ -171,6 +190,9 @@ fn pt_item(key: &str, column: char) -> Option<usize> {
 pub(super) fn cell(kind: AgentFormKind, key: &str) -> Option<Cell> {
     match kind.form_code() {
         "2000" => {
+            if let Some(row) = dst_tax_due_row(kind, key) {
+                return Some(Cell::DstTaxDue(row));
+            }
             let rest = key.strip_prefix("frm2000:sched")?;
             let n = rest.chars().next()?.to_digit(10)?;
             (rest[1..].starts_with(':') && (2..=4).contains(&n))
@@ -197,11 +219,19 @@ pub(super) fn host_writes(kind: AgentFormKind, key: &str) -> bool {
     cell(kind, key).is_some_and(|cell| !matches!(cell, Cell::DstSchedule(_) | Cell::PtOverpayment))
 }
 
-/// A row's ATC is chosen, or its amount typed, before its rate.
+/// A row's ATC is chosen, or its amount typed, before its rate; DS106's
+/// question comes after its row's ATC, and its days after the answer.
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
+    if kind.form_code() == "2000" {
+        match key {
+            "ds106mod" | "ds106modYes" | "ds106modNo" => return Some(1),
+            DS106_DAYS => return Some(2),
+            _ => {}
+        }
+    }
     match cell(kind, key)? {
         Cell::PtAmount(_) => Some(1),
-        Cell::PtRate(_) => Some(2),
+        Cell::PtRate(_) | Cell::DstTaxDue(_) => Some(2),
         _ => None,
     }
 }
@@ -257,6 +287,7 @@ pub(super) fn fill(
                 ordinary(draft)
             }
         }
+        Cell::DstTaxDue(row) => fill_dst_tax_due(draft, row, value),
         Cell::PtAmount(row) => fill_pt_amount(draft, row, value),
         Cell::PtRate(row) => fill_pt_rate(draft, row, value),
         Cell::PtAtc(row) => fill_pt_atc(draft, row, value),
@@ -286,6 +317,37 @@ fn fill_dst_schedule(
         return Err(dst_schedule_closed(schedule).to_string());
     }
     ordinary(draft)
+}
+
+/// A 2000 Schedule 1 row's tax due: typed for DS010, computed for every
+/// other ATC. Clearing the box of a computed row changes nothing.
+fn fill_dst_tax_due(draft: &mut Value, row: usize, value: &Value) -> Result<(), String> {
+    let due = amount(value)?;
+    let mut form: Form2000Draft = typed(draft)?;
+    match form.schedule1.get_mut(row) {
+        Some(entry) if entry.tax_due_is_manual() => entry.tax_due = due,
+        _ if due == 0.0 => return Ok(()),
+        Some(entry) if !entry.is_empty() => {
+            return Err(format!(
+                "The form computes the tax due of {} from the row's tax base.",
+                entry.atc_code
+            ));
+        }
+        _ => return Err("Choose this row's ATC first.".to_string()),
+    }
+    form.recompute();
+    store(draft, &form)
+}
+
+/// The box a 2000 message about a Schedule 1 row's tax due belongs to.
+pub(super) fn error_keys(kind: AgentFormKind, field: &str) -> Vec<String> {
+    field
+        .strip_prefix("schedule1[")
+        .and_then(|rest| rest.strip_suffix("].tax_due"))
+        .map(|row| format!("frm2000:sched1:txtTaxDue{row}"))
+        .filter(|key| dst_tax_due_row(kind, key).is_some())
+        .into_iter()
+        .collect()
 }
 
 /// A 2553 row 14-17's taxable amount (or row 18's once its ATC is chosen).
@@ -503,16 +565,38 @@ pub(super) fn mark_calendar_tables(form: &mut Value, code: &str) {
     }
 }
 
+/// What the page shows where the return's own value is not what the filer
+/// typed (display only; the field map, the upload and the print are
+/// unchanged): DS106's number of days files the official `0` until it is
+/// typed, and its box is blank until then.
+pub(super) fn values(kind: AgentFormKind, map: &mut std::collections::BTreeMap<String, String>) {
+    if kind.form_code() == "2000"
+        && let Some(days) = map.get_mut(DS106_DAYS)
+        && days == "0"
+    {
+        days.clear();
+    }
+}
+
 /// What each box the form fills from another box of its row waits for while
-/// it shows blank: 2000's Schedule 1 rates follow the ATC; 2553's preprinted
-/// rows 14-17 show their printed classification, ATC and rate, and 18A the
-/// ATC chosen in 18B.
-pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
+/// it shows blank: 2000's Schedule 1 rates follow the ATC (DS010 has none);
+/// 2553's preprinted rows 14-17 show their printed classification, ATC and
+/// rate, and 18A the ATC chosen in 18B.
+pub(super) fn waits(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     let mut out = Map::new();
     match kind.form_code() {
         "2000" => {
-            for row in 0..bir_core::forms::form_2000::FORM_2000_ROWS {
-                out.insert(format!("frm2000:sched1:txtTaxRate{row}"), json!(RATE_WAITS));
+            // Every row with an ATC box, the printed three and those added.
+            let bindings = &kind.definition().bindings;
+            for row in 0..bir_core::forms::form_2000::FORM_2000_MAX_ROWS {
+                if bindings.contains_key(&format!("drpATCCode{row}")) {
+                    let says = if draft["schedule1"][row]["atc_code"] == "DS010" {
+                        RATE_NONE_DS010
+                    } else {
+                        RATE_WAITS
+                    };
+                    out.insert(format!("frm2000:sched1:txtTaxRate{row}"), json!(says));
+                }
             }
         }
         "2553" => {
@@ -546,6 +630,53 @@ pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
     out
 }
 
+/// 2000's schedules: the draft's list, a box each row has on the page, and
+/// the table's first box.
+const DST_TABLES: [(&str, &str, &str); 4] = [
+    ("schedule1", "drpATCCode", "drpATCCode0"),
+    (
+        "schedule2",
+        "frm2000:sched2:txtPaymentDate",
+        "frm2000:sched2:txtPaymentDate0",
+    ),
+    (
+        "schedule3",
+        "frm2000:sched3:txtPaymentDate",
+        "frm2000:sched3:txtPaymentDate0",
+    ),
+    (
+        "schedule4",
+        "frm2000:sched4:txtRCOCode",
+        "frm2000:sched4:txtRCOCode0",
+    ),
+];
+
+/// What a 2000 schedule says when the return holds more rows than its table
+/// has on the page, by the table's first box: how many, and that they count.
+/// The table's own rows are the schema's.
+pub(super) fn held_rows(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+    let mut out = Map::new();
+    if kind.form_code() != "2000" {
+        return out;
+    }
+    let shown = super::schema_keys("2000");
+    for (list, row_box, first) in DST_TABLES {
+        let limit = (0..)
+            .take_while(|row| shown.contains(&format!("{row_box}{row}")))
+            .count();
+        let says = match typed_rows_from(draft, list, limit) {
+            0 => continue,
+            1 => "This return holds 1 more row than the page shows. It counts in the total."
+                .to_string(),
+            more => format!(
+                "This return holds {more} more rows than the page shows. They count in the total."
+            ),
+        };
+        out.insert(first.into(), json!(says));
+    }
+    out
+}
+
 fn amount_of(row: &Value, field: &str) -> f64 {
     row[field].as_f64().unwrap_or(0.0)
 }
@@ -559,8 +690,14 @@ fn rows<'a>(draft: &'a Value, list: &str) -> Vec<&'a Value> {
 
 /// Rows of a 2000 payment or remittance schedule the filer typed into.
 fn typed_rows(draft: &Value, list: &str) -> usize {
+    typed_rows_from(draft, list, 0)
+}
+
+/// [`typed_rows`] of the list's rows from index `from` on.
+fn typed_rows_from(draft: &Value, list: &str, from: usize) -> usize {
     rows(draft, list)
         .into_iter()
+        .skip(from)
         .filter(|row| {
             row.as_object().is_some_and(|fields| {
                 fields.values().any(|value| match value {

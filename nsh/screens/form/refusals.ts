@@ -40,11 +40,16 @@ export function refusalLabel(field: string | undefined, row: string | undefined,
   return l && !l.includes(key) ? l : "This box";
 }
 
+/** A refusal of a box another answer keeps shut: the gate's own tag ("Needs item 4 = Yes"). */
+export function gateRefusal(raw: string): boolean {
+  return /^needs\b/i.test(String(raw ?? "").trim());
+}
+
 /** A refusal retyping cannot fix: the box is shut by another answer, or locked/computed. */
 export function unfixableRefusal(raw: string): boolean {
   const r = String(raw ?? "").trim();
   return (
-    /^needs\b/i.test(r) ||
+    gateRefusal(r) ||
     /^item\s+\S+\s+is checked\.?$/i.test(r) ||
     /comes from the (taxpayer )?profile/i.test(r) ||
     /computed by BIR|is computed by the form/i.test(r) ||

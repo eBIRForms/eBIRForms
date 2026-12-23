@@ -94,7 +94,18 @@ const USER_CHOSEN: &[(&str, &str)] = &[
 /// 1701MS's marks Part IV item 2 computed, an input of its own item 3
 /// calculation. The probe never bound them, so the page could not type a
 /// 1701 filer's sales or most of Schedule 4.
+/// 2000's DS106 day count is in a popup the page opens with the ATC, so the
+/// corpus calls it hidden; the filer types it there once the answer is Yes.
+/// 2550M's corpus marks Schedule 5's direct input tax computed, an input of
+/// its own calculation there.
 const FILER_TYPED: &[(&str, &str)] = &[
+    (
+        "frm2000:numOfDays",
+        "DS106's number of days: a text box of three digits, shut at load \
+         (inventory source line 1721) and beside the question's Yes and No \
+         (lines 1696 and 1702); calculations.json 2000-atc-ds106 multiplies by \
+         days / 365, and form_2000.rs keeps it as ds106_term_days",
+    ),
     (
         "frm1601FQ:txtTax23",
         "Item 23 Remittances Made, 1st Month: enabled at load (inventory source line 784)",
@@ -352,6 +363,14 @@ const FILER_TYPED: &[(&str, &str)] = &[
     (
         "frm2552:txtPg2P4I5Amount",
         "2552 Part IV Item 5 amount: disabled at load in rules/forms/2552-v2018/fixtures/runtime-control-inventory-v796.json (L1357) until Item 11 is Primary/Secondary Offering and row 5 is open; not in rules/forms/2552-v2018/calculations.json",
+    ),
+    (
+        "txtinputtaxSched5",
+        "2550M Schedule 5 Input Tax directly attributable: enabled at load in \
+         rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json \
+         (source lines 1519 and 1560); rules/forms/2550m-v2007/calculations.json \
+         2550m-s5-allocation adds it to the ratable portion (\"total = direct + \
+         allocated\"), and form_2550m.rs keeps it as schedule_5.direct_input_tax",
     ),
 ];
 
@@ -1047,6 +1066,14 @@ const GATED_ENTRY: &[(&str, &str)] = &[
     ("frm1702q:Sched4:txtOthrTxCrdts1", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt0", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt1", GATED_1702Q_SCHEDULE),
+    ("frm1702q:Sched2:txtTax10", GATED_1702Q_RATE),
+    ("frm1702q:Sched3:txtTax5", GATED_1702Q_RATE),
+    (
+        "frm2000:numOfDays",
+        "DS106's number of days: the filer types it under the question's Yes; \
+         form_2000.rs `recompute` clears it when the answer is not Yes or no \
+         row holds DS106 (the official page's ds106BtnFunc resets it)",
+    ),
     (
         "frm1702RT:txtPg4Sc4I1C1",
         "Schedule IV item 1 Year: typed by the filer like items 2 and 3; \
@@ -1149,6 +1176,14 @@ const GATED_1702Q_SCHEDULE: &str = "1702Q schedule entry the filer types once it
      (tracked rule record rules/forms/1702q-v2018c/validations.json 1702q-change-007 of \
      the untracked official HTA runtime) and Schedule 3 while `mcit_open` does not \
      hold, and overwrites Schedule 2 item 6 under OSD (port behaviour)";
+
+/// Why each 1702Q rate is in [`GATED_ENTRY`].
+const GATED_1702Q_RATE: &str = "1702Q rate the filer types where the official page leaves it \
+     at 0.00: Schedule 2 item 10 for a special or exempt ATC and for a year that ends in \
+     August or in July 2020 (tracked rule record rules/forms/1702q-v2018c/validations.json \
+     1702q-change-008, Sched2Item10TaxRate), Schedule 3 item 5 for a year that ends from \
+     July 2020 to December 2023 or from May to December 2024 (Sched3Item5TaxRate); \
+     form_1702q.rs shows the form's own rate otherwise (`forced_regular_rate`, `form_1702q_mcit_rate`)";
 
 const MX_SCHEDULE_9_ROW_1: &str = "1702MX Schedule 9 item 1 (Year, A, B and F): typed by \
      the filer like items 2 and 3; form_1702mx_official.rs recompute clears \

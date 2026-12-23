@@ -740,8 +740,14 @@ fn sections_removed(
             "rows": total,
         }));
     }
+    // 1601EQ's items 19 to 30 start again with its ATCs.
+    let cleared = if code == "1601EQ" {
+        " and clears items 20 to 23 and the penalties"
+    } else {
+        ""
+    };
     Some(json!({
-        "message": format!("{trigger} removes the {} you typed. Continue?", parts.join(" and ")),
+        "message": format!("{trigger} removes the {} you typed{cleared}. Continue?", parts.join(" and ")),
         "done": format!("Removed {total} row{}", if total == 1 { "" } else { "s" }),
         "rows": total,
     }))
