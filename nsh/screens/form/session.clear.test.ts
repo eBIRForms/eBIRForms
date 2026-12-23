@@ -163,9 +163,11 @@ const row2000 = (n: number) => ({ atc: "drpATCCode" + n, base: "frm2000:sched1:t
 const atc2000 = (s: FormSession, n: number, code: string) => ({ [row2000(n).atc]: s.box(row2000(n).atc).options().find((o) => o.label.startsWith(code))!.value });
 const TYPED_OVER = "You typed this amount. Clear it and the form works the tax out again.";
 
+const SAMPLE_2000: FormTarget = { tin: DEMO.tin, formCode: "2000", year: 0, period: 0, mode: "sample" };
+
 /** A 2000 sample whose first row is DS103 on 5,000 with 37.50 typed over its tax due; its month is not set yet. */
 async function sample2000(h?: SessionHooks): Promise<FormSession> {
-  const s = await opened({ tin: DEMO.tin, formCode: "2000", year: 0, period: 0, mode: "sample" }, h);
+  const s = await opened(SAMPLE_2000, h);
   s.choose(atc2000(s, 0, "DS103"));
   s.edit(row2000(0).base, "5000");
   await s.idle();
@@ -250,12 +252,18 @@ test("2000 sample: once its period is set, the first row is as the page showed i
   expect(row(other)).toEqual(shown);
   other.dispose();
 
+  // A return nothing was typed in, for the same month.
+  const fresh = await opened(SAMPLE_2000);
+  await setMonth2000(fresh, "06/2025");
+  const none = row(fresh);
+  fresh.dispose();
   const drawer = [atc, base, "frm2000:sched1:txtTaxRate0", due];
   const deleted = await sample2000();
   deleted.deleteRow(drawer);
   await deleted.idle();
   await setMonth2000(deleted, "06/2025");
-  expect(row(deleted)).toEqual(["", "0.00", "0.00", "0.00"]);
+  expect(row(deleted)).toEqual(none);
+  expect(deleted.valueOf(total)).toBe("0.00");
   deleted.dispose();
 
   const h = hooks();
