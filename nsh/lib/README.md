@@ -12,6 +12,7 @@ Pure TypeScript helpers ported from the old shell, each with a *.test.ts beside 
 - `dates.ts`: MONTHS, MONTHS_LONG, DATE_ERROR, isoDate, addDays, daysUntil, shortDate, shortIsoDate, parseTypedDate, formatMDY, formatLongDate, shownDate, oneDateText (13) from the date helpers of the old shell's store.js and the date parsers and formatters of the old shell's form_page.js.
 - `money.ts`: formatMoney, wholePesosOf (2) from the old shell's form_page.js.
 - `errors.ts`: errorText (1) from the old shell's store.js.
+- `oldProgram.ts`: oldProgramWords, importedSentence (2): the words for the BIR's old Windows program, by system. New here.
 - `format.ts`: formatTin, displayCode (2) from the old shell's store.js.
 
 Changes from the old code (all else is the same behaviour):

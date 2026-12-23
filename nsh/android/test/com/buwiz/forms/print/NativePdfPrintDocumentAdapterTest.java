@@ -1,4 +1,4 @@
-package com.buwiz.ebirforms.print;
+package com.buwiz.forms.print;
 
 import android.os.ParcelFileDescriptor;
 import android.print.PageRange;

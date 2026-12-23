@@ -77,16 +77,21 @@ class StoreTextTests(unittest.TestCase):
         disclaimer = ("Disclaimer: Buwiz Forms is an independent app. It is not a government app and does not represent "
                       "the Bureau of Internal Revenue (BIR) or any government entity.")
         self.assertEqual(google_full.split("\n", 1)[0], disclaimer)
-        sources = google_full.split("Source of government information\n", 1)[1].split("\n\nPrivacy policy:", 1)[0]
+        sources = google_full.split("Source of government information\n", 1)[1]
         links = [line.rsplit(" ", 1)[1] for line in sources.splitlines() if line.startswith("• ")]
         self.assertEqual(links, ["https://www.bir.gov.ph", "https://www.bir.gov.ph/bir-forms",
-                                 "https://www.bir.gov.ph/ebirforms", "https://www.bir.gov.ph/tax-code"])
+                                 "https://www.bir.gov.ph/tax-code"])
+
+    def test_google_texts_name_no_government_program(self):
+        google = text("docs/stores/google/listing.md") + text("docs/stores/google/whats-new.md") + text("docs/stores/google/review-notes.md")
+        for phrase in ("ebirforms", "electronic bir"):
+            self.assertNotIn(phrase, google.lower())
 
     def test_store_texts_describe_the_102_account_features(self):
         google = text("docs/stores/google/listing.md")
         google_full = google.split("## Full description", 1)[1]
         self.assertIn("Prepare, check, print and file Philippine BIR tax returns.", google)
-        self.assertIn("eBIRForms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.", google_full)
+        self.assertIn("Buwiz Forms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.", google_full)
         for phrase in ("sync", "verification", "Sharing", "Buwiz confirmation address", "copy"):
             self.assertNotIn(phrase, google_full, f"google listing keeps the original description: {phrase}")
         for store in ("apple", "microsoft"):

@@ -2,7 +2,7 @@
 // pressed from a test: SettingsDemo's `ebir` param stands in for the host's answers (the real scan and import are tested in Rust,
 // crates/bir-app-api/src/legacy_import_module.rs). Choose, review, import, cancel, an empty or wrong folder, host errors, busy.
 import { type App, expect, test } from "nsh/test";
-import { calls, expectTexts, openSettings, SIZES } from "./testing";
+import { ANDROID, calls, expectTexts, openSettings, SIZES } from "./testing";
 
 const HINT =
   "Brings in taxpayer details and filed returns from the old eBIRForms program's folder. It only reads: the folder is left as it is, and nothing is sent to BIR.";
@@ -158,3 +158,22 @@ for (const { name, size } of SIZES) {
     expect(app.shows("id:settings-ebir-choose")).toBe(false);
   }, 60_000);
 }
+
+test("Android: the card, its messages and the toast describe the old program without its name", async () => {
+  const nameless = (app: App) => expect(app.texts().filter((t) => /ebirforms/i.test(t) && !t.includes("/"))).toEqual([]);
+  const app = await openSettings(ANDROID, { ebir: "found" }, "transfer");
+  await app.waitFor("id:settings-ebir-choose");
+  expectTexts(app, ["Import from an old Windows program"]);
+  nameless(app);
+  await review(app);
+  await app.press("id:settings-ebir-import");
+  await app.waitFor("text:Imported 1 taxpayer and 3 filed returns from the old program.", { timeout: 10000 });
+  expectTexts(app, ["New taxpayers are in the taxpayer list. Filed returns are listed in Filings, under Filed in an old Windows program, for the taxpayer you have open."]);
+  nameless(app);
+
+  const wrong = await openSettings(ANDROID, { ebir: "wrong" }, "transfer");
+  await wrong.waitFor("id:settings-ebir-choose");
+  await wrong.press("id:settings-ebir-choose");
+  await wrong.waitFor("id:settings-ebir-problem", { timeout: 10000 });
+  nameless(wrong);
+}, 120_000);

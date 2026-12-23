@@ -22,7 +22,7 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 
 | Claim | Evidence | Verdict |
 |---|---|---|
-| “Buwiz Forms is the new name of eBIRForms” | `nsh/nsh.json` names the app and window `Buwiz Forms`; the listing keeps `eBIRForms` as the package/search keyword. | TRUE |
+| “Buwiz Forms is the new name of eBIRForms” | `nsh/nsh.json` names the app and window `Buwiz Forms`; the Google Play listing uses only the new name. | TRUE |
 | Account tax profiles can appear on other devices after sign-in | Merged #1170 (`19eeef711`) reads the account's tax profiles after sign-in/app start/refresh and creates missing local branch profiles while keeping locally typed fields. | TRUE for account-row sync; the complete registration-details write-back is A8 protocol behavior and is deliberately not claimed |
 | TIN verification in the app is optional and uses photos or PDF papers | Merged #1165 (`55ab75df7`) adds the optional verification section, uploads and retry behavior. | TRUE |
 | Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
@@ -31,7 +31,7 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 
 ## Forbidden/brand wording
 
-- The listing uses “Buwiz Forms” as the app name and keeps `eBIRForms` only for package coverage/search recognition.
+- The listing uses “Buwiz Forms” as the app name and names no government program or package.
 - No reviewer note says “Unlock eBIRForms” or “Skip for now”.
 
 ## Reviewer notes

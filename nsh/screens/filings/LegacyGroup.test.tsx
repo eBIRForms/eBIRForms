@@ -190,3 +190,10 @@ test("phone: a search steps the group aside and Clear filters brings it back", a
   await app.press("id:filings-clear");
   await app.waitFor(GROUP);
 });
+
+test("Android: the group describes the old program without its name", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "android", ...asking(WITH) });
+  await app.waitFor(GROUP, { timeout: 20000 });
+  expect(app.texts()).toContain("Filed in an old Windows program");
+  expect(app.texts().some((t) => /ebirforms/i.test(t))).toBe(false);
+});

@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import android_bundle  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGE = "com.buwiz.ebirforms"
+PACKAGE = "com.buwiz.forms"
 NAME = re.compile(r"^[^\W-][^/]*-Android-[0-9][^/]*-([1-9][0-9]*)\.aab$")
 
 
