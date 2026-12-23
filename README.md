@@ -33,9 +33,8 @@ that file; see [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 A new install asks you to sign in to a Buwiz account before it can be
 used (the account server is [buwiz-com](https://github.com/buwiz-com/buwiz-com),
 which serves `account.buwiz.com` and `api.buwiz.com`). Sign-in is
-passwordless: the app opens your browser to `account.buwiz.com`, you
-sign in with a six-digit code mailed to your address, and approving the
-device signs the app in. Release builds call `https://api.buwiz.com`.
+passwordless and happens inside the app: you type your email address, then
+the six-digit code mailed to it. Release builds call `https://api.buwiz.com`.
 Debug builds use `http://localhost:3008`. A build can bake in
 `BUWIZ_SERVER_URL` and `BUWIZ_ACCOUNT_URL`. A running process can still
 override those with the same variable names. The app does not ask for
