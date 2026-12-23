@@ -24,7 +24,7 @@ Play Console asks for these declarations under App content, and for a category a
 | App or game | App |
 | Category | Finance; Google names taxes among its examples for this category |
 | Contact email | support@buwiz.com |
-| Website | `https://forms.buwiz.com`, entered once its home page carries the disclaimer of `listing.md` and names the same number of forms |
+| Website | `https://forms.buwiz.com`, entered once its home page passes the check in `README.md`, step 2; empty until then |
 | Phone | Leave empty; Google does not require it here. The developer account has a phone field of its own |
 | Tags | Up to five from the live list, only ones about taxes, accounting or documents. None about government, banking, loans or investing |
 

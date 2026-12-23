@@ -22,16 +22,16 @@ Taxpayer profiles, drafts, filings, settings and the app lock are stored in the 
 
 When a return is ready, press Queue to file it through Buwiz. No return is sent merely by editing, checking or printing: filing starts only when you press Queue. Keep the app open until the return shows as Submitted.
 
-To file, the TIN must first be approved on your Buwiz account, or shared with you for filing by its owner. For approval Buwiz asks for photos of papers: a TIN ID and a selfie for a personal TIN, or Form 2303 and a government ID for a business TIN. This is Buwiz's own check; the BIR has no part in it. You can prepare, check and print without it.
+To file, the TIN must first be approved on your Buwiz account, or shared with you for filing by its owner. For approval Buwiz asks for photos of papers: a TIN ID and a selfie for a personal TIN, or Form 2303 and a government ID for a business TIN. A company, estate or trust also needs proof that you may act for it. The papers are sent to Buwiz, stored encrypted, and deleted once Buwiz staff have checked them. This is Buwiz's own check; the BIR has no part in it. You can prepare, check and print without it.
 
-The app encrypts the return on your device for Buwiz's filing service. That service opens it in memory to check it and send it to the BIR, and does not keep its contents after the send. Buwiz then gives the app its own signed record of the send. This is not a receipt from the BIR: the BIR sends its confirmation by email to the address given on the return.
+The app encrypts the return on your device for Buwiz's filing service. That service opens it in memory to check it and send it to the BIR, and does not keep its contents after the send. Buwiz then gives the app its own signed record of the send. This is not a receipt from the BIR: the BIR sends its confirmation by email to the address given on the return. Buwiz also keeps a record of the send until you delete your account: the TIN, the form, the period, the times and the email address for the confirmation.
 
 Receipt tracking is optional. If you turn it on, Buwiz Forms looks in your mailbox for BIR confirmation mail while the app is open, so a return can move to Confirmed. It connects with an app password from your mail provider. Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used. The mailbox is read from your device, not through Buwiz.
 
 The app has its own lock: a 4-digit PIN that you set on each device.
 
 Source of government information
-The forms, rules and deadlines in this app follow what the Bureau of Internal Revenue (BIR) publishes. Buwiz Forms works out the deadline dates itself; they are not official notices. You can check them on the BIR's official website:
+The forms, rules and deadlines in this app follow what the Bureau of Internal Revenue (BIR) publishes. Buwiz Forms works out the deadline dates itself. They are not official notices and can miss a holiday or an extension. You can check them on the BIR's official website:
 • BIR website: https://www.bir.gov.ph
 • BIR Forms: https://www.bir.gov.ph/bir-forms
 • National Internal Revenue Code (Tax Code): https://www.bir.gov.ph/tax-code
