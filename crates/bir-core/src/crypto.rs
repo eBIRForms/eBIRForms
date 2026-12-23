@@ -208,7 +208,9 @@ pub fn hash_recovery_key(raw: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
-pub fn generate_totp_secret(account_name: &str) -> (String, std::path::PathBuf) {
+/// A new authenticator key, in the letters and digits an authenticator app
+/// takes. The app shows it on its own page; nothing is written to disk.
+pub fn generate_totp_secret(account_name: &str) -> String {
     use totp_rs::{Algorithm, Secret, TOTP};
     let secret = Secret::generate_secret().to_bytes().unwrap();
     let totp = TOTP::new(
@@ -221,13 +223,7 @@ pub fn generate_totp_secret(account_name: &str) -> (String, std::path::PathBuf) 
         account_name.to_string(),
     )
     .unwrap();
-    let qr_base64 = totp.get_qr_base64().unwrap();
-    let bytes = data_encoding::BASE64
-        .decode(qr_base64.as_bytes())
-        .unwrap_or_default();
-    let path = std::env::temp_dir().join(format!("totp_qr_{}.png", uuid::Uuid::new_v4()));
-    let _ = std::fs::write(&path, bytes);
-    (totp.get_secret_base32(), path)
+    totp.get_secret_base32()
 }
 
 pub fn validate_totp(secret: &str, token: &str) -> bool {
