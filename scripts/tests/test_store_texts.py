@@ -1,5 +1,6 @@
 """Store-text and privacy-policy guards for the 1.0.2 account claims."""
 
+import re
 import unittest
 from pathlib import Path
 
@@ -86,6 +87,19 @@ class StoreTextTests(unittest.TestCase):
         google = text("docs/stores/google/listing.md") + text("docs/stores/google/whats-new.md") + text("docs/stores/google/review-notes.md")
         for phrase in ("ebirforms", "electronic bir"):
             self.assertNotIn(phrase, google.lower())
+
+    def test_the_app_names_the_old_program_only_where_android_has_other_words(self):
+        """nsh/lib/oldProgram.ts holds both sets of words, and its own test reads Android's. shell/desktop never runs on a phone."""
+        comment = re.compile(r"/\*.*?\*/|(?<!:)//[^\n]*", re.S)
+        named = []
+        for folder in ("lib", "screens", "shell", "ui"):
+            for path in sorted((ROOT / "nsh" / folder).rglob("*.ts*")):
+                if ".test." in path.name or path.name == "oldProgram.ts" or "desktop" in path.parts:
+                    continue
+                code = comment.sub("", path.read_text(encoding="utf-8"))
+                if re.search(r"\beBIRForms\b|Electronic BIR", code):
+                    named.append(str(path.relative_to(ROOT)))
+        self.assertEqual(named, [])
 
     def test_store_texts_describe_the_102_account_features(self):
         google = text("docs/stores/google/listing.md")
