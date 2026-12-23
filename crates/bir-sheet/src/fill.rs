@@ -3124,9 +3124,11 @@ impl<'a> FillPass<'a> {
             raw_size
         };
         // A box that takes one character (the tenths digit after a rate's
-        // printed point) holds it in its middle, as a comb slot does.
-        let one_character_box =
-            cell.comb_slots.is_empty() && cell.inputs.len() == 1 && input.max_length == Some(1);
+        // printed point, a digit of an attachment count) holds it in its
+        // middle, as a comb slot does.
+        let one_character_box = cell.comb_slots.is_empty()
+            && cell.inputs.len() == 1
+            && (input.max_length == Some(1) || is_attachment_digit_key(key));
         let align = if ((is_rate || center_short_code || one_character_box) && !display.is_empty())
             || column_side == Some(TextAlign::Center)
         {
@@ -5478,6 +5480,14 @@ pub(crate) fn is_attachment_count_key(key: &str) -> bool {
             | "attachments"
             | "attachments_tens"
             | "attachments_units"
+    )
+}
+
+/// The box of one digit of an attachment count printed over two boxes.
+fn is_attachment_digit_key(key: &str) -> bool {
+    matches!(
+        key,
+        "derived:attachments_tens" | "derived:attachments_units"
     )
 }
 

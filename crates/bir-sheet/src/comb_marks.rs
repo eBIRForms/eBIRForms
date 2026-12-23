@@ -331,7 +331,58 @@ mod tests {
             failures.len(),
             failures.join("\n")
         );
-        assert_eq!(boxes, 34, "one-character boxes measured");
+        assert_eq!(boxes, 35, "one-character boxes measured");
+    }
+
+    /// The two digits of an attachment count stand in the middle of their
+    /// boxes, on one line and in one size, on every form that prints it over
+    /// two boxes.
+    #[test]
+    fn both_digits_of_an_attachment_count_stand_in_the_middle_of_their_boxes() {
+        let keys = ["derived:attachments_tens", "derived:attachments_units"];
+        let mut forms = Vec::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("sheet");
+            let has = |key: &str| {
+                sheet
+                    .papers
+                    .iter()
+                    .flat_map(|paper| &paper.pages)
+                    .flat_map(|page| &page.cells)
+                    .any(|cell| cell.writer_key == key)
+            };
+            if !keys.iter().any(|key| has(key)) {
+                continue;
+            }
+            forms.push(slug.to_string());
+            let fields = keys
+                .iter()
+                .map(|key| (key.to_string(), "8".to_string()))
+                .collect();
+            let filled = crate::fill_sheet(&sheet, &fields).expect("fill");
+            let mut set = Vec::new();
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                for cell in &page.cells {
+                    if !keys.contains(&cell.cell.writer_key.as_str()) {
+                        continue;
+                    }
+                    let [run] = cell.runs.as_slice() else {
+                        panic!("{slug} {}: {} runs", cell.cell.id, cell.runs.len());
+                    };
+                    let middle = cell.cell.x + cell.cell.w / 2.0;
+                    let off = (character_middle(&run.text) - middle) * page.transform[0];
+                    assert!(
+                        off.abs() <= CHARACTER_OFF_DIVISION_PT,
+                        "{slug} {}: {off:+.2} pt off its middle",
+                        cell.cell.id
+                    );
+                    set.push((run.text.y, run.text.size));
+                }
+            }
+            assert_eq!(set.len(), 2, "{slug}");
+            assert_eq!(set[0], set[1], "{slug}: one line, one size");
+        }
+        assert_eq!(forms, ["1701-2018", "1701a-2018", "1701ms-2024"]);
     }
 
     #[test]
