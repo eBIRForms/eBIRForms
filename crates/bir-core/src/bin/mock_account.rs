@@ -1,6 +1,6 @@
 //! In-memory account server for local development; never expose it publicly.
 
-use bir_core::mock_account::{MockAccount, MockOptions};
+use bir_core::mock_account::{MockAccount, MockOptions, TinState};
 use std::net::{IpAddr, SocketAddr};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -21,10 +21,15 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --ban EMAIL          that address's account is banned (repeatable)
   --practice EMAIL     that address's account is the app-store review practice account (repeatable)
   --seed-tin EMAIL TIN NAME  start with this invented TIN approved on EMAIL's account (repeatable)
-  --tin-mail off|staff|on    who the TIN's Buwiz address shows for (default off)
+  --seed-tin-as STATE EMAIL TIN NAME  the same, but unverified, pending, needs-fix or paused (repeatable)
+  --tin-mail off|test|staff|on  who the TIN's Buwiz address shows for, and Mail (default off; test: Mail for
+                       practice accounts alone)
   --copy off|on|waiting      the copy state eligible rows carry (default off)
   --staff EMAIL              that address's account holds a staff role (repeatable)
   --share EMAIL ROOT BRANCH ROLE EMAIL  a live TIN share (owner root branch file|view grantee)
+  --mail               the server has Mail (default: a server from before it, 404)
+  --lend-mail EMAIL ROOT BRANCH EMAIL  the owner lets the grantee read that TIN's mail (repeatable)
+  --mail-demo EMAIL    made-up boxes and letters on EMAIL's account, with --mail and --tin-mail on
   --html               the email sign-in answers a challenge page (HTML), as a rule in front of a server can
   --html-429           the email sign-in answers the outer rate limit's HTML 429
   --busy-verify        the code check answers 503 busy (the server's waiting places are full)
@@ -85,7 +90,29 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
                 let email = args.next().ok_or("--seed-tin needs an email")?;
                 let tin = args.next().ok_or("--seed-tin needs a TIN")?;
                 let name = args.next().ok_or("--seed-tin needs a registered name")?;
-                options.seed_tins.push((email, tin, name));
+                options
+                    .seed_tins
+                    .push((email, tin, name, TinState::Approved));
+            }
+            "--seed-tin-as" => {
+                let mut next = || {
+                    args.next()
+                        .ok_or("--seed-tin-as needs a state, an email, a TIN and a registered name")
+                };
+                let state = match next()?.as_str() {
+                    "unverified" => TinState::Unverified,
+                    "pending" => TinState::Pending,
+                    "paused" => TinState::Paused,
+                    "needs-fix" => TinState::NeedsFix {
+                        reasons: vec![(
+                            "blurry".into(),
+                            "The photo is too blurry to read. Retake it in daylight.".into(),
+                        )],
+                        note: None,
+                    },
+                    other => return Err(format!("--seed-tin-as: unknown state {other}")),
+                };
+                options.seed_tins.push((next()?, next()?, next()?, state));
             }
             "--html" => options.html = true,
             "--html-429" => options.html_429 = true,
@@ -97,9 +124,12 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
                 options.verify_per_network = count(args.next(), "--network-verifies")?
             }
             "--tin-mail" => {
-                let raw = args.next().ok_or("--tin-mail needs off, staff or on")?;
+                let raw = args
+                    .next()
+                    .ok_or("--tin-mail needs off, test, staff or on")?;
                 options.tin_mail = match raw.as_str() {
                     "off" => bir_core::mock_account::TinMail::Off,
+                    "test" => bir_core::mock_account::TinMail::Test,
                     "staff" => bir_core::mock_account::TinMail::Staff,
                     "on" => bir_core::mock_account::TinMail::On,
                     other => return Err(format!("--tin-mail: unknown setting {other}")),
@@ -113,6 +143,19 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
                     "waiting" => bir_core::mock_account::ConfirmationCopy::Waiting,
                     other => return Err(format!("--copy: unknown setting {other}")),
                 };
+            }
+            "--mail" => options.mail = true,
+            "--lend-mail" => {
+                let mut next = || {
+                    args.next()
+                        .ok_or("--lend-mail needs owner root branch grantee")
+                };
+                options.lend_mail.push((next()?, next()?, next()?, next()?));
+            }
+            "--mail-demo" => {
+                options.mail_demo = Some(args.next().ok_or("--mail-demo needs an email")?);
+                options.mail = true;
+                options.tin_mail = bir_core::mock_account::TinMail::On;
             }
             "--staff" => options
                 .staff
