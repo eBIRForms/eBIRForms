@@ -1087,6 +1087,8 @@ export interface ScreenFormValidated {
     extra_pages?: ScreenFormExtraPages | null;
     /** Rows held past what a table shows (see `ScreenFormOpened.held_rows`). */
     held_rows?: Record<string, string>;
+    /** The blank boxes' reasons that move with an answer (see `ScreenFormOpened.waits`): a rate its row's ATC has none of. */
+    waits?: Record<string, string>;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
 }

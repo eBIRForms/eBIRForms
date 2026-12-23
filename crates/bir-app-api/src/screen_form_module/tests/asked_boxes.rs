@@ -30,6 +30,11 @@ const MEANS: &[(&str, &str, &[&str])] = &[
         &["frm0605:txtOthersName"],
     ),
     (
+        "1600WP",
+        "Please fill up Part II",
+        &["frm1600WP:txtAtcCode1"],
+    ),
+    (
         "0619F",
         "Please fill up Part II",
         &[
@@ -76,7 +81,13 @@ const MEANS: &[(&str, &str, &[&str])] = &[
             "frm1701:chkPg2IShed1a_1Spouse",
         ],
     ),
-    ("1701", "page 1 Item 25A", &["frm1701:txtPg1I25A"]),
+    // With more special tax than tax due, Item 22 is below zero: the way out
+    // is Part VI Item 3.
+    (
+        "1701",
+        "page 1 Item 25A",
+        &["frm1701:txtPg1I25A", "frm1701:txtPg4ISc6_3A"],
+    ),
     (
         "1701",
         "Part IX Item 11 must be equal to Item 23 on Page 2 Part V Schedule 3.A (Taxpayer",
@@ -326,6 +337,17 @@ const MEANS: &[(&str, &str, &[&str])] = &[
         "Only dates on or before December 31, 2021",
         &["txtDatePurchase10"],
     ),
+    (
+        "2550Q",
+        "schedule_4[0]: Empty fields are not allowed",
+        &[
+            "txtDate40",
+            "txtDate4To0",
+            "txtNameOfMiller40",
+            "txtNameOfTaxpayer40",
+            "txtOfficialReceiptNumber40",
+        ],
+    ),
 ];
 
 /// Parts of such a refusal: the app's own words for a box it cannot write.
@@ -344,13 +366,13 @@ fn without_a_way(refused: &Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-type Edits = Vec<(String, String)>;
+pub(super) type Edits = Vec<(String, String)>;
 
 /// One box of the page, from its schema entry.
 #[derive(Clone, Default)]
-struct Drawn {
-    key: String,
-    kind: String,
+pub(super) struct Drawn {
+    pub(super) key: String,
+    pub(super) kind: String,
     /// Its item's number and name with its own, to know a ZIP code by.
     label: String,
     choices: Vec<String>,
@@ -358,16 +380,16 @@ struct Drawn {
     /// It takes whole pesos.
     whole: bool,
     /// The boxes of its one-answer group.
-    group: Vec<String>,
+    pub(super) group: Vec<String>,
     /// The month, day and year boxes it is one date or period with.
     date: Vec<String>,
     computed: bool,
     /// Its table, and the row there.
-    row: Option<(usize, usize)>,
+    pub(super) row: Option<(usize, usize)>,
 }
 
 impl Drawn {
-    fn is_choice(&self) -> bool {
+    pub(super) fn is_choice(&self) -> bool {
         matches!(self.kind.as_str(), "sel" | "radio" | "chk")
     }
 
@@ -377,7 +399,7 @@ impl Drawn {
 
     /// The choices its list offers on `page`: the host's, else the
     /// schema's, without the entry that means none ("00", "(Select…)").
-    fn listed(&self, page: &Page) -> Vec<String> {
+    pub(super) fn listed(&self, page: &Page) -> Vec<String> {
         let mut listed: Vec<String> = page.options[&self.key]
             .as_array()
             .into_iter()
@@ -393,7 +415,7 @@ impl Drawn {
     }
 
     /// What a filer could type here, in the order to try.
-    fn samples(&self, page: &Page) -> Vec<String> {
+    pub(super) fn samples(&self, page: &Page) -> Vec<String> {
         let key = self.key.to_lowercase();
         let label = self.label.to_lowercase();
         let is = |word: &str| key.contains(word) || label.contains(word);
@@ -413,7 +435,7 @@ impl Drawn {
             ],
             "money" if self.whole => words(&["1000", "1"]),
             "money" => words(&["1000.00", "1.00"]),
-            _ if is("branch") => words(&["00000", "000"]),
+            _ if is("branch") => words(&["00000", "000", "001", "00001"]),
             // One of the three groups of a TIN, by the box's own number.
             _ if is("tin") && (1..=5).contains(&self.max) => {
                 match key
@@ -450,7 +472,7 @@ impl Drawn {
 
     /// Ticks it, or puts `value` in it, as the page writes that: the others
     /// of its one-answer group are unticked with it.
-    fn put(&self, value: &str) -> Edits {
+    pub(super) fn put(&self, value: &str) -> Edits {
         let others = self
             .group
             .iter()
@@ -463,7 +485,7 @@ impl Drawn {
 }
 
 /// The boxes of a form's page, in its order.
-fn drawn_boxes(code: &str) -> Vec<Drawn> {
+pub(super) fn drawn_boxes(code: &str) -> Vec<Drawn> {
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let texts =
         |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().map(text).collect() };
@@ -544,11 +566,11 @@ fn drawn_boxes(code: &str) -> Vec<Drawn> {
 
 /// The page of a return as it stands.
 #[derive(Clone)]
-struct Page {
-    draft: Value,
-    locks: Value,
+pub(super) struct Page {
+    pub(super) draft: Value,
+    pub(super) locks: Value,
     options: Value,
-    values: Value,
+    pub(super) values: Value,
     /// The boxes another answer keeps shut, as of the last check.
     off: Value,
     /// The choices that led here.
@@ -556,13 +578,44 @@ struct Page {
 }
 
 impl Page {
+    /// The page `screen_form_open` answered.
+    pub(super) fn of(opened: &Value) -> Page {
+        Page {
+            draft: opened["draft"].clone(),
+            locks: opened["locks"].clone(),
+            options: opened["options"].clone(),
+            values: opened["values"].clone(),
+            off: json!({}),
+            path: Vec::new(),
+        }
+    }
+
     fn holds(&self, key: &str) -> bool {
         let shown = self.values[key].as_str().unwrap_or("").trim();
         !matches!(shown, "" | "false" | "0" | "00" | "000" | "0.00" | "-")
     }
 
+    /// What the check says of the page, and the boxes another answer keeps shut.
+    pub(super) fn checked(&self, code: &str) -> (Value, Map<String, Value>) {
+        // Check as `screen_form_validate` does, but for the print it lays out to
+        // name the attached pages: here that would take most of the time.
+        let kind = kind_of(code).unwrap();
+        let mut draft = self.draft.clone();
+        take_amendment_mark(&mut draft);
+        on_large_stack(move || {
+            let (values, errors, _) =
+                evaluate_here(kind, &mut draft, &BTreeSet::new()).expect("the check runs");
+            (errors, conditions::off_boxes(kind, &draft, &values))
+        })
+        .unwrap()
+    }
+
     /// The page after `edits`, and the boxes that refused theirs.
-    fn after(&self, code: &str, edits: &[(String, String)]) -> (Page, Map<String, Value>) {
+    pub(super) fn after(
+        &self,
+        code: &str,
+        edits: &[(String, String)],
+    ) -> (Page, Map<String, Value>) {
         let edits: Map<String, Value> = edits.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
         let filled = fill(code, &self.draft, Value::Object(edits));
         let mut locks = self.locks.clone();
@@ -608,17 +661,7 @@ impl Sweep {
 
     /// What the check asks on `page`: each message with its boxes.
     fn asked(&mut self, page: &mut Page) -> Vec<(String, Vec<String>)> {
-        // Check as `screen_form_validate` does, but for the print it lays out to
-        // name the attached pages: here that would take most of the time.
-        let kind = kind_of(self.code).unwrap();
-        let mut draft = page.draft.clone();
-        take_amendment_mark(&mut draft);
-        let (errors, off) = on_large_stack(move || {
-            let (values, errors, _) =
-                evaluate_here(kind, &mut draft, &BTreeSet::new()).expect("the check runs");
-            (errors, conditions::off_boxes(kind, &draft, &values))
-        })
-        .unwrap();
+        let (errors, off) = page.checked(self.code);
         page.off = Value::Object(off);
         let mut asked = Vec::new();
         for error in errors.as_array().unwrap() {
@@ -836,15 +879,7 @@ fn sweep(code: &'static str) {
         said: BTreeSet::new(),
         dead_ends: BTreeSet::new(),
     };
-    let blank = Page {
-        draft: opened["draft"].clone(),
-        locks: opened["locks"].clone(),
-        options: opened["options"].clone(),
-        values: opened["values"].clone(),
-        off: json!({}),
-        path: Vec::new(),
-    };
-    let first = sweep.answer(blank, false);
+    let first = sweep.answer(Page::of(&opened), false);
     // Everything it leaves open, typed at once.
     let rest = sweep.rest(&first, |_| true);
     sweep.enter(&first, &rest);

@@ -2,7 +2,7 @@
 import { signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { bir } from "../../bir";
-import { store, toast } from "../../shell";
+import { ownScreens, store, toast } from "../../shell";
 import { legacyDatabaseReplaced } from "./legacyState";
 
 const busy = signal(false);
@@ -103,7 +103,7 @@ export async function runImport(): Promise<void> {
   if (busy()) return;
   busy.set(true);
   try {
-    const result = await store.writeAsync("import_archive");
+    const result = await ownScreens.importArchive();
     if (result.kind === "database") {
       legacyDatabaseReplaced();
       // 9c: no confirm step, so the person reads it here — what an import means for returns already

@@ -54,7 +54,7 @@ import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from
 import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, receiptQuestionWords, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { shownPesos } from "./controls/model";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
-import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
+import { gateRefusal, hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
 /** The boxes that hold a number: emptied, the host holds zero in them where it holds no blank (see FormSession.fill). */
 const NUMBER_KINDS = new Set(["money", "num", "pct", "int"]);
@@ -1089,6 +1089,8 @@ export class FormSession {
   private amountEdited = new Set<string>();
   /** What a number box held when its current focus began: a refused amount typed in one go rolls back to it, not to a shorter prefix of the same typing that a mid-typing flush committed while it still fit. */
   private typeBase = new Map<string, string>();
+  /** Boxes another answer has shut since the page opened, until they open again (shutByAnswer). */
+  private shutKeys = new Set<string>();
 
   /** A control registers how to put the keyboard in its box (a pill step uses it). Radio groups: "radio:<row id>". */
   registerFocus(k: string, focus: () => void) {
@@ -1310,6 +1312,7 @@ export class FormSession {
     if (!keep) {
       this.st = freshState(target);
       this.typeBase.clear();
+      this.shutKeys.clear();
       this.bumpGuessed();
       if (target.mode === "filed_original") this.st.back = back;
       this.publish();
@@ -1549,6 +1552,9 @@ export class FormSession {
   edit(k: string, text: string) {
     const s = this.st;
     if (!s.editable || !s.draft) return;
+    // A number box an answer shut while it had the keys says its text once more as it leaves the page. That text is older than the answer.
+    // (With a check on its way a later answer may have opened the box again: the host judges, and applyFill passes over a shut box.)
+    if (!s.checking && this.shutKeys.has(this.anchorKey(k))) return;
     const one = this.oneDates.get(k);
     if (one) return this.editOneDate(one.date, text);
     const period = this.onePeriods.get(k);
@@ -2426,11 +2432,18 @@ export class FormSession {
     const moved = r.moved_rows ?? {};
     if (Object.keys(moved).length) this.rekeyMovedRowState(moved);
     const changed = Object.keys(s.values).filter((k) => String(before[k] ?? "") !== String(s.values[k] ?? ""));
+    // A sample takes its typing again when its period is set (rebuild): what this answer cleared is not typed again.
+    for (const k of changed) {
+      const now = String(s.values[k] ?? "").trim();
+      if (k in s.typedEdits && !(k in edits) && (now === "false" || sameNumber(now, ""))) delete s.typedEdits[k];
+    }
     const fill: RowFill = { moved, resorted: r.rows_resorted === true, written: Object.keys(edits), changed, seq: ++this.rowFillSeq };
     this.rowFillLog = [...this.rowFillLog.slice(-31), fill];
     this.sRowFill.set(fill);
     this.takeLocks(r);
     const rej = r.rejected || {};
+    // The shut boxes the page knows are the last check's: an answer in this fill, or one filled since that check, may have shut more.
+    const answered = s.checking || Object.keys(edits).some((k) => !(k in rej));
     // A note whose amount moved (a deleted row's rows moved up) or whose box is shut now no longer says what is in that box.
     if (this.dropStaleNotes()) this.setErrors(s.errors);
     for (const k of Object.keys(edits)) {
@@ -2470,6 +2483,13 @@ export class FormSession {
       Object.keys(edits).length > 0 && Object.keys(edits).every((k) => k in rej && unfixableRefusal(rej[k]));
     // A refused box shows its own sentence under it; its message shows (its row is touched) until it is edited again.
     for (const [k, msg] of Object.entries(rej)) {
+      // Typed while the box was open, and shut by an answer given since: the answer stands and the typing goes, as it does when the
+      // answer comes after the typing was stored. No sentence stays on a box that leaves the page.
+      if (this.shutKeys.has(k) || (answered && !s.off[k] && gateRefusal(msg))) {
+        this.amountEdited.delete(k);
+        this.shutByAnswer(k);
+        continue;
+      }
       const sentence = this.refusalText(k, msg);
       s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
       const id = this.keyIndex.get(k);
@@ -2505,14 +2525,17 @@ export class FormSession {
       const note = r.relock_notes?.[k];
       if (lock == null) {
         delete s.locks[k];
+        if (!s.off[k]) this.shutKeys.delete(k);
         // An owner switch can clear a schedule row while its one shared box
         // stays open for the new owner. That clearing is still reported on
         // the open box; an ordinary open box has no note and drops it here.
         if (note) s.lockNotes[k] = note;
         else delete s.lockNotes[k];
       } else {
+        const wasOpen = s.locks[k] === undefined;
         s.locks[k] = lock;
         if (note) s.lockNotes[k] = note;
+        if (wasOpen) this.shutByAnswer(k);
       }
     }
     s.tips = r.tips || {};
@@ -2532,11 +2555,7 @@ export class FormSession {
     let dropped = false;
     for (const k of rowKeys) {
       if (!(k in s.rejected)) continue;
-      delete s.rejected[k];
-      delete s.boxMessages[k];
-      s.unfixable.delete(k);
-      const id = this.keyIndex.get(k);
-      if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
+      this.dropRefusal(k);
       this.sValue.get(k).set(this.shownText(k));
       dropped = true;
     }
@@ -2546,17 +2565,39 @@ export class FormSession {
     this.toast(`The rows were re-sorted, so what row ${rowName} held that was not taken was dropped.`, "info");
   }
 
+  /** Box k's refusal goes, with its sentence. */
+  private dropRefusal(k: string) {
+    const s = this.st;
+    delete s.rejected[k];
+    delete s.boxMessages[k];
+    s.unfixable.delete(k);
+    const id = this.keyIndex.get(k);
+    if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
+  }
+
   /** A shut box whose gate opened since its refusal drops the stale sentence (R7). */
   private liftOpenGates() {
+    for (const k of [...this.st.unfixable]) if (!this.isShut(k)) this.dropRefusal(k);
+  }
+
+  /**
+   * Another answer has just shut box k (a gate, or a lock that follows the answer). The filer changed their mind, so what was typed there and
+   * refused goes with the box: it shows what the return holds, leaves the page when that is nothing, and leaves nothing to do. Until the box
+   * opens again, text it still reports is no typing (edit, applyFill).
+   */
+  private shutByAnswer(k: string) {
+    this.shutKeys.add(k);
+    if (k in this.st.rejected) this.dropRefusal(k);
+    this.sValue.get(k).set(this.shownText(k));
+  }
+
+  /** The gates as a check found them: the boxes the answers since the last check shut, and those they opened. */
+  private takeGates(off: Record<string, string>) {
     const s = this.st;
-    for (const k of [...s.unfixable]) {
-      if (this.isShut(k)) continue;
-      delete s.rejected[k];
-      delete s.boxMessages[k];
-      s.unfixable.delete(k);
-      const id = this.keyIndex.get(k);
-      if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
-    }
+    const before = s.off;
+    s.off = off;
+    for (const k of this.shutKeys) if (!off[k] && s.locks[k] === undefined) this.shutKeys.delete(k);
+    for (const k of Object.keys(off)) if (!before[k]) this.shutByAnswer(k);
   }
 
   /**
@@ -2676,7 +2717,7 @@ export class FormSession {
   }
 
   /**
-   * Move box-keyed page state (refusals, notes, typed-amount markers) by `rekey`: a key it maps to another key moves there, a key it maps
+   * Move box-keyed page state (a sample's typing, refusals, notes, typed-amount markers) by `rekey`: a key it maps to another key moves there, a key it maps
    * to false is dropped, a key it maps to null stays. A row that moved (`withNotes`) takes its amount notes along; a delete drops them
    * where the amount below moved up (applyFill's own rule).
    */
@@ -2702,6 +2743,7 @@ export class FormSession {
       for (const [, to] of moves) set.add(to);
     };
     const s = this.st;
+    shiftRecord(s.typedEdits);
     shiftRecord(s.rejected);
     shiftRecord(s.boxMessages);
     shiftRecord(s.kept);
@@ -2746,6 +2788,14 @@ export class FormSession {
       if (p > n && i > n && i <= p) return `${m[1]}${i - 1}`;
       return null;
     }, true);
+    // A sample types its rows again from the first one on when its period is set (rebuild): a row takes the place its code gives it.
+    const typed = this.st.typedEdits;
+    const rows = Object.keys(typed).filter((key) => stems.has(split(key)?.[1] ?? ""));
+    for (const key of rows.sort((x, y) => Number(split(x)![2]) - Number(split(y)![2]))) {
+      const text = typed[key];
+      delete typed[key];
+      typed[key] = text;
+    }
   }
 
   /** Delete one schedule row at once (no confirmation); Undo restores the draft exactly. */
@@ -2761,6 +2811,7 @@ export class FormSession {
       if (s.removal || Object.keys(s.pending).length) return;
     }
     const draft = s.draft;
+    const typed = { ...s.typedEdits };
     this.retireRemovalUndo();
     let removedRow = true;
     try {
@@ -2785,7 +2836,7 @@ export class FormSession {
     this.markUnsaved();
     this.validate();
     const state = s;
-    const undo = () => this.undoRemoval(draft, state, undo);
+    const undo = () => this.undoRemoval(draft, typed, state, undo);
     this.removalUndo = undo;
     this.undoToast = this.toast("Row deleted.", "trash", { label: "Undo", onPress: undo });
     // Any save retires Undo (it would restore a draft older than the stored one), so autosave waits it out.
@@ -2818,11 +2869,12 @@ export class FormSession {
     if (!held) return;
     s.removal = null;
     s.overlay = null;
+    const typed = { ...s.typedEdits };
     this.applyFill(held.r, held.edits);
     s.dirty = true;
     this.validate();
     const state = s;
-    const undo = () => this.undoRemoval(held.draft, state, undo);
+    const undo = () => this.undoRemoval(held.draft, typed, state, undo);
     this.removalUndo = undo;
     this.undoToast = this.toast(`${held.r.removes!.done}.`, "trash", { label: "Undo", onPress: undo });
     // Any save retires the Undo (it would bring back a draft older than the stored one), so autosave waits it out.
@@ -2889,7 +2941,7 @@ export class FormSession {
   }
 
   /** Undo a removal: the draft from before the answer comes back, on the same page only. */
-  private undoRemoval(draft: object, state: St, undo: () => void) {
+  private undoRemoval(draft: object, typed: Record<string, string>, state: St, undo: () => void) {
     const s = this.st;
     if (s !== state || this.removalUndo !== undo || !s.editable) return;
     // U1: an amount box that still has the keys is left first: what it holds is stored on its own row before Undo brings back the
@@ -2897,7 +2949,7 @@ export class FormSession {
     // edit retired Undo (as any edit does), and the filer is told so, as for typing still pending.
     if (this.settleFocused(() => {
       if (this.st !== state) return;
-      if (this.removalUndo === undo) return this.undoRemoval(draft, state, undo);
+      if (this.removalUndo === undo) return this.undoRemoval(draft, typed, state, undo);
       this.toast(UNDO_TYPED_SINCE, "triangle-alert");
     }, "undo")) return;
     // V8: typing still pending is stored first, on its own keys. An edit retires Undo (Undo brings back a whole earlier draft, which
@@ -2916,6 +2968,7 @@ export class FormSession {
       const r = bir.screen_form_fill(s.target.formCode, draft, {}, []);
       const before = { ...s.values };
       this.applyFill(r, {});
+      s.typedEdits = typed;
       for (const k of this.allKeys) if (before[k] !== s.values[k]) this.sValue.get(k).set(this.shownText(k));
     } catch (e) {
       return this.toast(errorText(e), "triangle-alert");
@@ -2942,7 +2995,7 @@ export class FormSession {
         if (st.sample && Array.isArray(r.blank)) st.blank = new Set(r.blank);
         st.values = this.shown({ ...st.values, ...r.values });
         st.options = (r.options || {}) as Record<string, unknown[]>;
-        st.off = r.off || {};
+        this.takeGates(r.off || {});
         // A gate answer can arrive after the fill that zeroed its amount: a note on a box shut now goes (setErrors below redraws).
         this.dropStaleNotes();
         this.liftOpenGates();
@@ -2950,6 +3003,7 @@ export class FormSession {
         if (r.pools) st.poolTexts = r.pools;
         st.extraPages = r.extra_pages ?? null;
         st.heldRows = r.held_rows || {};
+        Object.assign(st.waits, r.waits);
         st.factErrors = Array.isArray(r.fact_errors) ? r.fact_errors : [];
         this.syncComputed();
         this.setErrors(r.errors);

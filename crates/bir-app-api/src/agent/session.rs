@@ -924,6 +924,7 @@ impl Session {
         if kind.form_code() == "1701MS" {
             pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        pending.sort_by_key(|(key, _)| agent::batch_order(kind, key));
         // Rows join an item's line as they do on the page (added_rows.rs).
         let written: Vec<String> = pending.iter().map(|(key, _)| key.clone()).collect();
         added_rows::before_writes(kind, &mut draft, written.iter());
@@ -1337,7 +1338,7 @@ impl Session {
         if kind.form_code() == "1701MS" {
             ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
-        ordered.sort_by_key(|(key, _)| agent::written_last(kind, key));
+        ordered.sort_by_key(|(key, _)| agent::batch_order(kind, key));
         added_rows::before_writes(kind, &mut draft, fields.keys());
         for (key, value) in ordered {
             match agent::fill(kind, &mut draft, key, value, Some(&from_profile)) {
@@ -4973,6 +4974,52 @@ mod tests {
 
     /// The generated recipe itself runs an 8% return with Item 16A left
     /// out: the runner drops the argument from both the check and the fill.
+    /// The next quarter's 1702Q recipe offers the regular rate the filer
+    /// typed, and none where the form sets it from the ATC.
+    #[test]
+    fn a_1702q_recipe_offers_the_rate_the_filer_typed() {
+        const RATE: &str = "frm1702q:Sched2:txtTax10";
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        for (period, atc, typed) in [(1, "IC010_25%", None), (2, "IC200_5%", Some("25"))] {
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": "1702Q", "year": 2026, "period": period, "tin": TIN}),
+            )
+            .unwrap();
+            let mut fields = json!({"frm1702q:cbATC_2": atc});
+            if let Some(rate) = typed {
+                fields[RATE] = json!(rate);
+            }
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("refused").is_none(), "{filled}");
+            call(&mut session, "form.save_draft", json!({})).unwrap();
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            let made = call(
+                &mut session,
+                "recipe.generate",
+                json!({"code": "1702Q", "year": 2026, "period": period + 1}),
+            )
+            .unwrap();
+            let offered = made["input_schema"]["properties"]
+                .as_object()
+                .unwrap()
+                .values()
+                .find(|property| property["x-box"] == RATE);
+            match typed {
+                Some(rate) => assert_eq!(offered.unwrap()["default"], rate, "{made}"),
+                None => {
+                    assert_eq!(offered, None, "{made}");
+                    assert_eq!(made["left_out"][RATE], "blank in every earlier return");
+                }
+            }
+        }
+    }
+
     #[test]
     fn generated_recipe_runs_an_eight_percent_return_without_the_deduction_method() {
         if crate::test_isolation::isolate() {
@@ -7408,28 +7455,107 @@ mod tests {
         assert_eq!(checked["discarded"], json!([]), "{checked}");
         assert_eq!(checked["computed"][due], "15.00");
 
-        let done = call(
-            &mut session,
-            "form.fill",
-            json!({"fields": {due: "15", base: "2000"}}),
-        )
-        .unwrap();
-        assert!(done.get("refused").is_none(), "{done}");
+        // The open window, which saves its own copy of the return whole, gets
+        // what each fill wrote.
+        let fill = |session: &mut Session, fields: Value| -> Value {
+            while session.commands.pop().is_some() {}
+            let kind = session.open.as_ref().unwrap().kind;
+            let before = session.open.as_ref().unwrap().draft.clone();
+            let mut standing = before.clone();
+            let refused =
+                crate::bir_module::fill_standing(kind, &mut standing, fields.as_object().unwrap());
+            assert!(refused.is_empty(), "{refused:?}");
+            agent::compute(kind, &mut standing).unwrap();
+            let done = call(session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(done.get("refused").is_none(), "{done}");
+            assert!(done.get("not_shown").is_none(), "{done}");
+            let told = session.commands.pop().expect("the window is told");
+            let window = crate::screen_form_module::filled_by_the_page(
+                "2000",
+                &before,
+                told["edits"].clone(),
+            );
+            assert_eq!(window["rejected"], json!({}), "{told}");
+            let stored = session.open.as_ref().unwrap().draft.clone();
+            for row in 0..2 {
+                for held in ["atc_code", "tax_base", "tax_due", "typed_tax_due"] {
+                    let of = |draft: &Value| draft["schedule1"][row].get(held).cloned();
+                    assert_eq!(of(&window["draft"]), of(&stored), "{held}: {told}");
+                    // A filing picked up from the account writes the same.
+                    assert_eq!(of(&standing), of(&stored), "{held}: {fields}");
+                }
+            }
+            stored
+        };
+        let stored = fill(&mut session, json!({due: "15", base: "2000"}));
         let fields = call(&mut session, "form.fields", json!({})).unwrap();
         assert_eq!(read(&fields, due), "15.00");
-        let stored = session.open.as_ref().unwrap().draft.clone();
         assert_eq!(stored["schedule1"][0]["tax_due"], 15.0);
         // 15.00 and DS102's 7.50.
         assert_eq!(stored["tax_due"], 22.5);
+        // The tax due alone.
+        let stored = fill(&mut session, json!({due: "20"}));
+        assert_eq!(stored["schedule1"][0]["tax_due"], 20.0);
 
         let done = call(&mut session, "form.fill", json!({"fields": {shut: "15"}})).unwrap();
         assert_eq!(
             done["refused"][shut],
             "The form computes the tax due of DS102 from the row's tax base."
         );
-        call(&mut session, "form.fill", json!({"fields": {due: ""}})).unwrap();
+        let stored = fill(&mut session, json!({due: ""}));
+        assert_eq!(stored["schedule1"][0].get("typed_tax_due"), None);
         let fields = call(&mut session, "form.fields", json!({})).unwrap();
         assert_eq!(read(&fields, due), "1,500.00", "the form's own again");
+    }
+
+    /// A filing picked up from the account means its final answers, whatever
+    /// order its boxes come in: a rate typed on the 1702Q stands beside its
+    /// ATC, and 2000's typed tax due beside its row's ATC and tax base.
+    #[test]
+    fn a_filing_from_the_account_means_its_final_answers() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        for (code, period, typed, shown, others) in [
+            (
+                "1702Q",
+                1,
+                ("frm1702q:Sched2:txtTax10", "25"),
+                25.0,
+                vec![("frm1702q:cbATC_2", "IC200_5%")],
+            ),
+            (
+                "2000",
+                6,
+                ("frm2000:sched1:txtTaxDue0", "15"),
+                15.0,
+                vec![
+                    ("frm2000:sched1:txtTaxBase0", "2000"),
+                    ("drpATCCode0", "DS103"),
+                ],
+            ),
+        ] {
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "period": period, "tin": TIN}),
+            )
+            .unwrap();
+            let open = session.open.as_ref().unwrap();
+            let (kind, mut standing) = (open.kind, open.draft.clone());
+            let fields: Map<String, Value> = [typed]
+                .into_iter()
+                .chain(others)
+                .map(|(key, value)| (key.to_string(), json!(value)))
+                .collect();
+            let refused = crate::bir_module::fill_standing(kind, &mut standing, &fields);
+            assert!(refused.is_empty(), "{code}: {refused:?}");
+            agent::compute(kind, &mut standing).unwrap();
+            let map = agent::field_map(kind, &standing).unwrap();
+            assert_eq!(agent::parse_amount(&map[typed.0]), Some(shown), "{code}");
+        }
     }
 
     #[test]

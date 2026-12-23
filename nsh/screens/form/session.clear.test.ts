@@ -16,15 +16,18 @@ warmForms();
 
 const at = (formCode: string, year: number, period: number): FormTarget => ({ tin: DEMO.tin, formCode, year, period, mode: "return" });
 
-function hooks(): SessionHooks & { toasts: string[] } {
+function hooks(): SessionHooks & { toasts: string[]; undo: () => void } {
   const toasts: string[] = [];
-  return {
+  const h = {
     toasts,
-    toast: (message) => {
+    undo: () => {},
+    toast: ((message, options) => {
       toasts.push(message);
+      if (options?.action?.label === "Undo") h.undo = options.action.onPress;
       return "t" + toasts.length;
-    },
+    }) as SessionHooks["toast"],
   };
+  return h;
 }
 
 async function opened(target: FormTarget, h?: SessionHooks): Promise<FormSession> {
@@ -160,6 +163,24 @@ const row2000 = (n: number) => ({ atc: "drpATCCode" + n, base: "frm2000:sched1:t
 const atc2000 = (s: FormSession, n: number, code: string) => ({ [row2000(n).atc]: s.box(row2000(n).atc).options().find((o) => o.label.startsWith(code))!.value });
 const TYPED_OVER = "You typed this amount. Clear it and the form works the tax out again.";
 
+/** A 2000 sample whose first row is DS103 on 5,000 with 37.50 typed over its tax due; its month is not set yet. */
+async function sample2000(h?: SessionHooks): Promise<FormSession> {
+  const s = await opened({ tin: DEMO.tin, formCode: "2000", year: 0, period: 0, mode: "sample" }, h);
+  s.choose(atc2000(s, 0, "DS103"));
+  s.edit(row2000(0).base, "5000");
+  await s.idle();
+  s.edit(row2000(0).due, "37.50");
+  await s.idle();
+  expect(s.valueOf(row2000(0).due)).toBe("37.50");
+  return s;
+}
+
+async function setMonth2000(s: FormSession, text: string) {
+  const period = s.schema!.parts.flatMap((part) => part.items.flatMap(onePeriods)).find((p) => p.month.k === "frm2000:txtMonth")!;
+  s.edit(period.periodKey, text);
+  await s.idle();
+}
+
 test("2000: an amount typed over the form's own gives way to it when the box is emptied, and no note names another amount", async () => {
   const { base, due } = row2000(0);
   const s = await opened(at("2000", 2025, 3));
@@ -182,19 +203,25 @@ test("2000: an amount typed over the form's own gives way to it when the box is 
   expect(s.boxNoteOf(due)).toBe("");
   expect(s.boxMessageOf(due)).toBe("");
   expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
+  // No tax due at all: the line names the amount that brings the form's own back, for the box draws a zero as empty.
+  s.edit(due, "0");
+  await s.idle();
+  expect(s.valueOf("frm2000:txtTax14")).toBe("0.00");
+  expect(s.box(due).note?.()).toBe("You typed 0. To use the form's own tax again, type 3,750.00.");
+  s.edit(due, "3750");
+  await s.idle();
+  expect(s.valueOf("frm2000:txtTax14")).toBe("3,750.00");
+  expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
   expect(s.saveState().state).toBe("saved");
   s.dispose();
 });
 
 test("2000 sample: once its period is set, an amount typed over the form's own is still there and open, one that gave way is not", async () => {
   const [first, second] = [row2000(0), row2000(1)];
-  const s = await opened({ tin: DEMO.tin, formCode: "2000", year: 0, period: 0, mode: "sample" });
-  s.choose(atc2000(s, 0, "DS103"));
-  s.edit(first.base, "5000");
+  const s = await sample2000();
   s.choose(atc2000(s, 1, "DS109"));
   s.edit(second.base, "300000");
   await s.idle();
-  s.edit(first.due, "37.50");
   s.edit(second.due, "5.50");
   await s.idle();
   expect([s.valueOf(first.due), s.valueOf(second.due)]).toEqual(["37.50", "5.50"]);
@@ -202,13 +229,47 @@ test("2000 sample: once its period is set, an amount typed over the form's own i
   await s.idle();
   expect(s.valueOf(second.due)).toBe("50.00");
 
-  const period = s.schema!.parts.flatMap((part) => part.items.flatMap(onePeriods)).find((p) => p.month.k === "frm2000:txtMonth")!;
-  s.edit(period.periodKey, "04/2025");
-  await s.idle();
+  await setMonth2000(s, "04/2025");
   expect([s.valueOf(first.due), s.valueOf(second.due)]).toEqual(["37.50", "50.00"]);
   expect([s.box(first.due).locked(), s.box(second.due).locked()]).toEqual([false, false]);
   expect(s.box(first.due).note?.()).toBe(TYPED_OVER);
   s.dispose();
+});
+
+test("2000 sample: once its period is set, the first row is as the page showed it: another ATC, deleted, or brought back", async () => {
+  const { atc, base, due } = row2000(0);
+  const total = "frm2000:txtTax14";
+  const row = (s: FormSession) => [atc, base, due, total].map((k) => s.valueOf(k));
+
+  const other = await sample2000();
+  other.choose(atc2000(other, 0, "DS010"));
+  await other.idle();
+  const shown = row(other);
+  expect(shown.slice(1)).toEqual(["5,000.00", "0.00", "0.00"]);
+  await setMonth2000(other, "05/2025");
+  expect(row(other)).toEqual(shown);
+  other.dispose();
+
+  const drawer = [atc, base, "frm2000:sched1:txtTaxRate0", due];
+  const deleted = await sample2000();
+  deleted.deleteRow(drawer);
+  await deleted.idle();
+  await setMonth2000(deleted, "06/2025");
+  expect(row(deleted)).toEqual(["", "0.00", "0.00", "0.00"]);
+  deleted.dispose();
+
+  const h = hooks();
+  const back = await sample2000(h);
+  const before = row(back);
+  back.deleteRow(drawer);
+  await back.idle();
+  expect(back.valueOf(total)).toBe("0.00");
+  h.undo();
+  await back.idle();
+  await setMonth2000(back, "07/2025");
+  expect(row(back)).toEqual(before);
+  expect(back.box(due).note?.()).toBe(TYPED_OVER);
+  back.dispose();
 });
 
 test("B19/F7-1: a box the host refuses keeps what was typed, with the reason on the box", async () => {

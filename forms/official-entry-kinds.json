@@ -2257,7 +2257,9 @@
    ],
    "cuts": [],
    "centavos": [
-    "frm1702q:Sched1:txtTax10B"
+    "frm1702q:Sched1:txtTax10B",
+    "frm1702q:Sched2:txtTax10",
+    "frm1702q:Sched3:txtTax5"
    ],
    "minus": [
     "frm1702q:Sched1:txtTax8A",

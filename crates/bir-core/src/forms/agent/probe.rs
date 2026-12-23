@@ -1066,6 +1066,8 @@ const GATED_ENTRY: &[(&str, &str)] = &[
     ("frm1702q:Sched4:txtOthrTxCrdts1", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt0", GATED_1702Q_SCHEDULE),
     ("frm1702q:Sched4:txtOthrTxCrdtAmnt1", GATED_1702Q_SCHEDULE),
+    ("frm1702q:Sched2:txtTax10", GATED_1702Q_RATE),
+    ("frm1702q:Sched3:txtTax5", GATED_1702Q_RATE),
     (
         "frm2000:numOfDays",
         "DS106's number of days: the filer types it under the question's Yes; \
@@ -1174,6 +1176,14 @@ const GATED_1702Q_SCHEDULE: &str = "1702Q schedule entry the filer types once it
      (tracked rule record rules/forms/1702q-v2018c/validations.json 1702q-change-007 of \
      the untracked official HTA runtime) and Schedule 3 while `mcit_open` does not \
      hold, and overwrites Schedule 2 item 6 under OSD (port behaviour)";
+
+/// Why each 1702Q rate is in [`GATED_ENTRY`].
+const GATED_1702Q_RATE: &str = "1702Q rate the filer types where the official page leaves it \
+     at 0.00: Schedule 2 item 10 for a special or exempt ATC and for a year that ends in \
+     August or in July 2020 (tracked rule record rules/forms/1702q-v2018c/validations.json \
+     1702q-change-008, Sched2Item10TaxRate), Schedule 3 item 5 for a year that ends from \
+     July 2020 to December 2023 or from May to December 2024 (Sched3Item5TaxRate); \
+     form_1702q.rs shows the form's own rate otherwise (`forced_regular_rate`, `form_1702q_mcit_rate`)";
 
 const MX_SCHEDULE_9_ROW_1: &str = "1702MX Schedule 9 item 1 (Year, A, B and F): typed by \
      the filer like items 2 and 3; form_1702mx_official.rs recompute clears \

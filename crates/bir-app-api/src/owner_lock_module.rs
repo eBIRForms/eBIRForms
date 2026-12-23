@@ -1684,6 +1684,40 @@ mod tests {
         assert_eq!(state()["unlocked"], true);
     }
 
+    /// On Android a file panel is another app's screen: the room can lock under it, and open again, before the
+    /// file arrives. The page was told "cancelled" at that lock, so the file is not used either.
+    #[test]
+    fn a_file_that_arrives_after_a_lock_is_not_used_where_the_panel_is_another_app() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = Room::open("user-lock-file-panel");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let picked = |asked_at: Option<u64>, locks_under_the_panel: bool| {
+            let future = crate::bir_module::after_path_prompt_asked_at(
+                asked_at,
+                |answer| {
+                    if locks_under_the_panel {
+                        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+                        call("verify_owner_pin", pin("0817")).unwrap();
+                        assert_eq!(state()["unlocked"], true);
+                    }
+                    answer(crate::hooks::PathChoice::Picked("backup.zip".into()));
+                    true
+                },
+                |path| Ok(HostValue::Bool(path == std::path::Path::new("backup.zip"))),
+            );
+            futures::executor::block_on(future.unwrap()).unwrap()
+        };
+
+        let asked_at = crate::account_gate::room_lock_generation();
+        assert_eq!(picked(Some(asked_at), false), HostValue::Bool(true));
+        let late = crate::bir_module::to_json(&picked(Some(asked_at), true));
+        assert_eq!(late["kind"], "cancelled");
+        // Where the panel is the app's own window, the work itself checks the lock.
+        assert_eq!(picked(None, true), HostValue::Bool(true));
+    }
+
     #[test]
     fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
         if crate::test_isolation::isolate() {
