@@ -28,6 +28,21 @@ test("desktop: the PIN-protected export card retains its compact horizontal layo
   expect(app.enabled("id:tp-export-btn")).toBe(true);
 });
 
+for (const pin of [false, true]) {
+  test(`a taxpayer with several branches hears which one the archive holds (${pin ? "a" : "no"} profile PIN)`, async () => {
+    const app = await open(ENTRY, { ...ANDROID, host: { params: { card: "export", branch: true, pin } } });
+    await app.waitFor("id:tp-export-branch");
+    expect(app.texts()).toContain("It holds one branch: Head office. Export each branch on its own.");
+  });
+}
+
+test("a taxpayer with one branch: the archive holds the profile and its returns", async () => {
+  const app = await open(ENTRY, { ...ANDROID, host: { params: { card: "export" } } });
+  await app.waitFor("id:tp-export-btn");
+  expect(app.texts()).toContain("Saves a credential-free archive of this profile and its returns");
+  expect(app.shows("id:tp-export-branch")).toBe(false);
+});
+
 test("Android export needs no dialog and reports the actual Downloads name, including collision renaming", async () => {
   const app = await open(ENTRY, { ...ANDROID, host: { params: { card: "export", exportDownload: { name: "BIR_Profile (1).zip" } } } });
   await app.waitFor("id:tp-export-btn");

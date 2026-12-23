@@ -11,6 +11,8 @@ export function ProfileExportCard() {
     const t = app.taxpayer();
     return t ? Boolean(store.taxpayerCreds(t.tin_root).has_pin) : false;
   };
+  /** The archive holds the open branch alone, so a taxpayer with several exports each of them. */
+  const oneOfSeveral = () => (app.taxpayer()?.branches.length ?? 0) > 1;
   return (
     <Card testID="tp-export">
       <View
@@ -20,8 +22,11 @@ export function ProfileExportCard() {
         <View class="min-w-0 wide:flex-1">
           <Text variant="control">Export this profile</Text>
           <Text variant="meta" tone="fg3">
-            {hasPin() ? "The archive leaves out credentials; the profile PIN gates saving it" : "Saves a credential-free archive of every branch and return"}
+            {hasPin() ? "The archive leaves out credentials; the profile PIN gates saving it" : "Saves a credential-free archive of this profile and its returns"}
           </Text>
+          <If when={oneOfSeveral()}>
+            <Text testID="tp-export-branch" variant="meta" tone="fg3">{`It holds one branch: ${app.branch()?.name ?? ""}. Export each branch on its own.`}</Text>
+          </If>
         </View>
         <View class="flex-row items-center gap-2">
           <If when={hasPin()}>
