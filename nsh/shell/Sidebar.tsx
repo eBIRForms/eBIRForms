@@ -1,19 +1,41 @@
 // The 248-point sidebar (old chrome.js renderSidebar): search row with the Cmd/Ctrl+K hint and "+", Home, Form library,
-// Calendar, Filings, then Recent (the last four returns opened; a pref), and the account row with its menu.
+// Calendar, Filings and, while the account has it, Mail with its count of new letters, then Recent (the last four returns opened; a pref), and the account row with its menu.
 import type { JSX } from "nsh";
 import { computed, keymap, Scroll, View } from "nsh";
 import { Button } from "nsh/base";
 import { frequencyOf, periodLabel, type Frequency } from "../lib/periods";
 import { recentOpenOptions, sameReturn, type RecentEntry } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
+import { badge } from "../screens/mail/model";
 import { SIZE } from "../theme/tokens";
-import { Avatar, deviceCopy, GroupLabel, Icon, IconButton, Line, Menu, MenuItem, NavRow, TOUCH } from "../ui";
+import { Avatar, CountPill, deviceCopy, GroupLabel, Icon, IconButton, Line, Menu, MenuItem, NavRow, TOUCH } from "../ui";
 import { app } from "./app";
 import { SearchRow } from "./parts";
 import { ROUTES, type ViewName } from "./routes";
 import { store } from "./store";
 
 const NAV: ViewName[] = ["home", "library", "calendar", "filings"];
+const NAV_WITH_MAIL: ViewName[] = [...NAV, "mail"];
+
+/** One page of the sidebar; Mail says how many letters are new. */
+function PageRow(props: { view: ViewName }) {
+  const fresh = () => (props.view === "mail" ? app.mailNew() : 0);
+  return (
+    <NavRow
+      testID={`nav-${props.view}`}
+      leading={ROUTES[props.view].icon}
+      label={ROUTES[props.view].label}
+      accessibilityLabel={fresh() > 0 ? `${ROUTES[props.view].label}, ${badge(fresh())} new` : undefined}
+      current={app.view() === props.view}
+      trailing={
+        <If when={fresh() > 0}>
+          <CountPill testID={`nav-${props.view}-new`} count={badge(fresh())} label={`${badge(fresh())} new`} />
+        </If>
+      }
+      onPress={() => app.go(props.view)}
+    />
+  );
+}
 
 /** Only returns whose TIN and branch this session can see: another taxpayer's name never shows to a taxpayer. */
 export const visibleRecent = computed(() => app.recent().filter((r) => app.branchFor(r.tin)));
@@ -107,14 +129,10 @@ export function Sidebar() {
         <SearchRow shortcut={keymap.label("mod+k")} onPress={app.openPalette} />
         <IconButton testID="sb-new" icon="plus" tooltip="New return" onPress={() => app.startNewReturn()} />
       </View>
-      {/* The four pages stay out of the scroll: a first row inside a Scroll has no room above it to be brought into view, and a test or a
+      {/* The pages stay out of the scroll: a first row inside a Scroll has no room above it to be brought into view, and a test or a
           screen reader that reaches for it makes the sidebar bounce for two seconds (the "Home takes 2 s" of the real-window runs). */}
       <View testID="sb-nav" class="gap-0.5 pt-3">
-        <Each of={NAV} key={(v) => v}>
-          {(v) => (
-            <NavRow testID={`nav-${v()}`} leading={ROUTES[v()].icon} label={ROUTES[v()].label} current={app.view() === v()} onPress={() => app.go(v())} />
-          )}
-        </Each>
+        <Each of={app.mailOn() ? NAV_WITH_MAIL : NAV} key={(v) => v}>{(v) => <PageRow view={v()} />}</Each>
       </View>
       <Scroll testID="sb-recent" class="min-h-0 flex-1" contentClass="gap-0.5">
         <If when={app.prefs().showRecent && !app.isFresh() && visibleRecent().length > 0}>

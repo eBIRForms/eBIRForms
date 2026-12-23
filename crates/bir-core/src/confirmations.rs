@@ -141,6 +141,7 @@ pub fn match_account_confirmations(
             continue;
         }
 
+        db.note_mail_amended(server_url, account_key, &item.id, draft.is_amended)?;
         if item.bir_received_at.is_none() {
             db.mark_account_confirmation(
                 server_url,
@@ -366,6 +367,9 @@ mod tests {
             size_bytes: 100,
             ticket: ticket.map(str::to_owned),
             sent_through_share: false,
+            access: bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
         }
     }
 

@@ -6,7 +6,7 @@
 export type AgentCommand =
   /** The data changed behind the app's back: read it again, and show this taxpayer (quietly). */
   | { op: "refresh"; tinRoot: string | null }
-  /** Show a view of the frame (the nav tools: home, library, calendar, filings, profile, settings). */
+  /** Show a view of the frame (the nav tools: home, library, calendar, filings, mail, profile, settings). */
   | { op: "go"; view: string }
   /** Open a return on the form page (the form tools). */
   | { op: "open"; tin: string; code: string; year: number; period: number }

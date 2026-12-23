@@ -2,6 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
+use super::confirmations::json_bool;
 use super::{Database, DbError, SettingsWriter, write_settings_in_transaction};
 use crate::forms::form_1601c::Form1601CDraft;
 use crate::forms::form_2551q::{
@@ -479,6 +480,17 @@ fn stored_submission_is_feed_path(data_json: &str) -> bool {
     stored_submission_filename(data_json)
         .as_deref()
         .is_some_and(crate::confirmations::feed_path_submission_filename)
+}
+
+/// A sent return whose confirmation goes to its TIN's own Buwiz address.
+pub(super) struct FeedPathSend {
+    pub summary: FormDraftSummary,
+    pub file_name: String,
+    pub ticket: Option<String>,
+    pub amended: bool,
+    pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// It went through a file grant: the confirmation goes to the TIN's owner.
+    pub owner_only: bool,
 }
 
 fn period_from_row(
@@ -3838,12 +3850,35 @@ impl Database {
 
     /// Every feed-path return in this room still inside the automatic check window.
     /// The feed itself is account-wide, so this scan is not limited to one profile's TIN.
-    /// A feed-path send made through a file grant is not here: its confirmation
-    /// is routed to the TIN owner's account, never the grantee's feed.
+    /// The confirmation of a send made through a file grant goes to the TIN owner's
+    /// account: such a return is here only while its owner lets this account read the mail.
     pub fn returns_awaiting_account_confirmation(
         &self,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<Vec<FormDraftSummary>, DbError> {
+        let sends = self.feed_path_sends(now)?;
+        let lent = if sends.iter().any(|sent| sent.owner_only) {
+            self.branches_with_mail("")?
+        } else {
+            Default::default()
+        };
+        Ok(sends
+            .into_iter()
+            .filter(|sent| {
+                !sent.owner_only
+                    || bir_submit::TinKey::parse(&sent.summary.tin)
+                        .is_some_and(|tin| lent.contains(&tin))
+            })
+            .map(|sent| sent.summary)
+            .collect())
+    }
+
+    /// The sends whose confirmation goes to a TIN's own Buwiz address, as long
+    /// as the app looks for it.
+    pub(super) fn feed_path_sends(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<FeedPathSend>, DbError> {
         let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at, data_json
@@ -3853,24 +3888,33 @@ impl Database {
                     COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
                              json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true'
                     ELSE 0 END)
-               AND NOT (CASE WHEN json_valid(data_json) THEN
-                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_only'), 'null'),
-                             json_type(data_json, '$.lifecycle.confirmation_owner_only'), 'false') = 'true'
-                    ELSE 0 END)
                AND {SEND_TIME_SQL} >= julianday(?1)",
             crate::forms::dry_run::STORED_DRY_RUN_SQL
         ))?;
         let rows = stmt.query_map(params![since.to_rfc3339()], |row| {
             Ok((draft_summary_from_row(row)?, row.get::<_, String>(8)?))
         })?;
-        let mut summaries = Vec::new();
+        let mut sends = Vec::new();
         for row in rows {
             let (summary, data_json) = row?;
-            if stored_submission_is_feed_path(&data_json) {
-                summaries.push(summary);
-            }
+            let Ok(data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
+                continue;
+            };
+            let Some(file_name) = json_text_field(&data, "submission_filename")
+                .filter(|name| crate::confirmations::feed_path_submission_filename(name))
+            else {
+                continue;
+            };
+            sends.push(FeedPathSend {
+                file_name: file_name.to_owned(),
+                ticket: json_text_field(&data, "relay_ticket_jti").map(str::to_owned),
+                amended: json_bool(&data, "is_amended"),
+                sent_at: stored_send_time(&data_json),
+                owner_only: json_bool(&data, "confirmation_owner_only"),
+                summary,
+            });
         }
-        Ok(summaries)
+        Ok(sends)
     }
 
     /// Every form draft summary for a TIN, whatever its taxable year.
