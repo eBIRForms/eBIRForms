@@ -1376,7 +1376,7 @@ impl Database {
             .submission_filename
             .clone()
             .unwrap_or_else(|| draft.default_submission_filename());
-        draft.transition_to_submitted(filename, false);
+        draft.transition_to_submitted_by_answer(filename);
         let json = serde_json::to_string(&draft)?;
         let period_key = FilingPeriod::Quarterly(draft.quarter).to_period_key();
         let updated = tx.execute(
@@ -1710,7 +1710,10 @@ impl Database {
         {
             return Ok(false);
         }
-        draft.relay_pending = pending.map(str::to_owned);
+        match pending {
+            Some(note) => draft.relay_pending = Some(note.to_owned()),
+            None => draft.drop_relay_pending(),
+        }
         let json = serde_json::to_string(&draft)?;
         let updated = tx.execute(
             "UPDATE form_drafts SET data_json = ?1, updated_at = datetime('now')
@@ -2834,7 +2837,7 @@ impl Database {
             .submission_filename
             .clone()
             .unwrap_or_else(|| draft.default_submission_filename());
-        draft.transition_to_submitted(filename, false);
+        draft.transition_to_submitted_by_answer(filename);
         let json = serde_json::to_string(&draft)?;
         let period_key = FilingPeriod::Monthly(draft.month).to_period_key();
         let updated = tx.execute(
@@ -3108,7 +3111,10 @@ impl Database {
         {
             return Ok(false);
         }
-        draft.relay_pending = pending.map(str::to_owned);
+        match pending {
+            Some(note) => draft.relay_pending = Some(note.to_owned()),
+            None => draft.drop_relay_pending(),
+        }
         let json = serde_json::to_string(&draft)?;
         let updated = tx.execute(
             "UPDATE form_drafts SET data_json = ?1, updated_at = datetime('now')

@@ -3737,6 +3737,10 @@ fn resolve_unknown_send(arguments: &gpui_shell::HostArguments) -> HostResult {
                 }))
             }
         })();
+        if received && result.is_ok() {
+            // The BIR's confirmation may be in the Buwiz account already.
+            bir_core::background_cron::reconcile_account_confirmation_poll(db);
+        }
         result.map(|()| HostValue::Null)
     })
 }
@@ -7687,6 +7691,44 @@ mod tests {
         }
     }
 
+    /// The send's ticket stays on the return, and the Buwiz account is asked for the BIR's
+    /// confirmation from then on: it may be there already.
+    #[test]
+    fn the_email_came_keeps_the_ticket_and_looks_for_the_confirmation() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        for (code, period, reason_key) in SHAPES {
+            let id = unknown_outcome(code, period, reason_key);
+            with_database(|db| {
+                let filename =
+                    format!("{TIN}-{code}v2018-{period:02}2024#123456788@buwiz.com#.xml");
+                let conn = db.conn_for_tests();
+                conn.execute(
+                    "UPDATE form_drafts SET data_json = json_set(data_json,
+                        '$.relay_ticket_jti', 'jti-1', '$.submission_filename', ?1) WHERE id = ?2",
+                    (filename, id),
+                )
+                .unwrap();
+                conn.execute("DELETE FROM job_queue", []).unwrap();
+                Ok(())
+            })
+            .unwrap();
+            resolve(code, period, "received").unwrap();
+            assert_eq!(stored_row(id).1["relay_ticket_jti"], "jti-1", "{code}");
+            let looks = with_database(|db| {
+                let command = bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND;
+                let jobs = db.list_jobs().unwrap().into_iter();
+                Ok(jobs
+                    .filter(|job| job.command.as_deref() == Some(command))
+                    .map(|job| job.status)
+                    .collect::<Vec<_>>())
+            });
+            assert_eq!(looks.unwrap(), ["Queued"], "{code}");
+        }
+    }
+
     /// #527 box 20: when the pending relay send belongs to a server the device no longer signs
     /// into, the row is resolvable by hand. "Received" closes it as the filing truth the person
     /// confirmed; "not received" releases it to Draft. Both clear the pending relay record.
@@ -7711,9 +7753,36 @@ mod tests {
             })
             .unwrap();
             let pending = r#"{"submission_id":"s1","server":"https://server-left.example"}"#;
-            for (code, period, reason_key, answer, wanted) in [
-                ("2551Q", 1, "last_error", "received", "Submitted"),
-                ("1601C", 2, "submission_error", "not_received", "Draft"),
+            let with_ticket = r#"{"submission_id":"s1","server":"https://server-left.example",
+                "jti":"jti-1","xml_sha256":"","opening":true,"noted_at":"2024-04-10T01:00:01Z"}"#;
+            for (code, period, reason_key, answer, wanted, pending, ticket) in [
+                (
+                    "2551Q",
+                    1,
+                    "last_error",
+                    "received",
+                    "Submitted",
+                    pending,
+                    None,
+                ),
+                (
+                    "1601C",
+                    2,
+                    "submission_error",
+                    "not_received",
+                    "Draft",
+                    with_ticket,
+                    None,
+                ),
+                (
+                    "0619E",
+                    3,
+                    "submission_error",
+                    "received",
+                    "Submitted",
+                    with_ticket,
+                    Some("jti-1"),
+                ),
             ] {
                 let id = unknown_outcome(code, period, reason_key);
                 with_database(|db| {
@@ -7742,6 +7811,7 @@ mod tests {
                         .is_none_or(serde_json::Value::is_null),
                     "{code}: relay_pending survived the manual clear: {stored}"
                 );
+                assert_eq!(stored["relay_ticket_jti"].as_str(), ticket, "{code}");
             }
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;

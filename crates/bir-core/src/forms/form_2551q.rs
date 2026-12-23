@@ -388,10 +388,11 @@ pub struct Form2551QDraft {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
-    /// The `jti` inside that verified receipt, kept in plaintext so the
-    /// account confirmation feed can find this return without decoding every
-    /// row. Written and cleared with `relay_receipt`; never filed, printed or
-    /// part of the queued fingerprint.
+    /// The ticket of the Buwiz send, in plaintext: the account confirmation
+    /// feed finds this return by it. Written with `relay_receipt`, whose `jti`
+    /// it is, or from the note in `relay_pending` when that is dropped before
+    /// a receipt came. Cleared when the return goes back to Draft or is queued
+    /// again; never filed, printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under

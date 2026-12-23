@@ -377,7 +377,8 @@ mod tests {
         submit_relay(db, crate::filing_queue::mandatory_lab_1601c_draft(), jti)
     }
 
-    fn submit_relay(db: &Database, mut queued: Form1601CDraft, jti: &str) -> Form1601CDraft {
+    /// The return queued and claimed, as the worker has it while it sends.
+    fn claimed_1601c(db: &Database, mut queued: Form1601CDraft) -> (Form1601CDraft, String) {
         use crate::db::Claim1601CSubmissionResult;
 
         let profile = crate::filing_queue::mandatory_lab_1601c_profile();
@@ -394,13 +395,18 @@ mod tests {
                 0,
             )
             .unwrap();
-        let Claim1601CSubmissionResult::Claimed { mut draft, token } = claim else {
+        let Claim1601CSubmissionResult::Claimed { draft, token } = claim else {
             panic!("expected claim");
         };
-        draft.transition_to_submitted(queued.default_submission_filename(), false);
+        (draft, token)
+    }
+
+    fn submit_relay(db: &Database, queued: Form1601CDraft, jti: &str) -> Form1601CDraft {
+        let (mut draft, token) = claimed_1601c(db, queued);
+        draft.transition_to_submitted(draft.default_submission_filename(), false);
         draft.relay_ticket_jti = Some(jti.to_string());
         db.finish_claimed_1601c_submission(&draft, &token).unwrap();
-        db.get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+        db.get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
             .unwrap()
             .unwrap()
     }
@@ -458,6 +464,54 @@ mod tests {
 
         let second = match_account_confirmations(&db, "server", "account").unwrap();
         assert_eq!(second, ConfirmationMatchReport::default());
+    }
+
+    /// The app never saw the send end, and the person says that the BIR's email
+    /// came. The confirmation finds the return whether it came before that
+    /// answer or after it.
+    #[test]
+    fn a_return_that_a_person_marked_as_sent_is_confirmed_by_its_ticket() {
+        for came_before in [true, false] {
+            let db = Database::open_in_memory_for_tests().unwrap();
+            let (draft, token) =
+                claimed_1601c(&db, crate::filing_queue::mandatory_lab_1601c_draft());
+            let (tin, year, month) = (draft.tin.as_str(), draft.taxable_year, draft.month);
+            let note = serde_json::json!({
+                "server": "https://account.example",
+                "submission_id": "submission-1",
+                "jti": "jti-unanswered",
+                "xml_sha256": "",
+                "opening": true,
+                "noted_at": chrono::Utc::now(),
+            })
+            .to_string();
+            for pending in [Some(note.as_str()), None] {
+                assert!(
+                    db.note_claimed_1601c_relay_pending(tin, year, month, &token, pending)
+                        .unwrap()
+                );
+            }
+            let bir_time = chrono::Utc::now().timestamp();
+            let mut item = feed_item("confirmation-1", Some("jti-unanswered"), Some(bir_time));
+            item.file_name = Some(draft.default_submission_filename());
+            let arrives = || {
+                db.insert_account_confirmation("server", "account", &item)
+                    .unwrap();
+            };
+            if came_before {
+                arrives();
+                let report = match_account_confirmations(&db, "server", "account").unwrap();
+                assert_eq!((report.confirmed, report.unmatched), (0, 1));
+            }
+            db.mark_claimed_1601c_received(tin, year, month).unwrap();
+            if !came_before {
+                arrives();
+            }
+            let report = match_account_confirmations(&db, "server", "account").unwrap();
+            assert_eq!(report.confirmed, 1, "came before the answer: {came_before}");
+            let kept = db.get_1601c_draft(tin, year, month).unwrap().unwrap();
+            assert_eq!(kept.status, FilingStatus::Confirmed);
+        }
     }
 
     /// relay-protocol.md 12.1: "`file_name` is the BIR's `File name:` line as
