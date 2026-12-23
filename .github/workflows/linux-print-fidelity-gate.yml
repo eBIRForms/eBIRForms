@@ -1,24 +1,17 @@
 name: Linux print fidelity gate
 
-# Gated proof lane for the HTML-removal printing migration. It compares native
-# committed-sheet PDFs with the pinned Apple blank and corrected filled-v2
-# oracle PDFs. Missing or misplaced positioned values are fatal.
+# THROW-AWAY BRANCH of #1348: is every answer a new return copies the last return's answer, on every form; and the same
+# tests with the fixes taken out, which have to fail.
 on:
   workflow_dispatch:
-  pull_request:
-    types: [labeled, synchronize]
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 env:
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
-  CARGO_TERM_COLOR: always
+  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: "1.99.0"
   BUWIZ_NO_KEYCHAIN: "1"
   EBIR_TEST_ENV: "1"
@@ -26,38 +19,21 @@ env:
   BIR_SFTP_DRY_RUN: "1"
 
 jobs:
-  print-fidelity-gate:
-    name: Linux print fidelity gate
+  copied:
+    name: Copied answers
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:print-fidelity')
     steps:
-      - name: Check out the gate
+      - name: Check out this branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          path: buwiz-forms
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Check out the pinned oracle
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          path: proof-media-1281
-          ref: 10af84661855ce763fed8dd26f641c2e2adb92ad
-          fetch-depth: 0
-          sparse-checkout: |
-            .gitattributes
-            media/1281/blank-v2
-            media/1281/filled-v2
-          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Install Linux build dependencies
         shell: bash
         run: |
           set -euo pipefail
-          sudo bash buwiz-forms/scripts/ci/apt_update.sh
+          sudo bash scripts/ci/apt_update.sh
           sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
 
       - name: Install Rust 1.99.0
@@ -66,45 +42,73 @@ jobs:
           set -euo pipefail
           rustup toolchain install 1.99.0 --profile minimal --no-self-update
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          rustc --version
-          cargo --version
 
-      - name: Install just
+      - name: Every copied answer is the last return's answer
         shell: bash
-        working-directory: buwiz-forms
         run: |
-          . scripts/lib/prebuilt.sh
-          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
+          set -uo pipefail
+          mkdir -p out
+          cargo test --locked -p bir-app-api --features agent --lib -- copied_answers:: form_1702q_starts item31_1601eq:: > out/copied.log 2>&1
+          status=$?
+          grep -aE '^(error|test |test result)' out/copied.log || true
+          echo
+          sed -n '/^failures:/,$p' out/copied.log | head -c 200000
+          exit "$status"
 
-      - name: Install Python 3.13.15
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.13.15"
-
-      - name: Run the print fidelity gate
-        shell: bash
-        working-directory: buwiz-forms
-        run: just print-fidelity-gate target/print-fidelity-gate ../proof-media-1281
-
-      - name: Upload the gate report
+      - name: Upload the answer
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: linux-print-fidelity-gate
-          path: |
-            buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.json
-            buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.md
-            buwiz-forms/target/print-fidelity-gate/oracle-verification.json
-            buwiz-forms/target/print-fidelity-gate/pixel-report.json
-            buwiz-forms/target/print-fidelity-gate/blank-values.json
-            buwiz-forms/target/print-fidelity-gate/blank-values.csv
-            buwiz-forms/target/print-fidelity-gate/filled-values.json
-            buwiz-forms/target/print-fidelity-gate/filled-values.csv
-            buwiz-forms/target/print-fidelity-gate/blank-oracle-self-values.json
-            buwiz-forms/target/print-fidelity-gate/filled-oracle-self-values.json
-            buwiz-forms/target/print-fidelity-gate/blank-zero-glyphs.json
-            buwiz-forms/target/print-fidelity-gate/blank-zero-oracle-self.json
-            buwiz-forms/target/print-fidelity-gate/blank-captions.json
-            buwiz-forms/target/print-fidelity-gate/native/**/*.cells.json
+          name: copied
+          path: out/
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
+
+  control:
+    name: The same without the fixes, has to fail
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo bash scripts/ci/apt_update.sh
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+
+      - name: Install Rust 1.99.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.99.0 --profile minimal --no-self-update
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Each of the six tests fails without its fix
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p out
+          git apply evidence/without-fixes.patch
+          T=screen_form_module::tests
+          cargo test --locked -p bir-app-api --features agent --lib -- --exact \
+            $T::copied_answers::form_1702q $T::income_q::form_1702q_starts_with_the_last_quarters_atc \
+            $T::asked_boxes::form_2000 $T::asked_boxes::form_1601eq $T::asked_boxes::form_1600wp $T::asked_boxes::form_2550m \
+            > out/control.log 2>&1
+          grep -aE '^(error|test |test result)' out/control.log || true
+          echo
+          sed -n '/^failures:/,$p' out/control.log | head -c 100000
+          test "$(grep -acE '^test .* FAILED$' out/control.log)" = 6
+
+      - name: Upload the answer
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: control
+          path: out/
+          if-no-files-found: warn
+          retention-days: 7

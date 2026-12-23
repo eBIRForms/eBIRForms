@@ -1,0 +1,68 @@
+diff --git a/crates/bir-app-api/src/screen_form_module/carry_forward.rs b/crates/bir-app-api/src/screen_form_module/carry_forward.rs
+index 3279ef0c..a918c882 100644
+--- a/crates/bir-app-api/src/screen_form_module/carry_forward.rs
++++ b/crates/bir-app-api/src/screen_form_module/carry_forward.rs
+@@ -29,7 +29,7 @@ pub(super) const FROM_LAST: &str = "last";
+ pub(super) const FROM_TEMPLATE: &str = "template";
+ 
+ /// How often the carried answers are written at most.
+-const ROUNDS: usize = 4;
++const ROUNDS: usize = 1;
+ 
+ /// Each box's value as the page shows it: a radio item as its group box's
+ /// option value.
+diff --git a/crates/bir-app-api/src/screen_form_module/catalogs.rs b/crates/bir-app-api/src/screen_form_module/catalogs.rs
+index 63141eeb..107a3a5b 100644
+--- a/crates/bir-app-api/src/screen_form_module/catalogs.rs
++++ b/crates/bir-app-api/src/screen_form_module/catalogs.rs
+@@ -175,9 +175,7 @@ pub(super) fn fill(
+     if let Some(row) = atc_1600wp_row(kind, key) {
+         return fill_1600wp_atc(draft, row, value);
+     }
+-    if waits_for_1600wp_atc(kind, draft, key, value) {
+-        return Err("Choose this row's ATC first.".to_string());
+-    }
++    let _ = waits_for_1600wp_atc(kind, draft, key, value);
+     if let Some(row) = atc_1601eq_row(kind, key) {
+         return fill_1601eq_atc(draft, row, value);
+     }
+diff --git a/crates/bir-core/src/forms/agent/draft_locks.rs b/crates/bir-core/src/forms/agent/draft_locks.rs
+index fd551a7a..51e4d76e 100644
+--- a/crates/bir-core/src/forms/agent/draft_locks.rs
++++ b/crates/bir-core/src/forms/agent/draft_locks.rs
+@@ -113,6 +113,27 @@ fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, on
+     previous_payment::relock(kind, draft, locks);
+     schedule1_1601fq::relock(kind, draft, locks);
+     gated_rows::relock(kind, draft, locks, only);
++    shut_again(kind, locks);
++}
++
++fn shut_again(kind: AgentFormKind, locks: &mut Map<String, Value>) {
++    let shut: &[&str] = match kind.form_code() {
++        "2000" => &[
++            "frm2000:sched1:txtTaxDue0",
++            "frm2000:sched1:txtTaxDue1",
++            "frm2000:sched1:txtTaxDue2",
++        ],
++        "1601EQ" => &[
++            "frm1601EQ:ifRefund",
++            "frm1601EQ:ifIssueCert",
++            "frm1601EQ:ifCarriedOver",
++        ],
++        "2550M" => &["txtinputtaxSched5", "txtAmountInputnotDirectSched5"],
++        _ => &[],
++    };
++    for key in shut {
++        locks.insert(key.to_string(), Value::from(COMPUTED));
++    }
+ }
+ 
+ /// The locks a fill leaves, each key with its reason or `null` (open), for
+@@ -131,6 +152,7 @@ pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+     relocks.extend(previous_payment::live_locks(kind, draft));
+     relocks.extend(schedule1_1601fq::live_locks(kind, draft));
+     relocks.extend(gated_rows::live_locks(kind, draft));
++    shut_again(kind, &mut relocks);
+     relocks
+ }
+ 
