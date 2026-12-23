@@ -20,6 +20,7 @@ use crate::integration::models::UniversalTaxPayload;
 use crate::integration::validation::{
     PayloadValidationError, validate_form_applicability, validate_payload,
 };
+use crate::naming::Tin;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -98,10 +99,18 @@ pub fn process_sync(
     }
 
     // ── Step 2: Look up the profile of the payload's tax year ─────────
-    let profile = db
-        .get_profile_for_year(&payload.tin, payload.period_start.year() as u16)
-        .map_err(|e| SyncError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| SyncError::ProfileNotFound(payload.tin.clone()))?;
+    let year = payload.period_start.year() as u16;
+    let mut profile = None;
+    for tin in std::iter::once(payload.tin.clone()).chain(Tin::same_branch_spellings(&payload.tin))
+    {
+        profile = db
+            .get_profile_for_year(&tin, year)
+            .map_err(|e| SyncError::DatabaseError(e.to_string()))?;
+        if profile.is_some() {
+            break;
+        }
+    }
+    let profile = profile.ok_or_else(|| SyncError::ProfileNotFound(payload.tin.clone()))?;
 
     if profile.is_archived {
         return Err(SyncError::ProfileArchived(payload.tin.clone()));
@@ -241,7 +250,6 @@ pub fn import_payload_directory(
 mod tests {
     use super::*;
     use crate::integration::models::{IncomeCategory, IncomeSource};
-    use crate::naming::Tin;
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::tempdir;
 
@@ -370,6 +378,22 @@ mod tests {
         let draft = draft.unwrap();
         assert_eq!(draft.taxpayer_name, "JUAN DELA CRUZ");
         assert_eq!(draft.total_tax_due, 15_000.0);
+    }
+
+    #[test]
+    fn a_tin_finds_its_profile_in_every_branch_length() {
+        let Some(db) = setup_db_with_profile() else {
+            return;
+        };
+        for tin in ["010558054000", "0105580540000", "01055805400000"] {
+            let json = test_payload_json().replace("010558054000", tin);
+            assert!(process_sync_json(&db, &json).unwrap().success, "{tin}");
+        }
+        let other = test_payload_json().replace("010558054000", "01055805400001");
+        assert!(matches!(
+            process_sync_json(&db, &other),
+            Err(SyncError::ProfileNotFound(_))
+        ));
     }
 
     #[test]
