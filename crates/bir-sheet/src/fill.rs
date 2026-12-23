@@ -2861,6 +2861,10 @@ impl<'a> FillPass<'a> {
         }
         if chars.len() > ordered.len() {
             let identifier = is_identifier_cell(key, caption);
+            if !identifier && is_rate_with_decimals(print) {
+                self.rate_over_boxes(cell_id, &cell, &ordered, print);
+                return;
+            }
             let generated_input = Self::generated_plain_input(ordered[0].input.as_ref());
             let measure = self.plain_measure(generated_input.as_ref());
             let fitted = if identifier || is_amount_comb_value(print) {
@@ -2904,6 +2908,44 @@ impl<'a> FillPass<'a> {
                 .unwrap_or_default();
             self.add_slot_char_even_without_input(cell_id, slot, &ch, None);
         }
+    }
+
+    /// A rate with decimals over the `boxes` of its whole digits, as those
+    /// stand: in their size if they hold it so, the last one in the middle of
+    /// the last box.
+    fn rate_over_boxes(
+        &mut self,
+        cell_id: &str,
+        cell: &CellData,
+        boxes: &[CombSlotData],
+        rate: &str,
+    ) {
+        let (Some(first), Some(last)) = (boxes.first(), boxes.last()) else {
+            return;
+        };
+        let Some(input) = Self::generated_plain_input(first.input.as_ref()) else {
+            return;
+        };
+        let measure = self.measure(&input);
+        let size = self.default_size(&input);
+        let left = cell.x + TEXT_OFF_INK_PT;
+        let right = last.x + f64::midpoint(last.w, measure.width("0", size));
+        let size = measure.fit(right - left, rate, size);
+        if let Some(work) = self.work(cell_id) {
+            work.rect_box = Some((cell.x, cell.y, cell.w, cell.h));
+        }
+        let height = last.h - input.inset[0] - input.inset[2];
+        self.add_generated_run(
+            cell_id,
+            None,
+            None,
+            rate,
+            (left, last.y + input.inset[0], right - left, height.max(0.1)),
+            Some(&input),
+            size,
+            TextAlign::Right,
+            input.style.line_height,
+        );
     }
 
     /// Whether BIR prints digits of its own in one of `boxes`.
@@ -5506,6 +5548,14 @@ pub(crate) fn is_amount_comb_key(key: &str) -> bool {
         || key.starts_with("derived:p2_")
         || key.starts_with("derived:p3_")
         || key.starts_with("derived:Sched")
+}
+
+/// Whether `text` is a percentage with decimals: `1.5`, `27.5`.
+fn is_rate_with_decimals(text: &str) -> bool {
+    let text = text.trim();
+    text.contains('.')
+        && text.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && text.parse::<f64>().is_ok_and(|rate| rate <= 100.0)
 }
 
 pub(crate) fn is_amount_comb_value(text: &str) -> bool {
