@@ -124,7 +124,6 @@
 1604F|Annual { taxable_year: 2025 }|2026-01-31|2026-02-02|2025-01-01|WeekendAdjusted
 1621|Quarterly { taxable_year: 2025, quarter: 4 }|2026-01-31|2026-02-02|2025-10-01|WeekendAdjusted
 1604E|Annual { taxable_year: 2025 }|2026-03-01|2026-03-02|2025-01-01|WeekendAdjusted
-1702Q|Quarterly { taxable_year: 2025, quarter: 4 }|2026-03-01|2026-03-02|2025-10-01|WeekendAdjusted
 2316|Annual { taxable_year: 2025 }|2026-02-28|2026-03-02|2025-01-01|WeekendAdjusted
 1700|Annual { taxable_year: 2025 }|2026-04-15|2026-04-15|2025-01-01|Normal
 1701|Annual { taxable_year: 2025 }|2026-04-15|2026-04-15|2025-01-01|Normal
@@ -261,7 +260,6 @@
 1604F|Annual { taxable_year: 2026 }|2027-01-31|2027-02-01|2026-01-01|WeekendAdjusted
 1621|Quarterly { taxable_year: 2026, quarter: 4 }|2027-01-31|2027-02-01|2026-10-01|WeekendAdjusted
 1604E|Annual { taxable_year: 2026 }|2027-03-01|2027-03-01|2026-01-01|Normal
-1702Q|Quarterly { taxable_year: 2026, quarter: 4 }|2027-03-01|2027-03-01|2026-10-01|Normal
 2316|Annual { taxable_year: 2026 }|2027-02-28|2027-03-01|2026-01-01|WeekendAdjusted
 1700|Annual { taxable_year: 2026 }|2027-04-15|2027-04-15|2026-01-01|Normal
 1701|Annual { taxable_year: 2026 }|2027-04-15|2027-04-15|2026-01-01|Normal
@@ -397,7 +395,6 @@
 1604C|Annual { taxable_year: 2027 }|2028-01-31|2028-01-31|2027-01-01|Normal
 1604F|Annual { taxable_year: 2027 }|2028-01-31|2028-01-31|2027-01-01|Normal
 1621|Quarterly { taxable_year: 2027, quarter: 4 }|2028-01-31|2028-01-31|2027-10-01|Normal
-1702Q|Quarterly { taxable_year: 2027, quarter: 4 }|2028-02-29|2028-02-29|2027-10-01|Normal
 2316|Annual { taxable_year: 2027 }|2028-02-29|2028-02-29|2027-01-01|Normal
 1604E|Annual { taxable_year: 2027 }|2028-03-01|2028-03-01|2027-01-01|Normal
 1700|Annual { taxable_year: 2027 }|2028-04-15|2028-04-17|2027-01-01|WeekendAdjusted
@@ -535,7 +532,6 @@
 1604F|Annual { taxable_year: 2025 }|2026-01-31|2026-02-02|2025-01-01|WeekendAdjusted
 1621|Quarterly { taxable_year: 2025, quarter: 4 }|2026-01-31|2026-02-02|2025-10-01|WeekendAdjusted
 1604E|Annual { taxable_year: 2025 }|2026-03-01|2026-03-02|2025-01-01|WeekendAdjusted
-1702Q|Quarterly { taxable_year: 2025, quarter: 4 }|2026-03-01|2026-03-02|2025-10-01|WeekendAdjusted
 2316|Annual { taxable_year: 2025 }|2026-02-28|2026-03-02|2025-01-01|WeekendAdjusted
 1700|Annual { taxable_year: 2025 }|2026-04-15|2026-04-15|2025-01-01|Normal
 1701|Annual { taxable_year: 2025 }|2026-04-15|2026-04-15|2025-01-01|Normal
@@ -672,7 +668,6 @@
 1604F|Annual { taxable_year: 2026 }|2027-01-31|2027-02-01|2026-01-01|WeekendAdjusted
 1621|Quarterly { taxable_year: 2026, quarter: 4 }|2027-01-31|2027-02-01|2026-10-01|WeekendAdjusted
 1604E|Annual { taxable_year: 2026 }|2027-03-01|2027-03-01|2026-01-01|Normal
-1702Q|Quarterly { taxable_year: 2026, quarter: 4 }|2027-03-01|2027-03-01|2026-10-01|Normal
 2316|Annual { taxable_year: 2026 }|2027-02-28|2027-03-01|2026-01-01|WeekendAdjusted
 1700|Annual { taxable_year: 2026 }|2027-04-15|2027-04-15|2026-01-01|Normal
 1701|Annual { taxable_year: 2026 }|2027-04-15|2027-04-15|2026-01-01|Normal
@@ -808,7 +803,6 @@
 1604C|Annual { taxable_year: 2027 }|2028-01-31|2028-01-31|2027-01-01|Normal
 1604F|Annual { taxable_year: 2027 }|2028-01-31|2028-01-31|2027-01-01|Normal
 1621|Quarterly { taxable_year: 2027, quarter: 4 }|2028-01-31|2028-01-31|2027-10-01|Normal
-1702Q|Quarterly { taxable_year: 2027, quarter: 4 }|2028-02-29|2028-02-29|2027-10-01|Normal
 2316|Annual { taxable_year: 2027 }|2028-02-29|2028-02-29|2027-01-01|Normal
 1604E|Annual { taxable_year: 2027 }|2028-03-01|2028-03-01|2027-01-01|Normal
 1700|Annual { taxable_year: 2027 }|2028-04-15|2028-04-17|2027-01-01|WeekendAdjusted

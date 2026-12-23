@@ -15686,6 +15686,43 @@ mod tests {
         assert!(rows.iter().any(|row| row["c"] == "0619E"));
     }
 
+    /// A form filed by quarter is listed for the quarters its own page has a
+    /// button for: four, or the first three of the year.
+    #[test]
+    fn a_quarterly_form_is_listed_for_the_quarters_it_has_buttons_for() {
+        use bir_core::calendar_rules::DeadlineResolver;
+        /// The quarter a button's key ends in (`rbQuarter_1`, `qtr_1`).
+        fn quarter(key: &str) -> Option<u8> {
+            let key = key.to_lowercase();
+            let (_, end) = key
+                .rsplit_once("quarter")
+                .or_else(|| key.rsplit_once("qtr"))?;
+            end.trim_start_matches(['_', ':']).parse().ok()
+        }
+        let mut forms = 0;
+        for form in form_schemas() {
+            if form.index["freq"] != "Quarterly" {
+                continue;
+            }
+            let code = form.index["c"].as_str().unwrap();
+            let buttons: BTreeSet<u8> = schema_keys(code)
+                .iter()
+                .filter_map(|key| quarter(key))
+                .collect();
+            let listed: BTreeSet<u8> = DeadlineResolver::filter_deadlines_for_listing(
+                DeadlineResolver::deadlines_for_forms(&[code.to_string()], 2025, &[]),
+                None,
+                &[],
+            )
+            .iter()
+            .filter_map(|deadline| deadline.period.quarter())
+            .collect();
+            assert_eq!(listed, buttons, "{code}");
+            forms += 1;
+        }
+        assert_eq!(forms, 8, "the forms filed by quarter");
+    }
+
     /// An unknown form code is refused with the number of forms the form
     /// library lists.
     #[test]
