@@ -1,6 +1,7 @@
 // The start-a-return dialog (the "+" and Cmd/Ctrl+N): the forms the branch files this year, a period, whether a template
 // exists, and the facts the form reads that are not set (named, never blocking). Opens the form page. A form with one return per
 // date (2552) asks for that date instead of a period; one that names its own month or quarter offers those (the index's `asks`).
+// Where a day can have several (1606, 1706), a date that has one offers it and another.
 import { View, Scroll } from "nsh";
 import { frequencyOf, periodOptions, type Frequency } from "../lib/periods";
 import { notSetForForm, notSetSentence } from "../lib/facts";
@@ -55,6 +56,11 @@ export function NewReturn() {
       default: return app.openReturn({ ...to, year: y, period: period() });
     }
   };
+  /** One more return for a day that has one: the title number tells them apart. */
+  const another = () => {
+    const b = br();
+    if (b) void app.startReturn(b.tin, code(), { date: app.newReturn().date, another: true });
+  };
   return (
     <Dialog testID="new-return" open={true} onOpenChange={(o) => !o && app.closeOverlay()} width={560}>
       <View class="gap-0.5 px-5 pt-4 pb-1">
@@ -106,7 +112,7 @@ export function NewReturn() {
       </If>
       <View class="gap-2 border-t border-border px-5 pt-3 pb-4">
         <View class="flex-row flex-wrap items-center justify-between gap-2">
-          <View class="flex-row items-center gap-2">
+          <View class="max-w-full flex-row flex-wrap items-center gap-2">
             <If when={asks()?.what === "date"}>
               <Text variant="meta" tone="fg2">{asks()?.label ?? ""}</Text>
               <Each of={[code()]} key={(c) => c}>
@@ -114,7 +120,7 @@ export function NewReturn() {
                   <DateField
                     testID="new-return-date"
                     accessibilityLabel={asks()?.label ?? "Date"}
-                    width={160}
+                    width={200}
                     value={app.newReturn().date}
                     onChange={app.pickNewReturnDate}
                     onSubmit={open}
@@ -139,11 +145,29 @@ export function NewReturn() {
               <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />
             </If>
           </View>
-          <View class="flex-row gap-2">
-            <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
-            <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
+          {/* At the right, also on a line of their own: the two long ones always have one. */}
+          <View testID="new-return-actions" class={`${app.newReturn().saved ? "w-full" : "ml-auto"} flex-row flex-wrap justify-end gap-2`}>
+            <If
+              when={app.newReturn().saved}
+              else={
+                <>
+                  <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
+                  <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
+                </>
+              }
+            >
+              {(saved) => (
+                <>
+                  <AppButton testID="new-return-another" label="Start another for this day" onPress={another} />
+                  <AppButton testID="new-return-saved" label="Open the saved one" variant="primary" onPress={() => app.openReturn(saved())} />
+                </>
+              )}
+            </If>
           </View>
         </View>
+        <If when={app.newReturn().saved}>
+          <Text testID="new-return-has-one" variant="meta" tone="fg2">{`You have a ${code()} return saved for ${app.newReturn().date}.`}</Text>
+        </If>
         <If when={app.newReturn().refused}>
           <Text testID="new-return-refused" variant="meta" tone="danger">{app.newReturn().refused}</Text>
         </If>

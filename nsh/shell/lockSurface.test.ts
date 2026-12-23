@@ -157,6 +157,7 @@ const ROOM = new Set([
   "screen_form_profile_asked",
   "screen_form_queue",
   "screen_form_queue_check",
+  "screen_form_receipt_answer",
   "screen_form_remove_row",
   "screen_form_sample",
   "screen_form_sample_period",

@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::official_inputs::has_cent_precision;
-use super::queueable::{QueueableForm, SubmissionLifecycle};
+use super::queueable::{QueueableForm, Sale, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
 use crate::profile::TaxpayerProfile;
@@ -1435,6 +1435,21 @@ impl QueueableForm for Form1606Draft {
     fn amended_return_answer(&self) -> Option<bool> {
         Some(self.is_amended)
     }
+    fn sale(&self) -> Option<Sale> {
+        Some(Sale {
+            date: (
+                self.transaction_month,
+                self.transaction_day,
+                self.transaction_year,
+            ),
+            title: self.tct_number.clone(),
+            tax_declaration: self.tax_declaration_number.clone(),
+            party: "seller",
+            party_tin: self.seller_tin.clone(),
+            party_name: self.seller_name.clone(),
+            amended: self.is_amended,
+        })
+    }
     fn draft_id(&self) -> Option<i64> {
         self.id
     }
@@ -1483,7 +1498,7 @@ impl QueueableForm for Form1606Draft {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn sample() -> Form1606Draft {
