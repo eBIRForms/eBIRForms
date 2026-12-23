@@ -39,10 +39,12 @@
 //!   returns.
 //!
 //! - 2000 Schedule 1's tax due is computed from the row's ATC and base;
-//!   for DS010 the filer types it (`Form2000AtcRow::tax_due_is_manual`,
-//!   which the official page's `computeSched1TaxDue` leaves enabled). The
-//!   box opens and shuts with the row's ATC (bir-core's
-//!   `draft_locks::dst_pt_vat`).
+//!   for DS010 the filer types it, and for six ATCs the filer may type over
+//!   it (`Form2000AtcRow::tax_due_takes_typing`, the ATCs for which the
+//!   official page's `computeSched1TaxDue` leaves the box enabled). The box
+//!   opens and shuts with the row's ATC (bir-core's
+//!   `draft_locks::dst_pt_vat`) and says so while it holds a computed or a
+//!   typed-over amount ([`tips`]).
 //! - 2000 Schedule 1's DS106 on a term of less than a year is taxed by the
 //!   day: the filer types the number of days under the question's Yes
 //!   (the official popup's `frm2000:numOfDays`). The box is there while the
@@ -96,6 +98,18 @@ pub(super) enum Cell {
 /// What a 2000 Schedule 1 rate waits for while it is blank (PR 2's words
 /// for the same box on 1601EQ and 1601FQ).
 pub(super) const RATE_WAITS: &str = "Shows the ATC's rate once this row's ATC is chosen.";
+/// Under a 2000 Schedule 1 tax due the filer may type over, while it holds
+/// the form's own amount.
+pub(super) const TYPE_OVER: &str =
+    "The form works this out. If your tax is different, type it over this amount.";
+/// [`TYPE_OVER`] for DS103 and DS124. The official page takes a share of the
+/// tax base for them; the guide printed with the form names no rate and
+/// points to the instrument.
+pub(super) const DS103_TIP: &str = "BIR's program takes 75% of the tax base. The guide on the form says “Same tax rate on similar instrument”. If your tax is different, type it over this amount.";
+pub(super) const DS124_TIP: &str = "BIR's program takes 15% of the tax base. The guide on the form says “Same rate as original instrument”. If your tax is different, type it over this amount.";
+/// Under the box once the filer has typed over it.
+pub(super) const TYPED_OVER: &str =
+    "You typed this amount. Clear it and the form works the tax out again.";
 /// What 2553's item 18A waits for.
 pub(super) const ATC_18_WAITS: &str = "Shows the classification of the ATC chosen in 18B.";
 /// The 2553 rows' short printed names, rows 14-17.
@@ -217,7 +231,8 @@ pub(super) fn host_writes(kind: AgentFormKind, key: &str) -> bool {
 }
 
 /// A row's ATC is chosen, or its amount typed, before its rate; DS106's
-/// question comes after its row's ATC, and its days after the answer.
+/// question comes after its row's ATC, its days after the answer, and a
+/// 2000 row's tax due after everything it is computed from.
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
     if kind.form_code() == "2000" {
         match key {
@@ -228,7 +243,9 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
     }
     match cell(kind, key)? {
         Cell::PtAmount(_) => Some(1),
-        Cell::PtRate(_) | Cell::DstTaxDue(_) => Some(2),
+        Cell::PtRate(_) => Some(2),
+        // Typed for the row as the rest of the batch leaves it.
+        Cell::DstTaxDue(_) => Some(3),
         _ => None,
     }
 }
@@ -284,7 +301,7 @@ pub(super) fn fill(
                 ordinary(draft)
             }
         }
-        Cell::DstTaxDue(row) => fill_dst_tax_due(draft, row, value),
+        Cell::DstTaxDue(_) => ordinary(draft),
         Cell::PtAmount(row) => fill_pt_amount(draft, row, value),
         Cell::PtRate(row) => fill_pt_rate(draft, row, value),
         Cell::PtAtc(row) => fill_pt_atc(draft, row, value),
@@ -316,24 +333,36 @@ fn fill_dst_schedule(
     ordinary(draft)
 }
 
-/// A 2000 Schedule 1 row's tax due: typed for DS010, computed for every
-/// other ATC. Clearing the box of a computed row changes nothing.
-fn fill_dst_tax_due(draft: &mut Value, row: usize, value: &Value) -> Result<(), String> {
-    let due = amount(value)?;
-    let mut form: Form2000Draft = typed(draft)?;
-    match form.schedule1.get_mut(row) {
-        Some(entry) if entry.tax_due_is_manual() => entry.tax_due = due,
-        _ if due == 0.0 => return Ok(()),
-        Some(entry) if !entry.is_empty() => {
-            return Err(format!(
-                "The form computes the tax due of {} from the row's tax base.",
-                entry.atc_code
-            ));
-        }
-        _ => return Err("Choose this row's ATC first.".to_string()),
+/// What an open box says about the amount the form put in it, by box: a 2000
+/// Schedule 1 tax due the filer may type over. DS103's and DS124's name the
+/// official page's rate and the words of the guide printed with the form,
+/// which gives them no rate of their own.
+pub(super) fn tips(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+    if kind.form_code() != "2000" {
+        return Map::new();
     }
-    form.recompute();
-    store(draft, &form)
+    let Ok(form) = typed::<Form2000Draft>(draft) else {
+        return Map::new();
+    };
+    form.schedule1
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| row.tax_due_is_typed_over())
+        .map(|(row, entry)| (format!("frm2000:sched1:txtTaxDue{row}"), entry))
+        .filter(|(key, _)| dst_tax_due_row(kind, key).is_some())
+        .map(|(key, entry)| {
+            let tip = if entry.typed_tax_due.is_some() {
+                TYPED_OVER
+            } else {
+                match entry.atc_code.as_str() {
+                    "DS103" => DS103_TIP,
+                    "DS124" => DS124_TIP,
+                    _ => TYPE_OVER,
+                }
+            };
+            (key, json!(tip))
+        })
+        .collect()
 }
 
 /// The box a 2000 message about a Schedule 1 row's tax due belongs to.

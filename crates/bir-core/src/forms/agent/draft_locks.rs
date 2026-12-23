@@ -11,7 +11,7 @@
 //! page's row module it came from (the last after the rule it carries):
 //!
 //! 1. [`dst_pt_vat`] (PR 4): 2000's 15B and 15C, computed, and its
-//!    Schedule 1 tax due unless the row's ATC is DS010; 2553's
+//!    Schedule 1 tax due unless the row's ATC leaves it open; 2553's
 //!    classification boxes 14A-18A, its printed rows' ATC and rate, and its
 //!    quarter boxes (the return's own period).
 //! 2. [`annual_corporate`] (PR 8): the derived boxes 1702RT, 1707A and
@@ -146,8 +146,9 @@ pub mod dst_pt_vat {
     //! clear it or set the printed one. Every classification box follows the
     //! ATC chosen in its row. 2000's 15B and 15C are totals of Schedules 2
     //! and 3 (`Form2000Draft::recompute`). A 2000 Schedule 1 tax due is
-    //! computed from the row's ATC and base, but typed for DS010
-    //! (`Form2000AtcRow::tax_due_is_manual`): its lock follows the ATC.
+    //! computed from the row's ATC and base; for DS010 the filer types it,
+    //! and for six ATCs the filer may type over it
+    //! (`Form2000AtcRow::tax_due_takes_typing`): its lock follows the ATC.
 
     use serde_json::{Map, Value, json};
 
@@ -230,8 +231,21 @@ pub mod dst_pt_vat {
             .then(|| row.parse().ok())?
     }
 
+    /// The 2000 Schedule 1 tax due boxes that take typing as the return
+    /// stands: those of the rows whose ATC leaves them open.
+    pub fn open_dst_tax_due(kind: AgentFormKind, draft: &Value) -> Vec<String> {
+        if kind.form_code() != "2000" {
+            return Vec::new();
+        }
+        dst_tax_due_locks(kind, draft)
+            .into_iter()
+            .filter(|(_, lock)| lock.is_none())
+            .map(|(key, _)| key)
+            .collect()
+    }
+
     /// Each 2000 Schedule 1 tax due box with its lock: open while the row's
-    /// ATC is one whose tax due the filer enters, computed otherwise.
+    /// ATC is one whose tax due takes typing, computed otherwise.
     fn dst_tax_due_locks(
         kind: AgentFormKind,
         draft: &Value,
@@ -244,7 +258,7 @@ pub mod dst_pt_vat {
                 let typed = form
                     .as_ref()
                     .and_then(|form| form.schedule1.get(row))
-                    .is_some_and(Form2000AtcRow::tax_due_is_manual);
+                    .is_some_and(Form2000AtcRow::tax_due_takes_typing);
                 (key, (!typed).then_some(COMPUTED))
             })
             .collect()
@@ -266,7 +280,7 @@ pub mod dst_pt_vat {
     /// classification boxes (14A-18A), its printed rows' ATC and rate, its
     /// quarter boxes (the return's own period), 2000's 15B and 15C,
     /// which `recompute` totals from Schedules 2 and 3, and its Schedule 1
-    /// tax due of every row but a DS010 one.
+    /// tax due of every row whose ATC does not leave it open.
     pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
         match kind.form_code() {
             "2000" => {

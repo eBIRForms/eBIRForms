@@ -7,6 +7,7 @@
 // Tests in this file share one database, in order; each uses its own form or period.
 import { expect, test } from "nsh/test";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
+import { onePeriods } from "./schema";
 import { FormSession, type FormTarget, type SessionHooks } from "./session";
 
 // The first form call of a process builds every form's schema (the host does it lazily, once per process); a test's JS call has 2 s on the
@@ -151,6 +152,62 @@ test("F7-1: a box the host holds blank stays blank: nothing is staged as zero", 
   await s.idle();
   expect(s.valueOf(K)).toBe("");
   expect(s.box(K).value()).toBe("");
+  s.dispose();
+});
+
+// 2000 Schedule 1, a row whose tax due the form works out and the filer may type over (DS103, DS109).
+const row2000 = (n: number) => ({ atc: "drpATCCode" + n, base: "frm2000:sched1:txtTaxBase" + n, due: "frm2000:sched1:txtTaxDue" + n });
+const atc2000 = (s: FormSession, n: number, code: string) => ({ [row2000(n).atc]: s.box(row2000(n).atc).options().find((o) => o.label.startsWith(code))!.value });
+const TYPED_OVER = "You typed this amount. Clear it and the form works the tax out again.";
+
+test("2000: an amount typed over the form's own gives way to it when the box is emptied, and no note names another amount", async () => {
+  const { base, due } = row2000(0);
+  const s = await opened(at("2000", 2025, 3));
+  expect(s.box(due).locked()).toBe(true);
+  expect(s.box(due).note?.()).toBe("");
+  s.choose(atc2000(s, 0, "DS103"));
+  s.edit(base, "5000");
+  await s.idle();
+  expect([s.valueOf(due), s.box(due).value()]).toEqual(["3,750.00", "3,750.00"]);
+  expect(s.box(due).locked()).toBe(false);
+  expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
+  s.edit(due, "37.50");
+  await s.idle();
+  expect(s.valueOf(due)).toBe("37.50");
+  expect(s.valueOf("frm2000:txtTax14")).toBe("37.50");
+  expect(s.box(due).note?.()).toBe(TYPED_OVER);
+  s.edit(due, "");
+  await s.idle();
+  expect([s.valueOf(due), s.box(due).value()]).toEqual(["3,750.00", "3,750.00"]);
+  expect(s.boxNoteOf(due)).toBe("");
+  expect(s.boxMessageOf(due)).toBe("");
+  expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
+  expect(s.saveState().state).toBe("saved");
+  s.dispose();
+});
+
+test("2000 sample: once its period is set, an amount typed over the form's own is still there and open, one that gave way is not", async () => {
+  const [first, second] = [row2000(0), row2000(1)];
+  const s = await opened({ tin: DEMO.tin, formCode: "2000", year: 0, period: 0, mode: "sample" });
+  s.choose(atc2000(s, 0, "DS103"));
+  s.edit(first.base, "5000");
+  s.choose(atc2000(s, 1, "DS109"));
+  s.edit(second.base, "300000");
+  await s.idle();
+  s.edit(first.due, "37.50");
+  s.edit(second.due, "5.50");
+  await s.idle();
+  expect([s.valueOf(first.due), s.valueOf(second.due)]).toEqual(["37.50", "5.50"]);
+  s.edit(second.base, "500000");
+  await s.idle();
+  expect(s.valueOf(second.due)).toBe("50.00");
+
+  const period = s.schema!.parts.flatMap((part) => part.items.flatMap(onePeriods)).find((p) => p.month.k === "frm2000:txtMonth")!;
+  s.edit(period.periodKey, "04/2025");
+  await s.idle();
+  expect([s.valueOf(first.due), s.valueOf(second.due)]).toEqual(["37.50", "50.00"]);
+  expect([s.box(first.due).locked(), s.box(second.due).locked()]).toEqual([false, false]);
+  expect(s.box(first.due).note?.()).toBe(TYPED_OVER);
   s.dispose();
 });
 

@@ -35511,7 +35511,7 @@
     },
     "frm2000:sched1:txtTaxDue0": {
       "computed": false,
-      "evidence": "form_2000.rs tax_due_is_manual: the filer enters the tax due of an ATC DS010 row (official computeSched1TaxDue leaves the box enabled for it); for every other ATC the form computes it and the box is locked (draft_locks.rs dst_pt_vat)."
+      "evidence": "form_2000.rs tax_due_takes_typing: the filer enters the tax due of an ATC DS010 row and may type over the one the form works out for ATCs DS103, DS106, DS109, DS120, DS121 and DS124 (official computeSched1TaxDue leaves the box enabled for them); for every other ATC the form computes it and the box is locked (draft_locks.rs dst_pt_vat)."
     },
     "frm2000:sched1:txtTaxRate0": {
       "computed": true,

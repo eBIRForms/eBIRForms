@@ -363,14 +363,38 @@ impl Form2000AffixtureMode {
     }
 }
 
+/// The ATCs whose tax due the official page works out and leaves open:
+/// `computeSched1TaxDue` enables the box (`txtTaxDue.disabled = false`) and
+/// writes its figure there, and `computeSchedule1` adds up what the box holds.
+const TYPED_OVER_ATCS: [&str; 6] = ["DS103", "DS106", "DS109", "DS120", "DS121", "DS124"];
+
 /// One Schedule 1 row: ATC, tax base, rate text (derived) and tax due.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2000AtcRow {
     pub atc_code: String,
     pub description: String,
     pub tax_base: f64,
-    /// Computed, except for DS010 where the filer enters it.
+    /// Computed, except for DS010 where the filer enters it and where the
+    /// filer typed over the computed one ([`Self::typed_tax_due`]).
     pub tax_due: f64,
+    /// The tax due the filer typed over the computed one, on a row whose ATC
+    /// leaves it open ([`Self::tax_due_is_typed_over`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typed_tax_due: Option<Form2000TypedTaxDue>,
+}
+
+/// A tax due the filer typed over the computed one, and what it was typed
+/// for. The official page writes its own figure into the box again when the
+/// row's ATC, its tax base or DS106's term changes, so the typed amount
+/// stands only while all of them are the same.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Form2000TypedTaxDue {
+    pub amount: f64,
+    pub atc_code: String,
+    pub tax_base: f64,
+    /// DS106's number of days; 0 for a term of a year or more and for every
+    /// other ATC.
+    pub term_days: u16,
 }
 
 impl Form2000AtcRow {
@@ -382,8 +406,20 @@ impl Form2000AtcRow {
         form_2000_atc_option(&self.atc_code, &self.description)
     }
 
+    /// The filer enters the tax due: the official page has no computation
+    /// for the ATC.
     pub fn tax_due_is_manual(&self) -> bool {
         self.atc_code == "DS010"
+    }
+
+    /// The form works the tax due out and the filer may type over it.
+    pub fn tax_due_is_typed_over(&self) -> bool {
+        TYPED_OVER_ATCS.contains(&self.atc_code.as_str())
+    }
+
+    /// The row's tax due box takes typing.
+    pub fn tax_due_takes_typing(&self) -> bool {
+        self.tax_due_is_manual() || self.tax_due_is_typed_over()
     }
 }
 
@@ -618,13 +654,71 @@ impl Form2000Draft {
         if self.schedule1.len() <= row {
             self.schedule1.resize_with(row + 1, Form2000AtcRow::default);
         }
-        let base = self.schedule1[row].tax_base;
+        let held = &self.schedule1[row];
+        if held.atc_code == option.code && held.description == option.description {
+            // The row's own ATC, chosen again, changes nothing on it.
+            self.recompute();
+            return Ok(());
+        }
+        let base = held.tax_base;
         self.schedule1[row] = Form2000AtcRow {
             atc_code: option.code.to_string(),
             description: option.description.to_string(),
             tax_base: base,
             tax_due: 0.0,
+            typed_tax_due: None,
         };
+        self.recompute();
+        Ok(())
+    }
+
+    /// The filer's entry in a Schedule 1 row's tax due box, `None` for an
+    /// emptied one. DS010 holds it as typed. Over a computed tax due it
+    /// stands until the row's ATC, tax base or DS106 term changes, and an
+    /// emptied box shows the computed one again. A tax due the filer may not
+    /// type is refused, and emptying its box changes nothing.
+    pub fn set_tax_due(&mut self, row: usize, entered: Option<f64>) -> Result<(), String> {
+        // What the row holds now, whatever was written before this entry.
+        self.recompute();
+        let blank = entered.unwrap_or_default() == 0.0;
+        let Some(held) = self.schedule1.get(row).filter(|held| !held.is_empty()) else {
+            return if blank {
+                Ok(())
+            } else {
+                Err("Choose this row's ATC first.".to_string())
+            };
+        };
+        if !held.tax_due_takes_typing() {
+            return if blank {
+                Ok(())
+            } else {
+                Err(format!(
+                    "The form computes the tax due of {} from the row's tax base.",
+                    held.atc_code
+                ))
+            };
+        }
+        if entered.is_some_and(|amount| !amount_in_official_range(amount)) {
+            return Err("An amount here is at most 999,999,999,999.99.".to_string());
+        }
+        // The form's own figure, typed, is the form's own figure.
+        let typed = entered
+            .map(cents)
+            .filter(|amount| {
+                self.computed_tax_due(held)
+                    .is_some_and(|due| due != *amount)
+            })
+            .map(|amount| Form2000TypedTaxDue {
+                amount,
+                atc_code: held.atc_code.clone(),
+                tax_base: held.tax_base,
+                term_days: self.term_days(held),
+            });
+        let held = &mut self.schedule1[row];
+        if held.tax_due_is_manual() {
+            held.tax_due = entered.unwrap_or_default();
+        }
+        held.typed_tax_due = typed;
         self.recompute();
         Ok(())
     }
@@ -651,6 +745,31 @@ impl Form2000Draft {
         self.schedule1.iter().any(|row| row.atc_code == "DS106")
     }
 
+    /// The number of days `row` is taxed by: DS106's, for a term under a year.
+    fn term_days(&self, row: &Form2000AtcRow) -> u16 {
+        if row.atc_code == "DS106" {
+            self.ds106_term_days
+        } else {
+            0
+        }
+    }
+
+    /// The tax due the filer typed over `row`'s computed one, while the row
+    /// is still what it was typed for.
+    fn standing_tax_due(&self, row: &Form2000AtcRow) -> Option<Form2000TypedTaxDue> {
+        let typed = row.typed_tax_due.as_ref()?;
+        let tax_base = cents(typed.tax_base);
+        (row.tax_due_is_typed_over()
+            && typed.atc_code == row.atc_code
+            && tax_base == cents(row.tax_base)
+            && typed.term_days == self.term_days(row))
+        .then(|| Form2000TypedTaxDue {
+            amount: cents(typed.amount),
+            tax_base,
+            ..typed.clone()
+        })
+    }
+
     /// Rate column text for a row, as `getATCdrpTaxRate` / `ds106CloseModal`
     /// leave it.
     pub fn rate_text(&self, row: &Form2000AtcRow) -> String {
@@ -669,6 +788,10 @@ impl Form2000Draft {
     }
 
     /// `computeSched1TaxDue` for one row; `None` for DS010 (filer-entered).
+    /// DS103 and DS124 are the official page's own multiplications, 75% and
+    /// 15% of the base. The guide printed with the form names no rate of its
+    /// own for them ("Same tax rate on similar instrument", "Same rate as
+    /// original instrument"), so the filer may type over both.
     fn computed_tax_due(&self, row: &Form2000AtcRow) -> Option<f64> {
         let base = row.tax_base;
         let fixed = |value: f64| Some(fixed_cents(value));
@@ -768,8 +891,11 @@ impl Form2000Draft {
         let mut total = 0.0;
         for row in &mut rows {
             row.tax_base = cents(row.tax_base);
+            row.typed_tax_due = self.standing_tax_due(row);
             if row.is_empty() {
                 row.tax_due = 0.0;
+            } else if let Some(typed) = &row.typed_tax_due {
+                row.tax_due = typed.amount;
             } else if let Some(due) = self.computed_tax_due(row) {
                 row.tax_due = due;
             } else {
@@ -1510,6 +1636,7 @@ impl QueueableForm for Form2000Draft {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
     fn option(code: &str, description: &str) -> &'static Form2000AtcOption {
         form_2000_atc_option(code, description).unwrap()
@@ -1651,6 +1778,226 @@ mod tests {
                 "{code} {description} {base}"
             );
         }
+    }
+
+    /// The six ATCs whose tax due the official page works out and leaves
+    /// open, each with a base and the tax due the page writes for it.
+    const TYPED_OVER: [(&str, &str, f64, f64); 6] = [
+        (
+            "DS103",
+            "BONDS, DEBENTURE AND CERTIFICATE OF STOCKS OR INDEBTEDNESS ISSUED IN FOREIGN COUNTRIES",
+            5_000.0,
+            3_750.0,
+        ),
+        (
+            "DS106",
+            "ORIGINAL ISSUE OF ALL DEBT INSTRUMENTS",
+            5_000.0,
+            37.5,
+        ),
+        ("DS109", "LIFE INSURANCE POLICIES", 300_000.0, 20.0),
+        ("DS120", "LEASES AND OTHER HIRING AGREEMENTS", 5_000.0, 12.0),
+        (
+            "DS121",
+            "MORTGAGES, PLEDGES AND DEED OF TRUST",
+            7_500.0,
+            50.0,
+        ),
+        (
+            "DS124",
+            "ON ASSIGNMENT AND RENEWALS OF CERTAIN INSTRUMENTS.",
+            1_000.0,
+            150.0,
+        ),
+    ];
+
+    /// `sample` with its first row on `code`, computed; DS106's term is a
+    /// year or more.
+    fn row_of(code: &str, description: &str, base: f64) -> Form2000Draft {
+        let mut draft = sample();
+        draft.ds106_term_under_a_year = Some(false);
+        draft.set_atc(0, option(code, description)).unwrap();
+        draft.schedule1[0].tax_base = base;
+        draft.recompute();
+        draft
+    }
+
+    /// The official page's switch over the ATCs leaves the tax due and the
+    /// rate enabled for DS010 and for these six alone.
+    #[test]
+    fn the_filer_may_type_the_tax_due_of_seven_atcs() {
+        let open: BTreeSet<&str> = FORM_2000_ATC_OPTIONS
+            .iter()
+            .filter(|option| {
+                Form2000AtcRow {
+                    atc_code: option.code.to_string(),
+                    ..Form2000AtcRow::default()
+                }
+                .tax_due_takes_typing()
+            })
+            .map(|option| option.code)
+            .collect();
+        assert_eq!(
+            open,
+            BTreeSet::from([
+                "DS010", "DS103", "DS106", "DS109", "DS120", "DS121", "DS124"
+            ])
+        );
+        for (code, description, _, _) in TYPED_OVER {
+            assert!(form_2000_atc_option(code, description).is_some(), "{code}");
+        }
+    }
+
+    /// The amount typed over a computed tax due is the row's: it counts in
+    /// Item 14 and the total payable, is filed in the row's own field, passes
+    /// Check and is the same after the return is stored and opened.
+    #[test]
+    fn a_typed_tax_due_counts_is_filed_and_kept() {
+        for (code, description, base, due) in TYPED_OVER {
+            let mut draft = row_of(code, description, base);
+            assert_eq!(draft.schedule1[0].tax_due, due, "{code} worked out");
+            let stored = serde_json::to_value(&draft).unwrap();
+            assert_eq!(stored["schedule1"][0].get("typed_tax_due"), None, "{code}");
+
+            draft.set_tax_due(0, Some(1_234.5)).unwrap();
+            assert_eq!(draft.schedule1[0].tax_due, 1_234.5, "{code}");
+            assert_eq!(draft.tax_due, 1_234.5, "{code}: Item 14");
+            assert_eq!(draft.total_amount_payable, 1_234.5 - 500.0, "{code}");
+            let filed = draft.to_bir_field_map();
+            assert_eq!(filed["frm2000:sched1:txtTaxDue0"], "1,234.50", "{code}");
+            assert_eq!(filed["frm2000:txtTax14"], "1,234.50", "{code}");
+            assert!(
+                messages(&draft).is_empty(),
+                "{code}: {:?}",
+                messages(&draft)
+            );
+
+            let stored = serde_json::to_string(&draft).unwrap();
+            let mut opened: Form2000Draft = serde_json::from_str(&stored).unwrap();
+            assert_eq!(opened, draft, "{code} stored and opened");
+            opened.recompute();
+            assert_eq!(opened, draft, "{code} computed again");
+        }
+    }
+
+    /// The typed amount stands until what it was typed for changes: the
+    /// row's tax base, its ATC, and for DS106 the term. Its own ATC chosen
+    /// again and the same base typed again change nothing.
+    #[test]
+    fn a_typed_tax_due_stands_until_its_row_changes() {
+        for (code, description, base, due) in TYPED_OVER {
+            let mut typed = row_of(code, description, base);
+            typed.set_tax_due(0, Some(9.25)).unwrap();
+            typed.schedule1[0].tax_base = base;
+            typed.recompute();
+            typed.set_atc(0, option(code, description)).unwrap();
+            assert_eq!(typed.schedule1[0].tax_due, 9.25, "{code}: the same row");
+
+            let mut other_base = typed.clone();
+            other_base.schedule1[0].tax_base = base * 2.0;
+            other_base.recompute();
+            assert_eq!(
+                other_base.schedule1[0],
+                row_of(code, description, base * 2.0).schedule1[0],
+                "{code}: another base"
+            );
+            other_base.schedule1[0].tax_base = base;
+            other_base.recompute();
+            assert_eq!(other_base.schedule1[0].tax_due, due, "{code}: base back");
+
+            let mut other_atc = typed.clone();
+            other_atc
+                .set_atc(0, option("DS101", "ORIGINAL ISSUE OF SHARES OF STOCKS"))
+                .unwrap();
+            assert_eq!(other_atc.schedule1[0].tax_due, base / 100.0, "{code}");
+            other_atc.set_atc(0, option(code, description)).unwrap();
+            assert_eq!(other_atc.schedule1[0].tax_due, due, "{code}: ATC back");
+
+            // The code alone, as the assistant writes it.
+            let mut by_code = typed.clone();
+            by_code.schedule1[0].atc_code = "DS101".to_string();
+            by_code.recompute();
+            assert_eq!(by_code.schedule1[0].typed_tax_due, None, "{code}");
+        }
+
+        let (code, description, base, _) = TYPED_OVER[1];
+        let mut debt = row_of(code, description, base);
+        debt.ds106_term_under_a_year = Some(true);
+        debt.ds106_term_days = 90;
+        debt.set_tax_due(0, Some(9.25)).unwrap();
+        assert_eq!(debt.schedule1[0].tax_due, 9.25);
+        assert_eq!(debt.rate_text(&debt.schedule1[0]), "P1.5/200 * 90/365 days");
+        debt.ds106_term_days = 73;
+        debt.recompute();
+        assert_eq!(debt.schedule1[0].tax_due, 7.5, "another number of days");
+        debt.set_tax_due(0, Some(9.25)).unwrap();
+        debt.ds106_term_under_a_year = Some(false);
+        debt.recompute();
+        assert_eq!(debt.schedule1[0].tax_due, 37.5, "a term of a year or more");
+    }
+
+    /// What the box takes: zero is an amount, an emptied box is the form's
+    /// own figure again, and so is that figure typed. DS010 holds its entry,
+    /// every other ATC's tax due is the form's alone.
+    #[test]
+    fn a_tax_due_box_takes_an_amount_or_gives_the_forms_own_back() {
+        let (code, description, base, due) = TYPED_OVER[0];
+        let mut draft = row_of(code, description, base);
+        draft.set_tax_due(0, Some(0.0)).unwrap();
+        assert_eq!(draft.schedule1[0].tax_due, 0.0);
+        assert_eq!(draft.tax_due, 0.0);
+        draft.set_tax_due(0, None).unwrap();
+        assert_eq!(draft.schedule1[0].tax_due, due);
+        draft.set_tax_due(0, Some(12.344)).unwrap();
+        assert_eq!(draft.schedule1[0].tax_due, 12.34, "held at centavos");
+        draft.set_tax_due(0, Some(due)).unwrap();
+        assert_eq!(draft.schedule1[0].typed_tax_due, None);
+        draft.set_tax_due(0, Some(999_999_999_999.99)).unwrap();
+        assert_eq!(draft.schedule1[0].tax_due, 999_999_999_999.99);
+        assert_eq!(
+            draft.set_tax_due(0, Some(1e12)),
+            Err("An amount here is at most 999,999,999,999.99.".to_string())
+        );
+        assert_eq!(draft.schedule1[0].tax_due, 999_999_999_999.99, "kept");
+
+        // Two rows, each with its own.
+        draft
+            .set_atc(1, option("DS109", "LIFE INSURANCE POLICIES"))
+            .unwrap();
+        draft.schedule1[1].tax_base = 300_000.0;
+        draft.set_tax_due(0, Some(10.0)).unwrap();
+        draft.set_tax_due(1, Some(5.5)).unwrap();
+        assert_eq!(draft.tax_due, 15.5);
+        draft.schedule1.remove(0);
+        draft.recompute();
+        assert_eq!(draft.tax_due, 5.5, "the row below keeps its own");
+
+        let mut computed = sample();
+        assert_eq!(
+            computed.set_tax_due(0, Some(5.0)),
+            Err("The form computes the tax due of DS101 from the row's tax base.".to_string())
+        );
+        assert_eq!(
+            computed.set_tax_due(4, Some(5.0)),
+            Err("Choose this row's ATC first.".to_string())
+        );
+        for blank in [None, Some(0.0)] {
+            computed.set_tax_due(0, blank).unwrap();
+            computed.set_tax_due(4, blank).unwrap();
+        }
+        assert_eq!(computed, sample());
+
+        let manual = FORM_2000_ATC_OPTIONS
+            .iter()
+            .find(|option| option.code == "DS010")
+            .unwrap();
+        computed.set_atc(0, manual).unwrap();
+        computed.set_tax_due(0, Some(88.8)).unwrap();
+        computed.schedule1[0].tax_base = 7.0;
+        computed.recompute();
+        assert_eq!(computed.schedule1[0].tax_due, 88.8, "DS010 is the filer's");
+        computed.set_tax_due(0, None).unwrap();
+        assert_eq!(computed.schedule1[0].tax_due, 0.0);
     }
 
     #[test]

@@ -1425,6 +1425,8 @@ pub fn profile_edit_keys(kind: AgentFormKind, from_profile: &FromProfile) -> Vec
 /// penalty group (the assistant has no Edit penalties; once the group holds
 /// a typed amount it is open), 2000's 15B and 15C, 2553's classification
 /// and quarter boxes, 1702RT's shut item 42, and the rest of that layer.
+/// One computed box that layer opens: 2000's Schedule 1 tax due, while its
+/// row's ATC leaves it to the filer (`Form2000Draft::set_tax_due`).
 ///
 /// `from_profile` is the draft the profile alone makes for this return's
 /// period and its field map ([`FromProfile`], as [`locks`] reads): a
@@ -1712,6 +1714,12 @@ fn fill_box(
     if let Some(error) = dynamic_schedule_write_refusal(kind, draft, key, value) {
         return Err(error);
     }
+    // The form computes 2000's Schedule 1 tax due, and some ATCs leave it to
+    // the filer: the row's own ATC says which, for the page and for the
+    // assistant alike, so the box has one writer and no fixed gate.
+    if let Some(row) = draft_locks::dst_pt_vat::dst_tax_due_row(kind, key) {
+        return write_2000_tax_due(kind, draft, row, value);
+    }
     let verdict = gate(def, key, from_profile);
     // The assistant (as_host = false) is refused what the page's
     // draft-dependent layer locks on the draft as it stands. A page writer
@@ -1903,6 +1911,13 @@ fn ms_part_reset(key: &str, value: &Value) -> Option<MsPartReset> {
 /// not JSON object order, decide the result.
 pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
     ms_part_reset(key, value).is_some()
+}
+
+/// True for a box typed for its row as the whole batch leaves it: 2000's
+/// Schedule 1 tax due stands only until the row's ATC, tax base or DS106
+/// term changes, so a batch writes it after every other box.
+pub fn written_last(kind: AgentFormKind, key: &str) -> bool {
+    draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some()
 }
 
 fn write_bound_box(
@@ -2391,6 +2406,28 @@ fn write_2550m_schedule_5(
         written = typed.set_schedule_5(amount, set);
     })?;
     written
+}
+
+/// A 2000 Schedule 1 row's tax due, through the typed draft
+/// (`Form2000Draft::set_tax_due`): blank empties the box.
+fn write_2000_tax_due(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    row: usize,
+    value: &Value,
+) -> Result<(), String> {
+    let entered = match value_text(value).trim() {
+        "" => None,
+        text => Some(
+            parse_amount(text)
+                .filter(|amount| *amount >= 0.0)
+                .ok_or_else(|| format!("`{text}` is not an amount."))?,
+        ),
+    };
+    let mut typed = parse::<crate::forms::form_2000::Form2000Draft>(kind, draft)?;
+    guarded("write", || typed.set_tax_due(row, entered))??;
+    *draft = to_json(&typed)?;
+    Ok(())
 }
 
 /// The page's batch for one 0605 split date: `[month, day, year]` as the

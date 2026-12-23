@@ -2744,6 +2744,167 @@ fn form_2000_a_ds010_rows_tax_due_is_typed() {
     assert_eq!(amount(&last["values"], "frm2000:txtTax14"), 1244.5);
 }
 
+/// The official page works out the tax due of six ATCs and leaves its box
+/// open (`computeSched1TaxDue`), and so does this one: a line under the box
+/// says the form worked the amount out. The amount typed over it counts in
+/// the total, is saved, reopened, printed and filed in the row's own field,
+/// and moves with its row.
+#[test]
+fn form_2000_a_worked_out_tax_due_may_be_typed_over() {
+    setup();
+    let [atc, base, due] = [
+        "drpATCCode0",
+        "frm2000:sched1:txtTaxBase0",
+        "frm2000:sched1:txtTaxDue0",
+    ];
+    let totals = ["frm2000:sched1:txtTotalDue1", "frm2000:txtTax14"];
+    let computed = "computed by BIR's own formulas";
+    let any = "The form works this out. If your tax is different, type it over this amount.";
+    // The two ATCs whose rate the guide printed with the form leaves to the
+    // instrument are told so in the guide's own words.
+    let [ds103, ds124] = [
+        ("75%", "Same tax rate on similar instrument"),
+        ("15%", "Same rate as original instrument"),
+    ]
+    .map(|(share, words)| {
+        let path = format!(
+            "{}/../../html-frozen/2000-dst-2018/guide.html",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let guide = std::fs::read_to_string(&path).expect("the printed guide");
+        assert!(guide.contains(&format!("<td>{words}</td>")), "{words}");
+        format!(
+            "BIR's program takes {share} of the tax base. The guide on the form says “{words}”. If your tax is different, type it over this amount."
+        )
+    });
+    let typed_over = "You typed this amount. Clear it and the form works the tax out again.";
+    let kind = kind_of("2000").unwrap();
+    let opened = open("2000", 10);
+    let choice = |code: &str| schedule_1_atc(&opened, code);
+    let take = |draft: &Value, edits: Value| -> Value {
+        let filled = fill("2000", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        filled
+    };
+    let row_messages = |draft: &Value| -> Vec<Value> {
+        validate("2000", draft)["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|error| error["field"].as_str().unwrap().starts_with("schedule1"))
+            .cloned()
+            .collect()
+    };
+    assert_eq!(opened["tips"], json!({}), "no row, no line");
+    let mode = take(&opened["draft"], pick(&MODE, "frm2000:optMode_2"));
+
+    // One return, its row taken through the six ATCs, stored each time.
+    let mut draft = mode["draft"].clone();
+    for (code, taxed, worked_out, tip) in [
+        ("DS103", "5000", 3750.0, ds103.as_str()),
+        ("DS106", "4000", 30.0, any),
+        ("DS109", "300000", 20.0, any),
+        ("DS120", "5000", 12.0, any),
+        ("DS121", "7500", 50.0, any),
+        ("DS124", "1000", 150.0, ds124.as_str()),
+    ] {
+        let chosen = take(&draft, json!({ atc: choice(code), base: taxed }));
+        assert_eq!(chosen["relocks"][due], Value::Null, "{code} opens it");
+        assert_eq!(chosen["tips"], json!({ due: tip }), "{code}");
+        assert_eq!(amount(&chosen["values"], due), worked_out, "{code}");
+
+        let typed = take(&chosen["draft"], json!({ due: "1,234.56" }));
+        assert_eq!(typed["tips"], json!({ due: typed_over }), "{code}");
+        assert_eq!(amount(&typed["values"], due), 1234.56, "{code}");
+        for total in totals {
+            assert_eq!(amount(&typed["values"], total), 1234.56, "{code} {total}");
+        }
+        assert_eq!(row_messages(&typed["draft"]), Vec::<Value>::new(), "{code}");
+
+        let saved = save("2000", &typed["draft"]);
+        let reopened = open("2000", 10);
+        assert_eq!(reopened["locks"].get(due), None, "{code}: open when stored");
+        assert_eq!(reopened["tips"], json!({ due: typed_over }), "{code}");
+        assert_eq!(amount(&reopened["values"], due), 1234.56, "{code}");
+        assert_eq!(amount(&reopened["values"], totals[1]), 1234.56, "{code}");
+        let (printed, _, _) = with_database(|db| print_map(db, kind, &saved["draft"])).unwrap();
+        assert_eq!(printed[due], "1,234.56", "{code} printed");
+        let filed = agent::field_map(kind, &saved["draft"]).unwrap();
+        assert_eq!(filed[due], "1,234.56", "{code} filed");
+        draft = reopened["draft"].clone();
+
+        // Another tax base, or the box emptied: the form's own again.
+        let doubled = format!("{}", 2 * taxed.parse::<u32>().unwrap());
+        let rebased = take(&draft, json!({ base: doubled }));
+        assert_eq!(rebased["tips"], json!({ due: tip }), "{code}");
+        assert_eq!(
+            rebased["values"][due],
+            take(&chosen["draft"], json!({ base: doubled }))["values"][due],
+            "{code}: another tax base"
+        );
+        let emptied = take(&draft, json!({ due: "" }));
+        assert_eq!(emptied["tips"], json!({ due: tip }), "{code}");
+        assert_eq!(amount(&emptied["values"], due), worked_out, "{code}");
+        // The base typed again as it was keeps the filer's amount.
+        let same = take(&draft, json!({ base: taxed }));
+        assert_eq!(amount(&same["values"], due), 1234.56, "{code}");
+    }
+
+    // An ATC whose tax due is the form's alone shuts the box again.
+    let shut = take(&draft, json!({ atc: choice("DS102") }));
+    assert_eq!(shut["relocks"][due], computed);
+    assert_eq!(shut["tips"], json!({}));
+    assert_eq!(amount(&shut["values"], due), 7.5);
+
+    // One fill takes the whole row, whatever order its boxes come in.
+    let whole = take(
+        &mode["draft"],
+        json!({ due: "37.5", "frm2000:numOfDays": "90", "ds106modYes": "true", base: "5000", atc: choice("DS106") }),
+    );
+    assert_eq!(amount(&whole["values"], due), 37.5);
+    assert_eq!(whole["tips"], json!({ due: typed_over }));
+    // Another term is another tax due.
+    let longer = take(&whole["draft"], json!({ "frm2000:numOfDays": "73" }));
+    assert_eq!(amount(&longer["values"], due), 7.5);
+
+    // An amount below zero, or longer than the form's amounts, is refused
+    // and the row keeps what it had.
+    for (sent, why) in [
+        ("-5", "`-5` is not an amount."),
+        (
+            "1000000000000",
+            "An amount here is at most 999,999,999,999.99.",
+        ),
+    ] {
+        let refused = fill("2000", &whole["draft"], json!({ due: sent }));
+        assert_eq!(refused["rejected"][due], why);
+        assert_eq!(amount(&refused["values"], due), 37.5);
+    }
+
+    // The row above deleted, the typed amount moves up with its own row.
+    let two = take(
+        &mode["draft"],
+        json!({
+            atc: choice("DS109"),
+            base: "300000",
+            "drpATCCode1": choice("DS103"),
+            "frm2000:sched1:txtTaxBase1": "5000",
+            "frm2000:sched1:txtTaxDue1": "37.5",
+        }),
+    );
+    assert_eq!(amount(&two["values"], totals[1]), 57.5);
+    let one = remove_row(
+        "2000",
+        &two["draft"],
+        &[atc, base, "frm2000:sched1:txtTaxRate0", due],
+    );
+    assert_eq!(one["row_removed"], true);
+    assert_eq!(one["values"][atc], two["values"]["drpATCCode1"]);
+    assert_eq!(amount(&one["values"], due), 37.5);
+    assert_eq!(amount(&one["values"], totals[1]), 37.5);
+    assert_eq!(one["tips"], json!({ due: typed_over }));
+}
+
 /// A DS106 debt instrument with a term of less than a year is taxed by the
 /// day, so its Yes shows a box for the number of days: 1 to 365, a part of
 /// the row's rate and tax due, saved, reopened, printed in the row's rate
