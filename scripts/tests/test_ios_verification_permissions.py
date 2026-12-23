@@ -50,7 +50,9 @@ class IosVerificationPermissionTests(unittest.TestCase):
         table = sheet.split("## Data types", 1)[1].split("\n## ", 1)[0]
         rows = re.findall(r"^\| ([^|]+?)(?: — [^|]*)? \| App Functionality \| Yes \| No \| "
                           r"`assets/ios/PrivacyInfo\.xcprivacy:(\d+)-(\d+)` \|$", table, re.MULTILINE)
-        named = ["NSPrivacyCollectedDataType" + name.replace(" ", "") for name, _, _ in rows]
+        # Apple writes "PhotosorVideos" and "EmailsOrTextMessages", so the names meet in lower case.
+        spelled = {kind.lower(): kind for kind in collected}
+        named = [spelled.get("nsprivacycollecteddatatype" + name.replace(" ", "").lower(), name) for name, _, _ in rows]
         self.assertEqual(sorted(named), sorted(collected))
         for name, (_, first, last) in zip(named, rows):
             with self.subTest(collected=name):
