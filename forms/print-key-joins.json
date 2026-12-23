@@ -460,6 +460,13 @@
     }
    },
    {
+    "why": "Item 35 boxes: the number of attachments over tens and units",
+    "keys": {
+     "derived:attachments_tens": "frm1701MS:txtPg1I33NumberOfAttachments",
+     "derived:attachments_units": "frm1701MS:txtPg1I33NumberOfAttachments"
+    }
+   },
+   {
     "why": "Page 1 TIN line: the taxpayer's TIN groups and branch",
     "keys": {
      "derived:tp_tin": "frm1701MS:txtPg1TIN1"

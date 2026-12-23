@@ -1490,6 +1490,17 @@ impl Form1701MsDraft {
         };
         put("month", format!("{:02}", self.month));
         put("year", self.taxable_year.to_string());
+        // Item 35's two boxes, as filed; blank until there is a count.
+        if self.number_of_attachments > 0 {
+            put(
+                "attachments_tens",
+                (self.number_of_attachments / 10 % 10).to_string(),
+            );
+            put(
+                "attachments_units",
+                (self.number_of_attachments % 10).to_string(),
+            );
+        }
         put(
             "civil_status",
             self.civil_status.label().to_ascii_uppercase(),
