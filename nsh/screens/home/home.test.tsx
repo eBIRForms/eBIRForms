@@ -357,7 +357,7 @@ for (const { name, size } of SIZES) {
     expect(texts).toContain("Welcome to Buwiz Forms");
     expect(texts).toContain(`Prepare, print and track BIR returns for every taxpayer you handle. Everything stays on this ${name === "phone" ? "device" : "computer"}.`);
     for (const title of ["New tax profile", "Add a tax year", "Choose its forms"]) expect(texts).toContain(title);
-    expect(texts).toContain(`All ${TOTAL} BIR forms, or start from a pack`);
+    expect(texts).toContain(`All ${TOTAL} BIR forms, or start from a setup`);
     for (const n of ["1", "2", "3"]) expect(app.shows(`id:welcome-step-${n}`)).toBe(true);
     expect(app.shows("id:home-dashboard")).toBe(false);
     await app.press("id:welcome-add-taxpayer");
