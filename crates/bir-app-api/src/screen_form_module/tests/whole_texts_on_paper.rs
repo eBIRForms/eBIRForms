@@ -1,0 +1,630 @@
+//! Every text a filer types is whole on the paper.
+//!
+//! On all 44 forms each box of the page that takes a text gets the longest one
+//! it takes: as many letters as the official form allows or as the page names,
+//! and [`LONG`] letters where neither sets a length. The text goes the app's
+//! own way, from the page into the return and from the return to the sheet,
+//! and every letter of it must stand there: in one box, or one after the other
+//! over the lines of one item. So must the texts of the tax profile, which has
+//! no such limits.
+//!
+//! The boxes get their texts all on one return, a row of a table once the row
+//! over it has some, and the others once the page has the answer that opens
+//! them. The boxes left out are the ones that take no text
+//! ([`TAKES_NO_TEXT`]), the ones the form's sheet names with a reason
+//! (`not_joined`: BIR's paper has no box for them) and [`LEFT_OUT`].
+
+use std::collections::VecDeque;
+
+use super::*;
+
+/// The letters typed into a box whose length neither the official form nor the
+/// page sets.
+const LONG: usize = 120;
+
+/// What the page says of a box that takes no text from the filer, whatever the
+/// other boxes hold: the app works its value out, or it takes a date or a row
+/// past the last one.
+const TAKES_NO_TEXT: &[&str] = &[
+    "derived by the app",
+    "written by the app",
+    "computed by BIR's own formulas",
+    "shut on the official page",
+    "attached schedule; BIR's program keeps this row shut",
+    "not written by this app's field map",
+    "The rate follows the ATC",
+    "Enter the month as MM/YYYY",
+    "Type the date as MM/DD/YYYY",
+    "This schedule takes up to",
+];
+
+/// Boxes that take a text the test does not look for: the form, the start of
+/// the box's key and why.
+const LEFT_OUT: &[(&str, &str, &str)] = &[];
+
+/// What a tax profile holds that a form's paper has no box for.
+const NOT_ON_PAPER: &[(&str, &[&str])] = &[
+    ("registered_address", &["1701MS", "1707"]),
+    ("phone", &["1600WP", "1606", "1701Q", "1706", "1707"]),
+    (
+        "email",
+        &["0605", "1600WP", "1606", "1706", "1707", "2550M", "2553"],
+    ),
+    // Page 1 of 1707 names the seller and the buyer; the filer's name repeats in the header of page 2, on one line.
+    ("full_name", &["1707"]),
+];
+/// The forms whose paper asks for the line of business.
+const WITH_LINE_OF_BUSINESS: &[&str] = &["0605", "2200S", "2550M", "2553"];
+
+/// Letters that only the box `number` of a form gets: words of four to nine
+/// letters, so a line can end between them, `length` with the spaces.
+fn words(number: usize, length: usize) -> String {
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(number as u64 + 1);
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let mut text = String::new();
+    let mut word = 0;
+    while text.len() < length {
+        let left = length - text.len();
+        if word == 0 && !text.is_empty() && left > 1 {
+            text.push(' ');
+        }
+        if word == 0 {
+            word = 4 + next() % 6;
+        }
+        text.push(char::from(b'A' + (next() % 26) as u8));
+        word -= 1;
+    }
+    text.truncate(length);
+    text
+}
+
+/// Digits that only the box `number` gets, none of them a zero.
+fn digits(number: usize, length: usize) -> String {
+    words(number, 2 * length + 8)
+        .bytes()
+        .filter(u8::is_ascii_uppercase)
+        .map(|letter| char::from(b'1' + letter % 9))
+        .take(length)
+        .collect()
+}
+
+/// An address of letters no form prints itself.
+fn email(number: usize, length: usize) -> String {
+    let packed = words(number, 90).replace(' ', "").to_ascii_lowercase();
+    let at = "@quvxyz.ph";
+    let name = length.saturating_sub(at.len()).clamp(1, 64);
+    format!("{}{at}", &packed[..name])
+}
+
+/// A box of a form's page that takes a text.
+struct TextBox<'a> {
+    key: &'a str,
+    field: &'a Value,
+    number: usize,
+}
+
+impl TextBox<'_> {
+    /// What to type for a text of `length`: letters, or digits in a box that takes no letter.
+    fn texts(&self, length: usize) -> VecDeque<String> {
+        let digits = digits(self.number, length);
+        match self.field["t"].as_str() {
+            Some("email") => [email(self.number, length)].into(),
+            Some("phone") => [digits].into(),
+            _ => [words(self.number, length), digits].into(),
+        }
+    }
+
+    fn longest(&self) -> VecDeque<String> {
+        self.texts(self.field["m"].as_u64().map_or(LONG, |most| most as usize))
+    }
+}
+
+/// The length a refusal names: "This box holds at most 40 characters."
+fn most_letters(why: &str) -> Option<usize> {
+    if why.starts_with("A TIN has 9 digits") {
+        return Some(9);
+    }
+    let (_, most) = why.split_once("at most ")?;
+    let most: String = most.chars().take_while(char::is_ascii_digit).collect();
+    most.parse().ok()
+}
+
+/// The letters and digits of a text, in capitals.
+fn squeezed(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+/// A return as its page has it.
+#[derive(Clone)]
+struct Page {
+    kind: AgentFormKind,
+    draft: Value,
+    values: Value,
+}
+
+impl Page {
+    fn of(kind: AgentFormKind, draft: &Value) -> Self {
+        Self {
+            kind,
+            draft: draft.clone(),
+            values: values_json(kind, draft).expect("the page's values"),
+        }
+    }
+
+    /// The page after `edits`, with what it says of the ones it refuses.
+    fn with(
+        &self,
+        edits: &Map<String, Value>,
+        open: &BTreeSet<String>,
+    ) -> Result<(Self, Map<String, Value>), String> {
+        let mut draft = self.draft.clone();
+        let refused = apply_screen_edits(self.kind, &mut draft, edits, true, open)
+            .map_err(|error| format!("{error:?}"))?;
+        agent::compute(self.kind, &mut draft)?;
+        let values = values_json(self.kind, &draft)?;
+        let kind = self.kind;
+        Ok((
+            Self {
+                kind,
+                draft,
+                values,
+            },
+            refused,
+        ))
+    }
+
+    fn shows(&self, key: &str) -> String {
+        let whole = &combs::pool_texts(self.kind, &self.draft)[key];
+        [whole, &self.values[key]]
+            .into_iter()
+            .filter_map(Value::as_str)
+            .max_by_key(|text| text.len())
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The boxes the page keeps shut for now.
+    fn shut(&self) -> Map<String, Value> {
+        conditions::off_boxes(self.kind, &self.draft, &self.values)
+    }
+
+    /// The texts of the printed return, a box each, in the order they are printed.
+    fn paper(&self) -> Vec<String> {
+        let fields = with_database(|db| print_map(db, self.kind, &self.draft))
+            .expect("a print map")
+            .0;
+        let slug = crate::bir_module::print_slug_for(self.kind.form_code()).expect("a sheet");
+        let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+        let filled = bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet");
+        let mut texts = Vec::new();
+        for paper in &filled.papers {
+            let boxes = (paper.pages.iter().flat_map(|page| &page.cells))
+                .chain(paper.strips.iter().flat_map(|strip| &strip.cells));
+            for cell in boxes {
+                // Letters in boxes of their own are one text; a text over some of the boxes is another.
+                let (letters, over): (Vec<_>, Vec<_>) =
+                    cell.runs.iter().partition(|run| run.slot_index.is_some());
+                let letters: String = letters.iter().map(|run| run.text.text.as_str()).collect();
+                let over = over.iter().map(|run| run.text.text.clone());
+                texts.extend(
+                    [letters]
+                        .into_iter()
+                        .chain(over)
+                        .map(|text| squeezed(&text)),
+                );
+            }
+        }
+        texts.retain(|text| !text.is_empty());
+        texts
+    }
+}
+
+/// Types the longest text each of `boxes` takes, again until the page takes no
+/// more of them: a row opens once the row over it has a text. Gives the page,
+/// what it shows of each text it took, and what it says of the others.
+fn type_into<'a>(
+    page: &Page,
+    boxes: &[&TextBox<'a>],
+    open: &BTreeSet<String>,
+) -> (Page, BTreeMap<&'a str, String>, BTreeMap<&'a str, String>) {
+    let mut page = page.clone();
+    let mut trials: BTreeMap<&str, VecDeque<String>> =
+        boxes.iter().map(|one| (one.key, one.longest())).collect();
+    let mut taken: BTreeSet<&'a str> = BTreeSet::new();
+    let mut refused: BTreeMap<&'a str, String> = BTreeMap::new();
+    let mut idle = 0;
+    while idle < 2 {
+        let edits: Map<String, Value> = boxes
+            .iter()
+            .filter(|one| !taken.contains(one.key))
+            .map(|one| (one.key.to_string(), json!(trials[one.key][0])))
+            .collect();
+        if edits.is_empty() {
+            break;
+        }
+        idle += 1;
+        let (after, whys) = match page.with(&edits, open) {
+            Ok(after) => after,
+            Err(why) => {
+                refused.extend(boxes.iter().map(|one| (one.key, why.clone())));
+                break;
+            }
+        };
+        for one in boxes {
+            let Some(typed) = edits.get(one.key).and_then(Value::as_str) else {
+                continue;
+            };
+            let shown = squeezed(&after.shows(one.key));
+            let start: String = shown.chars().take(3).collect();
+            let why = match whys.get(one.key) {
+                Some(why) => why.as_str().unwrap_or_default().to_string(),
+                None if !start.is_empty() && squeezed(typed).starts_with(&start) => {
+                    taken.insert(one.key);
+                    refused.remove(one.key);
+                    idle = 0;
+                    continue;
+                }
+                None => format!("the page shows {shown:?}"),
+            };
+            let tries = trials.get_mut(one.key).expect("its texts");
+            tries.rotate_left(1);
+            if let Some(most) = most_letters(&why).filter(|most| *most < typed.len()) {
+                *tries = one.texts(most);
+                idle = 0;
+            }
+            refused.insert(one.key, why);
+        }
+        page = after;
+    }
+    let mut shown = BTreeMap::new();
+    for key in taken {
+        let text = page.shows(key);
+        if squeezed(&text).is_empty() {
+            refused.insert(key, String::from("the page clears it"));
+        } else {
+            shown.insert(key, text);
+        }
+    }
+    (page, shown, refused)
+}
+
+/// How a text stands on the paper.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum OnPaper {
+    Whole,
+    /// These letters of it, a dot for each of the others.
+    Cut(String),
+    Nowhere,
+}
+
+/// Looks for `text` in one box or, a piece to a box, over several.
+fn on_paper(text: &str, texts: &[String]) -> OnPaper {
+    let wanted = squeezed(text);
+    if texts.iter().any(|text| text.contains(&wanted)) {
+        return OnPaper::Whole;
+    }
+    let mut rest = wanted.as_str();
+    let mut used = BTreeSet::new();
+    while !rest.is_empty() {
+        // The box that holds the most of what is left, from its beginning on.
+        let Some((held, at)) = texts
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| !used.contains(at))
+            .filter_map(|(at, text)| {
+                let most = rest.len().min(text.len());
+                (1..=most)
+                    .rev()
+                    .find(|n| {
+                        text.ends_with(&rest[..*n]) || (*n == rest.len() && text.contains(rest))
+                    })
+                    .map(|n| (n, at))
+            })
+            .max_by_key(|(held, at)| (*held, std::cmp::Reverse(*at)))
+            .filter(|(held, _)| *held >= rest.len().min(3))
+        else {
+            break;
+        };
+        used.insert(at);
+        rest = &rest[held..];
+    }
+    if rest.is_empty() {
+        return OnPaper::Whole;
+    }
+    // Six letters in a row are no chance: no other text holds them.
+    let piece = wanted.len().min(6);
+    let mut held = vec![false; wanted.len()];
+    for from in 0..=wanted.len() - piece {
+        let part = &wanted[from..from + piece];
+        if texts.iter().any(|text| text.contains(part)) {
+            held[from..from + piece].fill(true);
+        }
+    }
+    if held.iter().all(|held| !held) {
+        return OnPaper::Nowhere;
+    }
+    let letters = wanted.chars().zip(held);
+    OnPaper::Cut(
+        letters
+            .map(|(c, held)| if held { c } else { '.' })
+            .collect(),
+    )
+}
+
+/// What became of the text for a box.
+#[derive(Clone, Debug)]
+enum Told {
+    Printed(OnPaper, String),
+    /// The page's words for a text it does not take.
+    Refused(String),
+}
+
+impl Told {
+    fn is_whole(&self) -> bool {
+        matches!(self, Self::Printed(OnPaper::Whole, _))
+    }
+
+    /// Whether another answer of the page may open the box.
+    fn may_open(&self) -> bool {
+        matches!(self, Self::Refused(why) if !TAKES_NO_TEXT.iter().any(|no| why.contains(no)))
+    }
+}
+
+/// Every text box of a form and what became of its text: the first cut, else the best of all returns it was typed into.
+fn typed_texts<'a>(
+    kind: AgentFormKind,
+    boxes: &[TextBox<'a>],
+    shown: &BTreeMap<String, Value>,
+    reasons: &BTreeMap<String, String>,
+) -> BTreeMap<&'a str, Told> {
+    let code = kind.form_code();
+    let open: BTreeSet<String> = shown.keys().cloned().collect();
+    let mut told: BTreeMap<&'a str, Told> = BTreeMap::new();
+    let tell = |told: &mut BTreeMap<&'a str, Told>, page: &Page, typed: &[&TextBox<'a>]| {
+        let (after, taken, refused) = type_into(page, typed, &open);
+        let any = !taken.is_empty();
+        let paper = if any { after.paper() } else { Vec::new() };
+        for (key, text) in taken {
+            let new = on_paper(&text, &paper);
+            let old = told.get(key);
+            let keeps = old.is_some_and(|old| {
+                old.is_whole() && new == OnPaper::Nowhere
+                    || matches!(old, Told::Printed(OnPaper::Cut(_), _))
+            });
+            if !keeps {
+                told.insert(key, Told::Printed(new, text));
+            }
+        }
+        for (key, why) in refused {
+            if !matches!(told.get(key), Some(Told::Printed(..))) {
+                told.insert(key, Told::Refused(why));
+            }
+        }
+        any
+    };
+    let mut drafts = print_key_sources::sample_drafts(code);
+    if code != "2307" {
+        drafts.push(self::open(code, page_period_of(code))["draft"].clone());
+    }
+    for draft in &drafts {
+        let page = Page::of(kind, draft);
+        let left: Vec<&TextBox> = (boxes.iter())
+            .filter(|one| told.get(one.key).is_none_or(|told| !told.is_whole()))
+            .collect();
+        if tell(&mut told, &page, &left) {
+            // What does not stand there beside all the others may stand there alone.
+            for one in left {
+                if matches!(told.get(one.key), Some(Told::Printed(OnPaper::Nowhere, _)))
+                    && !reasons.contains_key(one.key)
+                {
+                    tell(&mut told, &page, &[one]);
+                }
+            }
+        }
+    }
+    // The answers of the page from its top to its foot: each may open boxes, and answers under it.
+    let mut fields: Vec<(&String, &Value)> = shown.iter().collect();
+    fields.sort_by_key(|(_, field)| field["place"].as_u64());
+    let mut page = Page::of(kind, drafts.last().expect("a return"));
+    let mut shut = page.shut();
+    let mut answers: Vec<Map<String, Value>> = Vec::new();
+    for (key, field) in &fields {
+        let kind = field["t"].as_str().unwrap_or("text");
+        if matches!(kind, "chk" | "radio" | "sel") {
+            let offered = print_key_sources::trials(field, "").into_iter().take(8);
+            answers.extend(offered.map(|answer| Map::from_iter([((*key).clone(), json!(answer))])));
+        }
+    }
+    // Last an amount in every box for one.
+    let amounts = fields
+        .iter()
+        .filter(|(_, field)| matches!(field["t"].as_str(), Some("money" | "num" | "int")));
+    answers.push(
+        amounts
+            .map(|(key, _)| ((*key).clone(), json!("1000")))
+            .collect(),
+    );
+    for answer in &answers {
+        let waiting: Vec<&TextBox> = (boxes.iter())
+            .filter(|one| told.get(one.key).is_some_and(Told::may_open))
+            .collect();
+        if waiting.is_empty() {
+            break;
+        }
+        let Ok((answered, refused)) = page.with(answer, &open) else {
+            continue;
+        };
+        if answer.len() == 1 && !refused.is_empty() {
+            continue;
+        }
+        let now = answered.shut();
+        let typed: Vec<&TextBox> = (waiting.into_iter())
+            .filter(|one| !now.contains_key(one.key))
+            .collect();
+        if !typed.is_empty() {
+            tell(&mut told, &answered, &typed);
+        }
+        if now.len() < shut.len() {
+            (page, shut) = (answered, now);
+        }
+    }
+    told
+}
+
+/// Why a form's paper has no box for a key, from its sheet.
+fn reasons(code: &str) -> BTreeMap<String, String> {
+    let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
+    let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+    let named = sheet.writer_cells.not_joined.iter();
+    named
+        .filter(|row| !row.reason.starts_with("prints from"))
+        .flat_map(|row| {
+            let reason = row.reason.clone();
+            (row.writer_keys.iter()).map(move |key| (key.clone(), reason.clone()))
+        })
+        .collect()
+}
+
+#[test]
+fn every_typed_text_is_whole_on_the_paper() {
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    setup();
+    let mut faults = Vec::new();
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut left_out: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut forms = 0;
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let start = std::time::Instant::now();
+        let shown = print_key_sources::shown_fields(schema_entry(code).expect("schema"));
+        let boxes: Vec<TextBox> = shown
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, field))| {
+                matches!(
+                    field["t"].as_str().unwrap_or("text"),
+                    "text" | "email" | "phone"
+                )
+            })
+            .map(|(number, (key, field))| TextBox { key, field, number })
+            .collect();
+        let reasons = reasons(code);
+        let mut whole = 0;
+        for (key, told) in typed_texts(kind, &boxes, &shown, &reasons) {
+            let named = LEFT_OUT
+                .iter()
+                .find(|(form, start, _)| *form == code && key.starts_with(start));
+            let class = match &told {
+                Told::Printed(OnPaper::Whole, _) => "whole",
+                Told::Printed(OnPaper::Cut(letters), text) => {
+                    faults.push(format!("{code} {key}: {text:?} is cut to {letters}"));
+                    "cut"
+                }
+                Told::Printed(OnPaper::Nowhere, _) if reasons.contains_key(key) => "not on paper",
+                Told::Refused(_) if !told.may_open() => "takes no text",
+                _ if named.is_some() => {
+                    left_out.extend(named.map(|(form, start, _)| (*form, *start)));
+                    "left out"
+                }
+                Told::Printed(OnPaper::Nowhere, text) => {
+                    faults.push(format!("{code} {key}: {text:?} prints nowhere"));
+                    "nowhere"
+                }
+                Told::Refused(why) => {
+                    faults.push(format!("{code} {key}: no text goes in: {why}"));
+                    "refused"
+                }
+            };
+            whole += usize::from(class == "whole");
+            *counts.entry(class).or_default() += 1;
+        }
+        forms += usize::from(whole > 0);
+        eprintln!(
+            "{code}: {whole} of {} whole, {:.1} s",
+            boxes.len(),
+            start.elapsed().as_secs_f32()
+        );
+    }
+    eprintln!("{counts:?}");
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    assert_eq!(forms, 44);
+    let named: BTreeSet<_> = LEFT_OUT
+        .iter()
+        .map(|(form, start, _)| (*form, *start))
+        .collect();
+    assert_eq!(left_out, named, "a box that is left out for nothing");
+}
+
+/// The name, the address and the other lines of a tax profile, longer than any
+/// box: whole on every form whose paper asks for them.
+#[test]
+fn every_text_of_the_tax_profile_is_whole_on_the_paper() {
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    let texts = [
+        ("full_name", words(1001, 150)),
+        ("registered_address", words(1002, 200)),
+        ("line_of_business", words(1003, 100)),
+        ("phone", digits(1004, 20)),
+        ("email", email(1005, 60)),
+    ];
+    let mut faults = Vec::new();
+    for taxpayer_type in ["Corporation", "Individual"] {
+        use_ephemeral_database();
+        clear_trigger_records();
+        let mut profile = json!({
+            "id": null,
+            "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+            "rdo_code": "039",
+            "zip_code": "1100",
+            "default_form_type": "1601C",
+            "taxpayer_type": taxpayer_type,
+            "is_vat_registered": true,
+            "has_employees": true,
+            "withholds_compensation": true,
+            "withholds_expanded": true,
+            "birth_date": "1980-02-03",
+            "business_start_date": "2015-01-02",
+        });
+        for (fact, text) in &texts {
+            profile[*fact] = json!(text);
+        }
+        with_database(|db| {
+            db.save_profile(serde_json::from_value(profile.clone()).expect("a profile"))
+                .map(|_| ())
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .expect("profile saves");
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            // The certificate has its own withholding agent and payee.
+            if code == "2307" {
+                continue;
+            }
+            let draft = open(code, page_period_of(code))["draft"].clone();
+            let paper = Page::of(kind, &draft).paper();
+            for (fact, text) in &texts {
+                let absent = NOT_ON_PAPER
+                    .iter()
+                    .any(|(of, forms)| of == fact && forms.contains(&code))
+                    || *fact == "line_of_business" && !WITH_LINE_OF_BUSINESS.contains(&code);
+                let whole = on_paper(text, &paper);
+                if (whole == OnPaper::Whole) == absent {
+                    faults.push(format!("{taxpayer_type} {code} {fact}: {whole:?}"));
+                }
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

@@ -288,7 +288,7 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
             .subject
             .clone()
             .unwrap_or_else(|| "BIR confirmation".to_owned()),
-        from: parts.from.clone().unwrap_or_default(),
+        from: parts.from_address.clone().unwrap_or_default(),
         to: parts.to.clone().unwrap_or_default(),
         received_at: bir_time.or_else(|| received.clone()).unwrap_or_default(),
         email_received_at: received,
@@ -430,6 +430,7 @@ mod tests {
         let parts = bir_core::confirmations::AccountConfirmationEmailParts {
             subject: Some("Tax Return Receipt Confirmation".into()),
             from: Some("BIR <ebirforms-noreply@bir.gov.ph>".into()),
+            from_address: Some("ebirforms-noreply@bir.gov.ph".into()),
             to: Some("filer@example.test".into()),
             date: None,
             body_text: "File name: <x.xml>\nDate received by BIR: today".into(),
@@ -458,6 +459,7 @@ mod tests {
         let parts = bir_core::confirmations::AccountConfirmationEmailParts {
             subject: None,
             from: None,
+            from_address: None,
             to: None,
             date: None,
             body_text: String::new(),
@@ -502,6 +504,14 @@ mod tests {
         let opened = write_confirmation_preview(&row(), raw).expect("preview");
         assert!(matches!(opened, HostValue::Null));
         assert_eq!(names(), before, "the preview source was left on disk");
+        let preview =
+            crate::hooks::default_print_preview_state("account-confirmation-confirmation-1")
+                .expect("the opened confirmation");
+        assert_eq!(
+            preview.receipt().map(|page| page.from.as_str()),
+            Some("ebirforms-noreply@bir.gov.ph"),
+            "the page writes the bare address, never the display name around it"
+        );
     }
 
     #[test]

@@ -1021,9 +1021,50 @@ fn one_form_structurally_matches_the_html_oracle() {
     }
 }
 
+/// Lines the sheets draw where BIR's own page shows them (`convert/lines.rs`):
+/// again after the white field over them, and how many...
+const DRAWN_AGAIN: [(&str, usize); 2] = [("0605-1999", 2), ("2550m-2007", 17)];
+/// ...or raised by their own height, over the line of their row.
+const RAISED: [(&str, usize); 3] = [("1702mx-2018c", 2), ("2200a-2020", 3), ("2200t-2020", 3)];
+
+/// Takes the lines `sheet` draws later than `oracle` out of both, and counts
+/// them: black, as wide as they were, their foot where it was.
+fn without_lines_drawn_again(
+    sheet: &mut Vec<sheetdoc::Rule>,
+    oracle: &mut Vec<sheetdoc::Rule>,
+) -> usize {
+    let is_line = |rule: &sheetdoc::Rule| {
+        !rule.image && rule.path.is_empty() && rule.fill == "#000000" && rule.w.min(rule.h) < 1.0
+    };
+    let (mut at, mut count) = (0, 0);
+    while at < sheet.len().min(oracle.len()) {
+        let line = &oracle[at];
+        if sheet[at] == *line || !line.path.is_empty() && sheet[at].path == line.path {
+            at += 1;
+            continue;
+        }
+        let again = sheet[at..].iter().position(|rule| {
+            is_line(line)
+                && is_line(rule)
+                && (rule.x, rule.w) == (line.x, line.w)
+                && rule.y >= line.y
+                && (rule.y + rule.h - line.y - line.h).abs() < 0.006
+        });
+        let Some(later) = again.filter(|later| *later > 0) else {
+            break;
+        };
+        sheet.remove(at + later);
+        oracle.remove(at);
+        count += 1;
+    }
+    count
+}
+
 #[test]
 fn every_form_structurally_matches_the_html_oracle() {
     let mut failures = Vec::new();
+    let mut drawn_again: BTreeMap<String, usize> = BTreeMap::new();
+    let mut raised_lines: BTreeMap<String, usize> = BTreeMap::new();
     let mut peso_strikes: BTreeMap<String, usize> = BTreeMap::new();
     let mut thicker_frames: BTreeMap<String, usize> = BTreeMap::new();
     for slug in slugs() {
@@ -1101,16 +1142,22 @@ fn every_form_structurally_matches_the_html_oracle() {
                     ));
                     break;
                 }
-                if left_page.rules.len() != right_page.rules.len() {
+                let (mut left_rules, mut right_rules) =
+                    (left_page.rules.clone(), right_page.rules.clone());
+                if DRAWN_AGAIN.iter().any(|(form, _)| *form == slug) {
+                    *drawn_again.entry(slug.clone()).or_default() +=
+                        without_lines_drawn_again(&mut left_rules, &mut right_rules);
+                }
+                if left_rules.len() != right_rules.len() {
                     failures.push(format!(
                         "{slug}: sheet {sheet_index} page {page_index} rules {}/{}",
-                        left_page.rules.len(),
-                        right_page.rules.len()
+                        left_rules.len(),
+                        right_rules.len()
                     ));
                     break;
                 }
                 for (rule_index, (left_rule, right_rule)) in
-                    left_page.rules.iter().zip(&right_page.rules).enumerate()
+                    left_rules.iter().zip(&right_rules).enumerate()
                 {
                     let same_kind = left_rule.image == right_rule.image
                         && left_rule.path.is_empty() == right_rule.path.is_empty();
@@ -1151,6 +1198,19 @@ fn every_form_structurally_matches_the_html_oracle() {
                         && left_rule.matrix == right_rule.matrix;
                     if placed_peso_strike {
                         *peso_strikes.entry(slug.clone()).or_default() += 1;
+                        continue;
+                    }
+                    let raised = same_kind
+                        && !left_rule.image
+                        && left_rule.path.is_empty()
+                        && left_rule.x == right_rule.x
+                        && (left_rule.w, left_rule.h) == (right_rule.w, right_rule.h)
+                        && left_rule.h < 1.0
+                        && (right_rule.y - left_rule.y - left_rule.h).abs() < 0.006
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.matrix == right_rule.matrix;
+                    if raised {
+                        *raised_lines.entry(slug.clone()).or_default() += 1;
                         continue;
                     }
                     // A frame closes as thick as its sides
@@ -1204,6 +1264,18 @@ fn every_form_structurally_matches_the_html_oracle() {
             ("1701q-2018".to_string(), 4),
         ]),
         "peso-sign strikes placed on their P"
+    );
+    let named = |lines: &[(&str, usize)]| -> BTreeMap<String, usize> {
+        lines
+            .iter()
+            .map(|(slug, count)| (slug.to_string(), *count))
+            .collect()
+    };
+    assert_eq!(drawn_again, named(&DRAWN_AGAIN), "lines drawn again");
+    assert_eq!(
+        raised_lines,
+        named(&RAISED),
+        "lines raised over their row's"
     );
     assert_eq!(
         thicker_frames

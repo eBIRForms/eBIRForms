@@ -9,15 +9,13 @@
 //!   heavy (a section rule, a row line, a frame) is not drawn: that line is
 //!   its edge;
 //! - the boxes of one row are alike: where the edge of one is drawn into the
-//!   line beside it, so is that of each other box whose edge lies a hair
-//!   ([`ROW`]) further from the line;
+//!   line beside it, so is that of each other box of the row, though its edge
+//!   lies a little ([`ROW`]) further from the line;
 //! - a box edge beside such a line that is lighter moves onto the line,
 //!   centred on it, at the box's weight, and the line is not drawn along it,
 //!   so the line stays straight and reads heavier only where the box sits;
-//!   a heavier line with no sides beside a lighter one (an underline on a row
-//!   line) is one line of the heavier weight along its whole length;
-//! - a line to write on, short and with no sides, over a row line that runs
-//!   on past both its ends stays: both are drawn.
+//! - a line to write on or an underline, short and with no sides, over a row
+//!   line that runs on past both its ends stays: both are drawn.
 //!
 //! The lines that end on a moved or dropped edge from the box's side (its
 //! sides, the marks of a comb) reach the edge as it is drawn, so every box
@@ -33,7 +31,7 @@ use crate::model::{RectRule, RuleData, identity_matrix};
 /// Two lines nearer than this, edge to edge, print as one.
 pub(super) const APART: f64 = 1.0;
 /// How far apart the edges of the boxes of one row lie at most, across them.
-pub(super) const ROW: f64 = 0.25;
+pub(super) const ROW: f64 = 1.5;
 /// The shortest stretch two lines must run side by side.
 pub(super) const BESIDE: f64 = 2.0;
 /// Ends of two lines no further apart than this are one end.
@@ -74,7 +72,7 @@ pub(super) enum Kind {
     IntoLine,
     /// A box edge beside a lighter line: the box edge on the line.
     OnLighterLine,
-    /// A line to write on over a row line: both.
+    /// A line to write on or an underline over a row line: both.
     WritingLine,
     /// Side by side over part of their lengths only: left as they are.
     Partial,
@@ -145,8 +143,9 @@ fn way(area: &[f64; 4]) -> Option<bool> {
     (thin > 0.0 && thin <= super::LINE_MAX_PT && long >= 2.0 * thin).then_some(w < h)
 }
 
-/// Whether `line` stands over `row_line` as a line to write on: with no line
-/// across that touches it, and with `row_line` running on past both its ends.
+/// Whether `line` stands over `row_line` as a line to write on or under a
+/// word: with no line across that touches it, and with `row_line` running on
+/// past both its ends.
 fn is_writing_line(line: &Line, row_line: &Line, areas: &[[f64; 4]]) -> bool {
     let inside = row_line.from < line.from - SAME_END && row_line.to > line.to + SAME_END;
     inside
@@ -163,12 +162,12 @@ fn is_writing_line(line: &Line, row_line: &Line, areas: &[[f64; 4]]) -> bool {
 
 /// Every pair of parallel ink lines among `areas` less than [`APART`] apart,
 /// side by side over [`BESIDE`] or more, with no line of their way between
-/// them; before them, the box edges a hair further from their line than the
-/// edge of another box of their row.
+/// them; before them, the box edges further from their line than that whose
+/// row has a box among those pairs.
 pub(super) fn side_by_side(areas: &[[f64; 4]]) -> Vec<Beside> {
     let mut found = Vec::new();
     for upright in [false, true] {
-        let mut a_hair_further = Vec::new();
+        let mut further = Vec::new();
         let mut lines: Vec<(usize, Line)> = areas
             .iter()
             .enumerate()
@@ -200,12 +199,10 @@ pub(super) fn side_by_side(areas: &[[f64; 4]]) -> Vec<Beside> {
                     (true, true) => Kind::Shared,
                     (true, false) | (false, true) => {
                         let (line, edge) = if a.runs_along(b) { (a, b) } else { (b, a) };
-                        if line.weight() >= edge.weight() - SAME_WEIGHT {
-                            if !upright && is_writing_line(edge, line, areas) {
-                                Kind::WritingLine
-                            } else {
-                                Kind::IntoLine
-                            }
+                        if !upright && is_writing_line(edge, line, areas) {
+                            Kind::WritingLine
+                        } else if line.weight() >= edge.weight() - SAME_WEIGHT {
+                            Kind::IntoLine
                         } else {
                             Kind::OnLighterLine
                         }
@@ -222,14 +219,19 @@ pub(super) fn side_by_side(areas: &[[f64; 4]]) -> Vec<Beside> {
                 if gap < APART {
                     found.push(pair);
                 } else if matches!(kind, Kind::IntoLine | Kind::OnLighterLine) {
-                    a_hair_further.push(pair);
+                    further.push(pair);
                 }
             }
         }
-        let of_one_row: Vec<Beside> = a_hair_further
-            .into_iter()
-            .filter(|pair| found.iter().any(|other| in_one_row(pair, other, areas)))
-            .collect();
+        let mut of_one_row: Vec<Beside> = Vec::new();
+        while let Some(at) = further.iter().position(|pair| {
+            let mut row = found.iter().chain(&of_one_row);
+            row.any(|other| in_one_row(pair, other, areas))
+        }) {
+            of_one_row.push(further.remove(at));
+        }
+        // The last one first: it may be of the row only by way of the others.
+        of_one_row.reverse();
         found.splice(0..0, of_one_row);
     }
     found
@@ -274,9 +276,8 @@ fn set(rect: &mut RectRule, area: [f64; 4]) {
 
 /// Brings the ends of the lines across `edge` that end on it from the side
 /// away from its neighbour (`before`: the side with the smaller numbers) to
-/// `at`, across `edge`'s way. Returns how many it brought.
-fn ends_to(lines: &mut [RuleData], edge: &Line, upright: bool, before: bool, at: f64) -> usize {
-    let mut moved = 0;
+/// `at`, across `edge`'s way.
+fn ends_to(lines: &mut [RuleData], edge: &Line, upright: bool, before: bool, at: f64) {
     for rule in lines.iter_mut() {
         let Some(area) = ink_area(rule) else {
             continue;
@@ -300,10 +301,8 @@ fn ends_to(lines: &mut [RuleData], edge: &Line, upright: bool, before: bool, at:
         }
         if let RuleData::Rect(rect) = rule {
             set(rect, side.area(!upright));
-            moved += 1;
         }
     }
-    moved
 }
 
 /// Brings the fills of the box on `edge`'s away side (`before`: the side
@@ -397,6 +396,40 @@ fn close_joints(lines: &mut [RuleData]) {
         }
         if let RuleData::Rect(rect) = &mut lines[index] {
             set(rect, line.area(upright));
+        }
+    }
+}
+
+/// Where a box's fill reaches further in `fills` than in `before`, up to the
+/// line its edge prints as, nothing of the ground stays over it: the darker
+/// strips thin enough to be line pieces, which paint after the fills, end at
+/// the box.
+pub(super) fn ground_ends_at_boxes(
+    lines: &mut Vec<RuleData>,
+    before: &[RuleData],
+    fills: &[RuleData],
+) {
+    let light = |fill: &str| {
+        let channels = super::rgb(fill).into_iter().flatten();
+        channels.map(u32::from).sum::<u32>()
+    };
+    for (was, fill) in before.iter().zip(fills) {
+        let (RuleData::Rect(was), RuleData::Rect(fill)) = (was, fill) else {
+            continue;
+        };
+        for reach in super::subtract(fill, was) {
+            let outside = |rule: RuleData| match rule {
+                RuleData::Rect(strip)
+                    if !is_ink(&strip.fill)
+                        && light(&strip.fill) < light(&reach.fill)
+                        && strip.matrix == reach.matrix =>
+                {
+                    let kept = super::subtract(&strip, &reach);
+                    kept.into_iter().map(RuleData::Rect).collect()
+                }
+                rule => vec![rule],
+            };
+            *lines = lines.drain(..).flat_map(outside).collect();
         }
     }
 }
@@ -758,23 +791,7 @@ fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) -> Vec<Moved> {
                     (b, pair.second, a, pair.first, true)
                 };
                 let middle = line.middle();
-                if ends_to(lines, &edge, upright, before, middle) == 0 {
-                    // A heavier line with no sides beside a lighter one (an
-                    // underline on a row line) is one line, of the heavier
-                    // weight along its whole length.
-                    let one = Line {
-                        near: middle - edge.weight() / 2.0,
-                        far: middle + edge.weight() / 2.0,
-                        ..line
-                    };
-                    if let RuleData::Rect(rect) = &mut lines[line_index] {
-                        set(rect, one.area(upright));
-                    }
-                    record(&mut moves, edge.area(upright), one.area(upright));
-                    record(&mut moves, line.area(upright), one.area(upright));
-                    lines.remove(edge_index);
-                    continue;
-                }
+                ends_to(lines, &edge, upright, before, middle);
                 fills_to(fills, &edge, upright, before, middle);
                 let on = Line {
                     near: middle - edge.weight() / 2.0,
@@ -948,6 +965,27 @@ mod tests {
     }
 
     #[test]
+    fn two_underlines_over_a_lighter_row_line_both_stay() {
+        // 1702-MX page 2, Item 13: "If Itemized" and "If OSD".
+        let mut lines = vec![
+            line(17.28, 561.43, 577.68, 0.48),
+            line(32.76, 560.59, 28.44, 0.6),
+            line(121.94, 560.59, 18.48, 0.6),
+        ];
+        for _ in 0..lines.len() {
+            lines.rotate_left(1);
+            assert_eq!(
+                drawn(lines.clone()),
+                vec![
+                    [1728, 56143, 59496, 56191],
+                    [3276, 56059, 6120, 56119],
+                    [12194, 56059, 14042, 56119]
+                ]
+            );
+        }
+    }
+
+    #[test]
     fn the_boxes_of_one_row_are_alike() {
         // 1701-MS Item 18: the taxpayer's box 0.95 under the row line, the
         // spouse's 1.05.
@@ -967,6 +1005,71 @@ mod tests {
         let mut lines = vec![row_line()];
         lines.extend(boxed(408.85, 389.3, 41.55, 13.0, 0.5));
         assert_eq!(drawn(lines).len(), 5);
+    }
+
+    #[test]
+    fn a_row_of_boxes_is_decided_as_one_in_any_order() {
+        // 1701-MS Item 5: the heavier tops 0.92, 1.17 and 1.82 under the line
+        // of the row; and three boxes, the third in reach of the second only.
+        for tops in [[109.32, 109.57, 110.22], [108.9, 110.1, 110.8]] {
+            for order in [
+                [0, 1, 2],
+                [0, 2, 1],
+                [1, 0, 2],
+                [1, 2, 0],
+                [2, 0, 1],
+                [2, 1, 0],
+            ] {
+                let mut lines = vec![line(14.1, 107.9, 583.8, 0.5)];
+                for index in order {
+                    let left = 269.0 + 60.0 * index as f64;
+                    lines.extend(boxed(left, tops[index], 11.4, 10.5, 1.0));
+                }
+                let out = drawn(lines);
+                for left in [26900, 32900, 38900] {
+                    assert!(
+                        out.contains(&[left, 10765, left + 1140, 10865]),
+                        "{order:?}: a top on the row line: {out:?}"
+                    );
+                }
+                assert_eq!(out.len(), 4 + 3 * 4, "{order:?}: {out:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_ground_ends_at_a_box_whose_white_reaches_its_line() {
+        // 1701 Item 17: a strip of the ground 1.08 high, thin enough to be a
+        // line piece, between the row line and the box.
+        let fill = |x: f64, y: f64, w: f64, h: f64, colour: &str| {
+            let mut rule = line(x, y, w, h);
+            if let RuleData::Rect(rect) = &mut rule {
+                rect.fill = colour.to_owned();
+            }
+            rule
+        };
+        let mut lines = vec![
+            fill(15.6, 351.89, 345.19, 1.08, "#d9d9d9"),
+            line(14.16, 351.41, 585.6, 0.48),
+        ];
+        let before = vec![fill(195.12, 353.04, 12.72, 11.28, "#ffffff")];
+        let after = vec![fill(195.12, 351.65, 12.72, 12.67, "#ffffff")];
+        ground_ends_at_boxes(&mut lines, &before, &after);
+        let strips: Vec<[i64; 4]> = lines
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(rect) if !is_ink(&rect.fill) => {
+                    let area = [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h];
+                    Some(area.map(|v| (v * 100.0).round() as i64))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            strips,
+            [[1560, 35189, 19512, 35297], [20784, 35189, 36079, 35297]]
+        );
+        assert_eq!(lines.len(), 3, "the row line stays whole");
     }
 
     #[test]

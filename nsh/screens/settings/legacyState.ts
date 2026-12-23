@@ -5,7 +5,7 @@ import { platform, signal } from "nsh";
 import { bir, type LegacyImportReport, type LegacyScanAnswer, type LegacyScanSummary, type LegacyStandardFolder } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { importedSentence, oldProgramWords } from "../../lib/oldProgram";
-import { app, store, toast } from "../../shell";
+import { app, ownScreens, store, toast } from "../../shell";
 
 /** Where the card is: nothing under way, reading a folder, the review, importing, the result, or a folder that cannot be imported. */
 export type LegacyPhase = "idle" | "scanning" | "review" | "importing" | "done" | "problem";
@@ -73,7 +73,7 @@ export async function chooseLegacyFolder(): Promise<void> {
   if (!start()) return;
   const began = session;
   try {
-    const answer = await bir.legacy_scan_folder();
+    const answer = await ownScreens.scanLegacyFolder();
     if (began !== session) {
       // The folder dialog outlived the session it was opened in: the scan is not this session's to review.
       if (answer.kind === "scanned") letGo();

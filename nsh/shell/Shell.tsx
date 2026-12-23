@@ -18,6 +18,7 @@ import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startAccountValidationWatch, startPolling, startServerEndedNoticeWatch, startQueuedWatch, validateCloudAccountOnFocus, warmLibrary } from "./app";
 import { lifecycleEdgeLocks, lifecycleKeepsSystemPrintUi, wakeLocks } from "./lockEvents";
+import { ownScreenRule } from "./ownScreens";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -340,7 +341,9 @@ export function Shell(props: ShellProps) {
     // Android's print host hears each lifecycle change first: at the edge to the background it keeps the system print UI the
     // person is still in (its file picker, its printer list), or ends a preview the person left and removes the app's task.
     const keepsPrintUi = untracked(() => lifecycleKeepsSystemPrintUi(lifecycleWas, lifecycleNow, platform.os, systemPrintUi));
-    const lifecycleLock = untracked(() => lifecycleEdgeLocks(lifecycleWas, lifecycleNow, platform.os, proofPending, nativePrintPreviewReturn));
+    // A camera or picker the app opened itself is not the person leaving: its request answers each change first (Android).
+    const ownScreen = lifecycleNow !== lifecycleWas && untracked(() => ownScreenRule.atLifecycle(lifecycleNow));
+    const lifecycleLock = untracked(() => lifecycleEdgeLocks(lifecycleWas, lifecycleNow, platform.os, proofPending, nativePrintPreviewReturn)) && !ownScreen;
     lifecycleWas = lifecycleNow;
     if (lockOnWake || lifecycleLock)
       untracked(() => {
@@ -349,6 +352,8 @@ export function Shell(props: ShellProps) {
         app.lockOwnerNow();
       });
   });
+  // Any lock ends the request for another app's screen: what that screen answers later changes nothing.
+  cleanup(app.onSessionChange(ownScreenRule.drop));
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
   if (desktopAvailable && platform.desktop) {
@@ -364,7 +369,13 @@ export function Shell(props: ShellProps) {
   // Android's back button: the topmost layer closes first, then history goes back; else the app leaves. While the frame is
   // hidden (the account gate, sign-in, first-run setup) the history behind it is not the person's to walk: the press is
   // left alone, so it leaves the app (the gate's own listener steps back on its email and code pages first).
-  if (mobileAvailable && platform.os === "android") BackHandler.on("press", () => app.chromeVisible() && (app.dismiss() || app.back()));
+  if (mobileAvailable && platform.os === "android") {
+    BackHandler.on("press", () => app.chromeVisible() && (app.dismiss() || app.back()));
+    // While the cover waits for a photo or a file, a press must not move the page under it. The newest listener hears it first.
+    effect(() => {
+      if (ownScreenRule.covers()) BackHandler.on("press", () => true);
+    });
+  }
   // Account validation is security state, not a content poll: it runs in a dev/agent window too. The polls end with the root;
   // headless fixtures leave them off unless a test asks.
   cleanup(startAccountValidationWatch());
@@ -405,7 +416,7 @@ export function Shell(props: ShellProps) {
         </If>
       </If>
       {/* The kit's gallery brings a Toaster of its own: two would show every toast twice. */}
-      <If when={(platform.os === "ios" || platform.os === "android") && (lifecycle() === "background" || (lifecycle() === "inactive" && !systemProofPending()))}>
+      <If when={(platform.os === "ios" || platform.os === "android") && (lifecycle() === "background" || (lifecycle() === "inactive" && !systemProofPending()) || ownScreenRule.covers())}>
         <View testID="app-switcher-cover" class="absolute inset-0 items-center justify-center bg-background">
           <BrandLogo height={180} />
         </View>

@@ -14,8 +14,17 @@ const RATE_A: &str = "derived:sched1_rate_a";
 const TAX_A: &str = "derived:Sched1:txtTax11A";
 const MCIT_RATE: &str = "derived:sched3_rate";
 
-/// Every digit and point of `text`, with the middle of its base on the paper.
-fn figures(text: &TextOp) -> Vec<(char, f64, f64)> {
+/// A printed digit or point: the middle of its base on the paper, its size.
+#[derive(Debug)]
+struct Figure {
+    ch: char,
+    x: f64,
+    y: f64,
+    size: f64,
+}
+
+/// Every digit and point of `text`.
+fn figures(text: &TextOp) -> Vec<Figure> {
     let width = |part: &str| {
         arimo_width_pt(part, text.size)
             + part.chars().count() as f64 * text.spacing.letter
@@ -34,14 +43,19 @@ fn figures(text: &TextOp) -> Vec<(char, f64, f64)> {
             let x =
                 start + width(&text.text[..at]) + arimo_width_pt(&ch.to_string(), text.size) / 2.0;
             let y = text.anchor_y;
-            (ch, a * x + c * y + e, b * x + d * y + f)
+            Figure {
+                ch,
+                x: a * x + c * y + e,
+                y: b * x + d * y + f,
+                size: text.size,
+            }
         })
         .collect()
 }
 
 /// The digits and points a person reads in the boxes of `cell`, left to right.
 /// A caption with a letter in it (1604-F's "7A ZIP Code") is no digit of a box.
-fn read(page: &PageOps, to_paper: [f64; 6], cell: &CellData) -> String {
+fn read(page: &PageOps, to_paper: [f64; 6], cell: &CellData) -> Vec<Figure> {
     let [a, _, _, d, e, f] = to_paper;
     let inside = |x: f64, y: f64| {
         cell.comb_slots.iter().any(|slot| {
@@ -49,7 +63,7 @@ fn read(page: &PageOps, to_paper: [f64; 6], cell: &CellData) -> String {
                 && (d * slot.y + f..=d * (slot.y + slot.h) + f).contains(&y)
         })
     };
-    let mut read: Vec<(char, f64, f64)> = page
+    let mut read: Vec<Figure> = page
         .ops
         .iter()
         .filter_map(|op| match op {
@@ -57,14 +71,22 @@ fn read(page: &PageOps, to_paper: [f64; 6], cell: &CellData) -> String {
             _ => None,
         })
         .flatten()
-        .filter(|(_, x, y)| inside(*x, *y))
+        .filter(|figure| inside(figure.x, figure.y))
         .collect();
-    read.sort_by(|one, other| one.1.total_cmp(&other.1));
-    read.into_iter().map(|(ch, ..)| ch).collect()
+    read.sort_by(|one, other| one.x.total_cmp(&other.x));
+    read
 }
 
 /// What is read in each comb the app fills, by its cell's id and key.
 fn combs(filled: &FilledSheet) -> BTreeMap<(String, String), String> {
+    let text = |read: Vec<Figure>| read.into_iter().map(|figure| figure.ch).collect();
+    combs_read(filled)
+        .into_iter()
+        .map(|(place, read)| (place, text(read)))
+        .collect()
+}
+
+fn combs_read(filled: &FilledSheet) -> BTreeMap<(String, String), Vec<Figure>> {
     let drawn = bir_sheet::layout(filled).expect("layout");
     let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
     pages
@@ -82,14 +104,14 @@ fn combs(filled: &FilledSheet) -> BTreeMap<(String, String), String> {
         .collect()
 }
 
-/// The values to read in a comb where BIR prints digits: a year, a TIN with
-/// its branch, whole rates and one with decimals, and column A's tax.
+/// The values of a comb where BIR prints digits: a year's last two digits, a
+/// TIN with its branch, rates, whole and with decimals, and column A's tax.
 fn values(key: &str) -> &'static [&'static str] {
     match key {
-        RATE_A | MCIT_RATE => &[" 0", " 1", " 2", "12", "1.5", "1.08"],
+        RATE_A | MCIT_RATE => &[" 0", " 1", " 2", " 5", "10", "25", "1.5", "12.5", "1.08"],
         TAX_A => &["           0", "       57000", "123456789012", "875000.49"],
         _ if key.starts_with("derived:tin_digits") => &["12345678800000", "12345678800123"],
-        _ if key.ends_with("Year") => &["2025"],
+        _ if key.ends_with("Year") => &["25"],
         _ => &[],
     }
 }
@@ -97,11 +119,17 @@ fn values(key: &str) -> &'static [&'static str] {
 #[test]
 fn a_value_is_all_that_is_read_where_bir_prints_digits_too() {
     let mut places = Vec::new();
+    let mut points = Vec::new();
     let mut wrong = Vec::new();
     for slug in bir_sheet::embedded_slugs() {
         let blank = combs(&fill_sheet(slug, &BTreeMap::new()).expect("blank"));
         for ((id, key), printed) in blank {
             if printed.is_empty() {
+                continue;
+            }
+            // An amount's own decimal point, in a box between its boxes.
+            if printed == "." {
+                points.push((slug, id));
                 continue;
             }
             assert!(
@@ -113,7 +141,8 @@ fn a_value_is_all_that_is_read_where_bir_prints_digits_too() {
                 let read = combs(&fill_sheet(slug, &fields).expect("filled"))
                     .remove(&(id.clone(), key.clone()))
                     .expect("the same comb");
-                if read != value.trim() {
+                let printed_before = if key.ends_with("Year") { "20" } else { "" };
+                if read != format!("{printed_before}{}", value.trim()) {
                     wrong.push(format!("{slug} {id} {key}: {read} for {value}"));
                 }
             }
@@ -121,6 +150,7 @@ fn a_value_is_all_that_is_read_where_bir_prints_digits_too() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(points, [("1801-2018", "p1c57".to_string())]);
     let count = |digits: &str| {
         places
             .iter()
@@ -150,6 +180,8 @@ fn a_typed_1702q_rate_is_read_as_typed() {
         ("0.00", "0.00", 0.0, ["0", "0", "0", "0"]),
         ("1.00", "25.00", 5.0, ["1", "25", "5", "0"]),
         ("1.5", "27.5", 2.5, ["1.5", "27.5", "2", "5"]),
+        ("5.00", "10.00", 10.0, ["5", "10", "10", "0"]),
+        ("12.5", "1.00", 12.5, ["12.5", "1", "12", "5"]),
         ("1.08", "29.17", 2.25, ["1.08", "29.17", "2", "25"]),
     ] {
         draft.mcit_rate_text = mcit.to_string();
@@ -177,5 +209,39 @@ fn a_typed_1702q_rate_is_read_as_typed() {
             reads
         );
         assert_eq!((of(RATE_A), of(TAX_A)), ("0", "0"));
+    }
+}
+
+/// Every rate of Schedule 2 and Schedule 3 prints alike, whole or with a
+/// decimal: its digits in one size on one line, the last one in the last box.
+#[test]
+fn the_1702q_rates_stand_alike_whole_and_with_decimals() {
+    for key in ["derived:sched2_rate", MCIT_RATE] {
+        let read = |rate: &str| {
+            let fields = BTreeMap::from([(key.to_string(), rate.to_string())]);
+            let filled = fill_sheet("1702q-2018", &fields).expect("filled");
+            let mut combs = combs_read(&filled).into_iter();
+            combs.find(|((_, own), _)| own == key).expect("its comb").1
+        };
+        let whole = read(" 2");
+        let [two] = whole.as_slice() else {
+            panic!("{key}: {whole:?}");
+        };
+        for rate in [" 0", " 1", " 5", "10", "25", "1.5", "12.5", "27.5"] {
+            let digits = read(rate);
+            let text: String = digits.iter().map(|digit| digit.ch).collect();
+            assert_eq!(text, rate.trim(), "{key}");
+            let last = digits.last().expect("digits");
+            assert!(
+                (last.x - two.x).abs() < 0.05 && (last.y - two.y).abs() < 0.05,
+                "{key} {rate}: {last:?} beside {two:?}"
+            );
+            assert!(
+                digits
+                    .iter()
+                    .all(|digit| (digit.size - two.size).abs() < 0.01),
+                "{key} {rate}: {digits:?} beside {two:?}"
+            );
+        }
     }
 }
