@@ -4,14 +4,20 @@
 //! Each form opens blank and every message is answered as a filer would.
 //! Then each choice and each amount the page takes is tried on its own, and
 //! what the check asks next is answered too. A form fails when a message is
-//! left standing with every box of it shut, or with one of them shut while
-//! nothing typed in the others takes it away; and when a box the page leaves
-//! open is refused in words that give the filer nothing to do.
+//! left standing with every box of it shut, with one of them shut while
+//! nothing typed in the others takes it away, or with none of them keeping
+//! what is typed; and when a box the page leaves open is refused in words
+//! that give the filer nothing to do.
 //!
 //! What is typed only has to lead on; whether it is right is for other
-//! tests. Not tried: a table's rows after its first, the third and later
-//! entries of a list of places, district offices, months or years, and pages
-//! more than five choices away from the blank one.
+//! tests. The host is asked, for one taxpayer and one period a form; what
+//! the screen makes of its answers is for the page's own tests. A profile
+//! box behind Edit counts as open. Not tried: a choice or an amount a second
+//! time, so no two of them in another order; a text, a number or a date that
+//! nothing asks for, but all at once on the first page and beside a chosen
+//! row; a table's rows after its first; the third and later entries of a
+//! list of places, district offices, months or years; and pages more than
+//! five choices away from the blank one.
 use super::*;
 use std::collections::VecDeque;
 
@@ -680,17 +686,31 @@ impl Sweep {
         b.samples(page).get(n).map(|value| b.put(value))
     }
 
+    /// The page after `edits`, all to boxes it leaves open, and the boxes that
+    /// refused theirs; notes those refused with nothing to do.
+    fn enter(&mut self, page: &Page, edits: &[(String, String)]) -> (Page, Map<String, Value>) {
+        let (next, refused) = page.after(self.code, edits);
+        self.dead_ends.extend(without_a_way(&refused));
+        (next, refused)
+    }
+
     /// Answers what the check asks until it asks nothing more that can be
-    /// typed, and notes the messages left with a shut box. With `only_new`, a
-    /// page that asks nothing it has not asked before stays as it is.
+    /// typed, and notes the messages left with a shut box or with nothing
+    /// kept. With `only_new`, only as long as the page asks something it had
+    /// not asked before.
     fn answer(&mut self, mut page: Page, only_new: bool) -> Page {
         let mut tries: BTreeMap<String, usize> = BTreeMap::new();
+        let mut first_said = BTreeSet::new();
         loop {
             let asked = self.asked(&mut page);
             let mut new = !only_new;
             for (message, keys) in &asked {
                 let open: Vec<&String> = keys.iter().filter(|k| !self.is_shut(&page, k)).collect();
-                new |= self.seen.insert(format!("{message} {open:?}")) || open.is_empty();
+                let said = format!("{message} {open:?}");
+                if self.seen.insert(said.clone()) {
+                    first_said.insert(said.clone());
+                }
+                new |= first_said.contains(&said) || open.is_empty();
             }
             if !new {
                 return page;
@@ -701,6 +721,9 @@ impl Sweep {
                 let (shut, open): (Vec<&String>, Vec<&String>) =
                     keys.iter().partition(|key| self.is_shut(&page, key));
                 let open: Vec<&Drawn> = open.into_iter().map(|key| &self.boxes[key]).collect();
+                let held =
+                    |b: &Drawn| page.holds(&b.key) || b.group.iter().any(|key| page.holds(key));
+                let kept = open.iter().any(|b| held(b));
                 // One row at a time, a date or a group once, blank boxes first.
                 let row = open.iter().filter_map(|b| b.row).min();
                 let mut once = BTreeSet::new();
@@ -713,13 +736,14 @@ impl Sweep {
                         self.typed(&page, b, n).is_some()
                     })
                     .collect();
-                let held =
-                    |b: &Drawn| page.holds(&b.key) || b.group.iter().any(|key| page.holds(key));
                 if next.iter().any(|b| !held(b)) {
                     next.retain(|b| !held(b));
                 }
-                if next.is_empty() && (keys.is_empty() || !shut.is_empty()) {
-                    left.insert(format!("{message} | shut {shut:?} | after {:?}", page.path));
+                if next.is_empty() && (!shut.is_empty() || !kept) {
+                    left.insert(format!(
+                        "{message} | boxes {keys:?} | shut {shut:?} | after {:?}",
+                        page.path
+                    ));
                 }
                 for b in next {
                     if !edits.iter().any(|(key, _)| *key == b.key) {
@@ -733,7 +757,7 @@ impl Sweep {
                 self.dead_ends.extend(left);
                 return page;
             }
-            page = page.after(self.code, &edits).0;
+            page = self.enter(&page, &edits).0;
         }
     }
 
@@ -822,8 +846,8 @@ fn sweep(code: &'static str) {
     };
     let first = sweep.answer(blank, false);
     // Everything it leaves open, typed at once.
-    let refused = first.after(code, &sweep.rest(&first, |_| true)).1;
-    sweep.dead_ends.extend(without_a_way(&refused));
+    let rest = sweep.rest(&first, |_| true);
+    sweep.enter(&first, &rest);
     let mut tried: BTreeSet<String> = BTreeSet::new();
     let mut pages = VecDeque::from([(first, BTreeSet::new())]);
     // Each page with what the page before it refused.
@@ -837,7 +861,7 @@ fn sweep(code: &'static str) {
             .collect();
         let mut refused = BTreeSet::new();
         if !again.is_empty() {
-            let still = page.after(code, &again).1;
+            let still = sweep.enter(&page, &again).1;
             offers.retain(|(name, key, _)| {
                 let not_yet = refused_before.contains(name) && still.contains_key(key);
                 if not_yet {
@@ -848,19 +872,18 @@ fn sweep(code: &'static str) {
         }
         let mut led_to = Vec::new();
         for (name, key, edits) in offers {
-            let b = &sweep.boxes[&key];
-            let (mut next, not_taken) = page.after(code, &edits);
+            let (mut next, not_taken) = sweep.enter(&page, &edits);
             if not_taken.contains_key(&key) {
                 refused.insert(name);
-                sweep.dead_ends.extend(without_a_way(&not_taken));
                 continue;
             }
             next.path.push(name.clone());
             tried.insert(name);
+            let b = &sweep.boxes[&key];
             if b.is_choice() {
                 let rest = sweep.rest(&next, |cell| b.row.is_some() && cell.row == b.row);
                 if !rest.is_empty() {
-                    next = next.after(code, &rest).0;
+                    next = sweep.enter(&next, &rest).0;
                 }
             }
             led_to.push(sweep.answer(next, true));
