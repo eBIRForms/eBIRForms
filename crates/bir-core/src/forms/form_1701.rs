@@ -593,15 +593,34 @@ impl Form1701Draft {
         ] {
             fields.insert(format!("derived:{key}"), value);
         }
-        // Item 6 (and the spouse's Part IV Item 3) and Item 7 print what the
-        // page shows: the official map ticks Compensation Earner beside a
-        // business type for mixed income, which the upload map cannot.
+        // Items 6 and 7 print what the page shows: the official map ticks
+        // Compensation Earner beside a business type for mixed income, which
+        // the upload map cannot. Items 17 and 18, the spouse's Part IV
+        // (page 2, Items 1 to 12) and the words of Schedule 3 Items 19 and 20
+        // and Schedule 4 Item 17d are on the paper only while the answers
+        // before them ask for them; the draft keeps them for a filer who
+        // changes back.
+        let as_filed = |tail: &str| {
+            let part_iv = tail
+                .strip_prefix("txtPg2I")
+                .or_else(|| tail.strip_prefix("rdoPg2I"))
+                .is_some_and(|item| item.starts_with(|first: char| first.is_ascii_digit()));
+            part_iv
+                || [
+                    "rdoPg1I6TaxpayerType",
+                    "rdoPg1I7ATC_",
+                    "rdoPg1I17SpouseIncome",
+                    "rdoPg1I18FilingStatus",
+                    "txtPg2IShed3_19Desc",
+                    "txtPg2IShed3_20Desc",
+                    "txtPg3IShed4_17dDesc",
+                ]
+                .iter()
+                .any(|item| tail.starts_with(item))
+        };
         for (key, value) in super::queueable::QueueableForm::field_map(self) {
             let tail = key.rsplit(':').next().unwrap_or(&key);
-            if tail.starts_with("rdoPg1I6TaxpayerType")
-                || tail.starts_with("rdoPg2I3SpouseType")
-                || tail.starts_with("rdoPg1I7ATC_")
-            {
+            if as_filed(tail) {
                 let key = if key.contains(':') {
                     key.clone()
                 } else {
