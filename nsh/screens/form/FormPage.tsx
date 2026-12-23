@@ -204,6 +204,7 @@ export function FormPage(props: FormPageProps) {
     onRetarget: (t, moved) => props.onOpenReturn?.(t, moved),
     onOpen: (t) => app.openReturn({ tin: t.tin, code: t.formCode, year: t.year, period: t.period, returnKey: t.key }),
     onOpenProfile: (section, year) => props.onOpenProfile ? props.onOpenProfile(section, year) : app.go("profile", { edit: section, year, fromForm: true }),
+    clientSignIn: () => store.scopeRoot() !== null,
     // A queue or a cancel-queue needs no hook of its own: the session tells afterWrite its host function's name and store.bump(name) starts the
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
   };
