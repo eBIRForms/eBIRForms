@@ -611,6 +611,7 @@ export type {
   MailBranch,
   MailBox,
   MailState,
+  MailPeriod,
   MailLetter,
   MailLetterText,
   MailWaiting,
