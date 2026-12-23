@@ -531,14 +531,14 @@ jobs:
       - name: Real windows (shots/base)
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
-        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' nsh test shots/base.test.tsx --target linux
+        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' nsh test shots/rows2000.test.tsx --target linux
 
       - name: Keep the real-window screenshots
         if: always() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: nsh-linux-shots
-          path: buwiz-forms/nsh/base-*.png
+          path: buwiz-forms/nsh/rows2000-*.png
           if-no-files-found: ignore
 
       # The first sign-in through the test driver, end to end: the smoke suite's first recipe
