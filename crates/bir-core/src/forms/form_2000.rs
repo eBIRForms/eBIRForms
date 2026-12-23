@@ -1862,7 +1862,8 @@ mod tests {
             draft.set_tax_due(0, Some(1_234.5)).unwrap();
             assert_eq!(draft.schedule1[0].tax_due, 1_234.5, "{code}");
             assert_eq!(draft.tax_due, 1_234.5, "{code}: Item 14");
-            assert_eq!(draft.total_amount_payable, 1_234.5 - 500.0, "{code}");
+            // Item 16 shows the balance as a negative amount in this mode.
+            assert_eq!(draft.total_amount_payable, 500.0 - 1_234.5, "{code}");
             let filed = draft.to_bir_field_map();
             assert_eq!(filed["frm2000:sched1:txtTaxDue0"], "1,234.50", "{code}");
             assert_eq!(filed["frm2000:txtTax14"], "1,234.50", "{code}");
@@ -1973,6 +1974,8 @@ mod tests {
         assert_eq!(draft.tax_due, 5.5, "the row below keeps its own");
 
         let mut computed = sample();
+        computed.recompute();
+        let untouched = computed.clone();
         assert_eq!(
             computed.set_tax_due(0, Some(5.0)),
             Err("The form computes the tax due of DS101 from the row's tax base.".to_string())
@@ -1985,7 +1988,7 @@ mod tests {
             computed.set_tax_due(0, blank).unwrap();
             computed.set_tax_due(4, blank).unwrap();
         }
-        assert_eq!(computed, sample());
+        assert_eq!(computed, untouched);
 
         let manual = FORM_2000_ATC_OPTIONS
             .iter()
