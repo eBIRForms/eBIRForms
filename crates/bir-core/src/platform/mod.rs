@@ -631,8 +631,9 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
 /// Sweep every print-preview hand-off location once at launch. The current
 /// private folder is emptied; the retired `$TMPDIR/bir-*-preview.html` and
 /// Android `data_dir()/tmp/bir-*-preview.html` files are removed by exact
-/// filename pattern. Nothing is traversed through a link and a failure is
-/// recorded for the launch log, never fatal.
+/// filename pattern. The app's other old files in the OS temp folder go in the
+/// same sweep ([`sweep_old_app_files_in`]). Nothing is traversed through a
+/// link and a failure is recorded for the launch log, never fatal.
 pub fn prepare_print_previews() {
     static SWEPT: std::sync::Once = std::sync::Once::new();
     SWEPT.call_once(|| {
@@ -662,10 +663,14 @@ fn sweep_print_previews_in(temp_folder: impl AsRef<std::path::Path>) {
     } else if let Err(error) = sweep_marked_print_jobs_in(print_previews_dir().join("print")) {
         errors.push(format!("crashed print jobs not swept at launch: {error}"));
     }
+    let temp_folder = temp_folder.as_ref();
     if let Err(error) = sweep_retired_preview_files_in(temp_folder, data_dir()) {
         errors.push(format!(
             "retired print previews not swept at launch: {error}"
         ));
+    }
+    if let Err(error) = sweep_old_app_files_in(temp_folder) {
+        errors.push(format!("old files not swept at launch: {error}"));
     }
     if !errors.is_empty() {
         LAUNCH_STORAGE.record(true, errors.join("; "));
@@ -787,6 +792,43 @@ fn is_retired_preview_file_name(name: &str) -> bool {
     name.strip_prefix("bir-")
         .and_then(|rest| rest.strip_suffix("-preview.html"))
         .is_some_and(|middle| !middle.is_empty())
+}
+
+/// Remove the app's own old files from the OS temp folder, by their exact
+/// name ([`is_old_app_file_name`]) and only ordinary files: a folder, a link
+/// and every other name stay.
+fn sweep_old_app_files_in(temp_folder: &std::path::Path) -> std::io::Result<()> {
+    let Ok(entries) = std::fs::read_dir(temp_folder) else {
+        return Ok(());
+    };
+    let mut failures: Vec<String> = Vec::new();
+    for entry in entries.flatten() {
+        if !entry.file_name().to_str().is_some_and(is_old_app_file_name) {
+            continue;
+        }
+        let path = entry.path();
+        let ordinary_file = std::fs::symlink_metadata(&path)
+            .is_ok_and(|meta| meta.is_file() && !is_reparse_point(&meta));
+        if ordinary_file && let Err(error) = std::fs::remove_file(&path) {
+            failures.push(format!(
+                "{} cannot be removed: {error}",
+                sweep_object_name(&path)
+            ));
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(failures.join("; ")))
+    }
+}
+
+/// `totp_qr_<uuid>.png`, the uuid written as `Uuid` writes it: lower case,
+/// with its hyphens.
+fn is_old_app_file_name(name: &str) -> bool {
+    name.strip_prefix("totp_qr_")
+        .and_then(|rest| rest.strip_suffix(".png"))
+        .is_some_and(|id| uuid::Uuid::try_parse(id).is_ok_and(|uuid| uuid.to_string() == id))
 }
 
 fn remove_preview_object(path: &std::path::Path, meta: &std::fs::Metadata) -> std::io::Result<()> {
@@ -1185,6 +1227,65 @@ mod tests {
         assert!(!android_retired.exists());
         assert!(keep.exists());
         assert!(keep_prefix.exists());
+    }
+
+    /// The start's sweep clears the app's own old files out of the temp folder
+    /// by their exact name, and only ordinary files.
+    #[test]
+    fn the_launch_sweep_clears_the_apps_old_files_and_no_other() {
+        let scratch = tempfile::tempdir().unwrap();
+        let temp = scratch.path().join("tmp");
+        std::fs::create_dir_all(&temp).unwrap();
+        let id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        let old = [
+            format!("totp_qr_{id}.png"),
+            format!("totp_qr_{}.png", uuid::Uuid::new_v4()),
+        ];
+        let others = [
+            "totp_qr_.png".to_string(),
+            "totp_qr_notes.png".to_string(),
+            format!("totp_qr_{id}.png.txt"),
+            format!("totp_qr_{id}.jpg"),
+            format!("totp_qr_{id}-2.png"),
+            // An id of its own: file names on macOS and Windows ignore case.
+            "totp_qr_3F2504E0-4F89-41D3-9A0C-0305E82C3301.png".to_string(),
+            format!("totp_qr_{}.png", id.replace('-', "")),
+            format!("my_totp_qr_{id}.png"),
+            format!("{id}.png"),
+        ];
+        for name in old.iter().chain(&others) {
+            std::fs::write(temp.join(name), "x").unwrap();
+        }
+        let folder = temp.join("totp_qr_7c9e6679-7425-40de-944b-e07fc1f90ae7.png");
+        std::fs::create_dir(&folder).unwrap();
+        #[cfg(unix)]
+        let (link, target) = {
+            let target = scratch.path().join("kept.png");
+            let link = temp.join("totp_qr_16fd2706-8baf-433b-82eb-8c7fada847da.png");
+            std::fs::write(&target, "x").unwrap();
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            (link, target)
+        };
+
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            sweep_print_previews_in(&temp);
+            crate::db::set_database_path_override(None);
+        });
+
+        for name in &old {
+            assert!(!temp.join(name).exists(), "{name} is removed");
+        }
+        for name in &others {
+            assert!(temp.join(name).exists(), "{name} stays");
+        }
+        assert!(folder.is_dir(), "a folder stays");
+        #[cfg(unix)]
+        {
+            assert!(std::fs::symlink_metadata(&link).is_ok(), "a link stays");
+            assert!(target.exists(), "and so does its file");
+        }
     }
 
     /// An undeletable retired file is one failure, not the end of the sweep:
