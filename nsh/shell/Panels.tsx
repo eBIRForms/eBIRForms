@@ -39,7 +39,7 @@ function NotificationRow(props: { item: Notification }) {
   );
 }
 
-/** The notifications list: submissions sent and BIR confirmations received, newest first. */
+/** The notifications list: submissions sent, BIR confirmations received and new letters, newest first. */
 export function NotificationsBody() {
   return (
     <View testID="notifications-list" class="gap-0.5">

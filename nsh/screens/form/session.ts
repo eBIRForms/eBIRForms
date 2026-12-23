@@ -67,6 +67,10 @@ type Filled = ScreenFormFilled & { cleared?: string[] };
 /** What a device with no second window says for Print preview (screens/print/host.tsx and src/print.rs say the same). */
 const NO_PREVIEW = "Print preview is not available on this device.";
 
+/** How long a print waits for the BIR's email that its receipt page is made from, and after how long it says that it does. */
+const PRINT_MAIL_WAIT = 10_000;
+const PRINT_MAIL_NOTE = 1_000;
+
 /** What Check says of the items that need attention. */
 const attentionText = (n: number) => `${n} item${n > 1 ? "s need" : " needs"} attention.`;
 
@@ -147,6 +151,8 @@ export interface SessionHooks {
   /** The return was queued or taken out of the queue. */
   onQueueChanged?(target: FormTarget): void;
   onOpenProfile?(section: string, year: number): void;
+  /** A client's sign-in: it reads no BIR emails, they are the owner's. */
+  clientSignIn?(): boolean;
 }
 
 export type SaveState =
@@ -293,6 +299,8 @@ export interface HeaderInfo {
   filedOriginal: boolean;
   /** On the filed original: its strip, or "". */
   filedOriginalView: { status: string; filed_on: string | null } | null;
+  /** On the filed original: the Buwiz account has the BIR's confirmation of it. */
+  originalConfirmed: boolean;
   /**
    * "Sent to BIR … Nothing here can be changed." ("Dry run …, not sent to BIR" for a dry-run send), or "". Where the host says what the
    * send is (`send`), its words instead: a Queued return's ("Queued to send.", a held or waiting send with its next time), a sent one's.
@@ -5250,6 +5258,48 @@ export class FormSession {
     }
     if (s.amends && !s.saved) this.flush();
     else if (s.editable && !this.ensureSaved()) return;
+    const mail = this.mailForPrint();
+    if (mail) void this.printWithMail(mail);
+    else this.openPrint();
+  }
+
+  /** The BIR's email that this print's receipt page is made from, while it is not on this device. */
+  private mailForPrint(): string | null {
+    const s = this.st;
+    const c = s.accountConfirmation;
+    if (!c || c.raw_fetched || c.match_state !== "matched" || c.receipt_id === null || !s.confirmedAt || this.hooks.clientSignIn?.()) return null;
+    // An amendment keeps its original's row, so the confirmation may still be the original's: the return's own receipt says whose it is.
+    const draft = s.draft as { receipt_id?: number | null; lifecycle?: { receipt_id?: number | null } } | null;
+    return (draft?.receipt_id ?? draft?.lifecycle?.receipt_id) === c.receipt_id ? c.id : null;
+  }
+
+  /** The email a print waits for: another press meanwhile is the same print. */
+  private printWaitsFor: string | null = null;
+
+  /** Print once the email is here, or without its receipt page when it cannot be read in time. */
+  private async printWithMail(id: string): Promise<void> {
+    if (this.printWaitsFor === id) return;
+    this.printWaitsFor = id;
+    const token = this.token;
+    let late = () => {};
+    const limit = new Promise<boolean>((over) => (late = () => over(false)));
+    const timers = [
+      this.later(PRINT_MAIL_NOTE, () => this.toast("Reading the BIR's email for this print.", "printer")),
+      this.later(PRINT_MAIL_WAIT, () => late()),
+    ];
+    const here = await Promise.race([this.fetchMail(id).then(() => true, () => false), limit]);
+    for (const timer of timers) {
+      clearTimeout(timer);
+      this.timers.delete(timer);
+    }
+    if (this.printWaitsFor === id) this.printWaitsFor = null;
+    if (token !== this.token) return;
+    this.openPrint();
+    if (!here) this.toast("This print has no receipt page: the BIR's email could not be downloaded. Print again later.", "triangle-alert");
+  }
+
+  private openPrint() {
+    const s = this.st;
     try {
       const printed = bir.screen_form_print(s.target.formCode, s.draft!);
       s.printed.add(printed.preview_key);
@@ -5268,6 +5318,27 @@ export class FormSession {
     if (this.isDirty() && ((s.amends && !s.saved) || !this.ensureSaved())) return void this.toast("Save your edits first: viewing the filed original leaves this return.", "triangle-alert");
     s.back = { ...s.target };
     void this.open({ ...s.target, mode: "filed_original", snapshotId: s.filedOriginal.id });
+  }
+
+  /** The BIR's email about the filed original on screen: read from the account the first time, then opened from this device. */
+  async openOriginalConfirmation(): Promise<void> {
+    const id = this.st.filedOriginalView ? this.st.accountConfirmation?.id : undefined;
+    if (!id) return;
+    const token = this.token;
+    try {
+      await this.fetchMail(id);
+      if (token === this.token) bir.open_account_confirmation(id);
+    } catch (e) {
+      this.toast(errorText(e), "triangle-alert");
+    }
+  }
+
+  /** Read the BIR's email of a confirmation from the account; one that is on this device already is not read again. */
+  private async fetchMail(id: string): Promise<void> {
+    await bir.fetch_account_confirmation(id);
+    this.wrote("fetch_account_confirmation");
+    const c = this.st.accountConfirmation;
+    if (c?.id === id) this.st.accountConfirmation = { ...c, raw_fetched: true };
   }
 
   backToAmendment() {
@@ -5799,6 +5870,7 @@ export class FormSession {
       amendUnsaved: Boolean(s.amends && !s.saved && s.editable),
       filedOriginal: Boolean(s.filedOriginal && !s.filedOriginalView),
       filedOriginalView: s.filedOriginalView,
+      originalConfirmed: Boolean(s.filedOriginalView) && s.accountConfirmation?.match_state === "matched",
       submittedLine: !s.editable && !s.filedOriginalView ? sendLine || sentLine : "",
       receiptQuestion: s.receiptQuestion && !s.editable && !s.filedOriginalView ? receiptQuestionWords(s.receiptQuestion, new Date()) : null,
       queueDropNote: s.queueDropNote ?? "",

@@ -32,6 +32,8 @@ mod inbox_oauth;
 mod jobs;
 mod legacy_amendment;
 mod legacy_filed_returns;
+mod mail;
+pub use mail::{AccountMail, MailContents, ReturnWithoutLetter};
 mod migrations;
 mod notices;
 mod previous_return;

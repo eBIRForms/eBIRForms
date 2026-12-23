@@ -26,6 +26,7 @@ pub mod device;
 pub mod ios_storage;
 #[cfg(any(target_os = "ios", test))]
 pub(crate) mod logging;
+pub mod mail;
 pub mod pipe;
 pub mod receipt;
 pub mod seal;
@@ -45,6 +46,7 @@ pub use client::{
     Registered, SendError, Sent, Settled, SubmitConfig, Submitter, TokenSource,
 };
 pub use confirmations::{BirConfirmation, BirConfirmationPage, RAW_CONFIRMATION_LIMIT};
+pub use mail::{MAIL_READ_LIMIT, MailAccess, MailBox, MailBoxes, MailBranch};
 pub use sharing::{
     AccountAccessRequest, AccountInvite, AccountInvites, ShareAnswer, ShareError, ShareRequest,
 };

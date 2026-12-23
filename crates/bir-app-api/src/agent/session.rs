@@ -2813,10 +2813,12 @@ fn view_from_page(page: &str) -> Result<&'static str, String> {
         "library" => Ok("library"),
         "calendar" => Ok("calendar"),
         "filings" => Ok("filings"),
+        // Home stands in for it while the account's server has Mail switched off.
+        "mail" => Ok("mail"),
         "profile" | "profile-manager" => Ok("profile"),
         "settings" => Ok("settings"),
         other => Err(format!(
-            "unknown page `{other}` (expected home, library, calendar, filings, profile, or settings)"
+            "unknown page `{other}` (expected home, library, calendar, filings, mail, profile, or settings)"
         )),
     }
 }
