@@ -201,7 +201,7 @@ test("money: no 'Infinity.undefined', no '-0.00', every digit of a long amount s
 test("money: what a box shows for a stored value (negatives shown, non-amounts verbatim)", () => {
   expect(shownMoney("-250")).toBe("-250.00");
   expect(shownMoney("1250000.5")).toBe("1,250,000.50");
-  expect(shownMoney("1234.5", true)).toBe("1234.5");
+  expect(shownMoney("1234.5", true)).toBe("1,234.50");
   expect(shownMoney("-0")).toBe("0.00");
   expect(shownMoney("")).toBe("");
   // Wave 1 showed "1e21" as "121".
@@ -695,9 +695,9 @@ test("whole percent: a typed point does nothing, a pasted fraction is refused, 4
   expect(reconcile("", "12", WHOLE_PERCENT_MASK).text).toBe("12");
 });
 
-test("shownMoney: a whole box shows no .00, and centavos saved in it show exactly as saved", () => {
+test("shownMoney: a whole box shows no .00, and centavos saved in it show, grouped", () => {
   expect(shownMoney("1234567", true)).toBe("1,234,567");
   expect(shownMoney("1234567.00", true)).toBe("1,234,567");
-  expect(shownMoney("1234567.89", true)).toBe("1234567.89");
+  expect(shownMoney("1234567.89", true)).toBe("1,234,567.89");
   expect(shownMoney("1234567", false)).toBe("1,234,567.00");
 });

@@ -336,6 +336,33 @@ pub(super) fn mark_whole_pesos(form: &mut Value, code: &str) {
     }
 }
 
+/// The forms that file whole pesos. Every other form files two decimals in
+/// every peso box, a whole-peso one's as `.00`.
+const FILES_WHOLE_PESOS: [&str; 3] = ["1701MS", "1702MX", "1702RT"];
+
+/// How the page writes the form's peso amounts (`wp`: without centavos): one
+/// shape on the whole form, the one it files. What a box takes (`w`, `e`)
+/// stays its own.
+pub(super) fn mark_shown_pesos(form: &mut Value, code: &str) {
+    if !FILES_WHOLE_PESOS.contains(&code) {
+        return;
+    }
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for item in items {
+        for list in ["f", "cols"] {
+            for shown in item[list].as_array_mut().into_iter().flatten() {
+                if shown["t"] == "money" {
+                    shown["wp"] = Value::Bool(true);
+                }
+            }
+        }
+    }
+}
+
 /// What a 1702EX pop-up's last fixed line waits for while it is blank.
 pub(super) const EX_FOLDED_WAITS: &str =
     "Shows the first (more...) row below, or OTHERS once they hold two or more.";
@@ -973,6 +1000,21 @@ pub(super) fn popup_row_keys(
         .collect()
 }
 
+/// A 1702MX alert about one row of Schedule 6's "(Add more...)" list, which
+/// says "Description and Legal Basis and Amount" without the row, with the
+/// row's number on the page and the paper before it: "Schedule 6 Item 4.2:".
+fn special_deductions_added_row(field: &str, message: &str) -> Option<String> {
+    let index = field
+        .strip_prefix("schedule_6.more_rows[")?
+        .strip_suffix(']')?;
+    let rows = bir_sheet::added_rows::added_rows("1702MX").next()?;
+    let number = rows.number(index.parse::<usize>().ok()? + 1);
+    let said = message
+        .strip_prefix("Schedule 6 Item 4 (Add more...) ")
+        .unwrap_or(message);
+    Some(format!("Schedule 6 Item {number}: {said}"))
+}
+
 /// A 1707A alert about a row of the "(add more...)" pop-up, which counts the
 /// rows from 1 ("on row 2 Schedule 1 Additional Items"), with the row's
 /// number on the page and the paper: "on row 4.2 Schedule 1". The schedule's
@@ -994,9 +1036,12 @@ fn capital_gains_added_row(field: &str, message: &str) -> Option<String> {
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
     let code = kind.form_code();
     for (field, message) in errors.iter_mut() {
-        if code == "1707A"
-            && let Some(named) = capital_gains_added_row(field, message)
-        {
+        let named = match code {
+            "1702MX" => special_deductions_added_row(field, message),
+            "1707A" => capital_gains_added_row(field, message),
+            _ => None,
+        };
+        if let Some(named) = named {
             *message = named;
             continue;
         }
