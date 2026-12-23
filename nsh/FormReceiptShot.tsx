@@ -16,7 +16,7 @@ let question: ReceiptQuestion | null = {
   received: "18 September 2026, 03:13 PM",
   returns: [
     { draft_id: 2, party: "Buyer: Ben Cruz", amount: 90000, submitted_at: AT("05") },
-    { draft_id: 1, party: "Buyer: Ana Reyes", amount: 60000, submitted_at: AT("01") },
+    { draft_id: 1, party: "Buyer: Maria Cristina Concepcion Villanueva-Santos and Juan Miguel Villanueva", amount: 60000, submitted_at: AT("01") },
   ],
 };
 host.screen_form_open = (async (...args: Parameters<typeof openReturn>) => {
