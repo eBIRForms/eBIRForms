@@ -429,7 +429,12 @@ impl Form1702MXDraft {
         } else {
             item7b
         };
-        let item15b = percent_of(base_b, &self.schedule_2.item_14_special_rate);
+        // The official page leaves 15B open (txtPg2Sc2It15B): what the filer
+        // typed stands until the form's own figure changes.
+        let figure = percent_of(base_b, &self.schedule_2.item_14_special_rate);
+        let typed = &mut self.schedule_2.item_15_special_typed;
+        typed.take_if(|typed| typed.over.0 != figure);
+        let item15b = typed.map_or(figure, |typed| typed.amount.0);
         let item15c = percent_of(item13c, &self.schedule_2.item_14_regular_rate);
         set(&mut s2[14].exempt, 0);
         set(&mut s2[14].special, item15b);
@@ -444,9 +449,14 @@ impl Form1702MXDraft {
         set(&mut s2[16].special, item17b);
         set(&mut s2[16].regular, item15c);
         set(&mut s2[16].total, item17b + item15c);
+        // enableMCITFields: Item 18C is typed while IC 055 applies, and a
+        // zero it held while it was shut is not an answer.
         if !mcit {
             set(&mut s2[17].regular, 0);
+        } else if !self.schedule_2.item_18_open && v(&s2[17].regular) == 0 {
+            s2[17].regular = WholePesoInput::blank();
         }
+        self.schedule_2.item_18_open = mcit;
         set(&mut s2[17].exempt, 0);
         set(&mut s2[17].special, 0);
         let item18c = v(&s2[17].regular);
@@ -819,6 +829,15 @@ impl Form1702MXDraft {
             );
         }
 
+        // The minimum tax is the filer's to type (computePg2Sc2It18C works
+        // nothing out), so a blank Item 18C is asked for.
+        if self.atc.mcit_selected && s2[17].regular.amount.is_none() && v(&s2[6].regular) > 0 {
+            err(
+                "schedule_2.items[17].regular",
+                "Type the minimum corporate income tax (MCIT) at Schedule 2 Item 18C. Type 0 if none is due.".to_string(),
+            );
+        }
+
         // Schedule 2 Item 13 against Schedule 10 Item 10.
         let item10 = &self.schedule_10.items[9];
         if (0..4).any(|c| v(column_ref(&s2[12], c)) != v(column_ref(item10, c))) {
@@ -837,29 +856,49 @@ impl Form1702MXDraft {
         };
         let abc =
             |row: &Form1702MXRegimeAmounts| vec![v(&row.exempt), v(&row.special), v(&row.regular)];
-        let mut described_rows: Vec<(Vec<i64>, Vec<&str>, String)> = Vec::new();
+        // Each row's amounts and texts, its name, and the draft fields that
+        // hold the texts and the amounts.
+        let mut described_rows: Vec<(Vec<i64>, Vec<&str>, String, [String; 2])> = Vec::new();
         for (offset, letter) in ['d', 'e', 'f', 'g', 'h', 'i'].into_iter().enumerate() {
             described_rows.push((
                 abc(&self.schedule_5.amounts[19 + offset]),
                 vec![self.schedule_5.other_descriptions_17d_to_17i[offset].as_str()],
                 format!("Page 3 Schedule 5 Item 17{letter}"),
+                [
+                    format!("schedule_5.other_descriptions_17d_to_17i[{offset}]"),
+                    format!("schedule_5.amounts[{}]", 19 + offset),
+                ],
             ));
         }
         described_rows.push((
             abc(&self.schedule_3.items_20_to_33[10]),
             vec![self.schedule_3.item_30_description.as_str()],
             "Page 2 Schedule 3 Item 30".to_string(),
+            [
+                "schedule_3.item_30_description",
+                "schedule_3.items_20_to_33[10]",
+            ]
+            .map(String::from),
         ));
         described_rows.push((
             abc(&self.schedule_3.items_20_to_33[11]),
             vec![self.schedule_3.item_31_description.as_str()],
             "Page 2 Schedule 3 Item 31".to_string(),
+            [
+                "schedule_3.item_31_description",
+                "schedule_3.items_20_to_33[11]",
+            ]
+            .map(String::from),
         ));
         for (index, row) in self.schedule_6.rows.iter().enumerate() {
             described_rows.push((
                 abc(&row.amounts),
                 vec![row.description.as_str(), row.legal_basis.as_str()],
                 format!("Page 3 Schedule 6 Item {}", index + 1),
+                [
+                    format!("schedule_6.rows[{index}]"),
+                    format!("schedule_6.rows[{index}].amounts"),
+                ],
             ));
         }
         for (index, row) in self.schedule_7_1.rows.iter().enumerate() {
@@ -872,6 +911,10 @@ impl Form1702MXDraft {
                 ],
                 vec![row.year_incurred.as_str()],
                 format!("Page 4 Schedule 7 Item {}", index + 4),
+                [
+                    format!("schedule_7_1.rows[{index}].year_incurred"),
+                    format!("schedule_7_1.rows[{index}]"),
+                ],
             ));
         }
         for (index, row) in self.schedule_8_1.rows.iter().enumerate() {
@@ -884,6 +927,10 @@ impl Form1702MXDraft {
                 ],
                 vec![row.year_incurred.as_str()],
                 format!("Page 4 Schedule 8.1 Item {}", index + 4),
+                [
+                    format!("schedule_8_1.rows[{index}].year_incurred"),
+                    format!("schedule_8_1.rows[{index}]"),
+                ],
             ));
         }
         for (index, row) in self.schedule_9.rows.iter().enumerate() {
@@ -897,6 +944,10 @@ impl Form1702MXDraft {
                 ],
                 vec![row.year.as_str()],
                 format!("Page 4 Schedule 9 Item {}", index + 1),
+                [
+                    format!("schedule_9.rows[{index}].year"),
+                    format!("schedule_9.rows[{index}]"),
+                ],
             ));
         }
         for index in [1usize, 2, 4, 5, 6, 7] {
@@ -904,14 +955,19 @@ impl Form1702MXDraft {
                 abc(&self.schedule_10.items[index]),
                 vec![self.schedule_10.descriptions[index].as_str()],
                 format!("Page 4 Schedule 10 Item {}", index + 1),
+                [
+                    format!("schedule_10.descriptions[{index}]"),
+                    format!("schedule_10.items[{index}]"),
+                ],
             ));
         }
-        for (amounts, descriptions, label) in &described_rows {
+        for (amounts, descriptions, label, [texts, sums]) in &described_rows {
             // The page's own NOLCO row holds " " when there is no loss.
             let descriptions: Vec<&str> = descriptions.iter().map(|d| d.trim()).collect();
             if !described(amounts, &descriptions) {
+                let unnamed = descriptions.iter().any(|d| d.is_empty());
                 err(
-                    "descriptions",
+                    if unnamed { texts } else { sums },
                     format!("Please provide complete data on {label}.\n{DESCRIPTION_ALERT}"),
                 );
             }
@@ -2128,6 +2184,250 @@ mod tests {
         );
         assert!(d.atc.mcit_selected && !d.atc.other_selected);
         assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+    }
+
+    /// Schedule 2 Item 15B: the official page takes the rate on Item 1 while
+    /// Item 3 is not below Item 7 (computePg2Sc2It15) and leaves the box open,
+    /// so a filer taxed at 5% of gross income types 5% of Item 7.
+    #[test]
+    fn the_special_rates_tax_is_typed_over_the_forms_figure() {
+        let mut d = sample();
+        assert_eq!(v(&d.schedule_2.items[14].special), 100_000);
+        d.set_item_15_special(Some(WholePeso(75_000)));
+        let s2 = &d.schedule_2.items;
+        assert_eq!(v(&s2[14].special), 75_000);
+        assert_eq!(v(&s2[14].total), 611_125);
+        assert_eq!(v(&s2[16].special), 74_000);
+        assert_eq!(v(&s2[18].total), 610_125);
+        assert_eq!(v(&d.schedule_4.items[3].special), 75_000);
+        assert_eq!(v(&d.schedule_4.items[4].special), -45_000);
+        assert_eq!(
+            d.part_ii.item_16_net_tax_payable_or_overpayment,
+            WholePeso(532_125)
+        );
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+
+        // Saved, opened, printed and filed as typed.
+        let stored = serde_json::to_string(&d).unwrap();
+        let mut opened: Form1702MXDraft = serde_json::from_str(&stored).unwrap();
+        opened.recompute();
+        assert_eq!(opened, d);
+        assert_eq!(
+            d.to_official_field_map()["frm1702MX:txtPg2Sc2It15B"],
+            "75000"
+        );
+
+        // An amount of another column leaves it. The rate, an amount behind
+        // it and an emptied box bring the form's figure back.
+        let figure = |change: fn(&mut Form1702MXDraft)| {
+            let mut d = d.clone();
+            change(&mut d);
+            d.recompute();
+            v(&d.schedule_2.items[14].special)
+        };
+        assert_eq!(figure(|d| d.schedule_2.items[0].regular = peso(1)), 75_000);
+        assert_eq!(
+            figure(|d| d.schedule_2.item_14_special_rate = PercentInput::from_hundredths(1_000)),
+            200_000
+        );
+        assert_eq!(
+            figure(|d| d.schedule_2.items[0].special = peso(2_100_000)),
+            105_000
+        );
+        assert_eq!(figure(|d| d.set_item_15_special(None)), 100_000);
+    }
+
+    /// Schedule 2 Item 18C: typed while IC 055 applies (enableMCITFields; the
+    /// page's own 2% is switched off), counted when it is above Item 15C, and
+    /// asked for while it is blank.
+    #[test]
+    fn the_minimum_tax_is_typed_and_asked_for() {
+        const ASKS: &str = "Type the minimum corporate income tax (MCIT) at Schedule 2 Item 18C. Type 0 if none is due.";
+        let mut d = sample();
+        d.set_item_18_mcit(Some(WholePeso(600_000)));
+        let s2 = &d.schedule_2.items;
+        assert_eq!(v(&s2[17].total), 600_000);
+        assert_eq!(v(&s2[18].regular), 600_000);
+        assert_eq!(v(&s2[18].total), 699_000);
+        assert_eq!(
+            d.part_ii.item_16_net_tax_payable_or_overpayment,
+            WholePeso(621_000)
+        );
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+
+        d.set_item_18_mcit(None);
+        assert_eq!(
+            <Form1702MXDraft as QueueableForm>::validate(&d),
+            [("schedule_2.items[17].regular".to_string(), ASKS.to_string())]
+        );
+        d.set_item_18_mcit(Some(WholePeso(0)));
+        assert!(messages(&d).is_empty(), "a zero is an answer");
+
+        // Shut before the fourth year, and asked for once it opens again.
+        d.set_item_18_mcit(Some(WholePeso(600_000)));
+        d.incorporation_date = "01/15/2023".into();
+        d.recompute();
+        assert_eq!(v(&d.schedule_2.items[17].regular), 0);
+        assert!(!messages(&d).iter().any(|said| said == ASKS));
+        d.incorporation_date = "01/15/2015".into();
+        d.recompute();
+        assert!(messages(&d).iter().any(|said| said == ASKS));
+    }
+
+    macro_rules! s5_row {
+        ($letter:literal, $text:literal, $amounts:literal) => {
+            (
+                concat!("Page 3 Schedule 5 Item 17", $letter),
+                concat!("txtPg3Sc5It17", $letter),
+                [
+                    concat!("schedule_5.other_descriptions_17d_to_17i[", $text, "]"),
+                    concat!("schedule_5.amounts[", $amounts, "]"),
+                ],
+                |d| {
+                    let s5 = &mut d.schedule_5;
+                    (
+                        &mut s5.other_descriptions_17d_to_17i[$text],
+                        &mut s5.amounts[$amounts],
+                    )
+                },
+            )
+        };
+    }
+
+    macro_rules! s10_row {
+        ($item:literal, $index:literal) => {
+            (
+                concat!("Page 4 Schedule 10 Item ", $item),
+                concat!("txtPg4Sc10Itm", $item),
+                [
+                    concat!("schedule_10.descriptions[", $index, "]"),
+                    concat!("schedule_10.items[", $index, "]"),
+                ],
+                |d| {
+                    let s10 = &mut d.schedule_10;
+                    (&mut s10.descriptions[$index], &mut s10.items[$index])
+                },
+            )
+        };
+    }
+
+    /// A row's text and the draft's amounts for it.
+    type Row = fn(&mut Form1702MXDraft) -> (&mut String, &mut Form1702MXRegimeAmounts);
+
+    /// The rows the official page opens one by one as their texts are typed
+    /// (checkNullRow_OnBlur4 and 45): Schedule 3 Items 30 and 31, Schedule 5
+    /// Items 17d to 17i and Schedule 10 Items 2, 3 and 5 to 8.
+    #[test]
+    fn every_row_the_page_opens_is_the_filers() {
+        const ROWS: [(&str, &str, [&str; 2], Row); 14] = [
+            (
+                "Page 2 Schedule 3 Item 30",
+                "txtPg2Sc3It30",
+                [
+                    "schedule_3.item_30_description",
+                    "schedule_3.items_20_to_33[10]",
+                ],
+                |d| {
+                    let s3 = &mut d.schedule_3;
+                    (&mut s3.item_30_description, &mut s3.items_20_to_33[10])
+                },
+            ),
+            (
+                "Page 2 Schedule 3 Item 31",
+                "txtPg2Sc3It31",
+                [
+                    "schedule_3.item_31_description",
+                    "schedule_3.items_20_to_33[11]",
+                ],
+                |d| {
+                    let s3 = &mut d.schedule_3;
+                    (&mut s3.item_31_description, &mut s3.items_20_to_33[11])
+                },
+            ),
+            s5_row!("d", 0, 19),
+            s5_row!("e", 1, 20),
+            s5_row!("f", 2, 21),
+            s5_row!("g", 3, 22),
+            s5_row!("h", 4, 23),
+            s5_row!("i", 5, 24),
+            s10_row!(2, 1),
+            s10_row!(3, 2),
+            s10_row!(5, 4),
+            s10_row!(6, 5),
+            s10_row!(7, 6),
+            s10_row!(8, 7),
+        ];
+        let mut d = sample();
+        for (n, (name, _, _, row)) in (1i64..).zip(ROWS) {
+            let (text, amounts) = row(&mut d);
+            *text = format!("Text of {name}");
+            [amounts.exempt, amounts.special, amounts.regular] =
+                [peso(n), peso(10 * n), peso(100 * n)];
+        }
+        d.recompute();
+        // Items 30 and 31 are credits, 17d to 17i deductions; Schedule 10
+        // starts from Item 1, so it is what makes Item 10 Item 13.
+        let sums = |rows: &[i64]| rows.iter().sum::<i64>();
+        let s3 = &d.schedule_3.items_20_to_33[12];
+        assert_eq!(v(&s3.regular), 75_000 + 100 * sums(&[1, 2]));
+        assert_eq!(v(&s3.special), 3_000 + 10 * sums(&[1, 2]));
+        let deductions = sums(&[3, 4, 5, 6, 7, 8]);
+        assert_eq!(v(&d.schedule_5.amounts[25].exempt), 50_000 + deductions);
+        assert_eq!(
+            v(&d.schedule_5.amounts[25].regular),
+            920_500 + 100 * deductions
+        );
+        let [added, taken] = [sums(&[9, 10]), sums(&[11, 12, 13, 14])];
+        let s10 = &d.schedule_10.items;
+        assert_eq!(v(&s10[3].regular), 2_144_500 + 100 * added);
+        assert_eq!(v(&s10[8].regular), 100 * taken);
+        assert_eq!(v(&s10[9].regular), 2_144_500 + 100 * (added - taken));
+        let item_13 = d.schedule_2.items[12].clone();
+        for column in 0..3 {
+            let unit = [1, 10, 100][column];
+            set(
+                column_mut(&mut d.schedule_10.items[0], column),
+                v(column_ref(&item_13, column)) - unit * (added - taken),
+            );
+        }
+        d.recompute();
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        assert_eq!(
+            v(&d.schedule_2.items[14].regular),
+            536_125 - 25 * (deductions - 100)
+        );
+
+        let filed = d.to_official_field_map();
+        for (n, (name, key, [text_field, amounts_field], row)) in (1i64..).zip(ROWS) {
+            let boxes = key.replace("Sc5It17", "Sc5Itm17");
+            assert_eq!(
+                filed[&format!("frm1702MX:{key}")],
+                format!("Text of {name}")
+            );
+            for (column, unit) in [("A", 1), ("B", 10), ("C", 100)] {
+                assert_eq!(
+                    filed[&format!("frm1702MX:{boxes}{column}")],
+                    (unit * n).to_string(),
+                    "{name} {column}"
+                );
+            }
+            let asked = |change: fn((&mut String, &mut Form1702MXRegimeAmounts))| {
+                let mut d = d.clone();
+                change(row(&mut d));
+                d.recompute();
+                <Form1702MXDraft as QueueableForm>::validate(&d)
+                    .into_iter()
+                    .find(|(_, said)| {
+                        said.starts_with(&format!("Please provide complete data on {name}."))
+                    })
+                    .map(|(field, _)| field)
+            };
+            assert_eq!(asked(|(text, _)| text.clear()).as_deref(), Some(text_field));
+            assert_eq!(
+                asked(|(_, amounts)| *amounts = Default::default()).as_deref(),
+                Some(amounts_field)
+            );
+        }
     }
 
     #[test]

@@ -622,60 +622,35 @@ pub mod annual_corporate {
             .map(|stem| format!("{EX}{stem}"))
     }
 
-    /// 1702MX's shut attached-schedule rows (maintainer decision P2-3:
-    /// `rules/forms/1702mx-v2018c/fixtures/runtime-control-inventory-v796.json`
-    /// L3377–3592 for Schedule 5 items 17d–17i, L3725–3755 for Schedule 6
-    /// rows 2–4; `calculation-function-inventory-v796.json` `computeToMainScD`,
-    /// `computeToMainScE`). Each is locked with a message naming the schedule.
-    pub const MX_ATTACHED_LOCK_SCHED_5: &str = "filled from the Schedule 5 Item 17d-17i attached schedule; BIR's program keeps this row shut";
-    pub const MX_ATTACHED_LOCK_SCHED_6: &str = "filled from the Schedule 6 (rows 2-4 / more...) attached schedule; BIR's program keeps this row shut";
+    /// 1702MX's Schedule 2 Item 18C, the minimum tax the filer types while
+    /// IC 055 applies (enableMCITFields; calculations.json
+    /// 1702mx-schedule2-item18-mcit).
+    const MX_MCIT_DUE: &str = "txtPg2Sc2It18C";
+    /// Its lock while IC 055 does not apply.
+    pub const MX_MCIT_REFUSAL: &str = "Schedule 2 item 18 applies once MCIT does: from the fourth taxable year after the year of incorporation (item 10).";
 
-    const MX_ATTACHED_SCHED_5_LETTERS: [char; 6] = ['d', 'e', 'f', 'g', 'h', 'i'];
-    const MX_ATTACHED_SCHED_6_STEMS: [&str; 9] = [
-        "txtPg6Sc6I2CA",
-        "txtPg3Sc6I2CB",
-        "txtPg6Sc6I2CC",
-        "txtPg6Sc6I3CA",
-        "txtPg4Sc6I3CB",
-        "txtPg6Sc6I3CC",
+    /// 1702MX's Schedule 6 item 4: shut with its table folded, like
+    /// 1702RT's (Add more...) items.
+    const MX_FOLDED_ROW: [&str; 5] = [
+        "txtPg3Sc6I4description",
+        "txtPg3Sc6I4legal",
         "txtPg3Sc6I4CA",
         "txtPg3Sc6I4CB",
         "txtPg3Sc6I4CC",
     ];
 
-    /// The schedule-specific lock/refusal for a 1702MX shut attached-schedule
-    /// box, by official key (`frm1702MX:...`).
-    pub fn mx_attached_lock(key: &str) -> Option<&'static str> {
-        let stem = key.strip_prefix(MX)?;
-        if let Some(rest) = stem.strip_prefix("txtPg3Sc5Itm17") {
-            let mut chars = rest.chars();
-            if let (Some(letter), Some(col), None) = (chars.next(), chars.next(), chars.next())
-                && MX_ATTACHED_SCHED_5_LETTERS.contains(&letter)
-                && matches!(col, 'A' | 'B' | 'C')
-            {
-                return Some(MX_ATTACHED_LOCK_SCHED_5);
-            }
-        }
-        if MX_ATTACHED_SCHED_6_STEMS.contains(&stem) {
-            return Some(MX_ATTACHED_LOCK_SCHED_6);
-        }
-        None
-    }
-
-    /// Every 1702MX shut attached-schedule box, by official key.
-    pub fn mx_attached_keys() -> impl Iterator<Item = String> {
-        MX_ATTACHED_SCHED_5_LETTERS
-            .into_iter()
-            .flat_map(|letter| {
-                ['A', 'B', 'C']
-                    .into_iter()
-                    .map(move |col| format!("{MX}txtPg3Sc5Itm17{letter}{col}"))
-            })
-            .chain(
-                MX_ATTACHED_SCHED_6_STEMS
-                    .into_iter()
-                    .map(|stem| format!("{MX}{stem}")),
-            )
+    /// 1702MX's locks that follow the draft (see [`live_locks`]).
+    fn mx_live_locks(draft: &Value) -> Map<String, Value> {
+        let mcit = draft["atc"]["mcit_selected"] == json!(true);
+        let folded = draft["schedule_6"]["more_rows"]
+            .as_array()
+            .is_some_and(|rows| rows.len() >= 2);
+        let lock = |shut: bool, reason: &str| if shut { json!(reason) } else { Value::Null };
+        MX_FOLDED_ROW
+            .iter()
+            .map(|stem| (format!("{MX}{stem}"), lock(folded, RT_FOLDED_LOCK)))
+            .chain([(format!("{MX}{MX_MCIT_DUE}"), lock(!mcit, MX_MCIT_REFUSAL))])
+            .collect()
     }
 
     /// Why 1702RT item 42 is shut, if it is: from 2020 the official page
@@ -764,12 +739,16 @@ pub mod annual_corporate {
     /// The locks that follow the draft as it is filled, each key with its
     /// reason or `null` (open): 1702RT's (Add more...) items, shut while
     /// their table holds two or more rows, item 42 (see [`rt_item_42_lock`])
-    /// and items 40 and 57 (see [`rt_before_2020_lock`]), and 1702EX item 49
-    /// (see [`ex_item_49_lock`]). The page's open applies them with the other
-    /// locks; its fill returns them, so a box shuts or opens as soon as the
-    /// answer that decides it is typed.
+    /// and items 40 and 57 (see [`rt_before_2020_lock`]), 1702EX item 49 (see
+    /// [`ex_item_49_lock`]), and 1702MX's Schedule 6 item 4 and Schedule 2
+    /// item 18C. The page's open applies them with the other locks; its fill
+    /// returns them, so a box shuts or opens as soon as the answer that
+    /// decides it is typed.
     pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
         let mut locks = Map::new();
+        if kind.form_code() == "1702MX" {
+            return mx_live_locks(draft);
+        }
         if kind.form_code() == "1702EX" {
             let lock = ex_item_49_lock(draft).map_or(Value::Null, |reason| json!(reason));
             locks.extend(EX_ITEM_49.map(|key| (key.to_string(), lock.clone())));
@@ -810,13 +789,12 @@ pub mod annual_corporate {
     const DERIVED_IS_COMPUTED: [&str; 2] = ["1702RT", "1707A"];
 
     /// 1702MX's derived boxes the form computes: the MCIT ATC (from the
-    /// incorporation date), Schedule 2 item 15's tax due and the Schedule 7.1
-    /// and 8.1 item 7 years (this year's loss). Its other derived boxes (the
+    /// incorporation date), Schedule 2 item 15's regular tax due and the
+    /// Schedule 7.1 and 8.1 item 7 years (this year's loss). Its other derived boxes (the
     /// tax rates, which the draft keeps as a `PercentInput`) are the filer's
     /// entries the probe could not bind; they keep their reason.
-    const MX_COMPUTED: [&str; 5] = [
+    const MX_COMPUTED: [&str; 4] = [
         "frm1702MX:chkPg1I5ATCR1",
-        "frm1702MX:txtPg2Sc2It15B",
         "frm1702MX:txtPg2Sc2It15C",
         "frm1702MX:txtPg3IShed7_7Year",
         "frm1702MX:txtPg4IShed8_7Year",
@@ -833,8 +811,9 @@ pub mod annual_corporate {
         if !FORMS.contains(&code) {
             return;
         }
-        // 1702RT: a folded (Add more...) item and a shut item 42; 1702EX: item
-        // 49 until item 48 is filled.
+        // 1702RT: a folded (Add more...) item and a shut item 42; 1702MX: a
+        // folded item and a shut item 18C; 1702EX: item 49 until item 48 is
+        // filled.
         for (key, lock) in live_locks(kind, draft) {
             if !lock.is_null() {
                 locks.insert(key, lock);
@@ -879,15 +858,6 @@ pub mod annual_corporate {
         if code == "1702EX" {
             for key in ex_attached_keys().chain(ex_attached_more_keys()) {
                 if let Some(reason) = ex_attached_lock(&key) {
-                    locks.insert(key, json!(reason));
-                }
-            }
-        }
-        // 1702MX's rows BIR's program keeps shut (P2-3): Schedule 5 17d-17i
-        // and Schedule 6 rows 2-4 name the attached schedule to fill.
-        if code == "1702MX" {
-            for key in mx_attached_keys() {
-                if let Some(reason) = mx_attached_lock(&key) {
                     locks.insert(key, json!(reason));
                 }
             }

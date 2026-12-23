@@ -1932,10 +1932,14 @@ pub const WRITTEN_LAST: usize = usize::MAX;
 /// writes the usual code, 25%, so the list with the filer's code comes after
 /// it, and choosing an ATC sets the rate, so a typed rate comes after that.
 /// Last come 1706's Schedule 4 item 1B, which each value of Schedule 1 works
-/// out again, and 2000's Schedule 1 tax due, which stands only until the row's
-/// ATC, tax base or DS106 term changes.
+/// out again, 2000's Schedule 1 tax due, which stands only until the row's
+/// ATC, tax base or DS106 term changes, and 1702MX's items 15B, which stands
+/// until the form's own figure changes, and 18C, which waits for IC 055.
 pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
-    if key == "frm1706:txtFMVLI" || draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some() {
+    if key == "frm1706:txtFMVLI"
+        || matches!(key, MX_SPECIAL_TAX | MX_MCIT)
+        || draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some()
+    {
         WRITTEN_LAST
     } else if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2" {
         1
@@ -1945,6 +1949,13 @@ pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
         0
     }
 }
+
+/// 1702MX's Schedule 2 Item 15B, typed over the form's own figure, which an
+/// amount or the rate written after it would bring back.
+const MX_SPECIAL_TAX: &str = "frm1702MX:txtPg2Sc2It15B";
+/// 1702MX's Schedule 2 Item 18C, open once the incorporation date brings
+/// IC 055.
+const MX_MCIT: &str = "frm1702MX:txtPg2Sc2It18C";
 
 fn write_bound_box(
     kind: AgentFormKind,
@@ -2188,6 +2199,27 @@ fn write_bound_box_here(
             "txtTaxTypeCode" => return write_0605_pick(kind, draft, |d| d.set_tax_type(&text)),
             _ => {}
         }
+    }
+    // 1702MX's two taxes the filer types: an emptied one is not a zero. 15B
+    // shows the form's own figure again, 18C is asked for.
+    if matches!(key, MX_SPECIAL_TAX | MX_MCIT) {
+        let amount = match text.trim() {
+            "" => None,
+            typed => Some(
+                typed
+                    .parse::<i64>()
+                    .map_err(|_| format!("`{key}` must be a whole number (got `{text}`)"))?,
+            ),
+        }
+        .map(crate::forms::form_1702mx::WholePeso);
+        let mut typed = parse::<crate::forms::form_1702mx::Form1702MXDraft>(kind, draft)?;
+        if key == MX_MCIT {
+            typed.set_item_18_mcit(amount);
+        } else {
+            typed.set_item_15_special(amount);
+        }
+        *draft = to_json(&typed)?;
+        return Ok(());
     }
     // 1706's Item 30C is worked out from Item 29 and can be typed over: the
     // one typed last stands, as on the official page (`computeFMVLI`).

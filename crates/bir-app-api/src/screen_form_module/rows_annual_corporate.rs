@@ -47,17 +47,14 @@ use std::collections::BTreeSet;
 // entered elsewhere and its item 49 — are bir-core's (`agent::draft_locks::annual_corporate`,
 // decision P4-19), so the page and the assistant lock alike. This module
 // reads their keys and reasons from there.
-#[cfg(test)]
-pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::mx_attached_lock;
 use bir_core::forms::agent::draft_locks::annual_corporate::{
-    A, EX, EX_ATTACHED_ROWS, EX_FOLDED_LINES, MX, RT, RT_ITEM_57, RT_MCIT_DUE, RT_RATE,
+    A, EX, EX_ATTACHED_ROWS, EX_FOLDED_LINES, MX, RT, RT_ITEM_57, RT_MCIT_DUE, RT_RATE, live_locks,
     rt_before_2020_lock, rt_folded_item, rt_item_42_lock, rt_more_rows,
 };
 pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
     EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_LOCK_SCHED_2, EX_ITEM_49, EX_ITEM_49_WAITS,
-    MX_ATTACHED_LOCK_SCHED_5, MX_ATTACHED_LOCK_SCHED_6, RT_57_BEFORE_2020, RT_FOLDED_LOCK,
-    RT_MCIT_BEFORE_2020, RT_MCIT_REFUSAL, RT_RATE_BEFORE_2020, ex_attached_keys, ex_attached_lock,
-    ex_item_49_lock,
+    MX_MCIT_REFUSAL, RT_57_BEFORE_2020, RT_FOLDED_LOCK, RT_MCIT_BEFORE_2020, RT_MCIT_REFUSAL,
+    RT_RATE_BEFORE_2020, ex_attached_keys, ex_attached_lock, ex_item_49_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
 use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
@@ -121,9 +118,6 @@ fn rt_date_path(key: &str) -> Option<&'static str> {
 /// stored with values there says to check them, [`notices`]).
 pub(super) const EX_MORE_ROWS_NOTE: &str = "Enter it in the (more...) rows below.";
 
-/// What the note of a 1702MX row filled from its attached schedule says.
-pub(super) const MX_ATTACHED_NOTE: &str = "Filled from the attached schedule.";
-
 /// An [`EX_ATTACHED_ROWS`] amount box: it always shows an amount (0.00
 /// blank), so its note is drawn whatever it shows (`notes_always`); its
 /// description and legal basis boxes say what fills them in place while
@@ -157,7 +151,10 @@ pub(super) fn fill(
             refuse_1702rt(draft, key, value).map(Err)
         }
         "1702MX" => {
-            mx_rate(key).map(|(path, decimals)| fill_1702mx_rate(draft, path, decimals, value))
+            if let Some((path, decimals)) = mx_rate(key) {
+                return Some(fill_1702mx_rate(draft, path, decimals, value));
+            }
+            refuse_1702mx(kind, draft, key, value).map(Err)
         }
         "1707A" if host_writes(kind, key) => Some(fill_1707a_tax_relief(draft, key, value)),
         "1702EX" => ex_attached_lock(key)
@@ -165,6 +162,18 @@ pub(super) fn fill(
             .or_else(|| Some(Err(item_49_refusal(kind, draft, key, value)?.to_string()))),
         _ => None,
     }
+}
+
+/// A 1702MX box the form keeps right now: Schedule 2 item 18C while MCIT does
+/// not apply, and Schedule 6 item 4 while its table is folded. A blank 18C is
+/// taken: it only clears the box.
+fn refuse_1702mx(kind: AgentFormKind, draft: &Value, key: &str, value: &Value) -> Option<String> {
+    let lock = live_locks(kind, draft).get(key)?.as_str()?.to_string();
+    if lock != MX_MCIT_REFUSAL {
+        return Some(format!("`{key}` is {lock}"));
+    }
+    let text = text_of(value);
+    (!text.is_empty() && agent::parse_amount(&text) != Some(0.0)).then_some(lock)
 }
 
 /// Why 1702EX item 49 takes no entry yet, if `key` is one of its boxes (see
@@ -490,6 +499,11 @@ pub(super) fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
             })
             .map(str::to_string)
             .collect(),
+        "1702MX" => live_locks(kind, draft)
+            .into_iter()
+            .filter(|(_, lock)| *lock == MX_MCIT_REFUSAL)
+            .map(|(key, _)| key)
+            .collect(),
         "1702EX" => ex_attached_keys()
             .filter(|key| ex_attached_amount(key))
             .chain(ex_item_49_lock(draft).map(|_| EX_ITEM_49[1].to_string()))
@@ -507,8 +521,7 @@ pub(super) fn live_lock_note(reason: &str) -> Option<&'static str> {
         (EX_ITEM_49_WAITS, EX_ITEM_49_WAITS),
         (EX_ATTACHED_LOCK_SCHED_1, EX_MORE_ROWS_NOTE),
         (EX_ATTACHED_LOCK_SCHED_2, EX_MORE_ROWS_NOTE),
-        (MX_ATTACHED_LOCK_SCHED_5, MX_ATTACHED_NOTE),
-        (MX_ATTACHED_LOCK_SCHED_6, MX_ATTACHED_NOTE),
+        (MX_MCIT_REFUSAL, RT_MCIT_NOT_YET_NOTE),
         (RT_RATE_BEFORE_2020, RT_RATE_BEFORE_2020_NOTE),
         (RT_57_BEFORE_2020, RT_57_BEFORE_2020_NOTE),
     ]

@@ -14,76 +14,6 @@ use bir_core::forms::agent::{self, AgentFormKind};
 /// Such a box that is right as it is: form, box, why.
 const RIGHT_AS_THEY_ARE: &[(&str, &str, &str)] = &[];
 
-/// Such a box that is in repair; it leaves this list with its repair.
-const IN_REPAIR: &[(&str, &[&str])] = &[(
-    "1702mx-v2018c",
-    &[
-        "frm1702MX:txtPg2Sc3It30A",
-        "frm1702MX:txtPg2Sc3It30B",
-        "frm1702MX:txtPg2Sc3It30C",
-        "frm1702MX:txtPg2Sc3It30D",
-        "frm1702MX:txtPg2Sc3It31",
-        "frm1702MX:txtPg2Sc3It31A",
-        "frm1702MX:txtPg2Sc3It31B",
-        "frm1702MX:txtPg2Sc3It31C",
-        "frm1702MX:txtPg2Sc3It31D",
-        "frm1702MX:txtPg3Sc5Itm17dA",
-        "frm1702MX:txtPg3Sc5Itm17dB",
-        "frm1702MX:txtPg3Sc5It17e",
-        "frm1702MX:txtPg3Sc5Itm17eA",
-        "frm1702MX:txtPg3Sc5Itm17eB",
-        "frm1702MX:txtPg3Sc5Itm17eC",
-        "frm1702MX:txtPg3Sc5Itm17eD",
-        "frm1702MX:txtPg3Sc5It17f",
-        "frm1702MX:txtPg3Sc5Itm17fA",
-        "frm1702MX:txtPg3Sc5Itm17fB",
-        "frm1702MX:txtPg3Sc5Itm17fC",
-        "frm1702MX:txtPg3Sc5Itm17fD",
-        "frm1702MX:txtPg3Sc5It17g",
-        "frm1702MX:txtPg3Sc5Itm17gA",
-        "frm1702MX:txtPg3Sc5Itm17gB",
-        "frm1702MX:txtPg3Sc5Itm17gC",
-        "frm1702MX:txtPg3Sc5Itm17gD",
-        "frm1702MX:txtPg3Sc5It17h",
-        "frm1702MX:txtPg3Sc5Itm17hA",
-        "frm1702MX:txtPg3Sc5Itm17hB",
-        "frm1702MX:txtPg3Sc5Itm17hC",
-        "frm1702MX:txtPg3Sc5Itm17hD",
-        "frm1702MX:txtPg3Sc5It17i",
-        "frm1702MX:txtPg3Sc5Itm17iA",
-        "frm1702MX:txtPg3Sc5Itm17iB",
-        "frm1702MX:txtPg3Sc5Itm17iC",
-        "frm1702MX:txtPg3Sc5Itm17iD",
-        "frm1702MX:txtPg4Sc10Itm2A",
-        "frm1702MX:txtPg4Sc10Itm2B",
-        "frm1702MX:txtPg4Sc10Itm2C",
-        "frm1702MX:txtPg4Sc10Itm2D",
-        "frm1702MX:txtPg4Sc10Itm3",
-        "frm1702MX:txtPg4Sc10Itm3A",
-        "frm1702MX:txtPg4Sc10Itm3B",
-        "frm1702MX:txtPg4Sc10Itm3C",
-        "frm1702MX:txtPg4Sc10Itm3D",
-        "frm1702MX:txtPg4Sc10Itm5A",
-        "frm1702MX:txtPg4Sc10Itm5B",
-        "frm1702MX:txtPg4Sc10Itm5C",
-        "frm1702MX:txtPg4Sc10Itm5D",
-        "frm1702MX:txtPg4Sc10Itm6",
-        "frm1702MX:txtPg4Sc10Itm6A",
-        "frm1702MX:txtPg4Sc10Itm6B",
-        "frm1702MX:txtPg4Sc10Itm6C",
-        "frm1702MX:txtPg4Sc10Itm6D",
-        "frm1702MX:txtPg4Sc10Itm7A",
-        "frm1702MX:txtPg4Sc10Itm7B",
-        "frm1702MX:txtPg4Sc10Itm7C",
-        "frm1702MX:txtPg4Sc10Itm7D",
-        "frm1702MX:txtPg4Sc10Itm8",
-        "frm1702MX:txtPg4Sc10Itm8A",
-        "frm1702MX:txtPg4Sc10Itm8B",
-        "frm1702MX:txtPg4Sc10Itm8C",
-        "frm1702MX:txtPg4Sc10Itm8D",
-    ],
-)];
-
 /// Zero, blank or an unticked box, however the form writes it.
 fn holds_nothing(value: &str) -> bool {
     value == "false"
@@ -131,10 +61,6 @@ fn a_box_open_on_the_official_page_is_typed_or_worked_out() {
     let listed: BTreeSet<(String, String)> = RIGHT_AS_THEY_ARE
         .iter()
         .map(|(package, key, _)| (package.to_string(), key.to_string()))
-        .chain(IN_REPAIR.iter().flat_map(|(package, keys)| {
-            keys.iter()
-                .map(|key| (package.to_string(), key.to_string()))
-        }))
         .collect();
     let unknown: Vec<_> = shut.difference(&listed).collect();
     assert!(
