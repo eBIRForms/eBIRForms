@@ -18642,7 +18642,7 @@
             },
             {
               "id": "p1c52",
-              "writer_key": "",
+              "writer_key": "frm0605:txtOthersName",
               "field_name": "p1c52",
               "field_kind": "text",
               "x": 109.08,
@@ -21037,7 +21037,7 @@
   "writer_cells": {
     "form_id": "0605-v2003",
     "html_slug": "0605-1999",
-    "rule": "Fill-path only, mapped by sheet geometry: each join targets the fillable cell whose printed caption (from the frozen page text layer) names the item. Text cells and combs: caption left of or above the cell. TIN combs and the branch comb carry catalog name stamps and take no join. Booleans: X in the box immediately left of (or directly above, for the 1st-4th quarter boxes) the printed option. Item 17 and 18 boxes follow the printed option order within each column; the Per Audit column takes itemMannerOfPaymentB. Amounts (items 19-21, 20A-20D) print in one text cell each (no centavo comb). Part III (rows 23-26) has no keys in this layout and stays blank. Item 18's No. of Installment number prints in the box before the printed \"No. of Installment\" (filled only while Installment is chosen); the Others (Specify) text stays blank where the cell cannot be tied to one item. Layout keys with no printed cell (txtFinalFlag, txtEnroll, ebirOnline*, txtEmail, driveSelectTPExport, itemApprovedYN) have no cell to fill. Since #113 every value the print map carries has a box or a reviewed not_joined reason (the ATC and Tax Type picker radios print as the chosen codes in items 6 and 8).",
+    "rule": "Fill-path only, mapped by sheet geometry: each join targets the fillable cell whose printed caption (from the frozen page text layer) names the item. Text cells and combs: caption left of or above the cell. TIN combs and the branch comb carry catalog name stamps and take no join. Booleans: X in the box immediately left of (or directly above, for the 1st-4th quarter boxes) the printed option. Item 17 and 18 boxes follow the printed option order within each column; the Per Audit column takes itemMannerOfPaymentB. Amounts (items 19-21, 20A-20D) print in one text cell each (no centavo comb). Part III (rows 23-26) has no keys in this layout and stays blank. Item 18's No. of Installment number prints in the box before the printed \"No. of Installment\" (filled only while Installment is chosen); the Others (Specify) text prints in the white box beside it (filled only while Others is chosen). Layout keys with no printed cell (txtFinalFlag, txtEnroll, ebirOnline*, txtEmail, driveSelectTPExport, itemApprovedYN) have no cell to fill. Since #113 every value the print map carries has a box or a reviewed not_joined reason (the ATC and Tax Type picker radios print as the chosen codes in items 6 and 8).",
     "joins": [
       {
         "writer_key": "frm0605:itemYearEndMonth",
@@ -21254,6 +21254,15 @@
         "catalog_id": null,
         "printed": "18 No. of Installment",
         "reason": "the box before the printed \"No. of Installment\", between the Installment and Partial Payment boxes; the official XML files it only with Installment"
+      },
+      {
+        "writer_key": "frm0605:txtOthersName",
+        "html_ids": [
+          "p1c52"
+        ],
+        "catalog_id": null,
+        "printed": "17 Others (Specify)",
+        "reason": "the white box beside the printed \"Others (Specify)\"; the official XML files it only with Others"
       }
     ],
     "money_joins": [],
@@ -21638,10 +21647,6 @@
       }
     ],
     "not_joined_cells": [
-      {
-        "html_id": "p1c52",
-        "reason": "\"Others (Specify)\" text cell sits on the \"(Individual)\" line, not on the Others line; the owning row is ambiguous, so txtOthersName stays blank"
-      },
       {
         "html_id": "p1c63",
         "reason": "Part III Details of Payment (rows 23-26): no Part III keys in the 0605 layout"
