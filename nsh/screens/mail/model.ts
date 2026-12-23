@@ -155,11 +155,6 @@ function branchName(code: string, taxpayer: Taxpayer | undefined, label: string 
   return label?.trim() || `Branch ${code}`;
 }
 
-/** True when this account may read the mail of a TIN's branch: the BIR's letters for its returns come here, whoever filed them. */
-export function readsMailOf(state: MailState, root: string, code: string): boolean {
-  return state.boxes.some((b) => rootOf(b.tin) === root && b.branches.some((x) => x.code === code));
-}
-
 /** The TINs that wait for their box: the account's own rows that are not verified. A shared TIN, a test TIN and one another account holds are none. */
 function lockOf(rows: TinStatusRow[]): BoxLock | null {
   if (rows.some((r) => r.shared || r.test_only || r.owned_elsewhere || r.share !== "none")) return null;

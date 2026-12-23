@@ -89,13 +89,14 @@ export type Nothing =
   | { kind: "empty" };
 
 const nothing = computed<Nothing | null>(() => {
-  const state = store.mailState();
-  const lock = box();
-  if (lock?.lock) return { kind: "lock", box: lock };
+  const at = box();
+  if (at?.lock) return { kind: "lock", box: at };
   if (shown().length > 0) return null;
-  if (!state.ready && rows().length === 0) return { kind: state.stale ? "failed" : "getting" };
-  if (boxes().length === 0) return { kind: "nobox", line: noBoxLine(tinRows()) };
-  return { kind: asked().trim() ? "nomatch" : "empty" };
+  if (asked().trim() && rows().length > 0) return { kind: "nomatch" };
+  // Not every box has been read through once: the letters of the one on screen may be on their way.
+  const state = store.mailState();
+  if (!state.ready) return { kind: state.stale ? "failed" : "getting" };
+  return boxes().length === 0 ? { kind: "nobox", line: noBoxLine(tinRows()) } : { kind: "empty" };
 });
 
 // ---------------------------------------------------------------- moving

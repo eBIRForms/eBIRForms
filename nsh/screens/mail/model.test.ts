@@ -3,7 +3,7 @@ import { expect, test } from "nsh/test";
 import type { MailLetter, MailPeriod, MailState, MailWaiting, Taxpayer, TinStatusRow } from "../../bir";
 import {
   badge, boxCount, boxesOf, clip, clockTime, confirms, dayGroups, dayHeading, firstToOpen, fromOf, fullTime, letterWords, nearTime, newByBox, newFirst,
-  nextAfter, noBoxLine, periodLong, periodShort, phoneLine, readsMailOf, rowLabel, rowsOf, sentDay, shortDay, shownRows, waitingOf, waitingWords, whoOf, wideLines,
+  nextAfter, noBoxLine, periodLong, periodShort, phoneLine, rowLabel, rowsOf, sentDay, shortDay, shownRows, waitingOf, waitingWords, whoOf, wideLines,
 } from "./model";
 
 /** A moment by the clock in Manila. */
@@ -102,11 +102,6 @@ test("a TIN without a box: a lock while it is not verified, nothing for a shared
   expect(boxesOf(STATE, [taxpayer("000333001", "Lim Trading", [])], []).some((b) => b.lock)).toBe(false);
   expect(noBoxLine([rows[4]])).toContain("Your clients can let you read their mail");
   expect(noBoxLine([])).toBe("It opens when a TIN is verified.");
-});
-
-test("whose mail this account reads: its own TINs' and the lent ones', by branch", () => {
-  expect([readsMailOf(STATE, "000123453", "00003"), readsMailOf(STATE, "000222111", "00000")]).toEqual([true, true]);
-  expect([readsMailOf(STATE, "000222111", "00001"), readsMailOf(STATE, "000333001", "00000")]).toEqual([false, false]);
 });
 
 test("the cards: new letters first, then the others, a TIN without a box last", () => {

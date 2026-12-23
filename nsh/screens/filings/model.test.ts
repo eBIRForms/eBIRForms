@@ -51,9 +51,6 @@ test("a matched confirmation carries its account words; a missing BIR time carri
   expect(returnConfirmationLine(row({ confirmation_owner_only: true }))).toBe(
     "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.",
   );
-  // The owner lets this account read the TIN's mail: the confirmation comes here too.
-  expect(returnConfirmationLine(row({ confirmation_owner_only: true }), true)).toBe("");
-  expect(returnConfirmationLine(row({ confirmation_owner_only: true, account_confirmation: missing }), true)).toBe(MISSING_CONFIRMATION_TIME_LINE);
   expect(
     returnConfirmationLine(
       row({

@@ -4,9 +4,7 @@
 import { View } from "nsh";
 import type { ReturnRow } from "../../bir";
 import { statusChipName, statusWord } from "../../lib/statusWord";
-import { store } from "../../shell";
 import { AppButton, Chip, Line, PressCard, StatusChip, Text } from "../../ui";
-import { readsMailOf } from "../mail/model";
 import { cardLabel, dateLine, type FormIndex, namedBranch, returnConfirmationLine, returnTitle, sendChip } from "./model";
 
 /** Props of ReturnCard. */
@@ -24,7 +22,6 @@ export interface ReturnCardProps {
 
 /** A return as a card. */
 export function ReturnCard(props: ReturnCardProps) {
-  const confirmation = () => returnConfirmationLine(props.row, readsMailOf(store.mailState(), props.row.tin_root, props.row.branch_code));
   return (
     <PressCard testID={`return-${props.row.id}`} label={cardLabel(props.row)} size="row" class="w-full gap-1" onPress={() => props.onOpen(props.row)}>
       <View testID={`return-${props.row.id}-head`} class="w-full flex-row items-center gap-1.5">
@@ -47,9 +44,9 @@ export function ReturnCard(props: ReturnCardProps) {
           </View>
         )}
       </If>
-      <If when={confirmation()}>
+      <If when={returnConfirmationLine(props.row)}>
         <View testID={`return-${props.row.id}-account-confirmation`} class="w-full gap-1.5">
-          <Line testID={`return-${props.row.id}-account-confirmation-line`} variant="meta" tone="fg2">{confirmation()}</Line>
+          <Line testID={`return-${props.row.id}-account-confirmation-line`} variant="meta" tone="fg2">{returnConfirmationLine(props.row)}</Line>
           <If when={props.canOpenConfirmation && props.row.account_confirmation?.id}>
             <View class="flex-row">
               <AppButton
