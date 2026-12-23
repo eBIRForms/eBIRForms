@@ -60,6 +60,7 @@
 "frm1701A:txt41A": {"path":"/taxpayer/other_income_41","type":"amount"},
 "frm1701A:txt41B": {"path":"/spouse_column/other_income_41","type":"amount"},
 "frm1701A:txt41Desc": {"path":"/other_income_41_description","type":"text"},
+"frm1701A:txt42A": {"path":"/taxpayer/other_income_42","type":"amount"},
 "frm1701A:txt42B": {"path":"/spouse_column/other_income_42","type":"amount"},
 "frm1701A:txt42Desc": {"path":"/other_income_42_description","type":"text"},
 "frm1701A:txt43A": {"path":"/taxpayer/gpp_share","type":"amount"},
@@ -71,6 +72,7 @@
 "frm1701A:txt50A": {"path":"/taxpayer/eight_other_income_50","type":"amount"},
 "frm1701A:txt50B": {"path":"/spouse_column/eight_other_income_50","type":"amount"},
 "frm1701A:txt50Desc": {"path":"/eight_other_income_50_description","type":"text"},
+"frm1701A:txt51A": {"path":"/taxpayer/eight_other_income_51","type":"amount"},
 "frm1701A:txt51B": {"path":"/spouse_column/eight_other_income_51","type":"amount"},
 "frm1701A:txt51Desc": {"path":"/eight_other_income_51_description","type":"text"},
 "frm1701A:txt54A": {"path":"/taxpayer/eight_reduction","type":"amount"},
@@ -459,8 +461,6 @@
 "/other_income_more": {"description":"","spouse":0.0,"taxpayer":0.0}
 },
 "unmapped": {
-"frm1701A:txt42A": "derived by the app: shows /taxpayer/other_income_42 combined with /other_income_more/0/taxpayer",
-"frm1701A:txt51A": "derived by the app: shows /taxpayer/eight_other_income_51 combined with /eight_other_income_more/0/taxpayer",
 "frm1701A:txtAddress2": "written by the app without a draft field (a constant or the period)",
 "frm1701A:txtAgency32": "not written by this app's field map for any sample draft",
 "frm1701A:txtAgency33": "not written by this app's field map for any sample draft",

@@ -6,8 +6,8 @@
   "print_map_fields": {
     "derived:contact_email": "09170000000 sample.taxpayer@example.com",
     "derived:page_header": "12345678800000  SAMPLE DUMMY TAXPAYER",
-    "derived:place_of_production": "130000000 137400000     137403000",
-    "derived:place_of_removal": "040000000 042100000     042103000",
+    "derived:place_of_production": "NCR  NCR THIRD DISTRICT CITY OF PASIG",
+    "derived:place_of_removal": "     CAVITE             BACOOR",
     "frm2200P:chkBoxSched1ATC26": "false",
     "frm2200P:chkBoxSched1ATC27": "false",
     "frm2200P:chkBoxSched1ATC28": "false",
@@ -403,7 +403,8 @@
     "frm2200P:txtSched1UnitOfMeasure28": "PER KG",
     "frm2200P:txtSched1UnitOfMeasure29": "PER KG",
     "frm2200P:txtSched1UnitOfMeasure30": "PER KG",
-    "frm2200P:txtSched1UnitOfMeasure31": "PER KG"
+    "frm2200P:txtSched1UnitOfMeasure31": "PER KG",
+    "derived:place_of_removal@0-4": "REGION IV-A"
   },
   "receipt_page": false,
   "test_send": false,

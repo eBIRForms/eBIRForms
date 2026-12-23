@@ -26,7 +26,7 @@ export interface PaletteItem {
   run: () => void;
 }
 
-/** The pages "Go to" offers, in order (the dev views follow, where the dev environment is on). */
+/** The pages "Go to" offers, in order (Mail after Filings while the account has it; the dev views follow, where the dev environment is on). */
 const PAGES: ViewName[] = ["home", "library", "calendar", "filings", "profile", "forms", "templates", "settings"];
 
 /** The forms the palette starts: label and code, from the form library (screen_forms_index). */
@@ -97,7 +97,8 @@ export const paletteItems = computed<PaletteItem[]>(() => {
       }
     }
     const dev = doorStatus().testEnvironment;
-    const pages = [...PAGES, ...(Object.keys(ROUTES) as ViewName[]).filter((v) => ROUTES[v].dev && dev)];
+    const here = PAGES.flatMap((v): ViewName[] => (v === "filings" && app.mailOn() ? [v, "mail"] : [v]));
+    const pages = [...here, ...(Object.keys(ROUTES) as ViewName[]).filter((v) => ROUTES[v].dev && dev)];
     for (const view of pages) {
       const meta: { label: string; icon: IconName; needsTaxpayer: boolean } = ROUTES[view];
       if (fresh && meta.needsTaxpayer) continue;

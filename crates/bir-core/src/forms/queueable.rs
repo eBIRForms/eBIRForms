@@ -128,10 +128,11 @@ pub struct SubmissionLifecycle {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
-    /// The `jti` inside that verified receipt, kept in plaintext so the
-    /// account confirmation feed can find this return without decoding every
-    /// row. Written and cleared with `relay_receipt`; never filed, printed or
-    /// part of the queued fingerprint.
+    /// The ticket of the Buwiz send, in plaintext: the account confirmation
+    /// feed finds this return by it. Written with `relay_receipt`, whose `jti`
+    /// it is, or from the note in `relay_pending` when that is dropped before
+    /// a receipt came. Cleared when the return goes back to Draft or is queued
+    /// again; never filed, printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
@@ -542,6 +543,48 @@ impl SubmissionLifecycle {
         );
     }
 }
+
+/// The ticket of a Buwiz send outlives the note in `relay_pending`, the same on
+/// all three kinds of stored return: the BIR may still confirm a send whose end
+/// this app never saw, and that confirmation finds its return by the ticket.
+macro_rules! keeps_the_ticket {
+    ($($stored:ty),+ $(,)?) => {$(
+        impl $stored {
+            /// Drop the note of a send. What its confirmation is found by stays:
+            /// the ticket, and whose account gets it.
+            pub(crate) fn drop_relay_pending(&mut self) {
+                let noted = self
+                    .relay_pending
+                    .take()
+                    .and_then(|note| serde_json::from_str::<bir_submit::PendingSend>(&note).ok());
+                if let Some(noted) = noted.filter(|noted| !noted.jti.is_empty()) {
+                    self.relay_ticket_jti = Some(noted.jti);
+                    self.confirmation_owner_only = noted.confirmation_owner_only;
+                    self.confirmation_owner_unknown = noted.confirmation_owner_unknown;
+                }
+            }
+
+            /// Queued -> Submitted because the person says that the BIR's email
+            /// came: a real send, without a receipt.
+            pub(crate) fn transition_to_submitted_by_answer(&mut self, filename: String) {
+                self.drop_relay_pending();
+                let ticket = self.relay_ticket_jti.take();
+                let owner_only = self.confirmation_owner_only;
+                let owner_unknown = self.confirmation_owner_unknown;
+                self.transition_to_submitted(filename, false);
+                self.relay_ticket_jti = ticket;
+                self.confirmation_owner_only = owner_only;
+                self.confirmation_owner_unknown = owner_unknown;
+            }
+        }
+    )+};
+}
+
+keeps_the_ticket!(
+    SubmissionLifecycle,
+    super::form_1601c::Form1601CDraft,
+    super::form_2551q::Form2551QDraft,
+);
 
 /// save-009, verbatim from the official `saveXML()` (e.g. 1800v2018 L3249).
 pub const AMENDED_RETURN_ALERT: &str = "If your intention is to make an amended return, kindly tick Amended Return to 'Yes' before hitting 'Save' or 'Final Copy' or 'Submit'.";

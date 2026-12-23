@@ -6,6 +6,7 @@ import { Filings } from "../screens/filings/Filings";
 import { flushNowDetailed, FormPage, type FormTarget } from "../screens/form/FormPage";
 import { Home } from "../screens/home/Home";
 import { Library } from "../screens/library/Library";
+import { Mail } from "../screens/mail/Mail";
 import { DebugLockPages } from "../screens/auth/DebugLockPages";
 import type { BiometricKind } from "../screens/auth/lockInterface";
 import { Placeholder } from "../screens/placeholder/Placeholder";
@@ -70,6 +71,8 @@ export function renderView(route: Route): JSX.Element {
       return <CalendarPage />;
     case "filings":
       return <Filings />;
+    case "mail":
+      return <Mail />;
     case "settings":
       return <Settings />;
     case "profile":

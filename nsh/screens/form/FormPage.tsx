@@ -204,6 +204,7 @@ export function FormPage(props: FormPageProps) {
     onRetarget: (t, moved) => props.onOpenReturn?.(t, moved),
     onOpen: (t) => app.openReturn({ tin: t.tin, code: t.formCode, year: t.year, period: t.period, returnKey: t.key }),
     onOpenProfile: (section, year) => props.onOpenProfile ? props.onOpenProfile(section, year) : app.go("profile", { edit: section, year, fromForm: true }),
+    clientSignIn: () => store.scopeRoot() !== null,
     // A queue or a cancel-queue needs no hook of its own: the session tells afterWrite its host function's name and store.bump(name) starts the
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
   };
@@ -725,6 +726,15 @@ function Notes(props: { s: FormSession }) {
         <Text variant="meta" tone="fg2">{`This return amends a filed one. ${FILED_KEPT}`}</Text>
       </If>
       <If when={h().filedOriginalView}>{(v) => <Text variant="meta" tone="fg2">{filedOriginalStrip(v())}</Text>}</If>
+      <If when={h().originalConfirmed}>
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Text testID="fp-original-confirmed" variant="meta" tone="fg2">The BIR confirmed this version.</Text>
+          {/* A client's sign-in reads no confirmations: they are the owner's. */}
+          <If when={store.scopeRoot() === null}>
+            <AppButton testID="fp-open-confirmation" size="sm" variant="ghost" label="Open confirmation" onPress={() => void s.openOriginalConfirmation()} />
+          </If>
+        </View>
+      </If>
       <If when={h().profileChanged.length}>
         <View testID="fp-profile-changed" class="gap-0.5">
           <Text variant="meta" tone="fg2">{profileChangedNote(h().statusWord === DRY_RUN_WORD)}</Text>

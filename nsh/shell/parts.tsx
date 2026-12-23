@@ -22,17 +22,22 @@ export function SearchRow(props: { shortcut: string; onPress: () => void }) {
   );
 }
 
-/** One tab of the narrow layout's bottom bar: an icon over a label, the current one in the foreground ink. */
-export function TabButton(props: { view: string; label: string; icon: IconName; current: boolean; onPress: () => void }) {
+/** One tab of the narrow layout's bottom bar: an icon over a label, the current one in the foreground ink. `news` puts a dot at the icon and says it ("4 new"). */
+export function TabButton(props: { view: string; label: string; icon: IconName; current: boolean; news?: string; onPress: () => void }) {
   return (
     <Button
       testID={`tab-${props.view}`}
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.news ? `${props.label}, ${props.news}` : props.label}
       selected={props.current}
       class={`group min-h-14 min-w-0 flex-1 items-center justify-center gap-0.5 py-1.5 enabled:hover:bg-hover active:bg-selected ${FOCUS_RING}`}
       onPress={props.onPress}
     >
-      <Icon name={props.icon} tone="fg2" class="group-selected:tint-foreground" />
+      <View>
+        <Icon name={props.icon} tone="fg2" class="group-selected:tint-foreground" />
+        <If when={props.news}>
+          <View testID={`tab-${props.view}-new`} class="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent-blue" />
+        </If>
+      </View>
       <Text variant="cap" tone="fg2" class="group-selected:text-foreground group-selected:font-semibold">{props.label}</Text>
     </Button>
   );

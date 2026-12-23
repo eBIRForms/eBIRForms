@@ -8,8 +8,8 @@
     "derived:contact_email": "09170000000 sample.taxpayer@example.com",
     "derived:line:address_line2": "QUEZON CITY",
     "derived:page_header": "12345678800000  SAMPLE DUMMY TAXPAYER",
-    "derived:place_of_production": "130000000 137400000     137403000",
-    "derived:place_of_removal": "040000000 042100000     042103000",
+    "derived:place_of_production": "NCR  NCR THIRD DISTRICT CITY OF PASIG",
+    "derived:place_of_removal": "     CAVITE             BACOOR",
     "frm2200Av2020:amendedRtn_1": "false",
     "frm2200Av2020:amendedRtn_2": "true",
     "frm2200Av2020:branchCode": "00000",
@@ -276,7 +276,8 @@
     "frm2200Av2020:txtSched1_xa_others3_Taxable": "",
     "frm2200Av2020:txtSheets": "1",
     "frm2200Av2020:txtStillDue": "86,216.99",
-    "frm2200Av2020:zipCode": "1100"
+    "frm2200Av2020:zipCode": "1100",
+    "derived:place_of_removal@0-4": "REGION IV-A"
   },
   "receipt_page": false,
   "test_send": false,

@@ -130,6 +130,15 @@ export function Chip(props: { label: string; tone?: ChipTone; icon?: IconName; t
   );
 }
 
+/** A count of new things, "4" or "99+", in a pill of the accent colour; `label` is what screen readers say ("4 new"). */
+export function CountPill(props: { count: string; label: string; testID?: string }) {
+  return (
+    <View testID={props.testID} accessible accessibilityLabel={props.label} class="h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-accent-blue px-1.5">
+      <Text variant="cap" tone="primaryFg" class="tabular-nums" lines={1}>{props.count}</Text>
+    </View>
+  );
+}
+
 /** A return's status as a chip: Not started, Draft, Queued, Submitted (a send mark), Confirmed and Paid (a check), Filed (a check), In N days / Due today, N days overdue. */
 export function StatusChip(props: { status: ReturnStatus | string; days?: number }) {
   const s = () => statusChip(props.status, props.days);

@@ -39,7 +39,7 @@ fn setup_juana() {
     .unwrap();
 }
 
-fn set_facts(tin: &str, patch: YearFactsPatch) {
+pub(super) fn set_facts(tin: &str, patch: YearFactsPatch) {
     with_database(|db| {
         db.set_year_facts(tin, 2026, &patch)
             .map(|_| ())

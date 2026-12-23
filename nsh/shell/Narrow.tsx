@@ -1,5 +1,5 @@
 // The narrow layout (every phone and tablet, at any width; a desktop window under 600 points): a header and a bottom bar of four
-// tabs. The header: Back on a pushed page, the page's name, New return (+), Search, and the account badge; on a tablet the open
+// tabs, five while the account has Mail. The header: Back on a pushed page, the page's name, New return (+), Search, and the account badge; on a tablet the open
 // taxpayer's name, TIN and branch beside the badge, so whose return is on screen is always in view. The badge carries a red dot
 // while notifications are unread and opens a menu with the notifications, Settings, Lock app and Log out (search is the header's
 // own button, the tax profile the palette's). The header keeps clear of the window's own buttons (titleBar()) and of a phone's
@@ -18,6 +18,8 @@ import { TabButton } from "./parts";
 import { ROUTES, TABS } from "./routes";
 import { themeIcon } from "./theme";
 import type { FormTarget } from "../screens/form/FormPage";
+import { badge } from "../screens/mail/model";
+import { mail } from "../screens/mail/state";
 import { backToSettingsList, sectionTitle } from "../screens/settings";
 
 const TAB_VIEWS: string[] = TABS.map((t) => t.view);
@@ -41,6 +43,20 @@ function pageTitle(): string {
 function headerBack(): void {
   if (settingsSection()) backToSettingsList();
   else app.back();
+}
+
+/** The header's magnifier: on Mail it opens and closes the search of the letters, everywhere else the app's own. */
+function SearchButton() {
+  const letters = () => app.view() === "mail";
+  const closes = () => letters() && mail.searching();
+  return (
+    <IconButton
+      testID="nb-search"
+      icon={closes() ? "x" : "search"}
+      tooltip={closes() ? "Close search" : letters() ? "Search letters" : "Search"}
+      onPress={() => (letters() ? mail.toggleSearch() : app.openPalette())}
+    />
+  );
 }
 
 export function NarrowBar() {
@@ -67,7 +83,7 @@ export function NarrowBar() {
       </If>
       <Text testID="nb-title" variant="emph" class="min-w-0 flex-1 pl-1" lines={1}>{pageTitle()}</Text>
       <IconButton testID="nb-new" icon="plus" tooltip="New return" onPress={() => app.startNewReturn()} />
-      <IconButton testID="nb-search" icon="search" tooltip="Search" onPress={app.openPalette} />
+      <SearchButton />
       <If when={tabletRoom() && app.taxpayer()}>
         <TaxpayerLabel />
       </If>
@@ -138,11 +154,13 @@ function AccountMenu() {
   );
 }
 
-/** The four tabs together are never wider than this: on a tablet they sit grouped in the middle, about 200 points each. */
+/** The tabs together are never wider than this: on a tablet they sit grouped in the middle, about 200 points each. */
 const TABS_MAX_WIDTH = 800;
 
-/** Home, Forms, Filings, Calendar. */
+/** Home, Forms, Filings, Calendar, and Mail while the account has it: a dot at its icon while a letter is new. */
 export function TabBar() {
+  const tabs = () => TABS.filter((t) => t.view !== "mail" || app.mailOn());
+  const news = (view: string) => (view === "mail" && app.mailNew() > 0 ? `${badge(app.mailNew())} new` : undefined);
   return (
     <View
       testID="tab-bar"
@@ -150,8 +168,8 @@ export function TabBar() {
       style={{ paddingBottom: safeArea().bottom, paddingLeft: safeArea().left, paddingRight: safeArea().right }}
     >
       <View testID="tab-row" class="w-full flex-row" style={{ maxWidth: TABS_MAX_WIDTH }}>
-        <Each of={TABS} key={(t) => t.view}>
-          {(t) => <TabButton view={t().view} label={t().label} icon={t().icon} current={app.view() === t().view} onPress={() => app.go(t().view)} />}
+        <Each of={tabs()} key={(t) => t.view}>
+          {(t) => <TabButton view={t().view} label={t().label} icon={t().icon} current={app.view() === t().view} news={news(t().view)} onPress={() => app.go(t().view)} />}
         </Each>
       </View>
     </View>
