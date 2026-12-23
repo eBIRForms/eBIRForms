@@ -1662,7 +1662,16 @@ impl Form1702ExDraft {
         };
         for (index, row) in self.other_credits.iter().enumerate() {
             let label = format!("Page 2 Part 4 Item {}", 48 + index);
-            described(std::slice::from_ref(row), &label, &mut err);
+            // The message stands at the box of the row that is missing.
+            let missing = if row.description.is_empty() {
+                "description"
+            } else {
+                "amount"
+            };
+            let mut at_box = |_: &str, message: &str| {
+                err(&format!("other_credits[{index}].{missing}"), message);
+            };
+            described(std::slice::from_ref(row), &label, &mut at_box);
         }
         described(
             fixed_slice(&self.other_deductions, FORM_1702EX_OTHER_DEDUCTION_ROWS),
@@ -2096,6 +2105,41 @@ mod tests {
         d.recompute();
         assert_eq!(d.previously_filed, 0.0);
         assert_eq!(d.total_credits, 3_200.0);
+    }
+
+    /// An amount in item 48 or 49 without its description is asked for at
+    /// that item's description, a description without an amount at its amount.
+    #[test]
+    fn an_unfinished_other_credit_is_asked_for_at_its_own_box() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        for (index, item) in [(0, 48), (1, 49)] {
+            for (row, missing, said) in [
+                (
+                    credit("", 700.0),
+                    "description",
+                    format!("You have an empty data on Page 2 Part 4 Item {item}."),
+                ),
+                (
+                    credit("Credit B", 0.0),
+                    "amount",
+                    format!(
+                        "You entered a data on Page 2 Part 4 Item {item}. The amount should not be zero."
+                    ),
+                ),
+            ] {
+                let mut d = sample();
+                d.other_credits = vec![credit("Credit A", 1_500.0); index];
+                d.other_credits.push(row);
+                d.recompute();
+                assert_eq!(
+                    d.validate_on(today()),
+                    [(format!("other_credits[{index}].{missing}"), said)]
+                );
+            }
+        }
     }
 
     #[test]
