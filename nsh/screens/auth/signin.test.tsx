@@ -250,3 +250,21 @@ test("desktop: Lock app leaves a focused amount first, and unlocking holds the t
   await app.waitFor(box, { timeout: 10_000 });
   expect(app.value(box)).toBe("500.25");
 }, 40_000);
+
+for (const os of ["windows", "linux"] as const) {
+  test(`${os}: the admin's Forgot PIN? names this computer's login, never a Mac`, async () => {
+    const app = await open(ENTRY, { ...WIDE, platform: os, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", readout: true } } });
+    await app.waitFor("id:auth-card");
+    await app.press("id:auth-forgot");
+    await app.type("id:auth-tin", "000000000");
+    await app.waitFor("id:auth-recovery");
+    expect(app.texts()).toContain("Use your recovery key, or this computer's login.");
+    // The button follows the computer the test runs on: shown where its OS can ask.
+    if (app.shows("id:auth-mac-login")) {
+      expect(app.texts()).toContain("Use this computer's login instead");
+      await app.press("id:auth-mac-login");
+      await app.waitFor("text:This computer's login was cancelled or did not match.");
+    }
+    expect(app.texts().filter((t) => /\bMac\b/.test(t))).toEqual([]);
+  }, 30_000);
+}

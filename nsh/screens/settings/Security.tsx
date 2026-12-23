@@ -1,7 +1,7 @@
 // Settings > Account > Security (old SecurityCard): My PIN (four cells, Set PIN or Change, Remove), My authenticator (Add, the key
 // and six cells with Confirm and Cancel, Remove) and, for the admin, the Recovery key. One place for every lock; the Tax profile
 // page has none. The lock screens that use these codes are D2's.
-import { AppButton, Card, Code, deviceCopy, PinCells, SettingRow, Switch } from "../../ui";
+import { AppButton, Card, Code, deviceCopy, loginCopy, PinCells, SettingRow, Switch } from "../../ui";
 import { app } from "../../shell";
 import { StackRow } from "./parts";
 import { askClientHandoffOff, askClientHandoffOn, biometricSecurity, biometricSecurityBusy, cancelClientHandoffOff, cancelTotp, clearPin, clearTotp, clientHandoffEnabled, confirmTotp, loadBiometricSecurity, newRecoveryKey, security, securityTarget, setBiometricSecurity, setPin, startTotp, turnClientHandoffWithOwnerPin } from "./securityState";
@@ -27,7 +27,7 @@ export function SecurityCard() {
     if (security.recoveryKey()) return "Write it down now. It is shown once and works once.";
     if (!hasCode()) return "Made when you set a PIN or authenticator";
     if (app.authState().has_recovery_key) return "Signs you in if you forget the PIN. Making a new one cancels the old one";
-    return "None yet. Without one, only your Mac login can reset a forgotten PIN";
+    return loginCopy("None yet. Without one, only your Mac login can reset a forgotten PIN");
   };
   return (
     <Card testID="settings-security">

@@ -5,7 +5,7 @@ import { batch, signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast, type Session } from "../../shell";
 import { dismissWaitingNotice } from "../settings/cloud";
-import { deviceCopy } from "../../ui/look";
+import { deviceCopy, loginCopy } from "../../ui/look";
 import { codeLengthError, firstOwnerTaxpayer, signInTarget, wrongCode } from "./logic";
 
 // ---------------------------------------------------------------- sign-in
@@ -117,7 +117,7 @@ function submitOverride(): void {
   const t = target();
   if ("error" in t) return fail(t.error);
   if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
-  if (t.admin) return fail("That is the admin's TIN. Use the recovery key or your Mac login below.");
+  if (t.admin) return fail(loginCopy("That is the admin's TIN. Use the recovery key or your Mac login below."));
   const a = app.authState();
   let opened = false;
   try {
@@ -192,12 +192,12 @@ async function submitMacLogin(): Promise<void> {
       }
       if (ownerFactsVisible) {
         app.endSession(undefined, true);
-        return fail("Client sign-in ended. Use the owner PIN, recovery key, or Mac login again.");
+        return fail(loginCopy("Client sign-in ended. Use the owner PIN, recovery key, or Mac login again."));
       }
     }
-    return fail(why || "Mac login was cancelled or did not match.");
+    return fail(why || loginCopy("Mac login was cancelled or did not match."));
   }
-  recoveredAdmin("Signed in with your Mac login. Set a new admin PIN now.");
+  recoveredAdmin(loginCopy("Signed in with your Mac login. Set a new admin PIN now."));
 }
 
 /** The admin has no code, so there is nothing to sign in with: the owner is at the keyboard. */
