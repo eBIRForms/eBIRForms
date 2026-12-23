@@ -100,6 +100,10 @@ interface Params extends EmailParams {
   ownerResetProof?: boolean;
   /** The email reset can send the invented fixture code 246810. */
   ownerResetCode?: boolean;
+  /** The words a refused reset start brings, as the host would say them. */
+  ownerResetSays?: string;
+  /** Whether the device's own login can prove the admin, whatever computer the test runs on. */
+  macLogin?: boolean;
   /** A verified reset proof is still waiting for its replacement PIN. */
   ownerPinResetWaiting?: boolean;
   /** The proof is present when Set PIN opens but has expired by the time Done is pressed. */
@@ -585,7 +589,7 @@ function fakeAccount(p: Params): void {
     h.cloud_pin_reset_start = async () => {
       called("cloud_pin_reset_start");
       if (ownerClientRecord && owner.unlocked) return { step: "unavailable" as const, message: null };
-      return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: null };
+      return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: p.ownerResetSays ?? "PIN reset is not available yet. Try again later." };
     };
     h.cloud_pin_reset_verify = async (code: string) => {
       called(`cloud_pin_reset_verify ${code}`);
@@ -734,6 +738,10 @@ const authBroken = signal(true);
 /** Fakes for authFails and polls, put in after the seed (which reads the real auth_state). */
 function fakeAfterSeed(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
+  if (p.macLogin !== undefined) {
+    const real = bir.auth_state;
+    h.auth_state = () => ({ ...real(), mac_login_available: p.macLogin });
+  }
   if (p.authFails) {
     const real = bir.auth_state;
     h.auth_state = () => {

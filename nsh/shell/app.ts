@@ -708,6 +708,11 @@ const branch = computed<Branch | null>(() => {
   return t.branches.find((b) => b.code === selCode()) ?? t.branches[0] ?? null;
 });
 const isFresh = () => taxpayer() === null;
+/** Whether the taxpayers could not be read: having none to show is then no sign of a new account. */
+const taxpayersUnread = () => {
+  store.taxpayers();
+  return store.failed("taxpayers");
+};
 const years = computed(() => {
   const b = branch();
   if (!b) return [];
@@ -2325,6 +2330,7 @@ export const app = {
   taxpayer,
   branch,
   isFresh,
+  taxpayersUnread,
   years,
   year,
   yearForms,

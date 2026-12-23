@@ -82,6 +82,18 @@ function Welcome() {
   );
 }
 
+/** The taxpayers could not be read: nobody knows yet whether this is a fresh install. The store also asks again by itself. */
+function Unread() {
+  return (
+    <View testID="home-unread" class="w-full">
+      <PageHeader title="Your tax profiles could not be read" lede="Nothing was changed or deleted. Try again in a moment." />
+      <View class="mt-5 flex-row">
+        <AppButton testID="home-unread-retry" label="Try again" variant="primary" onPress={() => store.forget("taxpayers")} />
+      </View>
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------- dashboard
 
 /** A row of the as-needed list: a form's own row, or one of its returns that holds no trigger date yet. */
@@ -231,7 +243,9 @@ export function Home() {
     <View testID="home" class="w-full" onLayout={(e) => e.bounds.size.width > 0 && width.set(Math.min(Math.round(e.bounds.size.width), column()))}>
       <WelcomeNote />
       <If when={app.isFresh()} else={<Dashboard width={width} />}>
-        <Welcome />
+        <If when={app.taxpayersUnread()} else={<Welcome />}>
+          <Unread />
+        </If>
       </If>
     </View>
   );

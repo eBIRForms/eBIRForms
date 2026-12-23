@@ -15,6 +15,7 @@
 //   template  true: each filed return is saved as its form's template first, so its row shows its status chip
 //   queued    true: one queued 2551Q row appears with the filed list once the frame is up (generated; the worker would send a real one)
 //   archived  true: archive the taxpayer, so Home has no one to list
+//   unread    true: once seeded, list_taxpayers throws until the button demo-taxpayers-heal is pressed
 //   lateDraft true: a button (testID demo-save-draft) saves a 1601C draft straight through bir, behind the store's back (Home reads Drafts once per visit)
 //   readout   true: print the view and its params at the bottom left (testID demo-route)
 //   start     the dev route ("view=filings;theme=dark")        theme  the stored theme setting ("Dark")
@@ -44,6 +45,7 @@ interface Params {
   template?: boolean;
   queued?: boolean;
   archived?: boolean;
+  unread?: boolean;
   lateDraft?: boolean;
   readout?: boolean;
   /** Open Ask-to-file requests: one, three, one whose masked TIN matches no single row, or a read that fails. */
@@ -109,6 +111,19 @@ async function seed(p: Params): Promise<void> {
   if (p.dueSent) showDraftDeadlinesAsSent(p.dueSent === "dry");
   if (p.archived) bir.set_taxpayer_archived(taxpayer.tin_root, true);
   if (p.theme) bir.set_setting("theme_preference", p.theme);
+  if (p.unread) failTaxpayersUntilHealed();
+}
+
+const taxpayersUnread = signal(true);
+
+/** bir.list_taxpayers throws until the test heals it. */
+function failTaxpayersUntilHealed(): void {
+  const host = bir as { list_taxpayers: typeof bir.list_taxpayers };
+  const real = host.list_taxpayers;
+  host.list_taxpayers = () => {
+    if (untracked(taxpayersUnread)) throw new Error("database is locked");
+    return real();
+  };
 }
 
 /** bir.as_needed_forms with every undated return read as Submitted: only simulated (`dry`) or sent for real. */
@@ -240,6 +255,11 @@ function Demo() {
     <View class="flex-1">
       <If when={ready()}>
         <Shell start={p.start} polling={false} />
+      </If>
+      <If when={p.unread}>
+        <View class="absolute top-0 right-0">
+          <AppButton testID="demo-taxpayers-heal" label="Heal" size="sm" onPress={() => taxpayersUnread.set(false)} />
+        </View>
       </If>
       <If when={p.lateDraft}>
         <View class="absolute top-0 right-0">

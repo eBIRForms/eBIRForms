@@ -14,10 +14,10 @@ async function openProfile(size: Record<string, unknown>, clientpin: "on" | "off
   return app;
 }
 
-async function pickClient(app: App): Promise<void> {
+async function pickClient(app: App, name = CLIENT): Promise<void> {
   await app.press(app.shows("id:nb-search") ? "id:nb-search" : "id:sb-search");
   await app.waitFor("id:palette-input");
-  await app.type("id:palette-input", CLIENT.toLowerCase());
+  await app.type("id:palette-input", name.toLowerCase());
   await app.press("id:palette-item-0");
   await app.waitFor("id:tp-page-profile");
   await app.waitFor("id:palette-input", { state: "gone" });
@@ -35,6 +35,28 @@ for (const [name, size] of [["phone", {}], ["desktop", WIDE]] as const) {
     await on.waitFor("id:settings-client-pin");
     expect(on.texts()).toContain("Sample Trading Corp cannot use Client sign-in yet.");
     expect(on.shows("id:settings-pin")).toBe(false);
+  }, 60_000);
+
+  test(`${name}: half-typed client PIN digits go with the tax profile and with the page`, async () => {
+    const app = await openProfile(size, "on");
+    await pickClient(app);
+    await app.waitFor("id:settings-client-pin");
+    await app.type("id:settings-client-pin-cells", "24");
+    await pickClient(app, "Juana Santos");
+    await app.waitFor("id:settings-client-pin", { state: "gone" });
+    await pickClient(app);
+    await app.waitFor("id:settings-client-pin");
+    expect(app.value("id:settings-client-pin-cells")).toBe("");
+
+    await app.type("id:settings-client-pin-cells", "2468");
+    await app.press("id:settings-client-pin-save");
+    await app.waitFor("id:settings-client-pin-owner");
+    await app.press(name === "phone" ? "id:tab-home" : "id:nav-home");
+    await app.waitFor("id:home");
+    await pickClient(app);
+    await app.waitFor("id:settings-client-pin");
+    expect(app.value("id:settings-client-pin-cells")).toBe("");
+    expect(app.shows("id:settings-client-pin-owner")).toBe(false);
   }, 60_000);
 
   test(`${name}: cancel writes nothing, a wrong owner PIN writes nothing, then set and remove tell the truth`, async () => {
