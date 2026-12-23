@@ -2347,6 +2347,11 @@ fn column_heading(page: &FormPageData, slice: &Slice) -> (f64, f64) {
     (above.max(title), first_row)
 }
 
+/// The page-space left edge of a caption.
+fn caption_left(text: &TextData) -> f64 {
+    text.transform[0] * text.x + text.transform[4]
+}
+
 /// The page-space middle of a caption across.
 pub(crate) fn caption_middle(text: &TextData) -> f64 {
     let width = if text.w > 0.0 {
@@ -2551,7 +2556,7 @@ fn first_word(text: &str) -> Option<&str> {
 }
 
 /// Whether the row of `page` that starts at `y` takes values and its label
-/// starts with "Total".
+/// starts with "Total". A note in brackets under the label is not the label.
 pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
     let bottom = page
         .cells
@@ -2570,9 +2575,10 @@ pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
             let middle = f64::midpoint(y0, y1);
             let words = text.text.chars().any(|c| c.is_ascii_lowercase())
                 || first_word(&text.text).is_some_and(|word| word.eq_ignore_ascii_case("total"));
-            middle > y && middle < bottom && words
+            let note = text.text.trim_start().starts_with('(');
+            middle > y && middle < bottom && words && !note
         })
-        .min_by(|a, b| caption_middle(a).total_cmp(&caption_middle(b)))
+        .min_by(|a, b| caption_left(a).total_cmp(&caption_left(b)))
         .and_then(|text| first_word(&text.text))
         .is_some_and(|word| word.eq_ignore_ascii_case("total"))
 }
