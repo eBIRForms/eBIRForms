@@ -134,6 +134,8 @@ pub mod kinds {
     /// The "test notification" heartbeat a profile can switch on. Recorded as
     /// a row so the painted app can surface it through its own delivery.
     pub const CRON_HEARTBEAT: &str = "cron_heartbeat";
+    /// A BIR confirmation has the file name of two Submitted returns.
+    pub const RECEIPT_FITS_TWO_RETURNS: &str = "receipt_fits_two_returns";
 }
 
 impl Database {

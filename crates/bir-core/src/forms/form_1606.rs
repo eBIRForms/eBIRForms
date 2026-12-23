@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::official_inputs::has_cent_precision;
-use super::queueable::{QueueableForm, SubmissionLifecycle};
+use super::queueable::{QueueableForm, Sale, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
 use crate::profile::TaxpayerProfile;
@@ -1183,6 +1183,12 @@ impl FormValidator for Form1606Draft {
                 "tct_number",
                 "Item 17 TCT/OCT/CCT No. holds at most 20 letters, digits or dashes.",
             );
+        } else if !tct.chars().any(|c| c.is_ascii_alphanumeric()) {
+            // The filename drops the dashes, and would name no title.
+            err(
+                "tct_number",
+                "The TCT/OCT/CCT No. needs at least one letter or digit.",
+            );
         }
         let area = self.area_sold.trim();
         if area.len() > 20 || !digits_only(area) {
@@ -1435,6 +1441,21 @@ impl QueueableForm for Form1606Draft {
     fn amended_return_answer(&self) -> Option<bool> {
         Some(self.is_amended)
     }
+    fn sale(&self) -> Option<Sale> {
+        Some(Sale {
+            date: (
+                self.transaction_month,
+                self.transaction_day,
+                self.transaction_year,
+            ),
+            title: self.tct_number.clone(),
+            tax_declaration: self.tax_declaration_number.clone(),
+            party: "seller",
+            party_tin: self.seller_tin.clone(),
+            party_name: self.seller_name.clone(),
+            amended: self.is_amended,
+        })
+    }
     fn draft_id(&self) -> Option<i64> {
         self.id
     }
@@ -1483,7 +1504,7 @@ impl QueueableForm for Form1606Draft {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn sample() -> Form1606Draft {
@@ -1782,6 +1803,10 @@ mod tests {
         check(
             &|d| d.transaction = None,
             "Please select an option for Item 20.",
+        );
+        check(
+            &|d| d.tct_number = "--".into(),
+            "The TCT/OCT/CCT No. needs at least one letter or digit.",
         );
         check(
             &|d| d.tct_number = "T/123".into(),

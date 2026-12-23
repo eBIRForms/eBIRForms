@@ -3885,6 +3885,34 @@ fn agent_fill_1702mx_writes_nolco_schedules_7_and_8() {
     assert_eq!(map["frm1702MX:txtPg2Sc2It10B"], "15000");
 }
 
+/// `wp` is one answer for a whole form: on every peso box of the forms that
+/// file whole pesos, on none of the other forms' ones.
+#[test]
+fn a_form_writes_every_peso_box_in_one_shape() {
+    let mut whole = Vec::new();
+    for form in form_schemas() {
+        let code = form.code.as_deref().unwrap();
+        let built = form.built();
+        let shapes: std::collections::BTreeSet<bool> = built["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|p| p["items"].as_array().unwrap())
+            .flat_map(|it| ["f", "cols"].map(|list| it[list].as_array()))
+            .flatten()
+            .flatten()
+            .filter(|f| f["t"] == "money")
+            .map(|f| f["wp"] == true)
+            .collect();
+        assert!(shapes.len() < 2, "{code}");
+        if shapes.contains(&true) {
+            whole.push(code.to_string());
+        }
+    }
+    whole.sort();
+    assert_eq!(whole, ["1701MS", "1702MX", "1702RT"]);
+}
+
 /// A message about a 1702RT (Add more...) row sits on that row, in its own
 /// schedule: page 4 prints an item 8 in Schedule IIIA and in Schedule V, and
 /// page 1 one too.

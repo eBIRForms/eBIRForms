@@ -201,7 +201,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       // A table's radio column (1700 Schedule 1's Taxpayer / Spouse) is a tick box in the row's drawer; ticking one
       // unticks the row's other radio columns, as a radio does.
       const radio = col.t === "radio";
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o };
+      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, wp: col.wp, e: col.e, n: col.n, o: col.o };
       const base = fieldProps(s, f, narrow, `${col.l}, row ${rowName(r)}`, controlWidth(f, 320));
       if (!radio) return { ...base, amountStored: () => filled(r) };
       return {
@@ -951,6 +951,13 @@ export function ItemRow(props: RowProps) {
           {(c) => (
             <View class="mt-1 flex-row">
               <AppButton size="sm" variant="ghost" label={c().label} testID={`fp-checked-${c().token}`} onPress={() => s.markChecked(c().token)} />
+            </View>
+          )}
+        </Each>
+        <Each of={info().others}>
+          {(other) => (
+            <View class="mt-1 flex-row">
+              <AppButton size="sm" variant="ghost" label={other().label} testID={`fp-other-${other().target.year}-${other().target.period}`} onPress={() => s.openOther(other().target)} />
             </View>
           )}
         </Each>

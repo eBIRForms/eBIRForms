@@ -1951,6 +1951,7 @@ fn an_older_return_s_stored_row_is_counted_once() {
 /// The tables with an alert that names an added row, as "<form> <row 2>".
 const ALERTS_NAME: &[&str] = &[
     "1700 4.2",
+    "1702MX 4.2",
     "1702RT 3.2",
     "1702RT 4.2",
     "1702RT 54.2",
@@ -1972,7 +1973,6 @@ const ALERTS_SILENT: &[&str] = &[
     "1702EX 4.2",
     "1702EX 6.2",
     "1702EX 8.2",
-    "1702MX 4.2",
     "2550Q 19.2",
     "2550Q 42.2",
     "2550Q 47.2",
@@ -2100,6 +2100,57 @@ fn a_1707a_message_tells_added_row_2_from_printed_row_2() {
                 .filter(|message| message.contains("Please fill in all items"))
                 .collect();
             assert_eq!(found, [said.as_str()], "{schedule} {at}");
+        }
+    }
+}
+
+/// 1702MX Schedule 6: each check of the added rows names the first row it
+/// is about and sits on that row's boxes.
+#[test]
+fn a_1702mx_added_row_message_names_its_row() {
+    setup();
+    let kind = kind_of("1702MX").unwrap();
+    let draft = starts("1702MX").pop().unwrap()["draft"].clone();
+    let cell = |n: usize, column: usize| format!("frm1702MX:txtPg6Sc6_{n}Col{column}");
+    let rows = |second: Value| {
+        let mut edits = Map::from_iter([
+            (cell(1, 1), json!("FIRST")),
+            (cell(1, 2), json!("RA 1")),
+            (cell(1, 3), json!("900")),
+        ]);
+        edits.extend(second.as_object().cloned().unwrap());
+        let filled = fill("1702MX", &draft, Value::Object(edits));
+        assert_eq!(filled["rejected"], json!({}));
+        filled["draft"].clone()
+    };
+    let faults = [
+        (
+            json!({ cell(2, 1): "SECOND" }),
+            "Schedule 6 Item 4.2: Please fill up Description and Legal Basis and Amount for A or B or C before you can save",
+        ),
+        (
+            json!({ cell(2, 1): "TOO LONG BY FAR", cell(2, 2): "RA 2", cell(2, 3): "100" }),
+            "Schedule 6 Item 4.2: Description and Legal Basis hold at most 8 characters each.",
+        ),
+    ];
+    for (second, said) in faults {
+        let mut draft = rows(second.clone());
+        // A long text is one the list held before; the page's box cuts it.
+        if let Some(text) = second.get(cell(2, 1)) {
+            draft["schedule_6"]["more_rows"][1]["description"] = text.clone();
+        }
+        let checked = validated(kind.form_code(), &draft);
+        let error = checked["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|error| error["message"] == said)
+            .unwrap_or_else(|| panic!("{said}: {}", checked["errors"]));
+        let keys = error["keys"].as_array().unwrap();
+        assert!(!keys.is_empty(), "{error}");
+        for key in keys {
+            let key = key.as_str().unwrap();
+            assert!(key.starts_with("frm1702MX:txtPg6Sc6_2Col"), "{error}");
         }
     }
 }

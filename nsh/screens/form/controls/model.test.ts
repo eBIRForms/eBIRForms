@@ -1,7 +1,7 @@
 // The controls' pure rules (model.ts): options, the shown choice, the TIN tell, word search, dates, row titles.
 import { expect, test } from "nsh/test";
 import type { ChoiceOption } from "../contract";
-import { drawerGroups, drawerTin, headFits, isOn, listedOptions, matchWords, mdy, optionOf, pickLabel, readText, resolveTyped, rowHead, rowTitleOf, searchKeyboardType, selectModel, splitLabel, tinKind } from "./model";
+import { drawerGroups, drawerTin, headFits, isOn, listedOptions, matchWords, mdy, optionOf, pickLabel, readText, resolveTyped, rowHead, rowTitleOf, searchKeyboardType, selectModel, shownPesos, splitLabel, tinKind } from "./model";
 
 const box = (value: string, options: ChoiceOption[] = [], zeroWhenBlank = false) =>
   ({ value: () => value, options: () => options, zeroWhenBlank }) as never;
@@ -62,12 +62,30 @@ test("mdy: a text that reads as a date is MM/DD/YYYY, anything else stays", () =
   expect(mdy("")).toBe("");
 });
 
+test("shownPesos: one shape on a form, whole or two decimals; centavos that are there always show, grouped", () => {
+  for (const f of [{}, { w: 1 }] as const) {
+    expect(shownPesos("1234567", f)).toBe("1,234,567.00");
+    expect(shownPesos("1234567.89", f)).toBe("1,234,567.89");
+    expect(shownPesos("-5000", f)).toBe("-5,000.00");
+    expect(shownPesos("0", f)).toBe("0.00");
+    expect(shownPesos("", f)).toBe("");
+  }
+  for (const f of [{ wp: 1 }, { w: 1, wp: 1 }] as const) {
+    expect(shownPesos("1234567", f)).toBe("1,234,567");
+    expect(shownPesos("1234567.00", f)).toBe("1,234,567");
+    expect(shownPesos("1234567.5", f)).toBe("1,234,567.50");
+    expect(shownPesos("0", f)).toBe("0");
+    expect(shownPesos("", f)).toBe("");
+  }
+});
+
 test("readText: a read-only box shows an amount grouped (0.00 when blank and computed), a date long, a choice by its label", () => {
   const money = { t: "money", k: "a", l: "A" } as never;
   expect(readText({ field: money, box: box("1250000.5") })).toBe("1,250,000.50");
   expect(readText({ field: money, box: box("", [], true) })).toBe("0.00");
   expect(readText({ field: money, box: box("") })).toBe("");
-  expect(readText({ field: { t: "money", w: 1, k: "a", l: "A" } as never, box: box("48000") })).toBe("48,000");
+  expect(readText({ field: { t: "money", w: 1, k: "a", l: "A" } as never, box: box("48000") })).toBe("48,000.00");
+  expect(readText({ field: { t: "money", w: 1, wp: 1, k: "a", l: "A" } as never, box: box("48000") })).toBe("48,000");
   expect(readText({ field: { t: "date", k: "d", l: "D" } as never, box: box("12/01/2020") })).toBe("December 1, 2020");
   const sel = { t: "sel", k: "s", l: "S", o: ["01 - January"] } as never;
   expect(readText({ field: sel, box: box("01") })).toBe("01 - January");
