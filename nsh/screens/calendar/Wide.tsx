@@ -7,7 +7,7 @@ import { app, store, today } from "../../shell";
 import { AppButton, EmptyRow, IconButton, Line, ListGroup, MultiCombo, PageHeader, PressCell, Segmented, Text, TOUCH } from "../../ui";
 import { DayRow, DueRow } from "./DueRow";
 import { calendarState } from "./filters";
-import { contentWidth, MiniChip, taxpayerOptions } from "./parts";
+import { contentWidth, MiniChip, taxpayerOptions, TaxYearNote } from "./parts";
 import {
   byWhoAndHowOften, calendarRows, type Cell, countText, FREQ_OPTIONS, type Freq, gridCells, gridRange, groupRows, inMonthCount, longDay,
   plural, QUARTER_MONTHS, rowKey, WEEKDAYS,
@@ -304,6 +304,7 @@ export function WideCalendar() {
   return (
     <View testID="calendar" class="w-full">
       <PageHeader title="Calendar" lede="Every deadline for the forms your taxpayers file, from the BIR tax calendar." />
+      <TaxYearNote class="mt-1" />
       <FilterBar />
       <If
         when={!app.isFresh()}

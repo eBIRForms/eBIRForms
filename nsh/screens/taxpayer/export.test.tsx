@@ -36,10 +36,10 @@ for (const pin of [false, true]) {
   });
 }
 
-test("a taxpayer with one branch: the archive holds the profile and its returns", async () => {
+test("a taxpayer with one branch: the archive holds the profile and the returns made in the app", async () => {
   const app = await open(ENTRY, { ...ANDROID, host: { params: { card: "export" } } });
   await app.waitFor("id:tp-export-btn");
-  expect(app.texts()).toContain("Saves a credential-free archive of this profile and its returns");
+  expect(app.texts()).toContain("Saves a credential-free archive of this profile and the returns made in this app");
   expect(app.shows("id:tp-export-branch")).toBe(false);
 });
 

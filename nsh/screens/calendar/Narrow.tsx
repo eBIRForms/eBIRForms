@@ -10,7 +10,7 @@ import {
 } from "../../ui";
 import { DueRow } from "./DueRow";
 import { calendarState } from "./filters";
-import { Dot, taxpayerOptions } from "./parts";
+import { Dot, taxpayerOptions, TaxYearNote } from "./parts";
 import {
   byWhoAndHowOften, type Cell, dayTone, FREQ_OPTIONS, type Freq, gridCells, gridRange, inMonthCount, longDay, plural, rowKey, upcomingRange,
   upcomingRows, WEEKDAYS,
@@ -221,6 +221,7 @@ export function NarrowCalendar() {
             </Each>
           </View>
         </View>
+        <TaxYearNote />
         <View class="mt-2 w-full flex-row items-center gap-2">
           <Text testID="calendar-upcoming-title" variant="title" class="flex-1">
             {calendarState.picked() ? longDay(calendarState.picked() as string) : "Upcoming"}

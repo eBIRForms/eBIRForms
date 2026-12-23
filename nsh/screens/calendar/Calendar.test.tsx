@@ -43,6 +43,15 @@ test("the List groups every deadline of the year by due month, under the filter 
   expect(app.shows(`id:calendar-row-${rowKey(headOffice("1601C", 1))}`)).toBe(true);
 }, 60_000);
 
+test("with a company among the taxpayers, the page says which tax year the dates are for", async () => {
+  const app = await open(ENTRY, asking({ second: true }));
+  await app.waitFor("id:calendar-tax-year");
+  expect(app.texts()).toContain("These dates are for a tax year that ends in December. If a company's year ends in another month, its quarterly and yearly returns can be due on other dates.");
+  const alone = await open(ENTRY, asking());
+  await alone.waitFor("id:calendar-list");
+  expect(alone.shows("id:calendar-tax-year")).toBe(false);
+}, 60_000);
+
 test("a dry-run send's row says Dry run and stays due (a late or soon chip); a real send's says Filed and is done", async () => {
   // A row of the List (this tax year) due this month: the fixture answers those as sent.
   const row = yearRows.find((d) => dueThisMonth(d))!;

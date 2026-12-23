@@ -22,7 +22,7 @@ export function ProfileExportCard() {
         <View class="min-w-0 wide:flex-1">
           <Text variant="control">Export this profile</Text>
           <Text variant="meta" tone="fg3">
-            {hasPin() ? "The archive leaves out credentials; the profile PIN gates saving it" : "Saves a credential-free archive of this profile and its returns"}
+            {hasPin() ? "The archive leaves out credentials; the profile PIN gates saving it" : "Saves a credential-free archive of this profile and the returns made in this app"}
           </Text>
           <If when={oneOfSeveral()}>
             <Text testID="tp-export-branch" variant="meta" tone="fg3">{`It holds one branch: ${app.branch()?.name ?? ""}. Export each branch on its own.`}</Text>
