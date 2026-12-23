@@ -5,12 +5,12 @@
   "writer": "screen_form_module::print_map + bir_module::preview_document",
   "print_map_fields": {
     "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
-    "derived:contact_line": "09170000000 SAMPLE CONSULTING  1104",
+    "derived:contact_line": "09170000000                   1104",
     "derived:line:address_line2": "QUEZON CITY",
     "derived:line:tax_relief_specify": "",
     "derived:page2_name": "SAMPLE DUMMY TAXPAYER",
-    "derived:place_of_production": " NCR NCR THIRD DISTRIC QUEZON CITY",
-    "derived:place_of_removal": " REG LAGUNA            BAY",
+    "derived:place_of_production": "NCR  NCR THIRD DISTRICTQUEZON CITY",
+    "derived:place_of_removal": "     LAGUNA            BAY",
     "derived:tin_digits": "12345678800000",
     "frm2200S:PayPenalties": "false",
     "frm2200S:amendedRtn_1": "false",
@@ -134,7 +134,9 @@
     "frm2200SoptProvince1": "043400000",
     "frm2200SoptRegion": "130000000",
     "frm2200SoptRegion1": "040000000",
-    "txtEmail": "sample.taxpayer@example.com"
+    "txtEmail": "sample.taxpayer@example.com",
+    "derived:contact_line@12-29": "SAMPLE CONSULTING SERVICES",
+    "derived:place_of_removal@0-4": "REGION IV-A"
   },
   "receipt_page": false,
   "test_send": false,

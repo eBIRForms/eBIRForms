@@ -18,6 +18,7 @@ use crate::derived::*;
 use crate::model::*;
 use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 
+mod lines;
 pub mod sheetdoc;
 
 use sheetdoc::{
@@ -389,6 +390,7 @@ pub fn convert(
                     }
                 }
             }
+            lines::as_bir_shows_them(slug, global_page, &mut rules);
             pages.push(FormPageData {
                 width: page_sizes
                     .get(global_page.saturating_sub(1))

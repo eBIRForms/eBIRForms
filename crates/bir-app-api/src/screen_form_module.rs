@@ -178,6 +178,8 @@ export interface ScreenFormOpened {
     extra_pages?: ScreenFormExtraPages | null;
     /** Rows the return holds past a table's last row on the page: the table's first box -> what the page says under it. Empty when every row shows. */
     held_rows?: Record<string, string>;
+    /** Open boxes the form put an amount in and the filer may type over: what the page says under each (2000's Schedule 1 tax due). */
+    tips?: Record<string, string>;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -282,6 +284,8 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The lines under the open boxes the filer may type over, as this fill leaves them (see `ScreenFormOpened.tips`). */
+    tips?: Record<string, string>;
     /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
     moved_rows?: Record<string, string>;
     /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */
@@ -4365,6 +4369,10 @@ fn lock_note(reason: &str) -> &'static str {
     {
         return spec.lock;
     }
+    // 2550M Schedule 4's reason is already the filer's words.
+    if reason == bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK {
+        return bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK;
+    }
     if reason.starts_with("computed") {
         NOTE_COMPUTED
     } else if reason == Lock::Profile.reason() || reason.contains("from the tax profile") {
@@ -4423,6 +4431,12 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
         && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft).is_some()
     {
         keys.push(spec.key.to_string());
+    }
+    // 2550M's Schedule 4 amounts read 0.00 while shut, so their note is drawn too.
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft).is_some()
+    {
+        keys.extend(bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.map(str::to_string));
     }
     keys
 }
@@ -4613,6 +4627,7 @@ fn opened_json(
     });
     let extra_pages = extra_pages::answer(kind, &status, &draft, mark.as_ref());
     let held_rows = rows_dst_pt_vat::held_rows(kind, &draft);
+    let tips = rows_dst_pt_vat::tips(kind, &draft);
     put_sample_mark(&mut draft, mark.as_ref());
     let period_parts: Vec<Value> = parts
         .iter()
@@ -4664,6 +4679,7 @@ fn opened_json(
         "pools": pool_texts,
         "extra_pages": extra_pages,
         "held_rows": held_rows,
+        "tips": tips,
         "period_parts": period_parts,
         "period_set": sample.as_ref().is_some_and(|build| build.other.is_none()),
         "profile_differs": differs,
@@ -5893,25 +5909,29 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     // Probe first: a custom row editor owns the visible slot -> backing row mapping, and a
     // static binding can describe the paper slot rather than that mapping. Binding paths are
     // the fallback for a row whose visible cells are already blank but whose hidden values exist.
+    // Where rows stay as typed the binding is the row, and a probe cannot tell: emptying the last
+    // row takes the blank rows above it along.
+    let bound = || {
+        row_keys
+            .iter()
+            .find_map(|key| row_location_from_binding(kind, key))
+    };
     let mut location = None;
-    let mut probe = base.clone();
-    let unlocked = BTreeSet::new();
-    for key in &row_keys {
-        let before_step = probe.clone();
-        let mut single = Map::new();
-        single.insert(key.clone(), Value::String(String::new()));
-        let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
-        if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
-            location = Some(found);
-            break;
+    if !row_moves::rows_stay(kind.form_code()) {
+        let mut probe = base.clone();
+        let unlocked = BTreeSet::new();
+        for key in &row_keys {
+            let before_step = probe.clone();
+            let mut single = Map::new();
+            single.insert(key.clone(), Value::String(String::new()));
+            let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
+            if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
+                location = Some(found);
+                break;
+            }
         }
     }
-    if location.is_none() {
-        location = row_keys
-            .iter()
-            .find_map(|key| row_location_from_binding(kind, key));
-    }
-    let Some((path, index)) = location else {
+    let Some((path, index)) = location.or_else(bound) else {
         // A row can be only tentative input: the page opened its drawer and the host refused
         // every cell, so no backing object exists to remove. Clearing those visible cells is
         // safe here because there is no row below them that could be shifted under the writes.
@@ -6231,6 +6251,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         "removes": removes,
         "relocks": relocks,
         "relock_notes": relock_notes,
+        "tips": rows_dst_pt_vat::tips(kind, &draft),
         // The row this fill wrote, when the return re-sorted its rows: its
         // boxes, to the boxes it shows in now, so its drawer follows it; or,
         // when no row is certain, that the rows changed order.
@@ -6313,6 +6334,16 @@ pub(crate) fn page_gate_refusal(
         && let Some(reason) =
             bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft)
     {
+        return Some(reason.to_string());
+    }
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.contains(&key)
+        && let Some(reason) =
+            bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft)
+    {
+        return Some(reason.to_string());
+    }
+    if let Some(reason) = rows_annual_corporate::item_49_refusal(kind, draft, key, value) {
         return Some(reason.to_string());
     }
     if kind.form_code() == "1601FQ"
@@ -9607,6 +9638,8 @@ mod tests {
     mod start_date;
     // The amended-return previous-payment gates.
     mod previous_payment;
+    // Boxes the official pages let the filer type and that count in the tax.
+    mod typed_boxes;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.
@@ -9663,6 +9696,8 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+    // The longest text each box takes is whole on the paper, on every form.
+    mod whole_texts_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
@@ -22942,7 +22977,7 @@ mod tests {
     /// print map onto its sheet. Within the boxes the lines fill them; past
     /// them the whole address prints as plain type across every line; too
     /// long for that, smaller type. Nothing is lost: the printed lines put
-    /// together are what the XML carries, and as much as the form keeps.
+    /// together are the address as typed, also where the XML keeps less.
     #[test]
     fn a_long_pooled_address_prints_whole_on_every_pooled_form() {
         setup();
@@ -23001,7 +23036,9 @@ mod tests {
                     // that much. 0619E and 0619F file nothing when BIR's own
                     // cut at character 127 lands inside an escape: the
                     // check refuses the return and says why.
-                    let refused = kept.is_empty() && {
+                    let typed = squeezed(&typed);
+                    assert!(typed.starts_with(&kept), "{code} {len}: files {kept}");
+                    if kept.is_empty() {
                         let errors = validated(code, draft)["errors"].to_string();
                         assert!(
                             ["0619E", "0619F"].contains(&code)
@@ -23010,14 +23047,8 @@ mod tests {
                             "{code} {len}: the XML files no address and nothing says why: {errors}"
                         );
                         refusals.push(format!("{code} {len}"));
-                        true
-                    };
-                    let expected = if !refused && kept.len() < squeezed(&typed).len() {
-                        kept.clone()
-                    } else {
-                        squeezed(&typed)
-                    };
-                    assert_eq!(squeezed(&text), expected, "{code} {len}: nothing is lost");
+                    }
+                    assert_eq!(squeezed(&text), typed, "{code} {len}: nothing is lost");
                     let sizes: Vec<f64> = printed.iter().filter_map(|(_, size)| *size).collect();
                     if len < capacity {
                         assert!(sizes.is_empty(), "{code} {len}: in the boxes {printed:?}");

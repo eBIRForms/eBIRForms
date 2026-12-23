@@ -219,11 +219,6 @@ const MEANS: &[(&str, &str, &[&str])] = &[
     ),
     (
         "1702EX",
-        "Page 2 Part 4 Item 48",
-        &["frm1702EX:txtPg2Pt4I48OtherTaxCrPmtDesc"],
-    ),
-    (
-        "1702EX",
         "Page 3 Part 6 Item 17",
         &["frm1702EX:txtPg3Pt6I17OthersDDesc"],
     ),

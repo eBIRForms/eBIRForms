@@ -576,27 +576,38 @@ fn print_amount(text: &str, slots: usize) -> Option<String> {
     super::print_map::whole_peso_comb_text(text, slots)
 }
 
-/// A rate right-aligned in a 2-slot box. One with a fraction, or too wide for
-/// the box, is left unpadded, and the print engine lays it over the box as one
-/// plain text, as it does an amount with centavos.
-fn print_whole_rate(text: &str) -> Option<String> {
-    let rate: f64 = text.trim().parse().ok()?;
-    if !rate.is_finite() || rate < 0.0 {
+/// The whole part of a rate, right-aligned in its 2-slot box (one of 100 or
+/// more stands over it), and its decimals without closing zeros; `None` when
+/// `text` is no rate.
+fn print_rate_parts(text: &str) -> Option<(String, &str)> {
+    let text = text.trim();
+    let (whole, decimals) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(decimals) {
         return None;
     }
-    Some(format!("{rate:>2}"))
+    let whole = Some(whole.trim_start_matches('0')).filter(|whole| !whole.is_empty());
+    let whole = whole.unwrap_or("0");
+    Some((format!("{whole:>2}"), decimals.trim_end_matches('0')))
 }
 
-/// A rate as the 2-slot whole box and the 1-slot tenths box after the
-/// printed decimal point; `None` when it needs more than tenths.
+/// A rate for a 2-slot box: a whole number right-aligned in it; a rate with
+/// decimals (`1.5`) whole, as one text over the box.
+fn print_whole_rate(text: &str) -> Option<String> {
+    let (whole, decimals) = print_rate_parts(text)?;
+    Some(if decimals.is_empty() {
+        whole
+    } else {
+        format!("{}.{decimals}", whole.trim_start())
+    })
+}
+
+/// A rate as the 2-slot whole box and all its decimals, for the box after the
+/// printed decimal point.
 fn print_tenths_rate(text: &str) -> Option<(String, String)> {
-    let rate: f64 = text.trim().parse().ok()?;
-    let tenths = (rate * 10.0).round();
-    if (rate * 10.0 - tenths).abs() > 1e-9 || !(0.0..1000.0).contains(&tenths) {
-        return None;
-    }
-    let tenths = tenths as u32;
-    Some((format!("{:>2}", tenths / 10), (tenths % 10).to_string()))
+    let (whole, decimals) = print_rate_parts(text)?;
+    let decimals = if decimals.is_empty() { "0" } else { decimals };
+    Some((whole, decimals.to_string()))
 }
 
 /// `setDecimal`'s pattern for typed rates.
@@ -615,14 +626,18 @@ fn rate_value(text: &str) -> f64 {
 }
 
 /// `Sched3Item5TaxRate`: the MCIT rate text and whether the filer may edit it.
+/// For a year that ends in January to June 2025 or later the official page
+/// writes 0.00 and shuts the box; the rate has been 2% since July 2023, so it
+/// is 2.00 here.
 pub fn form_1702q_mcit_rate(year: u16, month: u8) -> (&'static str, bool) {
     match (year, month) {
         (2018 | 2019, _) => ("2.00", false),
         (2020, m) if m <= 6 => ("2.00", false),
         (2020, _) => ("0.00", true),
         (2021..=2023, _) => ("0.00", true),
-        (2024, m) if m >= 5 => ("0.00", true),
-        (y, m) if y >= 2024 && m >= 7 => ("2.00", false),
+        (2024, m) if m <= 5 => ("0.00", true),
+        (2024, 6) => ("2.00", true),
+        (2024.., _) => ("2.00", false),
         _ => ("0.00", false),
     }
 }
@@ -912,6 +927,11 @@ impl Form1702qDraft {
         }
         if !self.mcit_rate_open() || self.mcit_rate_text.trim().is_empty() {
             self.mcit_rate_text = default_rate_text();
+        }
+        // A year ended June 2024 starts at the form's 2.00.
+        if self.mcit_rate_open() && self.mcit_rate_text == default_rate_text() {
+            let (rate, _) = form_1702q_mcit_rate(self.taxable_year, self.year_end_month);
+            self.mcit_rate_text = rate.to_string();
         }
 
         // Schedule 1 (column A's rate field is disabled at 0.00).
@@ -1820,7 +1840,7 @@ mod tests {
         d.year_end_month = 8;
         d.recompute();
         assert_eq!(d.forced_regular_rate(), None);
-        assert_eq!(form_1702q_mcit_rate(2025, 6), ("0.00", false));
+        assert_eq!(form_1702q_mcit_rate(2025, 6), ("2.00", false));
         assert_eq!(form_1702q_mcit_rate(2022, 12), ("0.00", true));
         assert_eq!(form_1702q_mcit_rate(2019, 12), ("2.00", false));
     }
@@ -1892,7 +1912,8 @@ mod tests {
             (2021, 12, "1", 69_000.0),
             (2020, 12, "1.50", 103_500.0),
             (2023, 12, "1.5", 103_500.0),
-            (2024, 6, "2", 138_000.0),
+            (2024, 1, "1.58", 109_020.0),
+            (2024, 5, "1.92", 132_480.0),
         ] {
             let mut d = sample();
             d.set_tax_period_basis(TaxPeriodBasis::Fiscal);
@@ -1924,6 +1945,82 @@ mod tests {
         d.recompute();
         assert!(!d.mcit_rate_open());
         assert_eq!(d.mcit, 138_000.0);
+    }
+
+    /// The rate `Sched3Item5TaxRate` writes for each year end from January
+    /// 2018 to December 2027 and whether it leaves the box to the filer, as
+    /// the official page's own function gives them: a row a year, a letter a
+    /// month. `S`: 2.00, shut. `t`: 0.00, typed. `T`: 2.00, typed over.
+    /// `0`: 0.00, shut.
+    const OFFICIAL_MCIT_RATES: [(u16, &str); 10] = [
+        (2018, "SSSSSSSSSSSS"),
+        (2019, "SSSSSSSSSSSS"),
+        (2020, "SSSSSStttttt"),
+        (2021, "tttttttttttt"),
+        (2022, "tttttttttttt"),
+        (2023, "tttttttttttt"),
+        (2024, "tttttTSSSSSS"),
+        (2025, "000000SSSSSS"),
+        (2026, "000000SSSSSS"),
+        (2027, "000000SSSSSS"),
+    ];
+
+    /// The MCIT rate is the official page's for every year end, but for the
+    /// ones it leaves at 0.00 and shut: those are 2.00 here.
+    #[test]
+    fn the_mcit_rate_of_every_year_end_is_the_official_one() {
+        for (year, months) in OFFICIAL_MCIT_RATES {
+            for (month, official) in (1..).zip(months.chars()) {
+                let expected = match official {
+                    'S' | '0' => ("2.00", false),
+                    't' => ("0.00", true),
+                    _ => ("2.00", true),
+                };
+                assert_eq!(
+                    form_1702q_mcit_rate(year, month),
+                    expected,
+                    "{year}/{month}"
+                );
+            }
+        }
+    }
+
+    /// The MCIT of years the form rates itself, and of the one that ended in
+    /// June 2024, whose 2.00 the filer can change.
+    #[test]
+    fn the_mcit_of_a_year_ended_since_june_2024_is_two_percent() {
+        let shown = |d: &Form1702qDraft| (d.mcit_rate_display(), d.mcit);
+        let two_percent = ("2.00".to_string(), 138_000.0);
+        for (year, month) in [(2024, 7), (2025, 1), (2026, 6), (2027, 3)] {
+            let mut d = sample();
+            d.set_tax_period_basis(TaxPeriodBasis::Fiscal);
+            d.taxable_year = year;
+            d.year_end_month = month;
+            d.recompute();
+            assert!(!d.mcit_rate_open(), "{year}/{month}");
+            assert_eq!(shown(&d), two_percent, "{year}/{month}");
+            assert_eq!(d.to_bir_field_map()["frm1702q:Sched3:txtTax5"], "2.00");
+        }
+
+        let mut calendar = sample();
+        calendar.taxable_year = 2024;
+        calendar.recompute();
+        assert!(!calendar.mcit_rate_open());
+        assert_eq!(shown(&calendar), two_percent);
+
+        let mut june = sample();
+        june.set_tax_period_basis(TaxPeriodBasis::Fiscal);
+        june.taxable_year = 2024;
+        june.year_end_month = 6;
+        june.recompute();
+        assert!(june.mcit_rate_open());
+        assert_eq!(shown(&june), two_percent);
+        june.mcit_rate_text = "1.5".into();
+        june.recompute();
+        assert_eq!(shown(&june), ("1.5".to_string(), 103_500.0));
+        june.mcit_rate_text = String::new();
+        june.recompute();
+        assert_eq!(shown(&june), two_percent, "emptied, it is 2.00 again");
     }
 
     #[test]
@@ -2145,11 +2242,36 @@ mod tests {
             Some("1234567890123")
         );
         assert_eq!(print_amount("", 12), None);
-        assert_eq!(print_whole_rate("2.00").as_deref(), Some(" 2"));
-        assert_eq!(print_whole_rate("25").as_deref(), Some("25"));
-        assert_eq!(print_whole_rate("27.50").as_deref(), Some("27.5"));
-        assert_eq!(print_whole_rate("29.58").as_deref(), Some("29.58"));
-        assert_eq!(print_tenths_rate("2.5"), Some((" 2".into(), "5".into())));
-        assert_eq!(print_tenths_rate("2.25"), None);
+    }
+
+    /// Schedule 3 Item 5 and Schedule 2 Item 10 take typed rates: every
+    /// decimal typed prints, and closing zeros do not.
+    #[test]
+    fn a_rate_prints_with_the_decimals_it_has() {
+        for (typed, print) in [
+            ("0.00", Some(" 0")),
+            ("1", Some(" 1")),
+            ("02.00", Some(" 2")),
+            ("25.00", Some("25")),
+            ("1.5", Some("1.5")),
+            ("1.50", Some("1.5")),
+            ("27.50", Some("27.5")),
+            ("29.58", Some("29.58")),
+            ("29.16667", Some("29.16667")),
+            ("100", Some("100")),
+            ("", None),
+            ("-1", None),
+            ("1,5", None),
+        ] {
+            assert_eq!(print_whole_rate(typed).as_deref(), print, "{typed}");
+        }
+        let parts = |typed| {
+            let (whole, decimals) = print_tenths_rate(typed)?;
+            Some(format!("{whole}|{decimals}"))
+        };
+        assert_eq!(parts("10.00").as_deref(), Some("10|0"));
+        assert_eq!(parts("2.5").as_deref(), Some(" 2|5"));
+        assert_eq!(parts("2.25").as_deref(), Some(" 2|25"));
+        assert_eq!(parts("2.05").as_deref(), Some(" 2|05"));
     }
 }

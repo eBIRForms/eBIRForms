@@ -68,6 +68,7 @@ SCRIPT_INPUT_DOCS = (
     "docs/CI.md",
     "docs/platforms/devin-environment.md",
     "docs/proof/E2E.md",
+    "docs/stores/apple/privacy-answers.md",
     "docs/form-findings/",
 )
 
