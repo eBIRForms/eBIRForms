@@ -1114,11 +1114,37 @@ pub(crate) fn over_every_case<T: Send>(
     })
 }
 
+/// The heavy lines across a page that end a hair past the frame's side that
+/// goes down from them there, or short of it.
+fn corners_not_flush(page: &crate::model::FormPageData) -> Vec<String> {
+    let lines = dark_lines(&page.rules);
+    let heavy = |weight: f64| (0.9..=2.0).contains(&weight);
+    let mut faults = Vec::new();
+    for (x0, y0, w0, h0) in &lines {
+        if *w0 < page.width * 0.8 || !heavy(*h0) {
+            continue;
+        }
+        for (x, y, w, h) in &lines {
+            if !heavy(*w) || *h < 10.0 || (y - y0).abs() > h0 + 0.5 {
+                continue;
+            }
+            for (end, side) in [(*x0, *x), (x0 + w0, x + w)] {
+                if (0.1..1.5).contains(&(end - side).abs()) {
+                    faults.push(format!(
+                        "the line at {y0:.2} ends at {end:.2}, its side at {side:.2}"
+                    ));
+                }
+            }
+        }
+    }
+    faults
+}
+
 /// The pages of every form with added rows, few and many, of short and of long
 /// texts, and with a long text in its boxes: each made page holds a row the
 /// filer filled or a whole part of the form, never only what the form works
-/// out, whatever that is called; and the page before keeps every block that
-/// fits.
+/// out, whatever that is called; the lines across it end flush with its frame;
+/// and the page before keeps every block that fits.
 #[test]
 fn every_page_made_by_growing_is_needed() {
     let pages = std::sync::atomic::AtomicUsize::new(0);
@@ -1135,6 +1161,9 @@ fn every_page_made_by_growing_is_needed() {
         };
         each_lettered_page(data, &grown.data, |limit, before, page, start| {
             pages.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            for corner in corners_not_flush(page) {
+                faults.push(format!("{}: {corner}", case.name));
+            }
             let block = block_that_fitted(limit, before, page, start, (&entries, &shown));
             if let Some((free, tall)) = block {
                 faults.push(format!(
