@@ -2065,3 +2065,26 @@ fn form_1701q_keyless_columns_take_typed_penalties() {
         }
     }
 }
+
+/// Item 5's tick and its list are one answer: a fill with both takes the
+/// code of the list, and the next quarter starts with that code and so with
+/// its rate, whichever of the list it is.
+#[test]
+fn form_1702q_starts_with_the_last_quarters_atc() {
+    setup();
+    let [tick, list] = ["frm1702q:rbATC_2", "frm1702q:cbATC_2"];
+    for option in bir_core::forms::form_1702q::FORM_1702Q_ATC_OPTIONS {
+        let atc = option.value;
+        let first = open(C, 1);
+        let filled = fill(C, &first["draft"], json!({ list: atc, tick: "true" }));
+        assert_eq!(filled["rejected"], json!({}), "{atc}");
+        assert_eq!(filled["values"][list], atc);
+        save(C, &filled["draft"]);
+        let next = open(C, 2);
+        assert_eq!(next["values"][list], atc);
+        assert_eq!(next["values"][tick], "true", "{atc}");
+        assert_eq!(next["kept"][list], "last", "{atc}");
+        let rate = "frm1702q:Sched2:txtTax10";
+        assert_eq!(next["values"][rate], filled["values"][rate], "{atc}");
+    }
+}

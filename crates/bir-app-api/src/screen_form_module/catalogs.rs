@@ -61,6 +61,11 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
     if kind.form_code() == "1601EQ" && key.starts_with("frm1601EQ:txtTaxBase") {
         return 1;
     }
+    // 1702Q's own ATC comes after the tick that opens its list: the tick
+    // writes the usual code, 25%.
+    if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2" {
+        return 1;
+    }
     if let Some(order) = rows_2550m::edit_order(kind, key) {
         return order;
     }
