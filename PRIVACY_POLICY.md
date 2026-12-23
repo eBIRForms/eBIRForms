@@ -301,8 +301,8 @@ other and leaves a record there, but it is never sent to the BIR.
 
 For a verified TIN, the account server can give that TIN an address of the form `123456789@buwiz.com` — the first
 nine digits of the TIN at Buwiz's mail domain. When a return carries that address, the BIR's confirmation email is
-delivered there. Once the address is on for a TIN, its returns carry it by themselves; you can put another address in
-the email box of a return, and the BIR then writes there.
+delivered there. Once the address is on for a TIN, new returns for it carry it by themselves; you can put another
+address in the email box of a return, and the BIR then writes there.
 
 We turn the Buwiz confirmation address, Mail (the page that shows the letters, in the app and on the website) and the
 copy on for an account. Until then the app and the website show none of them. A BIR confirmation that still reaches
