@@ -599,6 +599,9 @@ mod tests {
             size_bytes: 1200,
             ticket: ticket.map(str::to_owned),
             sent_through_share: false,
+            access: bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
         }
     }
 

@@ -65,7 +65,7 @@ impl ConfirmationFeedReader for bir_submit::Submitter {
     }
 
     fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
-        Box::pin(async move { self.bir_confirmations(cursor).await })
+        Box::pin(async move { self.bir_confirmations(cursor, None).await })
     }
 }
 
@@ -723,6 +723,9 @@ mod tests {
             size_bytes: 100,
             ticket: None,
             sent_through_share: false,
+            access: bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
         }
     }
 
