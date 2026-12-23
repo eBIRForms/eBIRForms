@@ -1987,8 +1987,9 @@ fn kind_of(form_code: &str) -> Result<AgentFormKind, HostError> {
 }
 
 /// The period a form's page opens for: month 1-12, quarter 1-4, `0` for an
-/// annual return, the open-ended key (at least 1) otherwise.
-fn page_period(code: &str, period: i64) -> Result<u8, String> {
+/// annual return, the open-ended key (at least 1) otherwise. An assistant's
+/// call and a filing sent to this device open a return by the same rule.
+pub(crate) fn page_period(code: &str, period: i64) -> Result<u8, String> {
     let frequency = bir_core::forms::find_form(code)
         .map(|form| form.frequency.clone())
         .unwrap_or(FilingFrequency::Annual);

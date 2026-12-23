@@ -687,7 +687,7 @@ impl Session {
         let kind =
             AgentFormKind::from_code(code).ok_or_else(|| format!("unknown form `{code}`"))?;
         let year = optional_year(args).unwrap_or_else(|| chrono::Local::now().year() as u16);
-        let period = optional_u8(args, "period").unwrap_or(0);
+        let period = call_period(args, kind)?;
         let (tin, root) = match self.resolve_tin(args)? {
             TinQuery::Missing => {
                 let tin = self
@@ -1294,7 +1294,7 @@ impl Session {
     fn form_check(&self, args: &Value) -> Result<DispatchResult, String> {
         let kind = form_kind(args, "form.check")?;
         let year = require_year(args, "form.check")?;
-        let period = optional_u8(args, "period").unwrap_or(0);
+        let period = call_period(args, kind)?;
         let tin = self.taxpayer(args, "form.check")?;
         let fields = match args.get("fields") {
             None | Some(Value::Null) => Map::new(),
@@ -2896,6 +2896,17 @@ fn optional_u8(args: &Value, key: &str) -> Option<u8> {
     json_u64(args.get(key)?).and_then(|value| u8::try_from(value).ok())
 }
 
+/// The period of a call, by the rule the form's page follows: the month or
+/// quarter it must name, `0` for an annual return, 1 for the first return of
+/// an as-needed form when it is left out.
+fn call_period(args: &Value, kind: AgentFormKind) -> Result<u8, String> {
+    let given = args.get("period").and_then(json_u64).unwrap_or(0);
+    crate::screen_form_module::page_period(
+        kind.form_code(),
+        i64::try_from(given).unwrap_or(i64::MAX),
+    )
+}
+
 fn json_u64(value: &Value) -> Option<u64> {
     match value {
         Value::Number(number) => number.as_u64(),
@@ -4375,6 +4386,69 @@ mod tests {
         let saved = call(&mut session, "form.save_draft", json!({})).unwrap();
         assert_eq!(saved["saved"], true);
         assert_eq!(saved["form"], "1701Q");
+    }
+
+    /// Every form, opened without a period while it has a stored return: an
+    /// annual and an as-needed form open that return, a monthly and a
+    /// quarterly one name the period they need. The stored row stays the
+    /// period's only one, with what the filer typed.
+    #[test]
+    fn a_form_opened_without_a_period_keeps_its_stored_return() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::FilingFrequency;
+        let mut session = session();
+        save_complete(&mut session);
+        let rows = |session: &Session, code: &str| -> Vec<(i64, Option<u8>)> {
+            let db = session.lock_db().unwrap();
+            db.list_draft_summaries_all_years(TIN)
+                .unwrap()
+                .into_iter()
+                .filter(|draft| draft.form_code == code)
+                .map(|draft| (draft.id, draft.quarter))
+                .collect()
+        };
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            let frequency = &bir_core::forms::find_form(code)
+                .unwrap_or_else(|| panic!("{code} is a known form"))
+                .frequency;
+            let first = u8::from(!matches!(frequency, FilingFrequency::Annual));
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "period": first, "tin": TIN}),
+            )
+            .unwrap_or_else(|why| panic!("{code}: {why}"));
+            call(&mut session, "form.save_draft", json!({})).unwrap();
+            let stored = session.open.as_ref().unwrap().draft["id"].clone();
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            let before = rows(&session, code);
+            let opened = call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "tin": TIN}),
+            );
+            match (frequency, opened) {
+                (FilingFrequency::Monthly | FilingFrequency::Quarterly, Err(why))
+                    if why.contains("period must be") => {}
+                (FilingFrequency::Annual | FilingFrequency::OpenEnded, Ok(answer)) => {
+                    let id = &session.open.as_ref().unwrap().draft["id"];
+                    if *id != stored || answer["period"] != first {
+                        wrong.push(format!("{code}: opened {id}, stored {stored}: {answer}"));
+                    }
+                    call(&mut session, "form.dismiss", json!({})).unwrap();
+                }
+                (_, answer) => wrong.push(format!("{code}: {answer:?}")),
+            }
+            let after = rows(&session, code);
+            if after != before || after.len() != 1 {
+                wrong.push(format!("{code}: rows {before:?} became {after:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]
