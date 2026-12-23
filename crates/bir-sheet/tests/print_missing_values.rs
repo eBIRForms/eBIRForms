@@ -471,13 +471,13 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
     );
     assert_eq!(
         printed_cell(&doc, "p1c111").0,
-        "TDM00101172026             ",
-        "12-digit amount must not be truncated to 11 digits"
+        "TDM00101172026             123,456,789,012.34",
+        "12-digit amount must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc, "p1c114").0,
-        "LBP  OTH00101182026             ",
-        "13-digit amount must not be truncated to 11 digits"
+        "LBP  OTH00101182026             1,234,567,890,123.45",
+        "13-digit amount must stand whole over its boxes"
     );
 
     // 5. Negative amount, 6. Bank 1 char over 5, 7. Number 1 char over 6
@@ -499,17 +499,17 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
 
     assert_eq!(
         printed_cell(&doc2, "p1c108").0,
-        "BDO  12345601152026             ",
-        "negative amount must never print as positive"
+        "BDO  12345601152026             -500.00",
+        "negative amount must keep its sign"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c110").0,
-        "     65432101162026        25000",
-        "6-char bank must not be cut to 5 chars"
+        "     65432101162026        25000BDO-QC",
+        "6-char bank must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c114").0,
-        "LBP        01182026        75000",
-        "7-char number must not be cut to 6 chars"
+        "LBP        01182026        750001234567",
+        "7-char number must stand whole over its boxes"
     );
 }
