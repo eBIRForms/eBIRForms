@@ -59,9 +59,7 @@ fn one_line(text: &TextData) -> bool {
 /// No one-line value of any page or continuation strip of any sample has ink
 /// nearer than the floor to the line drawn under its box, the heavy rule
 /// along the foot of a box included. A value over a writing line inside its
-/// box is another kind and is not counted. The rows too low for their type
-/// (the top ink of the row already stands the floor under the line over it)
-/// rise as far as that allows; they are named here with the white they keep.
+/// box is another kind and is not counted.
 #[test]
 fn no_one_line_value_comes_nearer_than_the_floor_to_the_line_under_its_box() {
     let mut values_checked = 0_usize;
@@ -90,24 +88,13 @@ fn no_one_line_value_comes_nearer_than_the_floor_to_the_line_under_its_box() {
         }
     }
     assert!(values_checked > 30_000, "{values_checked} values checked");
-    let expected: Vec<&str> = VALUES_IN_ROWS_TOO_LOW.lines().map(str::trim).collect();
     assert!(
-        near == expected,
+        near.is_empty(),
         "{} of {values_checked} values nearer than {VALUE_INK_CLEAR_PT} pt to the line under their box:\n{}",
         near.len(),
         near.join("\n")
     );
 }
-
-/// 2550Q page 2, three rows of 9.2 pt type in boxes 8.5 and 8.61 pt high:
-/// a date's slash stands the floor under the line over the row. An added row
-/// is as low as the row it copies.
-const VALUES_IN_ROWS_TOO_LOW: &str = "2550Q-122025Q1-schedules p2 p2c196: 0.02 pt
-    2550Q-122025Q1-schedules p2 p2c197: 0.02 pt
-    2550Q-122025Q1-schedules p2 p2c200: 0.02 pt
-    2550Q-122025Q1-schedules p2 p2c201: 0.02 pt
-    2550Q-122025Q1-schedules p2 p2c238: -0.09 pt
-    2550Q-122025Q1-schedules p2 p2c243: -0.00 pt";
 
 /// One value a fill lifts clear of the line under it: its frame (page or
 /// strip), the lift in hundredths of a point, and its cell.
@@ -264,6 +251,6 @@ const RAISED_ROWS: &str = "1801-06052025 p2 +9: p2c182 p2c183
     2550M-092022 p1 +11: p1c77
     2550M-092022 p2 +5: p2c263 p2c264 p2c265 p2c266 p2c267
     2550M-092022 p2 +14: p2c233 p2c234 p2c235 p2c236 p2c237
-    2550Q-122025Q1-schedules p2 +5: p2c239 p2c240 p2c241 p2c242 p2c243
-    2550Q-122025Q1-schedules p2 +16: p2c193 p2c194 p2c195 p2c196 p2c197 p2c198 p2c199 p2c200 p2c201
-    2550Q-122025Q1-schedules p2 +30: p2c234 p2c235 p2c236 p2c237 p2c238";
+    2550Q-122025Q1-schedules p2 +14: p2c239 p2c240 p2c241 p2c242 p2c243
+    2550Q-122025Q1-schedules p2 +23: p2c193 p2c194 p2c195 p2c196 p2c197 p2c198 p2c199 p2c200 p2c201
+    2550Q-122025Q1-schedules p2 +48: p2c234 p2c235 p2c236 p2c237 p2c238";

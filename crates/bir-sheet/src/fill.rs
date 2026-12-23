@@ -4269,8 +4269,16 @@ pub(crate) fn print_floor_for_sheet(data: &SheetData) -> f64 {
     }
 }
 
+/// 2550-Q page 2 rules the rows of Schedules 1 and 4 8.00 to 8.11 pt apart:
+/// how low the line of such a row is, and the largest type whose brackets and
+/// commas keep clear of the lines over and under it.
+const LOW_ROW_LINE_PT: f64 = 7.7;
+const LOW_ROW_TYPE_PT: f64 = 7.9;
+
 pub(crate) fn default_input_size(data: &SheetData, input: &InputData) -> f64 {
-    if PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
+    if data.slug == "2550q-2024" && input.style.line_height < LOW_ROW_LINE_PT {
+        input.style.size.max(LOW_ROW_TYPE_PT)
+    } else if PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
         input.style.size.max(print_floor_for_sheet(data))
     } else {
         input.style.size
