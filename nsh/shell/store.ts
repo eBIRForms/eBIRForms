@@ -11,7 +11,7 @@
 //   store.write("set_setting", "k", "v");                 // a write: runs, then drops every cached read
 //   store.writeFor(/^setting:/, "set_setting", "k", "v"); // a write that drops only the keys it touches
 import { batch, signal, type Signal } from "nsh";
-import { bir } from "../bir";
+import { bir, type MailLetter, type MailState, type MailWaiting } from "../bir";
 import { errorText } from "../lib/errors";
 import { zipChoices } from "../lib/format";
 
@@ -47,14 +47,19 @@ export const DETAILS_WRITE_FUNCTIONS: ReadonlySet<string> = new Set([
 /** What the details drain changes behind the app's back: how one profile's details stand with the Buwiz account. */
 export const DETAILS_KEYS = /^details:/;
 
-/** What the worker changes behind the app's back: the returns lists, their deadlines and yearly form rows, the jobs, the drafts count, the as-needed forms. */
-export const WORKER_KEYS = /^(returns:|deadlines|forms:|jobs$|saved_returns$|as_needed:|account_confirmations$)/;
+/** Mail's reads: its boxes and switch, the letters, the returns that wait for one. */
+export const MAIL_KEYS = /^mail:/;
+/** Mail while the account's server has it switched off, and wherever it is not this session's to read. */
+export const MAIL_OFF: MailState = { on: false, ready: false, new_count: 0, revision: 0, boxes: [], checked_at: null, stale: false };
+
+/** What the worker changes behind the app's back: the returns lists, their deadlines and yearly form rows, the jobs, the drafts count, the as-needed forms, the mail. */
+export const WORKER_KEYS = /^(returns:|deadlines|forms:|jobs$|saved_returns$|as_needed:|account_confirmations$|mail:)/;
 /**
  * What the plain 30 s events poll drops: WORKER_KEYS less the drafts count and the as-needed forms. The drafts count (SAVED_RETURNS_KEY) is
  * kept past this poll on purpose, so a visit to Home finds it held and draws at once (Home reads it again in the background after it is
  * up). The Queued watch and the queue actions use the wider WORKER_KEYS: a return that leaves the queue changes both.
  */
-export const POLL_KEYS = /^(returns:|deadlines|forms:|jobs$|account_confirmations$)/;
+export const POLL_KEYS = /^(returns:|deadlines|forms:|jobs$|account_confirmations$|mail:)/;
 
 type Bir = typeof bir;
 type BirName = keyof Bir;
@@ -470,6 +475,21 @@ export const store = {
   /** BIR confirmations from the account server that matched nothing here, newest first. */
   accountConfirmations() {
     return read("account_confirmations", () => bir.list_account_confirmations(), []);
+  },
+  /**
+   * The mail boxes this account may read, and whether Mail is there at all (`on`: the server's switch). The mail is the account's own, so a
+   * session of one taxpayer has none.
+   */
+  mailState(): MailState {
+    return scope() === null ? read("mail:state", () => bir.mail_state(), MAIL_OFF) : MAIL_OFF;
+  },
+  /** Every letter of those boxes, the newest first; none while Mail is off. */
+  mailLetters(): MailLetter[] {
+    return store.mailState().on ? read("mail:letters", () => bir.list_mail(), []) : [];
+  },
+  /** The sent returns of those boxes that have no letter yet, the last sent first. */
+  mailWaiting(): MailWaiting[] {
+    return store.mailState().on ? read("mail:waiting", () => bir.mail_waiting(), []) : [];
   },
   /** The saved (Draft) returns, for Home's Drafts count: outside the 30 s poll's returns sweep; Home forgets it on each visit. */
   savedReturns() {

@@ -82,6 +82,7 @@ pub mod legacy_migration;
 pub mod lock_timing;
 pub mod log_files;
 pub mod logging;
+pub mod mail;
 pub mod naming;
 pub mod news_fetcher;
 pub mod notification;

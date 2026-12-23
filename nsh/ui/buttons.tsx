@@ -188,6 +188,8 @@ export interface NavRowProps {
   kbd?: string;
   trailing?: JSX.Element;
   tooltip?: string;
+  /** What screen readers say, when the label is not enough ("Mail, 4 new"). */
+  accessibilityLabel?: string;
   testID?: string;
   /**
    * default: 32 tall, label 13/500 (the sidebar, the panels, Settings' sections). list: the rows of a list in a dialog (the command
@@ -211,7 +213,7 @@ export function NavRow(props: NavRowProps) {
         list() ? (TOUCH ? cx(T_MIN_H, "px-2.5") : "min-h-9 px-2.5 py-1.5") : props.size === "recent" ? "min-h-8 px-2 py-1" : cx("px-2", CTL),
       )}
       selected={props.current}
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
       tooltip={props.tooltip ? <Tooltip label={props.tooltip} /> : undefined}
       onPress={props.onPress}
     >

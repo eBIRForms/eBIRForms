@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 31;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 32;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -446,6 +446,8 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             notice_json TEXT
         );
         ",
+        // v32: Mail (Rust-side).
+        "SELECT 1; -- v32 marker: account mail",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -540,6 +542,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             if version == 30 {
                 migrate_v30_account_confirmations(conn)?;
             }
+
+            if version == 32 {
+                migrate_v32_account_mail(conn)?;
+            }
         } else {
             break;
         }
@@ -569,6 +575,9 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // Heal v30 databases written by an intermediate branch build. Its table
     // creation and column additions are idempotent.
     migrate_v30_account_confirmations(conn)?;
+
+    // Heal a database whose v32 step was interrupted after the version bump. Idempotent.
+    migrate_v32_account_mail(conn)?;
 
     // Heal partially upgraded v18 databases. CREATE TABLE IF NOT EXISTS is
     // idempotent; the poller must never keep using a sibling profile's dead
@@ -695,6 +704,41 @@ fn migrate_v28_receipt_authentication(conn: &Connection) -> Result<(), DbError> 
 
 fn migrate_v29_receipt_mail_rechecks(conn: &Connection) -> Result<(), DbError> {
     ensure_receipt_mail_recheck_columns(conn)
+}
+
+/// v32: Mail. What the account's server says of each letter and each box, and
+/// the read marks it has not heard yet. The table is the step's last act: its
+/// presence says that the columns are there too ([`SHAPE_MARKS`]).
+fn migrate_v32_account_mail(conn: &Connection) -> Result<(), DbError> {
+    for (column, definition) in [
+        ("access", "TEXT NOT NULL DEFAULT 'own'"),
+        ("test", "INTEGER NOT NULL DEFAULT 0"),
+        ("is_new", "INTEGER NOT NULL DEFAULT 0"),
+        ("read_unsent", "INTEGER NOT NULL DEFAULT 0"),
+        ("amended", "INTEGER"),
+    ] {
+        if !column_exists(conn, "account_confirmations", column)? {
+            conn.execute_batch(&format!(
+                "ALTER TABLE account_confirmations ADD COLUMN {column} {definition};"
+            ))?;
+        }
+    }
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS account_mail (
+            server_url TEXT NOT NULL,
+            account_key TEXT NOT NULL,
+            is_on INTEGER NOT NULL DEFAULT 0,
+            boxes_json TEXT NOT NULL DEFAULT '[]',
+            walked_json TEXT NOT NULL DEFAULT '[]',
+            walking_json TEXT,
+            checked_at INTEGER,
+            asked_at INTEGER,
+            failed_at INTEGER,
+            retry_after_unix INTEGER,
+            PRIMARY KEY (server_url, account_key)
+        );",
+    )?;
+    Ok(())
 }
 
 /// v30: the account-server confirmations cache is self-contained. The receipt
@@ -1002,6 +1046,7 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (32, "account_mail", None),
     (31, "details_sync", None),
     (30, "account_confirmations", None),
     (29, "receipt_mail_messages", Some("recheck_count")),
@@ -2648,6 +2693,67 @@ mod tests {
             .unwrap();
         assert_eq!(source, "bir_email");
         migrate_v30_account_confirmations(&conn).unwrap();
+    }
+
+    /// A letter kept before Mail stays as it was: the account's own, no test
+    /// letter, read, and nothing to tell the server.
+    #[test]
+    fn v32_keeps_every_letter_and_adds_the_mail_of_an_account() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        conn.execute_batch(
+            "DROP TABLE account_mail;
+             ALTER TABLE account_confirmations DROP COLUMN access;
+             ALTER TABLE account_confirmations DROP COLUMN test;
+             ALTER TABLE account_confirmations DROP COLUMN is_new;
+             ALTER TABLE account_confirmations DROP COLUMN read_unsent;
+             ALTER TABLE account_confirmations DROP COLUMN amended;
+             INSERT INTO account_confirmations
+                (server_url, account_key, id, profile_id, tin, received_at, stored_at,
+                 size_bytes, ticket, match_state, matched_return_key, raw_mail)
+             VALUES ('server', 'account', 'letter-1', 'row-1', '000-123-453-00000', 100, 101,
+                 5, 'ticket-1', 'matched', 'form_draft:1', x'6d61696c');
+             PRAGMA user_version = 31;",
+        )
+        .unwrap();
+        for _ in 0..2 {
+            migrate_database(&conn).unwrap();
+            let version: i32 = conn
+                .pragma_query_value(None, "user_version", |row| row.get(0))
+                .unwrap();
+            assert_eq!(version, 32);
+            let letter: (String, i64, i64, i64, Option<i64>, String, Vec<u8>) = conn
+                .query_row(
+                    "SELECT access, test, is_new, read_unsent, amended, match_state, raw_mail
+                     FROM account_confirmations WHERE id = 'letter-1'",
+                    [],
+                    |row| {
+                        Ok((
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            row.get(5)?,
+                            row.get(6)?,
+                        ))
+                    },
+                )
+                .unwrap();
+            assert_eq!(
+                letter,
+                (
+                    "own".into(),
+                    0,
+                    0,
+                    0,
+                    None,
+                    "matched".into(),
+                    b"mail".to_vec()
+                )
+            );
+            assert!(table_exists(&conn, "account_mail").unwrap());
+        }
     }
 
     /// A copy of a current database that lost its `user_version` (what
@@ -5045,7 +5151,7 @@ mod tests {
     /// older build would ignore, so the database itself must be newer than every pre-hold build.
     #[test]
     fn test_v27_marks_the_restore_hold_schema_boundary() {
-        assert_eq!(CURRENT_MIGRATION_VERSION, 31);
+        assert_eq!(CURRENT_MIGRATION_VERSION, 32);
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         conn.execute_batch("PRAGMA user_version = 25;").unwrap();

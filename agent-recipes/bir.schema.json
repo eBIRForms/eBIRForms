@@ -19,7 +19,7 @@
     {
       "name": "nav.go",
       "kind": "invoke",
-      "description": "Show a page: home, library, calendar, filings, profile, settings.",
+      "description": "Show a page: home, library, calendar, filings, mail, profile, settings. Mail shows Home while the account's server has it switched off.",
       "effects": [
         "write"
       ],

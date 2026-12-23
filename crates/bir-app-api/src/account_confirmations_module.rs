@@ -46,8 +46,8 @@ fn host_error(error: impl std::fmt::Display) -> HostError {
 }
 
 pub(crate) struct AccountScope {
-    server_url: String,
-    account_key: String,
+    pub(crate) server_url: String,
+    pub(crate) account_key: String,
     owner: OwnerKey,
     epoch: u64,
 }
@@ -242,6 +242,21 @@ fn confirmation_document(
 
 static RAW_OPEN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Why the mail of a confirmation cannot be shown.
+pub(crate) enum NoMail {
+    /// The confirmation is not on this device.
+    NotHere,
+    /// The account did not give its mail.
+    Refused(bir_core::bir_submit::ClientError),
+    Other(HostError),
+}
+
+impl From<HostError> for NoMail {
+    fn from(error: HostError) -> Self {
+        NoMail::Other(error)
+    }
+}
+
 fn raw_download_error(error: &bir_core::bir_submit::ClientError) -> HostError {
     if let bir_core::bir_submit::ClientError::NotATry {
         code,
@@ -258,7 +273,7 @@ fn raw_download_error(error: &bir_core::bir_submit::ClientError) -> HostError {
     HostError::new("The original email could not be downloaded yet. Try again later.")
 }
 
-fn fetch_raw(scope: &AccountScope, id: &str) -> Result<Vec<u8>, HostError> {
+fn fetch_raw(scope: &AccountScope, id: &str) -> Result<Vec<u8>, NoMail> {
     let submitter = bir_core::relay::account_submitter().map_err(host_error)?;
     let context = SendContext::new(scope.owner.clone(), scope.epoch);
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -270,8 +285,11 @@ fn fetch_raw(scope: &AccountScope, id: &str) -> Result<Vec<u8>, HostError> {
             context,
             async move { submitter.bir_confirmation_raw(id).await },
         ))
-        .map_err(|error| raw_download_error(&error))
+        .map_err(NoMail::Refused)
 }
+
+/// What stands over a letter that the BIR did not send.
+const TEST_LETTER: &str = "Test letter, not from the BIR";
 
 fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResult {
     let parts =
@@ -284,17 +302,26 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
     let bir_time = row.bir_received_at.and_then(unix_philippine);
     let receipt = bir_sheet::ReceiptPage {
         filename: row.file_name.clone().unwrap_or_default(),
-        subject: parts
-            .subject
+        subject: if row.test {
+            TEST_LETTER.to_owned()
+        } else {
+            parts
+                .subject
+                .clone()
+                .unwrap_or_else(|| "BIR confirmation".to_owned())
+        },
+        from: parts
+            .from_address
             .clone()
-            .unwrap_or_else(|| "BIR confirmation".to_owned()),
-        from: parts.from_address.clone().unwrap_or_default(),
+            .filter(|_| !row.test)
+            .unwrap_or_default(),
         to: parts.to.clone().unwrap_or_default(),
         received_at: bir_time.or_else(|| received.clone()).unwrap_or_default(),
         email_received_at: received,
         authentication_line: None,
         body_text: parts.body_text,
-        body_html: parts.body_html,
+        // Mail shows the same plain text on the screen.
+        body_html: None,
     };
     let state = bir_sheet::PrintState::new(
         bir_sheet::CONFIRMATION_SLUG,
@@ -307,50 +334,64 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
     let key = format!("account-confirmation-{}", row.id);
     crate::hooks::hooks().print_preview_request(
         state,
-        "BIR confirmation".to_owned(),
+        if row.test {
+            "Test letter"
+        } else {
+            "BIR confirmation"
+        }
+        .to_owned(),
         key,
         "confirmation",
     );
     Ok(HostValue::Null)
 }
 
-fn fetch_confirmation_work(id: String, scope: AccountScope) -> HostResult {
-    if !session_current(&scope) {
-        return Err(HostError::new(
-            "The account session changed. Open the confirmation again.",
-        ));
+/// A confirmation with its mail: the mail that is on this device, else the
+/// account's, which is kept here from then on.
+pub(crate) fn confirmation_with_mail(
+    scope: &AccountScope,
+    id: &str,
+) -> Result<(AccountConfirmation, Vec<u8>), NoMail> {
+    let session_changed =
+        || HostError::new("The account session changed. Open the confirmation again.");
+    if !session_current(scope) {
+        return Err(session_changed().into());
     }
     let _one_open = RAW_OPEN_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let (row, stored_raw) = with_database(|db| {
         let row = db
-            .account_confirmation(&scope.server_url, &scope.account_key, &id)
-            .map_err(host_error)?
-            .ok_or_else(|| HostError::new("That confirmation is not on this device."))?;
+            .account_confirmation(&scope.server_url, &scope.account_key, id)
+            .map_err(host_error)?;
         let raw = db
-            .account_confirmation_raw(&scope.server_url, &scope.account_key, &id)
+            .account_confirmation_raw(&scope.server_url, &scope.account_key, id)
             .map_err(host_error)?;
         Ok((row, raw))
     })?;
-    let raw = if let Some(raw) = stored_raw {
-        raw
-    } else {
-        let fetched = fetch_raw(&scope, &id)?;
-        if !session_current(&scope) {
-            return Err(HostError::new(
-                "The account session changed. Open the confirmation again.",
-            ));
-        }
-        with_database(|db| {
-            db.store_account_confirmation_raw(&scope.server_url, &scope.account_key, &id, &fetched)
-                .map_err(host_error)?;
-            Ok(())
-        })?;
-        fetched
-    };
-    let _ = (row, raw);
-    Ok(HostObject::new().field("ready", true).into())
+    let row = row.ok_or(NoMail::NotHere)?;
+    if let Some(raw) = stored_raw {
+        return Ok((row, raw));
+    }
+    let fetched = fetch_raw(scope, id)?;
+    if !session_current(scope) {
+        return Err(session_changed().into());
+    }
+    with_database(|db| {
+        db.store_account_confirmation_raw(&scope.server_url, &scope.account_key, id, &fetched)
+            .map_err(host_error)?;
+        Ok(())
+    })?;
+    Ok((row, fetched))
+}
+
+fn fetch_confirmation_work(id: String, scope: AccountScope) -> HostResult {
+    match confirmation_with_mail(&scope, &id) {
+        Ok(_) => Ok(HostObject::new().field("ready", true).into()),
+        Err(NoMail::NotHere) => Err(HostError::new("That confirmation is not on this device.")),
+        Err(NoMail::Refused(error)) => Err(raw_download_error(&error)),
+        Err(NoMail::Other(error)) => Err(error),
+    }
 }
 
 fn fetch_account_confirmation(
@@ -422,6 +463,10 @@ mod tests {
             matched_return_key: None,
             receipt_id: None,
             raw_fetched_at: None,
+            access: bir_core::bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
+            amended: None,
         }
     }
 
@@ -512,6 +557,24 @@ mod tests {
             Some("ebirforms-noreply@bir.gov.ph"),
             "the page writes the bare address, never the display name around it"
         );
+        let page = preview.receipt().unwrap();
+        assert_eq!(page.subject, "Tax Return Receipt Confirmation");
+        assert_eq!(
+            page.body_html, None,
+            "the paper has the letter's plain text"
+        );
+
+        let test_letter = AccountConfirmation {
+            test: true,
+            ..row()
+        };
+        write_confirmation_preview(&test_letter, raw).expect("preview");
+        let preview =
+            crate::hooks::default_print_preview_state("account-confirmation-confirmation-1");
+        let preview = preview.expect("the opened test letter");
+        let page = preview.receipt().unwrap();
+        assert_eq!(page.subject, "Test letter, not from the BIR");
+        assert_eq!(page.from, "", "a test letter names no sender");
     }
 
     #[test]

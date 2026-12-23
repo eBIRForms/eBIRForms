@@ -36,6 +36,21 @@ export function Text(props: TextProps) {
   );
 }
 
+/** A heading: a Text screen readers can jump to. `level` 1 is the page's own title (default 2). */
+export function Heading(props: TextProps & { level?: number }) {
+  return (
+    <NText
+      testID={props.testID}
+      role="header"
+      accessibilityLevel={props.level ?? 2}
+      class={cx(TYPE[props.variant ?? "title"].cls, LEADING, TEXT_TONE[props.tone ?? "fg"], props.class)}
+      style={{ numberOfLines: props.lines }}
+    >
+      {props.children}
+    </NText>
+  );
+}
+
 /** One line that truncates with an ellipsis inside its box (it may shrink in a row). */
 export function Line(props: Omit<TextProps, "lines">) {
   return <Text variant={props.variant} tone={props.tone} testID={props.testID} lines={1} class={cx("min-w-0 shrink", props.class)}>{props.children}</Text>;
