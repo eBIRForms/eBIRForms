@@ -1,6 +1,6 @@
 # Claim audit for Microsoft Store text
 
-Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3`), with server behavior taken from the relay/account protocol and PRs A1-A8/#1155. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Partner Center or operations fact. No Partner Center page was opened.
+Audit base: `origin/main` `e3c3f065b` (`e3c3f065bffbf5f09183e226afbff774450d65a4`), with server behavior taken from the relay/account protocol and PRs A1-A8/#1155. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Partner Center or operations fact. No Partner Center page was opened.
 
 ## Listing
 
@@ -19,7 +19,7 @@ Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3
 | Papers are encrypted for storage and deleted when the review or the later staff check ends; unsent drafts are deleted after 30 days | Verification-server protocol behavior. | PROTOCOL |
 | Sharing is owner-controlled: the owner answers an Ask to file; view cannot send, file can send while approved | Owner actions are in `nsh/screens/home/AccessRequests.tsx`; ask/grant semantics are the A4 protocol. Neither the app nor the Buwiz account website offers an invitation, so no text names one. | TRUE for visible owner actions; PROTOCOL for full enforcement |
 | Asking does not show the owner's email address | A4 sharing protocol. | PROTOCOL |
-| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts are in the app but stay server-gated: production `TIN_MAIL` is controlled outside this repository, so nothing of them shows until the account service turns them on. The privacy policy keeps the conditional data-use text for when it does. | TRUE for omission at the audit base |
+| The listing makes no claim about Mail, the Buwiz confirmation address or the confirmation copy | Those parts are in the app and show only where the account service turns them on: first for the practice account that reviewers use, after the release for everybody. The listing and the What's New text name Mail then, in a change of their own. The reviewer notes, the data answers and the privacy policy name it from the start. | TRUE for omission |
 | Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used | `nsh/screens/taxpayer/mailProviders.ts` switches that provider off. | TRUE |
 | Receipt tracking can still read a user-chosen mailbox from the device | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | Preparing, checking and printing work offline after signing in | Forms, checks and sheets are in the app (`crates/bir-core`, `crates/bir-sheet`); only the background worker, sign-in, sync and mail use the network. | TRUE |
@@ -64,14 +64,18 @@ Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3
 | The TIN 000-123-453 passes the check digit | `official_tin_check_code` in `crates/bir-core/src/validation.rs`; `test_store_texts.py` works it out. | TRUE |
 | For a taxpayer that is not on the account Queue first asks for what is missing, then says “This TIN is not activated” | `queue` and `queueNow` in `nsh/screens/form/session.ts`; `nsh/screens/form/FormPage.tsx`. | TRUE |
 | No sign-in email is sent for the review account, and its code can be used again | The account server. | PROTOCOL; try it on the final build before the notes are pasted |
+| “Mail” shows the BIR's confirmation letters of a person's verified TINs, in the menu on the left | `nsh/screens/mail/`; `PRIVACY_POLICY.md` section 4 | TRUE for the app side; PROTOCOL for the account server |
+| In the review account Mail holds three test letters, each marked “Test letter, not from the BIR” | The account server makes them for practice accounts; the page marks them (`letterWords` in `nsh/screens/mail/model.ts`). | PROTOCOL; look at them on the final build before the notes are pasted |
+| Nobody can write, answer, send or delete in Mail | The page has no such button; the app's calls read letters and mark them as opened (`crates/bir-submit/src/confirmations.rs`). | TRUE |
+| Only the review account has Mail until this version is in the store | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER for the day it is turned on for everybody |
 | Fixed review email/code | Partner Center/server provisioning. | OWNER |
 | Certification/review notes are plain text and under 2,000 characters | `docs/stores/microsoft/review-notes.md` is paste-ready plain text and is guarded by `scripts/tests/test_store_texts.py`. | TRUE |
 
 ## Data-safety and age-rating consistency
 
-- `docs/stores/microsoft/data-safety.md` already covers account/contact/profile data and the verification photos/documents. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
-- `docs/stores/microsoft/age-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN, its registered name and the profile details synced for it, and a request shows the asker's email address to the owner.
-- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
+- `docs/stores/microsoft/data-safety.md` covers account/contact/profile data, the verification photos/documents, the BIR's letters in Mail and which of them the person opened. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
+- `docs/stores/microsoft/age-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN, its registered name and the profile details synced for it, and the TIN's letters once the owner allows that, and a request shows the asker's email address to the owner.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Mail with the letters at the Buwiz confirmation address (what they hold, who reads them, for how long) and the optional copy. Publishing the website policy page is an owner step.
 
 ## Remaining owner-only steps
 

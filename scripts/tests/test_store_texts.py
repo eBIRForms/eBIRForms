@@ -164,9 +164,10 @@ class StoreTextTests(unittest.TestCase):
         rows = dict(re.findall(r"^\| ([^|]+?) \| (Yes|No)", text("docs/stores/google/data-safety.md"), re.M))
         for name in ("Name", "Email address", "Address", "Phone number", "User IDs", "Device or other IDs", "Diagnostics",
                      "Financial info: other financial info", "Financial info: user payment info",
-                     "Other personal info / TIN / date of birth", "Photos (Photos and videos)", "Files and docs"):
+                     "Other personal info / TIN / date of birth", "Photos (Photos and videos)", "Files and docs",
+                     "Messages: emails", "App activity: app interactions"):
             self.assertEqual(rows.get(name), "Yes", name)
-        for name in ("Financial info: purchase history, credit score", "Messages: emails", "Contacts, microphone, location"):
+        for name in ("Financial info: purchase history, credit score", "Contacts, microphone, location"):
             self.assertEqual(rows.get(name), "No", name)
 
     def test_google_encryption_answer_follows_the_policy(self):
@@ -252,7 +253,7 @@ class StoreTextTests(unittest.TestCase):
             "including after confirmation, until that record is deleted about 30 days after it was made",
             "synced profile details",
             "the sharing invitations you made, the requests to file you made or got, and the access you gave or were given",
-            "We turn the Buwiz confirmation address, the list of confirmations in the app (the account feed) and the copy on for an account.",
+            "We turn the Buwiz confirmation address, Mail (the page that shows the letters, in the app and on the website) and the copy on for an account.",
             "Queue does not send for a practice account",
             "ever sent to the BIR",
             "last three root digits",
@@ -263,6 +264,24 @@ class StoreTextTests(unittest.TestCase):
         self.assertNotIn("owner's profile details", policy.lower())
         self.assertNotIn("copied by account sync to the devices", policy.lower())
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
+
+    def test_mail_is_in_the_notes_the_answers_and_the_policy_and_not_yet_in_the_listings(self):
+        """Reviewers see Mail with test letters. The listings name it in a change of their own, once it is on for everybody."""
+        for store in ("apple", "google", "microsoft"):
+            notes = text(f"docs/stores/{store}/review-notes.md")
+            self.assertIn('"Mail"', notes, store)
+            self.assertRegex(notes, "(three|3) test letters", store)
+            for name in ("listing", "whats-new"):
+                self.assertNotRegex(text(f"docs/stores/{store}/{name}.md"), r"\bMail\b", f"{store}: {name}")
+        for path in ("apple/privacy-answers", "google/data-safety", "microsoft/data-safety"):
+            answers = text(f"docs/stores/{path}.md")
+            for phrase in ("the BIR's confirmation letters that came to", "at most 400 days", '"Can read mail"', "the person opened"):
+                self.assertIn(phrase, answers, f"{path}: {phrase}")
+        policy = " ".join(text("PRIVACY_POLICY.md").split())
+        for phrase in ("**Can read mail** is a switch of its own.", "It does not carry the return itself.",
+                       "The pages of our staff do not show the letters", "A TIN's letters are kept for at most 400 days.",
+                       "A mark is deleted with its letter.", "We can turn Mail off."):
+            self.assertIn(phrase, policy)
 
     def test_claim_audits_and_readmes_name_their_version_and_base(self):
         for store in ("apple", "google", "microsoft"):

@@ -1,10 +1,10 @@
 # Claim audit for Google Play store text
 
-Audit base: `origin/main` `0ae09c840` (`0ae09c840154048c678e1446f41a3c38cf501ec3`), with server behavior taken from the relay/account protocol. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
+Audit base: `origin/main` `e3c3f065b` (`e3c3f065bffbf5f09183e226afbff774450d65a4`), with server behavior taken from the relay/account protocol. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
 
 ## Listing
 
-The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing. Of the account features it names the sign-in and account sync: that a profile's registration details are also kept in the account once its TIN is on it. It says what filing needs: a TIN that Buwiz approved from papers, or one shared for filing. It leaves out how TIN verification and sharing work, the Buwiz confirmation address and the copy of a confirmation.
+The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing. Of the account features it names the sign-in and account sync: that a profile's registration details are also kept in the account once its TIN is on it. It says what filing needs: a TIN that Buwiz approved from papers, or one shared for filing. It leaves out how TIN verification and sharing work, Mail, the Buwiz confirmation address and the copy of a confirmation.
 
 | Claim | Evidence | Verdict |
 |---|---|---|
@@ -36,7 +36,7 @@ The full description opens with the disclaimer and ends with the BIR pages the f
 | Print preview opens Android's own print screen with the finished PDF; Save as PDF is one of its choices | `sheets/` holds 44 forms; `nsh/src/print_android.rs` hands the finished PDF to Android's print manager, whose own list has Save as PDF. The emulator recipe is `agent-recipes/e2e/android-native-print-suite.json`. | TRUE for the repository; re-check on the release artifact |
 | Added rows and long texts print in full inside the form, and a full page goes on to page 2-A, 2-B and so on | `crates/bir-sheet/src/grow.rs` with `grow_tests.rs`; for long texts `tall_rows.rs`, `long_text_tests.rs` and `ops/whole_text_tests.rs`. | TRUE |
 
-The What's New text names no account feature: no sync, verification, sharing, Buwiz confirmation address or copy.
+The What's New text names no account feature: no sync, verification, sharing, Mail, Buwiz confirmation address or copy.
 
 ## Forbidden/brand wording
 
@@ -74,15 +74,19 @@ The What's New text names no account feature: no sync, verification, sharing, Bu
 | After the practice refusal the return is a draft again, and the page shows the server's sentence without its code “(account_practice)” | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. `split_reason` in `crates/bir-app-api/src/send_state.rs` takes the code off. | TRUE for the app side |
 | Queue starts the real filing path but practice is refused before sealing/sending | `crates/bir-core/src/background_cron.rs` and `crates/bir-core/src/relay.rs` | TRUE for the app side; PROTOCOL for production enforcement |
 | Nothing from the practice account reaches the BIR | The refusal happens before seal/upload. | TRUE for the app side; PROTOCOL for production enforcement |
+| “Mail” shows the BIR's confirmation letters of a person's verified TINs, as the last button at the bottom of the screen | `nsh/screens/mail/`; `PRIVACY_POLICY.md` section 4 | TRUE for the app side; PROTOCOL for the account server |
+| In the review account Mail holds three test letters, each marked “Test letter, not from the BIR” | The account server makes them for practice accounts; the page marks them (`letterWords` in `nsh/screens/mail/model.ts`). | PROTOCOL; look at them on the final build before the notes are pasted |
+| Nobody can write, answer, send or delete in Mail | The page has no such button; the app's calls read letters and mark them as opened (`crates/bir-submit/src/confirmations.rs`). | TRUE |
+| Only the review account has Mail until this version is in the store | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER for the day it is turned on for everybody |
 | Fixed review email/code | Play Console/server provisioning. | OWNER |
 
 ## Data safety and content-rating consistency
 
-- `docs/stores/google/data-safety.md` already covers account/contact/profile data and the verification photos/documents. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
+- `docs/stores/google/data-safety.md` covers account/contact/profile data, the verification photos/documents, the BIR's letters in Mail and which of them the person opened. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
 - The encryption answer in `data-safety.md` follows step 4 of the policy's section 3: No while that step names plain HTTP, Yes on the day it no longer does. `test_store_texts.py` holds the two together.
 - `docs/stores/google/app-content.md` answers the other declarations. Government apps and financial features are the owner's statements.
-- `docs/stores/google/content-rating.md` answers No to posting or sending content and Yes to showing one person's details to another: a live share shows the TIN and registered name and lets the other account read the profile details synced for the TIN, and a request shows an email address.
-- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
+- `docs/stores/google/content-rating.md` answers No to posting or sending content and Yes to showing one person's details to another: a live share shows the TIN and registered name and lets the other account read the profile details synced for the TIN, and the TIN's letters once the owner allows that, and a request shows an email address.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Mail with the letters at the Buwiz confirmation address (what they hold, who reads them, for how long) and the optional copy. Publishing the website policy page is an owner step.
 
 ## Remaining owner-only steps
 

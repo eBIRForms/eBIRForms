@@ -30,8 +30,8 @@ there, but nobody has run it on that platform.
 | Keyboard shortcuts | ✓ | ✓ | ✓ |
 | Store builds never self-update (Mac App Store, Microsoft Store) | ✓ | ✓ | n/a |
 | Packaging | ✓ | untested | ✓ |
-| Agent control (gpui-agent) | ✓ | partial | ✓ |
-| Agent screenshots | ✓ | ✗ | ✗ |
+| Development builds only: agent control (gpui-agent) | ✓ | partial | ✓ |
+| Development builds only: agent screenshots | ✓ | ✗ | ✗ |
 
 ## Reading this table
 
