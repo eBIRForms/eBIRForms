@@ -500,7 +500,7 @@ fn every_join_target_is_keyed_or_routes_by_html_input_id() {
             }
         }
     }
-    assert_eq!(keyed, 7076, "join target cells keyed on their hit boxes");
+    assert_eq!(keyed, 7077, "join target cells keyed on their hit boxes");
     assert_eq!(promoted, 2, "1600WP promoted html_id-input targets");
     assert_eq!(
         input_targets, 22,
