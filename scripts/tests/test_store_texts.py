@@ -48,6 +48,8 @@ class StoreTextTests(unittest.TestCase):
         google_full = google.split("## Full description", 1)[1].strip()
         self.assertLessEqual(len(short), 80)
         self.assertLessEqual(len(google_full), 4000)
+        google_notes = text("docs/stores/google/review-notes.md").split("```text", 1)[1].split("```", 1)[0].strip()
+        self.assertLessEqual(len(google_notes), 500)
         microsoft = text("docs/stores/microsoft/listing.md")
         microsoft_description = microsoft.split("## Description", 1)[1].split("## Search keywords", 1)[0].strip()
         self.assertLessEqual(len(microsoft_description), 4000)

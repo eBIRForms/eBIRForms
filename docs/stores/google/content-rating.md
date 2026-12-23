@@ -1,4 +1,4 @@
-# Google Play content-rating (IARC) answers for 1.0.2
+# Google Play content-rating (IARC) answers for 1.0.3
 
 Google Play uses the same IARC questionnaire as the Microsoft Store; the questionnaire is dynamic and the live form in Play Console is the authority. The owner answers and attests to the exact questions shown. This file is the factual answer sheet, with the repository line behind each answer; where the repository cannot prove an answer the row says UNPROVEN and what would prove it. Nothing here guesses a legal answer.
 
