@@ -272,11 +272,7 @@
     ]
   },
   "1601eq-v2018": {
-    "computed": [
-      "frm1601EQ:ifRefund",
-      "frm1601EQ:ifIssueCert",
-      "frm1601EQ:ifCarriedOver"
-    ],
+    "computed": [],
     "dates": [],
     "money": [
       "frm1601EQ:txtTaxBase1",

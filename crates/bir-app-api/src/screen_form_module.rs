@@ -9533,6 +9533,8 @@ mod tests {
     mod income_q;
     // 1602Q Item 20: the official form leaves it enabled in every amended state.
     mod item20_1602q;
+    // 1601EQ item 31: the filer says what happens to an over-remittance.
+    mod item31_1601eq;
     // PR 6: 1604C, 1604F and 1604E against their printed sheets.
     mod annual_1604;
     // PR 8: 1702RT, 1702MX, 1702EX and 1707A against their printed sheets.

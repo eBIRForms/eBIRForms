@@ -5234,16 +5234,19 @@
       "evidence": "Decision (a) layout: html-frozen/1601eq-2019/index.html Part II prints the ATC/Tax Base/Tax Rate/Tax Withheld rows as items 13 to 18"
     },
     "frm1601EQ:ifCarriedOver": {
+      "computed": false,
       "label": "To be carried over to the next quarter within the same calendar year",
-      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifCarriedOver)"
+      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifCarriedOver). The filer's choice, as probe.rs USER_CHOSEN has it: rules/forms/1601eq-v2018/fields.json says \"Exactly one over-remittance disposition is required when Item 30 is negative\", and the form only clears it (computeOfTotalAmtDue)."
     },
     "frm1601EQ:ifRefund": {
+      "computed": false,
       "label": "To be refunded",
-      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifRefund)"
+      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifRefund). The filer's choice, as frm1601EQ:ifCarriedOver is."
     },
     "frm1601EQ:ifIssueCert": {
+      "computed": false,
       "label": "To be issued Tax Credit Certificate",
-      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifIssueCert)"
+      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifIssueCert). The filer's choice, as frm1601EQ:ifCarriedOver is."
     },
     "txtTaxAgentNo": {
       "kind": "hidden",

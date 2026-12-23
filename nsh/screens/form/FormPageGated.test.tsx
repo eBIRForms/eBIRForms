@@ -111,4 +111,24 @@ for (const size of SIZES) {
     await app.waitFor(DAYS, { state: "gone", timeout: 15000 });
     await taxDue("7,500.00");
   });
+
+  test(`G1 ${size.name}: 1601EQ item 31's three choices come with an over-remittance and take one tick at a time`, async () => {
+    const app = await page(size.options, { formCode: "1601EQ", year: 2025, period: 1, openParts: [2] });
+    const [carried, refund, certificate] = ["ifCarriedOver", "ifRefund", "ifIssueCert"].map((name) => `id:fp-frm1601EQ:${name}`);
+    const choices = [carried, refund, certificate];
+    const ticked = () => choices.filter((sel) => app.accessibility(sel)?.checked === "true");
+    await reach(app, "id:fp-frm1601EQ:txtTax30");
+    for (const sel of choices) expect(app.count(sel)).toBe(0);
+    await reachUp(app, "id:fp-frm1601EQ:txtTax20");
+    await app.type("id:fp-frm1601EQ:txtTax20", "1000");
+    await reach(app, certificate);
+    for (const sel of choices) expect(app.enabled(sel)).toBe(true);
+    expect(ticked()).toEqual([]);
+    for (const sel of [refund, certificate, carried]) {
+      await app.press(sel);
+      await app.waitUntil(() => ticked().length === 1 && ticked()[0] === sel, { timeout: 15000 });
+    }
+    await app.press(carried);
+    await app.waitUntil(() => ticked().length === 0, { timeout: 15000 });
+  });
 }
