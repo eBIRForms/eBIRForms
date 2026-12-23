@@ -1386,19 +1386,37 @@ fn lines_once(areas: &mut Vec<RuleData>, pieces: Vec<RuleData>) -> Vec<RuleData>
     lines
 }
 
+/// How far a shape may reach out of a line and still lie whole inside it: rows
+/// that move carry both along, each rounded by itself.
+const INSIDE_PT: f64 = 0.01;
+
 /// Whether `rule` is a shape in the colour of one of `lines` and whole inside
 /// it, as the drawings squashed flat on 2550M's page are: it adds no ink, but
 /// would show beside the line where a screen draws lines on whole pixels.
 fn in_a_line(rule: &RuleData, lines: &[&RectRule]) -> bool {
+    reach_out_of_lines(rule, lines).is_some_and(|reach| reach <= INSIDE_PT)
+}
+
+/// How far a shape reaches out of the line of its colour that it lies in best.
+fn reach_out_of_lines(rule: &RuleData, lines: &[&RectRule]) -> Option<f64> {
     let (RuleData::Path(_), Cover::OneColour(colour, shape)) = (rule, cover_of(rule)) else {
-        return false;
+        return None;
     };
-    lines.iter().any(|line| {
-        let around = rect_bounds(line);
-        same_colour(&line.fill, colour)
-            && (0..2).all(|side| around[side] <= shape[side])
-            && (2..4).all(|side| shape[side] <= around[side])
-    })
+    lines
+        .iter()
+        .filter(|line| same_colour(&line.fill, colour))
+        .map(|line| {
+            let around = rect_bounds(line);
+            [
+                around[0] - shape[0],
+                around[1] - shape[1],
+                shape[2] - around[2],
+                shape[3] - around[3],
+            ]
+            .into_iter()
+            .fold(0.0, f64::max)
+        })
+        .reduce(f64::min)
 }
 
 /// 0 for black, 1 for white; colours that are not `#rgb`/`#rrggbb` count as dark.
@@ -1634,6 +1652,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
         .iter_mut()
         .flatten()
         .map(|page_lines| {
+            let fills = page_lines.areas.clone();
             let moves = double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas);
             // A fill that ended on a stored line reaches the line it prints
             // as, whichever step joined, left out, thinned or moved it.
@@ -1641,6 +1660,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
             double_edges::fills_follow(&mut page_lines.areas, &printed_as);
             // Grey pieces thin enough to be line pieces are fills too.
             double_edges::fills_follow(&mut page_lines.lines, &printed_as);
+            double_edges::ground_ends_at_boxes(&mut page_lines.lines, &fills, &page_lines.areas);
             moves
         })
         .collect();
@@ -1813,7 +1833,9 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
             let (mut rules, first_line) =
                 rule_paint_order(&strip_rules, &backings_of(&strip.cells));
             let mut strip_lines = rules.split_off(first_line);
+            let fills = rules.clone();
             let _ = double_edges::edges_once(&mut strip_lines, &mut rules);
+            double_edges::ground_ends_at_boxes(&mut strip_lines, &fills, &rules);
             rules.extend(strip_lines);
             ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
@@ -3330,6 +3352,9 @@ pub(crate) mod row_line_clearance_tests;
 mod whole_text_tests;
 
 #[cfg(test)]
+mod excise_place_tests;
+
+#[cfg(test)]
 mod x_mark_tests;
 
 mod line_joins;
@@ -3723,6 +3748,9 @@ mod paint_order_tests {
         let line = rect(20.0, 10.0, 70.0, 1.92, "#000000");
         let rules = [flat_shape(10.48, "#000000"), line.clone()];
         assert_eq!(rule_paint_order(&rules, &[]).0, vec![line.clone()]);
+        // Moved with the line, it may reach out of it by a rounding.
+        let rules = [flat_shape(10.355, "#000000"), line.clone()];
+        assert_eq!(rule_paint_order(&rules, &[]).0, vec![line.clone()]);
         // One that reaches out of the line, and one of another colour, stay.
         for shape in [flat_shape(10.2, "#000000"), flat_shape(10.48, "#808080")] {
             let (ordered, _) = rule_paint_order(&[shape.clone(), line.clone()], &[]);
@@ -3731,18 +3759,33 @@ mod paint_order_tests {
     }
 
     /// The forms whose own pages have shapes inside their lines, and none of
-    /// these shapes is drawn, on a page of the form or an added one.
+    /// these shapes is drawn, on a page of the form or an added one, however
+    /// far a text moves its rows; one that is drawn reaches clear of the line.
     #[test]
     fn no_page_draws_a_shape_inside_a_line() {
+        const CLEAR_PT: f64 = 0.05;
         let mut forms = std::collections::BTreeSet::new();
+        let mut filled_sheets = Vec::new();
         for sample in bir_sheet_test_fixtures::print_map_samples() {
             let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
-            let mut fields = sample.fields;
-            // A text of several pages moves 2550M's rows to added ones.
-            if let Some(text) = fields.get_mut("frm2550m:txtLineBus") {
-                *text = "TRADE ".repeat(500);
+            let line_of_business = "frm2550m:txtLineBus";
+            if sample.fields.contains_key(line_of_business) && !forms.contains(sample.slug) {
+                // Longer and longer texts, to several pages, move 2550M's
+                // rows down its page and to added ones.
+                for words in [20, 45, 80, 130, 210, 340, 500] {
+                    let mut fields = sample.fields.clone();
+                    fields.insert(line_of_business.to_owned(), "TRADE ".repeat(words));
+                    let filled = crate::fill_sheet(&sheet, &fields).expect("long text");
+                    filled_sheets.push((sample.slug, format!("{words} words"), filled));
+                }
+                forms.insert(sample.slug);
             }
-            let filled = crate::fill_sheet(&sheet, &fields).expect("sample fill");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            filled_sheets.push((sample.slug, sample.sample.to_string(), filled));
+        }
+        assert_eq!(forms.len(), 1, "2550M prints a long line of business");
+        forms.clear();
+        for (slug, name, filled) in &filled_sheets {
             for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
                 let drawn = lines_of_page(page);
                 let lines: Vec<&RectRule> = drawn
@@ -3754,10 +3797,12 @@ mod paint_order_tests {
                     })
                     .collect();
                 if page.rules.iter().any(|rule| in_a_line(rule, &lines)) {
-                    forms.insert(sample.slug);
+                    forms.insert(*slug);
                 }
-                let left = drawn.areas.iter().filter(|rule| in_a_line(rule, &lines));
-                assert_eq!(left.count(), 0, "{}", sample.sample);
+                let left = drawn.areas.iter().filter(|rule| {
+                    reach_out_of_lines(rule, &lines).is_some_and(|reach| reach < CLEAR_PT)
+                });
+                assert_eq!(left.count(), 0, "{slug} {name}");
             }
         }
         let forms: Vec<&str> = forms.into_iter().collect();

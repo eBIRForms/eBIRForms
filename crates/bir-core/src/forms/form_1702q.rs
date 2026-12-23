@@ -576,27 +576,38 @@ fn print_amount(text: &str, slots: usize) -> Option<String> {
     super::print_map::whole_peso_comb_text(text, slots)
 }
 
-/// A rate right-aligned in a 2-slot box. One with a fraction, or too wide for
-/// the box, is left unpadded, and the print engine lays it over the box as one
-/// plain text, as it does an amount with centavos.
-fn print_whole_rate(text: &str) -> Option<String> {
-    let rate: f64 = text.trim().parse().ok()?;
-    if !rate.is_finite() || rate < 0.0 {
+/// The whole part of a rate, right-aligned in its 2-slot box (one of 100 or
+/// more stands over it), and its decimals without closing zeros; `None` when
+/// `text` is no rate.
+fn print_rate_parts(text: &str) -> Option<(String, &str)> {
+    let text = text.trim();
+    let (whole, decimals) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty() || !digits(whole) || !digits(decimals) {
         return None;
     }
-    Some(format!("{rate:>2}"))
+    let whole = Some(whole.trim_start_matches('0')).filter(|whole| !whole.is_empty());
+    let whole = whole.unwrap_or("0");
+    Some((format!("{whole:>2}"), decimals.trim_end_matches('0')))
 }
 
-/// A rate as the 2-slot whole box and the 1-slot tenths box after the
-/// printed decimal point; `None` when it needs more than tenths.
+/// A rate for a 2-slot box: a whole number right-aligned in it; a rate with
+/// decimals (`1.5`) whole, as one text over the box.
+fn print_whole_rate(text: &str) -> Option<String> {
+    let (whole, decimals) = print_rate_parts(text)?;
+    Some(if decimals.is_empty() {
+        whole
+    } else {
+        format!("{}.{decimals}", whole.trim_start())
+    })
+}
+
+/// A rate as the 2-slot whole box and all its decimals, for the box after the
+/// printed decimal point.
 fn print_tenths_rate(text: &str) -> Option<(String, String)> {
-    let rate: f64 = text.trim().parse().ok()?;
-    let tenths = (rate * 10.0).round();
-    if (rate * 10.0 - tenths).abs() > 1e-9 || !(0.0..1000.0).contains(&tenths) {
-        return None;
-    }
-    let tenths = tenths as u32;
-    Some((format!("{:>2}", tenths / 10), (tenths % 10).to_string()))
+    let (whole, decimals) = print_rate_parts(text)?;
+    let decimals = if decimals.is_empty() { "0" } else { decimals };
+    Some((whole, decimals.to_string()))
 }
 
 /// `setDecimal`'s pattern for typed rates.
@@ -2231,11 +2242,36 @@ mod tests {
             Some("1234567890123")
         );
         assert_eq!(print_amount("", 12), None);
-        assert_eq!(print_whole_rate("2.00").as_deref(), Some(" 2"));
-        assert_eq!(print_whole_rate("25").as_deref(), Some("25"));
-        assert_eq!(print_whole_rate("27.50").as_deref(), Some("27.5"));
-        assert_eq!(print_whole_rate("29.58").as_deref(), Some("29.58"));
-        assert_eq!(print_tenths_rate("2.5"), Some((" 2".into(), "5".into())));
-        assert_eq!(print_tenths_rate("2.25"), None);
+    }
+
+    /// Schedule 3 Item 5 and Schedule 2 Item 10 take typed rates: every
+    /// decimal typed prints, and closing zeros do not.
+    #[test]
+    fn a_rate_prints_with_the_decimals_it_has() {
+        for (typed, print) in [
+            ("0.00", Some(" 0")),
+            ("1", Some(" 1")),
+            ("02.00", Some(" 2")),
+            ("25.00", Some("25")),
+            ("1.5", Some("1.5")),
+            ("1.50", Some("1.5")),
+            ("27.50", Some("27.5")),
+            ("29.58", Some("29.58")),
+            ("29.16667", Some("29.16667")),
+            ("100", Some("100")),
+            ("", None),
+            ("-1", None),
+            ("1,5", None),
+        ] {
+            assert_eq!(print_whole_rate(typed).as_deref(), print, "{typed}");
+        }
+        let parts = |typed| {
+            let (whole, decimals) = print_tenths_rate(typed)?;
+            Some(format!("{whole}|{decimals}"))
+        };
+        assert_eq!(parts("10.00").as_deref(), Some("10|0"));
+        assert_eq!(parts("2.5").as_deref(), Some(" 2|5"));
+        assert_eq!(parts("2.25").as_deref(), Some(" 2|25"));
+        assert_eq!(parts("2.05").as_deref(), Some(" 2|05"));
     }
 }

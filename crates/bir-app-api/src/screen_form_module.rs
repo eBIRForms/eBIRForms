@@ -9696,6 +9696,8 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+    // The longest text each box takes is whole on the paper, on every form.
+    mod whole_texts_on_paper;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
@@ -22975,7 +22977,7 @@ mod tests {
     /// print map onto its sheet. Within the boxes the lines fill them; past
     /// them the whole address prints as plain type across every line; too
     /// long for that, smaller type. Nothing is lost: the printed lines put
-    /// together are what the XML carries, and as much as the form keeps.
+    /// together are the address as typed, also where the XML keeps less.
     #[test]
     fn a_long_pooled_address_prints_whole_on_every_pooled_form() {
         setup();
@@ -23034,7 +23036,9 @@ mod tests {
                     // that much. 0619E and 0619F file nothing when BIR's own
                     // cut at character 127 lands inside an escape: the
                     // check refuses the return and says why.
-                    let refused = kept.is_empty() && {
+                    let typed = squeezed(&typed);
+                    assert!(typed.starts_with(&kept), "{code} {len}: files {kept}");
+                    if kept.is_empty() {
                         let errors = validated(code, draft)["errors"].to_string();
                         assert!(
                             ["0619E", "0619F"].contains(&code)
@@ -23043,14 +23047,8 @@ mod tests {
                             "{code} {len}: the XML files no address and nothing says why: {errors}"
                         );
                         refusals.push(format!("{code} {len}"));
-                        true
-                    };
-                    let expected = if !refused && kept.len() < squeezed(&typed).len() {
-                        kept.clone()
-                    } else {
-                        squeezed(&typed)
-                    };
-                    assert_eq!(squeezed(&text), expected, "{code} {len}: nothing is lost");
+                    }
+                    assert_eq!(squeezed(&text), typed, "{code} {len}: nothing is lost");
                     let sizes: Vec<f64> = printed.iter().filter_map(|(_, size)| *size).collect();
                     if len < capacity {
                         assert!(sizes.is_empty(), "{code} {len}: in the boxes {printed:?}");

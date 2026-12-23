@@ -37,9 +37,10 @@ const BESIDE_SHOWN: f64 = 2.0;
 /// that edge.
 const INTO_HEAVIER: f64 = 0.48;
 /// How far beside a line the edge step recorded may lie from it: the line it
-/// was merged, dropped or moved into is at most a point away, and a hairline
-/// drawn into such a line before lies up to a thin line's width further.
-const RECORDED: f64 = super::double_edges::APART + 0.48;
+/// was merged, dropped or moved into is at most a point away, a hair more in a
+/// row of boxes, and a hairline drawn into such a line before lies up to a
+/// thin line's width further.
+const RECORDED: f64 = super::double_edges::APART + super::double_edges::ROW + 0.48;
 /// How far across a line its ink may lie from where the stored line showed:
 /// a line brought to another weight keeps its middle.
 const ACROSS: f64 = 0.12;
@@ -480,4 +481,102 @@ fn a_line_beside_a_recorded_edge_is_not_covered_by_where_that_edge_went() {
         vec![(0.0, 20.0)],
         "the recorded edge is covered where it went"
     );
+}
+
+/// The lines of BIR's files that lie under a white field and show nowhere,
+/// where BIR's own page is blank as well: the form, the page, how many lines,
+/// and the area that holds them, each with its whole length.
+const BLANK_ON_BIRS_PAGE: &[(&str, usize, usize, Area)] = &[
+    ("0605-1999", 1, 2, [313.30, 742.56, 314.05, 796.32]),
+    ("1601c-2018", 1, 1, [461.14, 118.82, 461.38, 127.22]),
+    ("1604c-2018", 1, 2, [189.98, 126.26, 572.38, 135.86]),
+    ("1604e-2018", 1, 2, [189.98, 132.26, 572.38, 141.98]),
+    ("1707a-2021", 2, 24, [45.96, 195.98, 103.58, 525.55]),
+    ("2200s-2018", 1, 6, [132.14, 114.38, 572.02, 121.58]),
+    ("2550m-2007", 1, 17, [256.20, 295.32, 575.28, 871.56]),
+    ("2553-1999", 1, 11, [246.60, 798.12, 314.04, 826.92]),
+];
+/// The white of the boxes drawn anew for the TIN with its branch code of five
+/// digits: they take the place of the boxes under them.
+const DRAWN_ANEW: &str = "#fff";
+/// How far beside a hidden line another line that shows stands for it.
+const STANDS_FOR: f64 = 1.2;
+
+/// The ink lines of `rules` that later fields hide, in whole or for more than
+/// a mark's length, and along which no other line shows.
+fn hidden_under_fields(rules: &[RuleData]) -> Vec<Area> {
+    let mut shown = Vec::new();
+    let mut covered = Vec::new();
+    for (index, rule) in rules.iter().enumerate() {
+        let RuleData::Rect(line) = rule else {
+            continue;
+        };
+        if !(is_ink(&line.fill) && is_line(line) && line.matrix == identity_matrix()) {
+            continue;
+        }
+        let mut left = vec![line.clone()];
+        let mut anew = false;
+        for later in &rules[index + 1..] {
+            let RuleData::Rect(field) = later else {
+                continue;
+            };
+            if is_ink(&field.fill) || !paints(&field.fill) || leaves_whole(field, line) {
+                continue;
+            }
+            let after: Vec<RectRule> = left.iter().flat_map(|part| subtract(part, field)).collect();
+            anew |= after != left && field.fill == DRAWN_ANEW;
+            left = after;
+        }
+        if left != [line.clone()] && !anew {
+            covered.push(area(line));
+        }
+        shown.extend(
+            left.iter()
+                .map(area)
+                .filter(|part| (part[2] - part[0]).min(part[3] - part[1]) > THIN),
+        );
+    }
+    covered.retain(|line| {
+        let upright = line[3] - line[1] > line[2] - line[0];
+        let ((from, to), _) = spans(line, upright);
+        let hidden: f64 = open(from, to, along(line, upright, &shown, STANDS_FOR), 0.6)
+            .iter()
+            .map(|(start, end)| end - start)
+            .sum();
+        hidden > 1.5
+    });
+    covered
+}
+
+#[test]
+fn no_white_field_hides_a_line_that_shows_on_birs_page() {
+    let mut faults = Vec::new();
+    let mut reviewed = 0;
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+        let pages = sheet.papers.iter().flat_map(|paper| &paper.pages);
+        for (number, page) in pages.enumerate() {
+            let number = number + 1;
+            let hidden = hidden_under_fields(&page.rules);
+            let (count, within) = BLANK_ON_BIRS_PAGE
+                .iter()
+                .find(|(form, on, ..)| *form == slug && *on == number)
+                .map_or((0, [0.0; 4]), |(_, _, count, within)| (*count, *within));
+            reviewed += count;
+            let outside = hidden.iter().any(|line| {
+                line[0] < within[0] - 0.01
+                    || line[1] < within[1] - 0.01
+                    || line[2] > within[2] + 0.01
+                    || line[3] > within[3] + 0.01
+            });
+            if hidden.len() != count || outside {
+                faults.push(format!(
+                    "{slug} p{number}: {} lines under white fields, {count} of them blank on BIR's page: {hidden:.2?}",
+                    hidden.len()
+                ));
+            }
+        }
+    }
+    assert_eq!(reviewed, 65, "every reviewed page is read");
+    assert!(faults.is_empty(), "{faults:#?}");
 }

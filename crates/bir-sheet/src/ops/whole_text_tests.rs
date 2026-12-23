@@ -18,7 +18,7 @@ const SIDES: [&str; 4] = ["left", "top", "right", "foot"];
 
 /// The left, top, right and foot of the ink of `text` where the painters set
 /// it, in the space of its box. `None` where a line of it is left out.
-fn ink_of(text: &TextOp, fonts: &mut Fonts) -> Option<[f64; 4]> {
+pub(super) fn ink_of(text: &TextOp, fonts: &mut Fonts) -> Option<[f64; 4]> {
     assert_eq!(text.weight, 400, "the outlines below are the regular ones");
     let face = Face {
         family: text.face.clone(),
