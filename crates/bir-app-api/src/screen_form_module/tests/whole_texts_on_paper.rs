@@ -30,7 +30,7 @@ const TAKES_NO_TEXT: &[&str] = &[
     "written by the app",
     "computed by BIR's own formulas",
     "shut on the official page",
-    "attached schedule; BIR's program keeps this row shut",
+    "not typed here: enter it in the Schedule",
     "not written by this app's field map",
     "The rate follows the ATC",
     "Enter the month as MM/YYYY",

@@ -11839,7 +11839,7 @@ mod tests {
 
     /// A row containing a live-locked cell cannot be deleted: deletion would
     /// bypass the lock a write to that cell would refuse. 1702EX Schedule 2
-    /// rows 2-3 are such rows (the attached schedule owns them).
+    /// rows 2-3 are such rows (they are entered in the (more...) rows).
     #[test]
     fn delete_row_refuses_a_live_locked_cell() {
         setup();
@@ -11861,7 +11861,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("BIR's program keeps this row shut"),
+                .contains("enter it in the Schedule 2 (more...) rows"),
             "{error}"
         );
     }
@@ -20722,7 +20722,9 @@ mod tests {
                     && !note.contains('/')
                     && !note.contains("frm")
                     && !note.contains("field map")
-                    && Some(note) != locked(key)
+                    // The lock of 1702EX item 49 is the filer's words as it stands.
+                    && (Some(note) != locked(key)
+                        || note == rows_annual_corporate::EX_ITEM_49_WAITS)
             })
         };
         let mut out_push = |key: &str, entry: String| {

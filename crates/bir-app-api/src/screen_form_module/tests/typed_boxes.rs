@@ -398,7 +398,8 @@ fn the_other_income_lines_of_1701a_take_the_taxpayers_amount() {
         assert_eq!(amount(&typed["values"], total), 500.0, "{total}");
         let printed = on_paper("1701A", "1701a-2018", &typed["draft"], paper);
         assert!(printed.starts_with("500"), "{paper} prints {printed}");
-        let cleared = taken("1701A", &typed["draft"], json!({ own: "" }));
+        // The page empties the box with a zero (session.ts `fillOnce`).
+        let cleared = taken("1701A", &typed["draft"], json!({ own: "0" }));
         assert_eq!(amount(&cleared["values"], total), 0.0, "{total}");
     }
 }
