@@ -54,7 +54,35 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
 ];
 
 /// Answers that open boxes only together, in the order the page asks for them.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
+=======
+pub(super) const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
+    (
+        "1700",
+        &[
+            ("frm1700:rdoPg1I15CivilStatusM", "true"),
+            ("frm1700:rdoPg1I16SpouseHasIncomeY", "true"),
+            ("frm1700:rdoPg1I17FilingStatusJ", "true"),
+        ],
+    ),
+    (
+        "1701",
+        &[
+            ("frm1701:rdoPg1I16CivilStatusM", "true"),
+            ("frm1701:rdoPg1I17SpouseIncomeYes", "true"),
+            ("frm1701:rdoPg1I18FilingStatusJ", "true"),
+        ],
+    ),
+    (
+        "1701A",
+        &[
+            ("frm1701A:optCivilStatus_2", "true"),
+            ("frm1701A:optSpouseIncome_1", "true"),
+            ("frm1701A:optFilingStatus_1", "true"),
+        ],
+    ),
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     (
         "1701MS",
         &[
@@ -118,7 +146,11 @@ fn words(number: usize, length: usize) -> String {
 }
 
 /// Digits that only the box `number` gets, none of them a zero.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 fn digits(number: usize, length: usize) -> String {
+=======
+pub(super) fn digits(number: usize, length: usize) -> String {
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     words(number, 2 * length + 8)
         .bytes()
         .filter(u8::is_ascii_uppercase)
@@ -136,8 +168,13 @@ fn email(number: usize, length: usize) -> String {
 }
 
 /// A box of a form's page that takes a text.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 struct TextBox<'a> {
     key: &'a str,
+=======
+pub(super) struct TextBox<'a> {
+    pub(super) key: &'a str,
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     field: &'a Value,
     number: usize,
 }
@@ -165,6 +202,41 @@ impl TextBox<'_> {
     }
 }
 
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
+=======
+pub(super) fn kind_of(field: &Value) -> &str {
+    field["t"].as_str().unwrap_or("text")
+}
+
+/// The boxes of a page that take a text.
+pub(super) fn text_boxes(shown: &BTreeMap<String, Value>) -> Vec<TextBox<'_>> {
+    (shown.iter().enumerate())
+        .filter(|(_, (_, field))| matches!(kind_of(field), "text" | "email" | "phone"))
+        .map(|(number, (key, field))| TextBox { key, field, number })
+        .collect()
+}
+
+/// An amount for each box of a page that takes one.
+fn amounts(shown: &BTreeMap<String, Value>) -> Map<String, Value> {
+    (shown.iter())
+        .filter(|(_, field)| matches!(kind_of(field), "money" | "num" | "int" | "pct"))
+        .map(|(key, _)| (key.clone(), json!("10")))
+        .collect()
+}
+
+/// `page` with a text and an amount in every box it opens for them, so that
+/// each row is complete.
+pub(super) fn with_every_row(
+    page: &Page,
+    shown: &BTreeMap<String, Value>,
+    open: &BTreeSet<String>,
+) -> Page {
+    let boxes = text_boxes(shown);
+    let boxes: Vec<&TextBox> = boxes.iter().collect();
+    type_into(page, &boxes, &amounts(shown), open).0
+}
+
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
 /// The length a refusal names: "This box holds at most 40 characters."
 fn most_letters(why: &str) -> Option<usize> {
     if why.starts_with("A TIN has 9 digits") {
@@ -176,7 +248,11 @@ fn most_letters(why: &str) -> Option<usize> {
 }
 
 /// The letters and digits of a text, in capitals.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 fn squeezed(text: &str) -> String {
+=======
+pub(super) fn squeezed(text: &str) -> String {
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     text.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_uppercase)
@@ -185,6 +261,7 @@ fn squeezed(text: &str) -> String {
 
 /// A return as its page has it.
 #[derive(Clone)]
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 struct Page {
     kind: AgentFormKind,
     draft: Value,
@@ -193,6 +270,16 @@ struct Page {
 
 impl Page {
     fn of(kind: AgentFormKind, draft: &Value) -> Self {
+=======
+pub(super) struct Page {
+    pub(super) kind: AgentFormKind,
+    draft: Value,
+    pub(super) values: Value,
+}
+
+impl Page {
+    pub(super) fn of(kind: AgentFormKind, draft: &Value) -> Self {
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
         Self {
             kind,
             draft: draft.clone(),
@@ -201,7 +288,11 @@ impl Page {
     }
 
     /// The page after `edits`, with what it says of the ones it refuses.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
     fn with(
+=======
+    pub(super) fn with(
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
         &self,
         edits: &Map<String, Value>,
         open: &BTreeSet<String>,
@@ -233,17 +324,32 @@ impl Page {
     }
 
     /// The boxes the page keeps shut for now.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
     fn shut(&self) -> Map<String, Value> {
         conditions::off_boxes(self.kind, &self.draft, &self.values)
     }
 
     /// The texts of the printed return, a box each, in the order they are printed.
     fn paper(&self) -> Vec<String> {
+=======
+    pub(super) fn shut(&self) -> Map<String, Value> {
+        conditions::off_boxes(self.kind, &self.draft, &self.values)
+    }
+
+    /// What the return files.
+    pub(super) fn filed(&self) -> BTreeMap<String, String> {
+        agent::field_map(self.kind, &self.draft).expect("a filed return")
+    }
+
+    /// The printed return.
+    pub(super) fn printed(&self) -> bir_sheet::FilledSheet {
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
         let fields = with_database(|db| print_map(db, self.kind, &self.draft))
             .expect("a print map")
             .0;
         let slug = crate::bir_module::print_slug_for(self.kind.form_code()).expect("a sheet");
         let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
         let filled = bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet");
         let mut texts = Vec::new();
         for paper in &filled.papers {
@@ -266,13 +372,50 @@ impl Page {
         texts.retain(|text| !text.is_empty());
         texts
     }
+=======
+        bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet")
+    }
+
+    /// The texts of the printed return, a box each, in the order they are printed.
+    fn paper(&self) -> Vec<String> {
+        texts(&self.printed())
+    }
+}
+
+/// The texts of a printed return, a box each, in the order they are printed.
+pub(super) fn texts(printed: &bir_sheet::FilledSheet) -> Vec<String> {
+    let mut texts = Vec::new();
+    for paper in &printed.papers {
+        let boxes = (paper.pages.iter().flat_map(|page| &page.cells))
+            .chain(paper.strips.iter().flat_map(|strip| &strip.cells));
+        for cell in boxes {
+            // Letters in boxes of their own are one text; a text over some of the boxes is another.
+            let (letters, over): (Vec<_>, Vec<_>) =
+                cell.runs.iter().partition(|run| run.slot_index.is_some());
+            let letters: String = letters.iter().map(|run| run.text.text.as_str()).collect();
+            let over = over.iter().map(|run| run.text.text.clone());
+            texts.extend(
+                [letters]
+                    .into_iter()
+                    .chain(over)
+                    .map(|text| squeezed(&text)),
+            );
+        }
+    }
+    texts.retain(|text| !text.is_empty());
+    texts
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
 }
 
 /// Types the longest text each of `boxes` takes, beside `amounts`, again until
 /// the page takes no more of them: a row opens once the row over it is
 /// complete. Gives the page, what it shows of each text it took, and what it
 /// says of the others.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 fn type_into<'a>(
+=======
+pub(super) fn type_into<'a>(
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     page: &Page,
     boxes: &[&TextBox<'a>],
     amounts: &Map<String, Value>,
@@ -486,11 +629,18 @@ fn typed_texts<'a>(
     // The answers of the page from its top to its foot: each may open boxes, and answers under it.
     let mut fields: Vec<(&String, &Value)> = shown.iter().collect();
     fields.sort_by_key(|(_, field)| field["place"].as_u64());
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
     let kind_of = |field: &Value| field["t"].as_str().unwrap_or("text").to_string();
     let mut page = Page::of(kind, drafts.last().expect("a return"));
     let mut shut = page.shut();
     let answers = (fields.iter())
         .filter(|(_, field)| matches!(kind_of(field).as_str(), "chk" | "radio" | "sel"))
+=======
+    let mut page = Page::of(kind, drafts.last().expect("a return"));
+    let mut shut = page.shut();
+    let answers = (fields.iter())
+        .filter(|(_, field)| matches!(kind_of(field), "chk" | "radio" | "sel"))
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
         .flat_map(|(key, field)| {
             let offered = print_key_sources::trials(field, "").into_iter().take(8);
             offered.map(move |answer| Map::from_iter([((*key).clone(), json!(answer))]))
@@ -529,10 +679,14 @@ fn typed_texts<'a>(
         pages.push(page);
     }
     // Last every text on one return, beside an amount in every box for one, so that each row is complete.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
     let amounts: Map<String, Value> = (fields.iter())
         .filter(|(_, field)| matches!(kind_of(field).as_str(), "money" | "num" | "int" | "pct"))
         .map(|(key, _)| ((*key).clone(), json!("10")))
         .collect();
+=======
+    let amounts = amounts(shown);
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     for page in pages {
         for amounts in [&none, &amounts] {
             let still = waiting(&told);
@@ -549,7 +703,11 @@ fn typed_texts<'a>(
 }
 
 /// Why a form's paper has no box for a key, from its sheet.
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 fn reasons(code: &str) -> BTreeMap<String, String> {
+=======
+pub(super) fn reasons(code: &str) -> BTreeMap<String, String> {
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
     let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
     let named = sheet.writer_cells.not_joined.iter();
@@ -576,6 +734,7 @@ fn every_typed_text_is_whole_on_the_paper() {
         let code = kind.form_code();
         let start = std::time::Instant::now();
         let shown = print_key_sources::shown_fields(schema_entry(code).expect("schema"));
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
         let boxes: Vec<TextBox> = shown
             .iter()
             .enumerate()
@@ -587,6 +746,9 @@ fn every_typed_text_is_whole_on_the_paper() {
             })
             .map(|(number, (key, field))| TextBox { key, field, number })
             .collect();
+=======
+        let boxes = text_boxes(&shown);
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
         let reasons = reasons(code);
         let mut whole = 0;
         let mut without: BTreeMap<&str, usize> = BTreeMap::new();

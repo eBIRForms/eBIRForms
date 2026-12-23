@@ -9703,6 +9703,13 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+<<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
+=======
+    // Every tick and every choice of the page has its own X on the paper, on every form.
+    mod ticks_on_paper;
+    // What a changed answer takes off the filed return is off the paper too, on every form.
+    mod emptied_boxes_on_paper;
+>>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
     // The longest text each box takes is whole on the paper, on every form.
     mod whole_texts_on_paper;
 
