@@ -319,9 +319,8 @@ const ASKED_AGAIN: &[(&str, Told, &[&str], &str)] = &[
             "frm1701MS:txtTaxpayerNo13b",
             "frm1701MS:txtTaxpayerNo14b",
             "frm1701MS:txtTaxpayerNo15b",
-            "taxCodeDropdown",
         ],
-        "The recipe asks item 12 in two questions, and the last answer stands.",
+        "The recipe asks item 12 once for both columns, and one answer stands.",
     ),
     (
         "1701Q",
