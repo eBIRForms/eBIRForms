@@ -9,7 +9,7 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 | Question | Answer |
 |---|---|
 | Does the app collect or share user data? | Yes, it collects data, and it shares the email address, registered name and TIN with another Buwiz account in the cases below. It does not share data for advertising or sale |
-| Encrypted in transit? | Yes for Buwiz account and relay connections; the filing protocol's possible BIR plain-HTTP first lookup is disclosed in the privacy policy |
+| Encrypted in transit? | Google asks about all user data that leaves the device. **No** while the filing service may ask the BIR's server over plain HTTP where to upload: that first request holds nine digits of the TIN (`PRIVACY_POLICY.md` section 3, step 4). **Yes** from the day the service asks only over HTTPS; this row and step 4 of the policy change on that day. Never answer Yes before it. Everything else the app sends is encrypted in both cases |
 | Can users request deletion? | Yes: `https://forms.buwiz.com/delete-account` |
 | Data shared with third parties? | No advertising/analytics sharing or sale. Operational processors named in the privacy policy are service providers. Separately, a TIN owner can let another Buwiz account see the shared TIN and registered name by invite or by approving Ask to file; the owner sees the email address of an account that asks, and an invited person sees the inviter's. Answer the live form's sharing questions with those facts: email address, name and TIN are shared |
 | Security practices | Follow the policy exactly; do not claim encrypted local storage. The local database is a standard unencrypted SQLite file |

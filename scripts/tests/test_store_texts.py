@@ -83,10 +83,34 @@ class StoreTextTests(unittest.TestCase):
         sources = google_full.split("Source of government information\n", 1)[1]
         links = [line.rsplit(" ", 1)[1] for line in sources.splitlines() if line.startswith("• ")]
         self.assertEqual(links, ["https://www.bir.gov.ph", "https://www.bir.gov.ph/bir-forms",
-                                 "https://www.bir.gov.ph/tax-code"])
+                                 "https://www.bir.gov.ph/tax-code", "https://www.bir.gov.ph/tax-reminder"])
+        self.assertIn("No return is sent merely by editing, checking or printing", google_full)
+        self.assertIn("The details of a taxpayer profile are also kept in your Buwiz account", google_full)
+        self.assertIn("This is not a receipt from the BIR", google_full)
+
+    def test_google_whats_new_is_a_first_version(self):
+        body = text("docs/stores/google/whats-new.md").split("```text", 1)[1].split("```", 1)[0].strip()
+        self.assertTrue(body.startswith("First version on Google Play."))
+        self.assertNotRegex(body.lower(), r"\bnow\b|\bno longer\b|\bnew\b")
+
+    def test_google_app_content_answers_every_declaration(self):
+        sheet = text("docs/stores/google/app-content.md")
+        rows = dict(re.findall(r"^\| ([^|]+?) \| ([^|]+?) \|", sheet, re.M))
+        for name, answer in (("Privacy policy", "`https://forms.buwiz.com/privacy`"), ("Ads", "No, "), ("Advertising ID", "No, "),
+                             ("Sign-in details (app access)", "A part of the app is restricted"), ("Government apps", "No, "),
+                             ("Financial features", '"My app doesn\'t provide any financial features"'),
+                             ("Health apps", '"My app doesn\'t provide any health features"'), ("News apps", "No"),
+                             ("Category", "Finance"), ("Contact email", "support@buwiz.com"), ("Package name", "`com.buwiz.forms`")):
+            self.assertTrue(rows.get(name, "").startswith(answer), f"{name}: {rows.get(name)}")
+        self.assertIn("app-content.md", text("docs/stores/google/README.md"))
+
+    def test_google_encryption_answer_follows_the_policy(self):
+        row = next(line for line in text("docs/stores/google/data-safety.md").splitlines() if line.startswith("| Encrypted in transit? |"))
+        plain_http = "falling back to plain HTTP" in text("PRIVACY_POLICY.md")
+        self.assertEqual("**No** while" in row, plain_http, "the answer is No while the policy names plain HTTP, and Yes once it does not")
 
     def test_google_texts_name_no_government_program(self):
-        google = text("docs/stores/google/listing.md") + text("docs/stores/google/whats-new.md") + text("docs/stores/google/review-notes.md")
+        google = "".join(text(f"docs/stores/google/{name}.md") for name in ("listing", "whats-new", "review-notes", "app-content"))
         for phrase in ("ebirforms", "electronic bir"):
             self.assertNotIn(phrase, google.lower())
 

@@ -15,6 +15,6 @@ Play Console asks who the app is for and, for child-directed or mixed audiences,
 ## Owner confirmations
 
 - OWNER: the legal statement that the app is not child-directed under Google's Families policy is the owner's attestation in Play Console; the repository can only show that nothing child-directed exists in the product, not certify a legal classification.
-- OWNER: if any Buwiz account or billing relationship exists outside the app, confirm how Play's financial-features questions apply to it.
+- OWNER: `app-content.md` has the answer for Play's financial-features declaration. If a billing relationship with Buwiz exists outside the app, confirm that it still holds.
 
 Do not paste this file wholesale into Play Console. Answer the exact live questions, save the page, reload it, and read the answers back as issue #560 requires.
