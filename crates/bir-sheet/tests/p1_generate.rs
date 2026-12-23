@@ -1027,6 +1027,10 @@ const DRAWN_AGAIN: [(&str, usize); 2] = [("0605-1999", 2), ("2550m-2007", 17)];
 /// ...or raised by their own height, over the line of their row.
 const RAISED: [(&str, usize); 3] = [("1702mx-2018c", 2), ("2200a-2020", 3), ("2200t-2020", 3)];
 
+/// Tick boxes BIR's page shows as a picture (`convert/drawn_boxes.rs`): the
+/// sheets have a cell with an input for each of them, the HTML has none.
+const PICTURED: [(&str, &str); 1] = [("1702mx-2018c", "p1c162b")];
+
 /// Takes the lines `sheet` draws later than `oracle` out of both, and counts
 /// them: black, as wide as they were, their foot where it was.
 fn without_lines_drawn_again(
@@ -1122,12 +1126,15 @@ fn every_form_structurally_matches_the_html_oracle() {
                     ));
                     break;
                 }
-                if left_page.cells != right_page.cells {
-                    let left_ids: std::collections::BTreeSet<_> = left_page
-                        .cells
-                        .iter()
-                        .map(|cell| cell.id.as_str())
-                        .collect();
+                let left_cells: Vec<_> = left_page
+                    .cells
+                    .iter()
+                    .filter(|cell| !PICTURED.contains(&(slug.as_str(), cell.id.as_str())))
+                    .cloned()
+                    .collect();
+                if left_cells != right_page.cells {
+                    let left_ids: std::collections::BTreeSet<_> =
+                        left_cells.iter().map(|cell| cell.id.as_str()).collect();
                     let right_ids: std::collections::BTreeSet<_> = right_page
                         .cells
                         .iter()
@@ -1136,7 +1143,7 @@ fn every_form_structurally_matches_the_html_oracle() {
                     let extra: Vec<_> = left_ids.difference(&right_ids).copied().collect();
                     failures.push(format!(
                         "{slug}: sheet {sheet_index} page {page_index} cells {}/{} extra {:?}",
-                        left_page.cells.len(),
+                        left_cells.len(),
                         right_page.cells.len(),
                         extra
                     ));
@@ -1355,6 +1362,8 @@ fn expected_input_ids(slug: &str, data: &SheetData) -> BTreeSet<String> {
         let page = format!("p{}c", data.papers.len() + 1);
         out.retain(|id| !id.starts_with(&page));
     }
+    let pictured = PICTURED.iter().filter(|(form, _)| *form == slug);
+    out.extend(pictured.map(|(_, cell)| format!("{cell}-i")));
     let mut targets = BTreeSet::new();
     for join in &data.writer_cells.joins {
         targets.extend(join.html_ids.iter().cloned());
