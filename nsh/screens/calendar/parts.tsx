@@ -1,9 +1,9 @@
 // Parts the Calendar shares between its wide and narrow layouts: the chip and the dot a deadline draws in a day cell (the cell
-// itself is the kit's PressCell), the taxpayers as choices, and the width of the content column.
+// itself is the kit's PressCell), the taxpayers as choices, the line about the tax year, and the width of the content column.
 import { View } from "nsh";
 import type { DeadlineRow } from "../../bir";
 import { app, contentColumn, store, today } from "../../shell";
-import { Avatar, type ChipTone, formatTin, initials, Line, type MultiComboOption, type Tone } from "../../ui";
+import { Avatar, type ChipTone, formatTin, initials, Line, type MultiComboOption, Text, type Tone } from "../../ui";
 import { toneOf } from "./rows";
 
 /** The width of the content column: the main pane less the frame's padding, at most the page column less it too (old renderCalendar's width). */
@@ -19,6 +19,21 @@ export function taxpayerOptions(): MultiComboOption[] {
     sub: tp.tin_display || formatTin(tp.tin_root),
     lead: () => <Avatar name={tp.name} size={20} hueKey={tp.tin_root} />,
   }));
+}
+
+/** The taxpayers whose tax year may end in another month than December. */
+const COMPANIES: readonly string[] = ["Corporation", "Partnership", "Cooperative"];
+
+/** Which tax year the dates are for, said where a company is among the taxpayers (everyone else files by the calendar year). */
+export function TaxYearNote(props: { class?: string }) {
+  const company = () => store.taxpayers().some((tp) => COMPANIES.includes(tp.taxpayer_type));
+  return (
+    <If when={company()}>
+      <Text testID="calendar-tax-year" variant="meta" tone="fg3" class={props.class}>
+        These dates are for a tax year that ends in December. If a company's year ends in another month, its quarterly and yearly returns can be due on other dates.
+      </Text>
+    </If>
+  );
 }
 
 const CHIP_FILL: Record<ChipTone, string> = {

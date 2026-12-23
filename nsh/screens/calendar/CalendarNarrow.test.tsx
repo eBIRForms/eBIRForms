@@ -64,6 +64,15 @@ test("the grid has a dot on each due day; Upcoming lists what is left, late firs
   expect(app.shows(`id:calendar-row-${rowKey(firstLate)}`)).toBe(true);
 }, 90_000);
 
+test("with a company among the taxpayers, the page says which tax year the dates are for", async () => {
+  const app = await open(ENTRY, asking({ second: true }));
+  await app.waitFor("id:calendar-tax-year");
+  expect(app.texts()).toContain("These dates are for a tax year that ends in December. If a company's year ends in another month, its quarterly and yearly returns can be due on other dates.");
+  const alone = await open(ENTRY, asking());
+  await alone.waitFor("id:calendar-narrow");
+  expect(alone.shows("id:calendar-tax-year")).toBe(false);
+}, 60_000);
+
 test("the first day of a month marks no grid day late when no visible due day has passed", async () => {
   let first: Date | undefined;
   let cells: ReturnType<typeof gridCells> | undefined;

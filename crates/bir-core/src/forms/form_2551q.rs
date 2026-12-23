@@ -1242,7 +1242,8 @@ impl Form2551QDraft {
         Some((period_start, period_end))
     }
 
-    /// Filing deadline for the selected fiscal quarter.
+    /// Filing deadline for the selected fiscal quarter: the 25th after it, or
+    /// the next working day when that is not one, as the Calendar lists it.
     ///
     /// `taxable_year` is the year in which the selected taxable year ends. A
     /// fiscal year ending in June 2026 therefore places Q1/Q2 in calendar 2025
@@ -1266,6 +1267,7 @@ impl Form2551QDraft {
         };
 
         chrono::NaiveDate::from_ymd_opt(deadline_year, deadline_month, 25)
+            .map(super::penalty_items::next_business_day)
     }
 
     pub fn default_submission_filename(&self) -> String {
@@ -3342,13 +3344,47 @@ mod tests {
         assert_eq!(draft.period_code(), "062026Q1");
         assert_eq!(
             draft.filing_deadline(),
-            chrono::NaiveDate::from_ymd_opt(2025, 10, 25)
+            chrono::NaiveDate::from_ymd_opt(2025, 10, 27)
         );
 
         draft.quarter = 4;
         assert_eq!(
             draft.filing_deadline(),
-            chrono::NaiveDate::from_ymd_opt(2026, 7, 25)
+            chrono::NaiveDate::from_ymd_opt(2026, 7, 27)
+        );
+    }
+
+    /// Penalties run from the due date the Calendar lists: a return filed on
+    /// the working day after a weekend 25th is on time.
+    #[test]
+    fn the_quarter_deadline_is_the_one_the_calendar_lists() {
+        use crate::calendar_rules::DeadlinePeriod;
+        let mut moved = 0;
+        for year in 2025..=2027 {
+            for quarter in 1..=4 {
+                let draft = Form2551QDraft::new_from_profile(&test_profile(), year, quarter);
+                let listed = crate::forms::penalty_items::resolve_due_date(
+                    "2551Q",
+                    &DeadlinePeriod::Quarterly {
+                        taxable_year: i32::from(year),
+                        quarter,
+                    },
+                    &[],
+                );
+                assert!(listed.is_some(), "{year} quarter {quarter}");
+                assert_eq!(draft.filing_deadline(), listed, "{year} quarter {quarter}");
+                moved += usize::from(listed.is_some_and(|date| date.day() != 25));
+            }
+        }
+        assert!(moved > 0, "some of these quarters fall due on a weekend");
+
+        // A fiscal quarter that ends in November falls due on Christmas Day.
+        let mut fiscal = Form2551QDraft::new_from_profile(&test_profile(), 2026, 4);
+        fiscal.tax_period_basis = TaxPeriodBasis::Fiscal;
+        fiscal.year_end_month = 11;
+        assert_eq!(
+            fiscal.filing_deadline(),
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 28)
         );
     }
 
