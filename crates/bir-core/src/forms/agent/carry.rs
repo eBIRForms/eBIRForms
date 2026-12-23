@@ -436,7 +436,7 @@ mod tests {
         ("1701Q", 15),
         ("1702EX", 9),
         ("1702MX", 11),
-        ("1702Q", 7),
+        ("1702Q", 9),
         ("1702RT", 16),
         ("1706", 0),
         ("1707", 0),
@@ -522,6 +522,8 @@ mod tests {
                 "frm1702q:rbTxRlf",
                 "frm1702q:txtTxRlfSpcfy",
                 "frm1702q:txtSheets",
+                "frm1702q:Sched2:txtTax10",
+                "frm1702q:Sched3:txtTax5",
             ],
         ),
         (

@@ -955,6 +955,58 @@ fn form_2000_says_how_many_rows_it_holds_past_the_page() {
     );
 }
 
+/// Every row of 2000's Schedule 1 can be deleted, whatever its ATC, and the
+/// totals follow (rules/forms/2000-v2018/fields.json chkSchedule1Delete):
+/// one whose tax due the form works out, one without an ATC yet, and a DS010
+/// row with the tax due the filer typed.
+#[test]
+fn form_2000_deletes_any_row_of_schedule_1() {
+    setup();
+    let opened = open("2000", 11);
+    let choice = |code: &str| schedule_1_atc(&opened, code);
+    let row = |n: usize| {
+        [
+            format!("drpATCCode{n}"),
+            format!("frm2000:sched1:txtTaxBase{n}"),
+            format!("frm2000:sched1:txtTaxRate{n}"),
+            format!("frm2000:sched1:txtTaxDue{n}"),
+        ]
+    };
+    let take = |draft: &Value, edits: Value| -> Value {
+        let filled = fill("2000", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        filled["draft"].clone()
+    };
+    let delete = |draft: &Value, n: usize| -> Value {
+        remove_row("2000", draft, &row(n).each_ref().map(String::as_str))
+    };
+    let [atc, base, _, due] = row(1);
+    let one = take(
+        &opened["draft"],
+        json!({ "drpATCCode0": choice("DS101"), "frm2000:sched1:txtTaxBase0": "10000" }),
+    );
+    for second in [
+        json!({ atc.as_str(): choice("DS102"), base.as_str(): "1000" }),
+        json!({ base.as_str(): "1000" }),
+        json!({ atc.as_str(): choice("DS010"), due.as_str(): "50" }),
+    ] {
+        let two = take(&one, second.clone());
+        assert_ne!(two, one, "{second}");
+        let deleted = delete(&two, 1);
+        assert_eq!(deleted["draft"], one, "{second}");
+        assert_eq!(amount(&deleted["values"], "frm2000:txtTax14"), 100.0);
+    }
+    // The row above goes: the DS010 row moves up with its typed tax due.
+    let two = take(
+        &one,
+        json!({ atc.as_str(): choice("DS010"), due.as_str(): "50" }),
+    );
+    let deleted = delete(&two, 0);
+    assert_eq!(deleted["values"][&row(0)[3]], "50.00");
+    assert_eq!(deleted["values"][&due], "");
+    assert_eq!(amount(&deleted["values"], "frm2000:txtTax14"), 50.0);
+}
+
 /// Lesson 8: an answer that removes what the filer typed asks first
 /// (`removes`), and nothing typed asks nothing: 2000 item 13 and its
 /// schedule rows, item 10 and items 11-12, a cleared Schedule 1 ATC with its
@@ -2708,6 +2760,19 @@ fn form_2000_a_ds010_rows_tax_due_is_typed() {
     let asked = asks(&chosen["draft"]);
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert_eq!(asked[0]["keys"], json!([due]), "the message is at the box");
+    // The blank rate says what its row needs: the ATC, or for DS010, which
+    // has no rate, the tax due.
+    let rate = "frm2000:sched1:txtTaxRate0";
+    let says = |answer: &Value| answer["waits"][rate].as_str().unwrap_or("").to_string();
+    assert_eq!(says(&opened), rows_dst_pt_vat::RATE_WAITS);
+    let checked = validate("2000", &chosen["draft"]);
+    assert_eq!(says(&checked), rows_dst_pt_vat::RATE_NONE_DS010);
+    assert_eq!(checked["values"][rate], "");
+    assert_eq!(
+        checked["waits"]["frm2000:sched1:txtTaxRate1"],
+        rows_dst_pt_vat::RATE_WAITS,
+        "the next row"
+    );
 
     let typed = take(&chosen["draft"], json!({ due: "1,234.50" }));
     assert_eq!(amount(&typed["values"], due), 1234.5);
@@ -2718,6 +2783,7 @@ fn form_2000_a_ds010_rows_tax_due_is_typed() {
     let saved = save("2000", &typed["draft"]);
     let reopened = open("2000", 11);
     assert_eq!(reopened["locks"].get(due), None, "open on a stored return");
+    assert_eq!(says(&reopened), rows_dst_pt_vat::RATE_NONE_DS010);
     assert_eq!(amount(&reopened["values"], due), 1234.5);
     let (printed, _, _) =
         with_database(|db| print_map(db, kind_of("2000").unwrap(), &saved["draft"])).unwrap();
@@ -2727,6 +2793,8 @@ fn form_2000_a_ds010_rows_tax_due_is_typed() {
     let rated = take(&reopened["draft"], json!({ atc: choice("DS102") }));
     assert_eq!(rated["relocks"][due], computed);
     assert_eq!(amount(&rated["values"], due), 5000.0 / 200.0 * 1.5);
+    let checked = validate("2000", &rated["draft"]);
+    assert_eq!(says(&checked), rows_dst_pt_vat::RATE_WAITS);
     let refused = fill("2000", &rated["draft"], json!({ due: "9" }));
     assert_eq!(
         refused["rejected"][due],
@@ -2915,6 +2983,26 @@ fn form_2000_a_ds106_term_of_less_than_a_year_takes_its_days() {
         json!({ days: "90", question[0]: "true", base: "1000000", atc: choice("DS106") }),
     );
     assert_eq!(amount(&whole["values"], due), 1849.32);
+
+    // So does a return typed before its period is set, which comes in one
+    // fill: item 11, a row above and the DS106 row with its answer and days.
+    let whole = take(
+        &opened["draft"],
+        json!({
+            "frm2000:optMode_2": "true",
+            "frm2000:optParty_1": "true",
+            "frm2000:txtOtherName": "SAMPLE NAME",
+            atc: choice("DS101"),
+            base: "10000",
+            "drpATCCode1": choice("DS106"),
+            "frm2000:sched1:txtTaxBase1": "1000000",
+            question[0]: "true",
+            days: "90",
+        }),
+    );
+    assert_eq!(whole["values"][days], "90");
+    assert_eq!(amount(&whole["values"], "frm2000:txtTax14"), 1949.32);
+    assert!(asks(&whole["draft"]).is_empty());
 }
 
 /// 2550M Schedule 5, the whole way: with exempt sales in Item 15 both of its
@@ -3001,31 +3089,45 @@ fn form_2550m_schedule_5_is_typed_and_counts_in_item_20c() {
     assert!(payload.contains("frm2550m:txtTax22=27,712.25frm2550m:txtTax22="));
 }
 
-/// 2550M Schedule 5 opens with Item 15, as BIR's page opens it
-/// (rules/forms/2550m-v2007/validations.json 2550m-s5-001): an amount typed
-/// before is refused with the page's message, and Item 15 may come in the
-/// same step in any order.
+/// 2550M Schedule 5 typed without Item 15: the two amounts are kept, and
+/// Check asks for Item 15 with the page's message (rules/forms/2550m-v2007/
+/// validations.json 2550m-s5-001). So no order of typing loses one, and a
+/// return typed before its month is set comes back whole.
 #[test]
-fn form_2550m_schedule_5_opens_with_exempt_sales() {
+fn form_2550m_schedule_5_is_kept_until_item_15_counts_it() {
     setup();
     let [direct, shared] = ["txtinputtaxSched5", "txtAmountInputnotDirectSched5"];
+    let sales = "frm2550m:txtTax15";
     let needs = "Please enter a valid value on Item 15 to be able to load the Schedule 5.";
     let opened = open("2550M", 6);
-    let early = fill(
-        "2550M",
-        &opened["draft"],
+    let take = |draft: &Value, edits: Value| -> Value {
+        let filled = fill("2550M", draft, edits.clone());
+        assert_eq!(filled["rejected"], json!({}), "{edits}");
+        assert_eq!(filled["values"][direct], "100.00", "{edits}");
+        assert_eq!(filled["values"][shared], "300.00", "{edits}");
+        filled
+    };
+    for early in [
         json!({ direct: "100", shared: "300" }),
-    );
-    assert_eq!(early["rejected"], json!({ direct: needs, shared: needs }));
-    assert_eq!(early["draft"], opened["draft"]);
-    let together = fill(
-        "2550M",
+        json!({ sales: "0", direct: "100", shared: "300" }),
+    ] {
+        let early = take(&opened["draft"], early);
+        let asked = validate("2550M", &early["draft"])["errors"].clone();
+        assert_eq!(asked.as_array().unwrap().len(), 1, "{asked}");
+        assert_eq!(asked[0]["message"], needs);
+        assert_eq!(asked[0]["keys"], json!([sales]));
+        let later = take(&early["draft"], json!({ sales: "5000" }));
+        assert_eq!(later["values"]["frm2550m:txtTax20C"], "400.00");
+        assert_eq!(
+            validate("2550M", &later["draft"])["errors"],
+            json!([]),
+            "{later}"
+        );
+    }
+    take(
         &opened["draft"],
-        json!({ direct: "100", shared: "300", "frm2550m:txtTax15": "5000" }),
+        json!({ direct: "100", shared: "300", sales: "5000" }),
     );
-    assert_eq!(together["rejected"], json!({}));
-    assert_eq!(together["values"][direct], "100.00");
-    assert_eq!(together["values"][shared], "300.00");
 }
 
 /// 2550M: Item 15 cleared after Schedule 5 was typed. The two amounts stay,
