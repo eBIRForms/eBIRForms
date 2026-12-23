@@ -23607,6 +23607,10 @@
           ]
         }
       ]
+    },
+    "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled": {
+      "evidence": "The filer types it on an amended return: rules/forms/1702ex-v2018c/fixtures/runtime-control-inventory-v796.json (source line 1554) and the official isAmended(); crates/bir-core/data/agent-forms/1702ex-v2018c.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1702MX": {
@@ -31561,6 +31565,11 @@
     "frm1706:txtBranchCodeB": {
       "label": "Branch code",
       "evidence": "PR 9 (R5.2, manual-3): one part of item 7C, the buyer's TIN (html-frozen/1706-2018/writer-cells.json derived:buyer_tin '7A Buyer's TIN')"
+    },
+    "frm1706:txtFMVLI": {
+      "label": "Total FMV of Land and Improvement (From Schedule 1)",
+      "evidence": "The filer types over it: rules/forms/1706-v2018/fixtures/runtime-control-inventory-v796.json records it enabled at load (source line 1263), and crates/bir-core/data/agent-forms/1706-v2018.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1707": {
@@ -32475,6 +32484,10 @@
         }
       ],
       "evidence": "PR 9 (R2.2, preview.0, manual-2): item 5, which html-frozen/1707-2021/writer-cells.json joins at '5 RDO Code of the Seller' and form_1707.rs writes from rdo_code; the probe binds it (probe.rs PRINTED_NOT_IN_CORPUS)"
+    },
+    "frm1707:txtPg1P2I15TaxPaidInPrevRtrn": {
+      "evidence": "The filer types it on an amended return: rules/forms/1707-v2021/fixtures/runtime-control-inventory-v796.json (source line 952) and the official isAmended(); crates/bir-core/data/agent-forms/1707-v2021.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1707A": {
@@ -33225,6 +33238,11 @@
           ]
         }
       ]
+    },
+    "frm1707Av2021:txtI16BTotalTaxPaid": {
+      "label": "Tax Paid in Return Previously Filed",
+      "evidence": "The filer types it on an amended return: rules/forms/1707a-v2021/fixtures/runtime-control-inventory-v796.json (source line 774) and the official isAmended(); crates/bir-core/data/agent-forms/1707a-v2021.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1800": {
@@ -49703,7 +49721,8 @@
     },
     "txtinputtaxSched4": {
       "label": "Schedule 4 Input Tax directly attributable",
-      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched4 at \"Schedule 4 Input Tax directly attributable\"."
+      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched4 at \"Schedule 4 Input Tax directly attributable\". The filer types it: rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json records it enabled at load, rules/forms/2550m-v2007/calculations.json adds it to the ratable portion, and crates/bir-core/data/agent-forms/2550m-v2007.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     },
     "txtTotalInputTaxnotDirectSched4": {
       "label": "Schedule 4 Ratable portion of Input Tax not directly attributable",
@@ -49740,7 +49759,8 @@
     },
     "txtInputTaxnotDirectSched4": {
       "label": "Amount of Input Tax not directly attributable",
-      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json not_joined: \"Schedule 4/5 formula operand of the page; the 2007 sheet prints those formulas as text\"; html-frozen/2550m-2007/index.html prints the formula \"Amount of Input Tax not directly attributable\" in Schedules 4 and 5; form_2550m.rs writes it from the draft field named in brackets."
+      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json not_joined: \"Schedule 4/5 formula operand of the page; the 2007 sheet prints those formulas as text\"; html-frozen/2550m-2007/index.html prints the formula \"Amount of Input Tax not directly attributable\" in Schedules 4 and 5; form_2550m.rs writes it from the draft field named in brackets. The filer types it: rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json records it enabled at load, the ratable portion is worked out from it, and crates/bir-core/data/agent-forms/2550m-v2007.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     },
     "txtTotalSaleSched4": {
       "label": "Total Sales (Item 16A)",
@@ -50311,13 +50331,15 @@
     },
     "frm2550qv2024:lessOutputVat": {
       "label": "B. Output Tax for the Quarter",
-      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb",
-      "kind": "money"
+      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb. The filer types it: rules/forms/2550q-v2024/fixtures/runtime-control-inventory-v796.json records it enabled at load, rules/forms/2550q-v2024/calculations.json 2550q-item37 takes it off Item 34B, and crates/bir-core/data/agent-forms/2550q-v2024.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "kind": "money",
+      "computed": false
     },
     "frm2550qv2024:addOutputVat": {
       "label": "B. Output Tax for the Quarter",
-      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb",
-      "kind": "money"
+      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb. The filer types it: rules/forms/2550q-v2024/fixtures/runtime-control-inventory-v796.json records it enabled at load, rules/forms/2550q-v2024/calculations.json 2550q-item37 adds it to Item 34B, and crates/bir-core/data/agent-forms/2550q-v2024.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "kind": "money",
+      "computed": false
     },
     "frm2550qv2024:inputTaxCarried": {
       "label": "B. Input Tax",

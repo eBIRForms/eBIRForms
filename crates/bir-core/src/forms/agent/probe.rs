@@ -66,12 +66,12 @@ const USER_CHOSEN: &[(&str, &str)] = &[
     ),
 ];
 // Maintainer decision (1702EX shut rows locked like 1702MX) (2026-10-19):
-// 1702EX item 49, Schedule 1 items 17e-17h and
-// Schedule 2 rows 2-3 are no longer listed here. The official page keeps
-// them shut at load (rules/forms/1702ex-v2018c/fixtures/
-// runtime-control-inventory-v796.json: disabled), as it keeps 1702MX's
-// others rows, so their amounts stay computed as fields.json marks them and
-// the page locks the rows (screen_form_module rows_annual_corporate.rs).
+// 1702EX Schedule 1 items 17e-17h and Schedule 2 rows 2-3 are not listed
+// here. The official page opens each of them only after the row above it is
+// complete; this program keeps such rows in the "(more...)" table under Item
+// 17i and Item 4 instead, so their amounts stay computed as fields.json marks
+// them and the page locks the rows (draft_locks::annual_corporate
+// EX_ATTACHED_ROWS). Item 49 has no such table: it is typed (FILER_TYPED).
 
 /// Amount boxes the rules corpus marks computed although the official page
 /// leaves them open for the filer to type (the corpus is read only, see
@@ -96,8 +96,13 @@ const USER_CHOSEN: &[(&str, &str)] = &[
 /// 1701 filer's sales or most of Schedule 4.
 /// 2000's DS106 day count is in a popup the page opens with the ATC, so the
 /// corpus calls it hidden; the filer types it there once the answer is Yes.
-/// 2550M's corpus marks Schedule 5's direct input tax computed, an input of
-/// its own calculation there.
+/// 2550M's corpus marks Schedule 5's direct input tax and both input tax
+/// amounts of Schedule 4 computed, inputs of their own calculations there.
+/// 2550Q's Items 35 and 36 are likewise inputs of Item 37's calculation.
+/// The tax paid with an earlier return (1707 Item 16, 1707A Item 18B, 1702EX
+/// Item 47) is disabled at load and opened by Amended Return Yes, so the
+/// corpus calls it computed; `draft_locks::previous_payment` keeps it shut on
+/// any other return.
 const FILER_TYPED: &[(&str, &str)] = &[
     (
         "frm2000:numOfDays",
@@ -371,6 +376,79 @@ const FILER_TYPED: &[(&str, &str)] = &[
          (source lines 1519 and 1560); rules/forms/2550m-v2007/calculations.json \
          2550m-s5-allocation adds it to the ratable portion (\"total = direct + \
          allocated\"), and form_2550m.rs keeps it as schedule_5.direct_input_tax",
+    ),
+    (
+        "txtinputtaxSched4",
+        "2550M Schedule 4 Input Tax directly attributable: enabled at load in \
+         rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json \
+         (source line 1455); an input of rules/forms/2550m-v2007/calculations.json \
+         2550m-s4-allocation (\"total = direct + allocated\"), and form_2550m.rs \
+         keeps it as schedule_4.direct_input_tax",
+    ),
+    (
+        "txtInputTaxnotDirectSched4",
+        "2550M Schedule 4 Input Tax not directly attributable: enabled at load in \
+         the same inventory (source line 1464); the amount 2550m-s4-allocation \
+         takes the sales to government's share of, kept as \
+         schedule_4.not_direct_input_tax",
+    ),
+    (
+        "frm2550qv2024:lessOutputVat",
+        "2550Q Item 35 Output VAT on Uncollected Receivables: enabled at load in \
+         rules/forms/2550q-v2024/fixtures/runtime-control-inventory-v796.json \
+         (source line 1886); an input of rules/forms/2550q-v2024/calculations.json \
+         2550q-item37, and form_2550q.rs keeps it as \
+         part_iv.item_35b_less_output_vat_uncollected",
+    ),
+    (
+        "frm2550qv2024:addOutputVat",
+        "2550Q Item 36 Output VAT on Recovered Uncollected Receivables Previously \
+         Deducted: enabled at load in the same inventory (source line 1907); an \
+         input of 2550q-item37, kept as part_iv.item_36b_add_output_vat_recovered",
+    ),
+    (
+        "frm1706:txtFMVLI",
+        "1706 Item 30C (printed Schedule 4 item 1B) Fair Market Value: enabled at \
+         load in rules/forms/1706-v2018/fixtures/runtime-control-inventory-v796.json \
+         (source line 1263) and shut only on a foreclosure (BIR-Form1706.hta \
+         foreclosure()); compareFMVLI fills it from Item 29 and the filer types \
+         over it, as for several properties; form_1706.rs keeps what is typed as \
+         fair_market_value_own",
+    ),
+    (
+        "frm1707:txtPg1P2I15TaxPaidInPrevRtrn",
+        "1707 Item 16 Tax Paid in Return Previously Filed: disabled at load in \
+         rules/forms/1707-v2021/fixtures/runtime-control-inventory-v796.json \
+         (source line 952) until Item 2 Amended Return is Yes (BIR-Form1707v2021.hta \
+         isAmended, lines 4218-4226); an input of \
+         rules/forms/1707-v2021/calculations.json 1707-item16-tax-payable, and \
+         form_1707.rs keeps it as tax_paid_previous",
+    ),
+    (
+        "frm1707Av2021:txtI16BTotalTaxPaid",
+        "1707A Item 18B Tax Paid in Return Previously Filed: disabled at load in \
+         rules/forms/1707a-v2021/fixtures/runtime-control-inventory-v796.json \
+         (source line 774) until Amended Return is Yes (BIR-Form1707Av2021.hta \
+         checkAmendedForItem16A, lines 3439-3448); an input of \
+         rules/forms/1707a-v2021/calculations.json 1707a-item16c-paid, and \
+         form_1707a.rs keeps it as tax_paid_previous",
+    ),
+    (
+        "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled",
+        "1702EX Item 47 Tax Paid in Return Previously Filed: disabled at load in \
+         rules/forms/1702ex-v2018c/fixtures/runtime-control-inventory-v796.json \
+         (source line 1554) until Item 3 Amended Return is Yes \
+         (BIR-Form1702EXv2018C.hta lines 5355-5361); its overallTotal adds it to \
+         the credits and payments (line 5560), and form_1702ex.rs keeps it as \
+         previously_filed",
+    ),
+    (
+        "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtAmt",
+        "1702EX Item 49, the second row of Other Tax Credits/Payments: disabled at \
+         load in the same inventory (source line 1600) until Item 48 has its \
+         description and an amount (BIR-Form1702EXv2018C.hta enableCompleteRows \
+         'otherTax1', lines 5737-5743), and form_1702ex.rs keeps it as \
+         other_credits[1].amount",
     ),
 ];
 
@@ -1018,6 +1096,15 @@ pub const SHUT_REASON: &str = "shut on the official page from load (its runtime-
 /// the entry. They are bound to the one path they echo.
 const GATED_ENTRY: &[(&str, &str)] = &[
     (
+        "frm1706:txtFMVLI",
+        "Item 30C: worked out from Item 29 (`compareFMVLI`) and typed over by the \
+         filer (rules/forms/1706-v2018/fixtures/runtime-control-inventory-v796.json: \
+         enabled at load); form_1706.rs `recompute` clears the typed amount on a \
+         foreclosure, where the official foreclosure() shuts the box",
+    ),
+    ("frm1701A:txt42A", A_ADD_MORE_LINE),
+    ("frm1701A:txt51A", A_ADD_MORE_LINE),
+    (
         "frm1701MS:txtToBeRefunded1",
         "Item 31 \"To be refunded\" amount: the filer types it once the box \
          is ticked (official validate: \"The total amount in Item 31 must \
@@ -1194,6 +1281,12 @@ const MX_NOLCO_SCHED_7_1: &str = "1702MX Schedule 7.1 items 4-6 (A-D): enabled a
      (rules/forms/1702mx-v2018c/fixtures/runtime-control-inventory-v796.json L4011-4058); \
      form_1702mx_official.rs recompute clears Schedule 7.1 rows 4-6 when OSD is chosen \
      (methodOfDeductionsOptional), which /deduction_method decides";
+
+const A_ADD_MORE_LINE: &str = "1701A items 42 and 51, column A: typed by the filer like the \
+     line's description and its column B (rules/forms/1701a-v2018/fixtures/\
+     runtime-control-inventory-v796.json; the official enablePartIVA and enablePartIVB \
+     open all three boxes of the line together); once the table holds two or more rows, \
+     form_1701a.rs recompute writes OTHERS and the table's subtotal there";
 
 const RT_ADD_MORE_LINE: &str = "1702RT: the amount of an item with an \"(Add more...)\" \
      table (Part IV item 54, Schedule I item 17i, Schedule II item 4, Schedule V \

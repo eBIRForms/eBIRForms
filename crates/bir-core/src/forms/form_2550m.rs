@@ -153,9 +153,20 @@ pub struct Form2550MSalesRow {
     pub output_tax: f64,
 }
 
+/// `showSched4`'s alert while Item 13A holds no sales to government.
+const SCHEDULE_4_NEEDS_ITEM_13A: &str =
+    "Please enter a valid value on Item 13A to be able to load the Schedule 4.";
 /// `showSched5`'s alert while Item 15 holds no exempt sales.
 const SCHEDULE_5_NEEDS_ITEM_15: &str =
     "Please enter a valid value on Item 15 to be able to load the Schedule 5.";
+
+/// The last year whose months have Schedule 4: RMC 36-2021 closed it, with
+/// Item 20B, for periods from January 2021, when the VAT the government
+/// withholds became creditable (rules/forms/2550m-v2007/validations.json
+/// 2550m-s4-001).
+const SCHEDULE_4_LAST_YEAR: u16 = 2020;
+/// Why Schedule 4's boxes take nothing on a later month.
+pub const SCHEDULE_4_ENDED: &str = "Schedule 4 ended with December 2020. From January 2021, enter the VAT the government withheld in Schedule 8 (Item 23C).";
 
 /// Schedule 4 / 5 inputs: input tax directly attributable, and the input tax
 /// not directly attributable that the page allocates by sales.
@@ -645,6 +656,34 @@ impl Form2550MDraft {
         *base = amount;
         *input = tax;
         self.recompute();
+    }
+
+    /// Whether the return's month has no Schedule 4 any more. A return that
+    /// already holds the schedule keeps it, so its amounts can be corrected or
+    /// cleared.
+    pub fn schedule_4_ended(&self) -> bool {
+        self.taxable_year > SCHEDULE_4_LAST_YEAR && self.schedule_4.is_none()
+    }
+
+    /// One of Schedule 4's two typed amounts on blur. It is kept whether or
+    /// not Item 13A holds the sales to government it belongs to: `validate`
+    /// asks for them (`showSched4`). One for a month after the schedule ended
+    /// is refused. With both amounts back at zero the schedule is as on a new
+    /// return.
+    pub fn set_schedule_4(
+        &mut self,
+        amount: f64,
+        set: impl FnOnce(&mut Form2550MAllocation, f64),
+    ) -> Result<(), String> {
+        let amount = cents(amount);
+        if amount != 0.0 && self.schedule_4_ended() {
+            return Err(SCHEDULE_4_ENDED.to_string());
+        }
+        let mut typed = self.schedule_4.unwrap_or_default();
+        set(&mut typed, amount);
+        self.schedule_4 = (typed != Form2550MAllocation::default()).then_some(typed);
+        self.recompute();
+        Ok(())
     }
 
     /// One of Schedule 5's two typed amounts on blur. It is kept whether or
@@ -1684,15 +1723,12 @@ impl Form2550MDraft {
         self.validate_schedules(&mut err);
 
         // showSched4 / showSched5 refuse to open without the sales they allocate.
+        // Item 13A's and Item 15's to answer, as in the page's own rules;
+        // emptying the schedule's two amounts answers it too.
         if self.schedule_4.is_some() && self.sales_to_government <= 0.0 {
-            err(
-                "schedule_4",
-                "Please enter a valid value on Item 13A to be able to load the Schedule 4.",
-            );
+            err("sales_to_government", SCHEDULE_4_NEEDS_ITEM_13A);
         }
         if self.schedule_5.is_some() && self.exempt_sales <= 0.0 {
-            // Item 15's to answer, as in the page's own rule; emptying the
-            // schedule's two amounts answers it too.
             err("exempt_sales", SCHEDULE_5_NEEDS_ITEM_15);
         }
 
@@ -2247,6 +2283,67 @@ mod tests {
             "Please enter a valid value on Item 15 to be able to load the Schedule 5.",
         );
         check(&|d| d.month = 0, "Select the month on Item 1.");
+    }
+
+    /// Schedule 4's two typed amounts, up to December 2020: with item 13A
+    /// they reach item 20B by the page's formula, and both back at zero leave
+    /// the schedule as on a new return.
+    #[test]
+    fn schedule_4_is_typed_up_to_2020() {
+        let mut d = sample();
+        d.taxable_year = 2020;
+        d.schedule_4 = None;
+        d.recompute();
+        assert_eq!(d.input_tax_sales_to_government, 0.0);
+        d.set_schedule_4(500.0, |schedule, amount| schedule.direct_input_tax = amount)
+            .unwrap();
+        d.set_schedule_4(1_200.0, |schedule, amount| {
+            schedule.not_direct_input_tax = amount;
+        })
+        .unwrap();
+        // The recorded figures of `compute_chain_matches_the_official_page`.
+        assert_eq!(d.schedule_4_attributed, 369.58);
+        assert_eq!(d.schedule_4_total, 869.58);
+        assert_eq!(d.input_tax_sales_to_government, -2_630.42);
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        for set in [
+            |schedule: &mut Form2550MAllocation, amount| schedule.direct_input_tax = amount,
+            |schedule: &mut Form2550MAllocation, amount| schedule.not_direct_input_tax = amount,
+        ] {
+            d.set_schedule_4(0.0, set).unwrap();
+        }
+        assert_eq!(d.schedule_4, None);
+        // Without sales to government it is kept, and Check asks for them.
+        d.set_sales_to_government(0.0);
+        d.set_schedule_4(500.0, |schedule, amount| schedule.direct_input_tax = amount)
+            .unwrap();
+        assert_eq!(d.schedule_4.unwrap().direct_input_tax, 500.0);
+        assert_eq!(messages(&d), [SCHEDULE_4_NEEDS_ITEM_13A]);
+    }
+
+    /// From January 2021 no new amount goes in Schedule 4; one a return
+    /// already holds can be corrected and cleared.
+    #[test]
+    fn schedule_4_ended_with_2020() {
+        let direct = |schedule: &mut Form2550MAllocation, amount| {
+            schedule.direct_input_tax = amount;
+        };
+        let mut d = sample();
+        assert_eq!(d.taxable_year, 2022);
+        assert!(!d.schedule_4_ended(), "it holds the schedule");
+        d.set_schedule_4(700.0, direct).unwrap();
+        assert_eq!(d.schedule_4_total, 1_069.58);
+        d.schedule_4 = None;
+        d.recompute();
+        assert!(d.schedule_4_ended());
+        assert_eq!(
+            d.set_schedule_4(700.0, direct),
+            Err(SCHEDULE_4_ENDED.to_string())
+        );
+        assert_eq!(d.schedule_4, None);
+        d.set_schedule_4(0.0, direct).unwrap();
+        d.taxable_year = 2020;
+        assert!(!d.schedule_4_ended());
     }
 
     #[test]

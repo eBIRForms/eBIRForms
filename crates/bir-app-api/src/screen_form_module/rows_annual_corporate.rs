@@ -42,8 +42,8 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 // The locks themselves — item 42, items 40 and 57 before 2020, a folded
-// (Add more...) item, the derived boxes said to be computed and 1702EX's
-// shut rows — are bir-core's (`agent::draft_locks::annual_corporate`,
+// (Add more...) item, the derived boxes said to be computed, 1702EX's rows
+// entered elsewhere and its item 49 — are bir-core's (`agent::draft_locks::annual_corporate`,
 // decision P4-19), so the page and the assistant lock alike. This module
 // reads their keys and reasons from there.
 #[cfg(test)]
@@ -53,10 +53,10 @@ use bir_core::forms::agent::draft_locks::annual_corporate::{
     rt_before_2020_lock, rt_folded_item, rt_item_42_lock, rt_more_rows,
 };
 pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
-    EX_ATTACHED_LOCK_ITEM_49, EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_LOCK_SCHED_2,
+    EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_LOCK_SCHED_2, EX_ITEM_49, EX_ITEM_49_WAITS,
     MX_ATTACHED_LOCK_SCHED_5, MX_ATTACHED_LOCK_SCHED_6, RT_57_BEFORE_2020, RT_FOLDED_LOCK,
     RT_MCIT_BEFORE_2020, RT_MCIT_NO_NET, RT_MCIT_REFUSAL, RT_RATE_BEFORE_2020, ex_attached_keys,
-    ex_attached_lock,
+    ex_attached_lock, ex_item_49_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
 use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
@@ -115,10 +115,13 @@ fn rt_date_path(key: &str) -> Option<&'static str> {
 }
 
 /// What an [`EX_ATTACHED_ROWS`] box's note says (maintainer decision
-/// (1702EX shut rows locked like 1702MX): the rows the official page keeps
-/// shut at load are refused here with [`EX_ATTACHED_LOCK`], and a draft
+/// (1702EX shut rows locked like 1702MX): a further entry goes in the
+/// schedule's (more...) rows, so these rows are refused here, and a draft
 /// stored with values there says to check them, [`notices`]).
-pub(super) const EX_ATTACHED_NOTE: &str = "Filled from the attached schedule.";
+pub(super) const EX_MORE_ROWS_NOTE: &str = "Enter it in the (more...) rows below.";
+
+/// What the note of a 1702MX row filled from its attached schedule says.
+pub(super) const MX_ATTACHED_NOTE: &str = "Filled from the attached schedule.";
 
 /// An [`EX_ATTACHED_ROWS`] amount box: it always shows an amount (0.00
 /// blank), so its note is drawn whatever it shows (`notes_always`); its
@@ -156,9 +159,35 @@ pub(super) fn fill(
             mx_rate(key).map(|(path, decimals)| fill_1702mx_rate(draft, path, decimals, value))
         }
         "1707A" if host_writes(kind, key) => Some(fill_1707a_tax_relief(draft, key, value)),
-        "1702EX" => ex_attached_lock(key).map(|lock| Err(format!("`{key}` is {lock}"))),
+        "1702EX" => ex_attached_lock(key)
+            .map(|lock| Err(format!("`{key}` is {lock}")))
+            .or_else(|| Some(Err(item_49_refusal(kind, draft, key, value)?.to_string()))),
         _ => None,
     }
+}
+
+/// Why 1702EX item 49 takes no entry yet, if `key` is one of its boxes (see
+/// [`ex_item_49_lock`]). A blank or a zero only clears it.
+pub(super) fn item_49_refusal(
+    kind: AgentFormKind,
+    draft: &Value,
+    key: &str,
+    value: &Value,
+) -> Option<&'static str> {
+    if kind.form_code() != "1702EX" || !EX_ITEM_49.contains(&key) {
+        return None;
+    }
+    let text = text_of(value);
+    if text.is_empty() || agent::parse_amount(&text) == Some(0.0) {
+        return None;
+    }
+    ex_item_49_lock(draft)
+}
+
+/// Where an edit goes in its batch: 1702EX item 49 after item 48, which
+/// opens it. `None` for the other forms.
+pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
+    (kind.form_code() == "1702EX").then(|| usize::from(EX_ITEM_49.contains(&key)))
 }
 
 /// A 1702RT box the form keeps right now: item 42 while it is shut (see
@@ -444,8 +473,9 @@ pub(super) fn shown(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Strin
 /// amount (0 while MCIT does not apply, 2% of item 33 before 2020), so its
 /// note says why (maintainer decision (pre-2020 MCIT is 2% of gross)).
 ///
-/// 1702EX's [`EX_ATTACHED_ROWS`] say what fills them over their 0.00 too
-/// (maintainer decision (1702EX shut rows locked like 1702MX)).
+/// 1702EX's [`EX_ATTACHED_ROWS`] say where to enter them over their 0.00 too
+/// (maintainer decision (1702EX shut rows locked like 1702MX)), and item 49's
+/// amount says what opens it.
 pub(super) fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     match kind.form_code() {
         "1702RT" => [RT_MCIT_DUE, RT_RATE, RT_ITEM_57]
@@ -461,6 +491,7 @@ pub(super) fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
             .collect(),
         "1702EX" => ex_attached_keys()
             .filter(|key| ex_attached_amount(key))
+            .chain(ex_item_49_lock(draft).map(|_| EX_ITEM_49[1].to_string()))
             .collect(),
         _ => Vec::new(),
     }
@@ -473,11 +504,11 @@ pub(super) fn live_lock_note(reason: &str) -> Option<&'static str> {
         (RT_MCIT_BEFORE_2020, RT_MCIT_BEFORE_2020_NOTE),
         (RT_MCIT_REFUSAL, RT_MCIT_NOT_YET_NOTE),
         (RT_MCIT_NO_NET, RT_MCIT_NO_NET_NOTE),
-        (EX_ATTACHED_LOCK_ITEM_49, EX_ATTACHED_NOTE),
-        (EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_NOTE),
-        (EX_ATTACHED_LOCK_SCHED_2, EX_ATTACHED_NOTE),
-        (MX_ATTACHED_LOCK_SCHED_5, EX_ATTACHED_NOTE),
-        (MX_ATTACHED_LOCK_SCHED_6, EX_ATTACHED_NOTE),
+        (EX_ITEM_49_WAITS, EX_ITEM_49_WAITS),
+        (EX_ATTACHED_LOCK_SCHED_1, EX_MORE_ROWS_NOTE),
+        (EX_ATTACHED_LOCK_SCHED_2, EX_MORE_ROWS_NOTE),
+        (MX_ATTACHED_LOCK_SCHED_5, MX_ATTACHED_NOTE),
+        (MX_ATTACHED_LOCK_SCHED_6, MX_ATTACHED_NOTE),
         (RT_RATE_BEFORE_2020, RT_RATE_BEFORE_2020_NOTE),
         (RT_57_BEFORE_2020, RT_57_BEFORE_2020_NOTE),
     ]
@@ -524,13 +555,13 @@ pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
                 out.insert(format!("{EX}{description}"), json!(EX_FOLDED_WAITS));
             }
             // maintainer decision (1702EX shut rows locked like 1702MX): a shut
-            // row's text boxes say what fills them.
+            // row's text boxes say where to enter them.
             for key in ex_attached_keys().filter(|key| !ex_attached_amount(key)) {
-                out.insert(key, json!(EX_ATTACHED_NOTE));
+                out.insert(key, json!(EX_MORE_ROWS_NOTE));
             }
             out.insert(
                 format!("{EX}txtPg3Pt6S2I4LegalBasis"),
-                json!(EX_ATTACHED_NOTE),
+                json!(EX_MORE_ROWS_NOTE),
             );
         }
         "1702MX" => {
@@ -597,8 +628,8 @@ pub(super) fn removes(
 /// item 27; MCIT no longer applying clears Schedule 9; an overpayment gone
 /// clears item 21's choice) and 1702EX (OSD clears every Schedule 1 item,
 /// the other-deduction rows 17d to 17i and their pop-up, and the Schedule 2
-/// special rows), in form_1702rt_official.rs, form_1702mx_official.rs and
-/// form_1702ex.rs recompute.
+/// special rows; Amended No zeroes item 47), in form_1702rt_official.rs,
+/// form_1702mx_official.rs and form_1702ex.rs recompute.
 const ASKS_FIRST: [&str; 3] = ["1702RT", "1702MX", "1702EX"];
 
 /// The draft fields a binding writes.
@@ -1248,8 +1279,7 @@ fn whole_pesos(amount: i64) -> String {
 /// holding a description or an amount still files it as stored, and says
 /// so beside the form's own messages, so the filer checks it.
 fn ex_attached_notices(draft: &Value) -> Vec<Value> {
-    let rows: [(&str, &str); 7] = [
-        ("Item 49", "/other_credits/1"),
+    let rows: [(&str, &str); 6] = [
         ("Schedule 1 item 17e", "/other_deductions/1"),
         ("Schedule 1 item 17f", "/other_deductions/2"),
         ("Schedule 1 item 17g", "/other_deductions/3"),
@@ -1278,7 +1308,7 @@ fn ex_attached_notices(draft: &Value) -> Vec<Value> {
 /// The maintainer decision (1702EX shut rows locked like 1702MX) notice's words for `item`.
 pub(super) fn ex_attached_notice(item: &str) -> String {
     format!(
-        "{item} holds an entry BIR's program keeps shut (it is filled from the attached schedule). It still files as stored; check it before you file."
+        "{item} holds an entry that can't be changed on this page. It still files as stored; check it before you file."
     )
 }
 

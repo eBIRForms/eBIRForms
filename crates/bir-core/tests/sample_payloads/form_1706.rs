@@ -81,10 +81,12 @@ pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
     // PR 9: an amended return overpaid by the tax paid before, the only
     // state in which the Item 36 boxes (`opt37`) keep a choice
     // (`recompute` clears it otherwise), with all twenty Schedule 1 popup
-    // cells filled, so the probe binds both. Its payload is never written.
+    // cells filled and Item 30C typed, which a draft holds only then, so the
+    // probe binds all three. Its payload is never written.
     let mut overpaid = sample_1706();
     overpaid.set_amended(true);
     overpaid.tax_paid_previous = 5_000_000.0;
+    overpaid.type_fair_market_value(Some(2_600_000.0));
     overpaid.recompute();
     assert!(
         overpaid.total_amount_payable < 0.0,

@@ -1279,11 +1279,11 @@ fn pr8_form_1702ex_name_and_address_are_one_box_each() {
 /// 1702MX) changes it: item 48 is the draft's
 /// first other credit, and Schedule 1 item 17d and Schedule 2 row 1 are
 /// entries, as the official page enables them at load; each takes a typed
-/// amount and the totals recompute through the form's own compute. Item 49,
-/// Schedule 1 items 17e-17h and Schedule 2 rows 2-3, which the official page
-/// keeps shut at load (runtime-control-inventory-v796.json), are locked the
-/// way 1702MX's others rows are: refused with the reason, and their note
-/// says what fills them, over their 0.00 too.
+/// amount and the totals recompute through the form's own compute. Schedule 1
+/// items 17e-17h and Schedule 2 rows 2-3 are shut at load
+/// (runtime-control-inventory-v796.json) and stay so here: a further entry
+/// goes in the schedule's (more...) rows, which the refusal and the note
+/// say, over their 0.00 too.
 #[test]
 fn pr8_form_1702ex_other_credits_and_schedule_rows_take_entries() {
     setup();
@@ -1305,21 +1305,21 @@ fn pr8_form_1702ex_other_credits_and_schedule_rows_take_entries() {
         assert!(opened["locks"].get(ex(key)).is_none(), "{key} is open");
     }
     let attached: Vec<String> = rows_annual_corporate::ex_attached_keys().collect();
-    assert_eq!(attached.len(), 16);
+    assert_eq!(attached.len(), 14);
     let noted = strings(&opened["notes_always"]);
     for key in &attached {
         assert_eq!(inventory.get(key), Some(&true), "{key} is shut at load");
         let expected_lock = rows_annual_corporate::ex_attached_lock(key).expect(key);
         assert_eq!(opened["locks"][key], expected_lock, "{key}");
         assert_eq!(
-            opened["lock_notes"][key], "Filled from the attached schedule.",
+            opened["lock_notes"][key], "Enter it in the (more...) rows below.",
             "{key}"
         );
         if key.ends_with("Amt") || key.ends_with("Amount") {
             assert!(noted.contains(key), "{key} says so over its 0.00");
         } else {
             assert_eq!(
-                opened["waits"][key], "Filled from the attached schedule.",
+                opened["waits"][key], "Enter it in the (more...) rows below.",
                 "{key} says so in place while blank"
             );
         }
@@ -1383,13 +1383,88 @@ fn pr8_form_1702ex_other_credits_and_schedule_rows_take_entries() {
     );
 }
 
+/// 1702EX item 49, the second other tax credit: open once item 48 has a
+/// description and an amount, as on the official page (`enableCompleteRows`),
+/// and counted in item 50. Its note says to fill item 48 first; one batch may
+/// hold both rows, in any order.
+#[test]
+fn item_49_of_1702ex_opens_after_item_48_and_counts() {
+    setup();
+    let [desc, amt] = rows_annual_corporate::EX_ITEM_49;
+    let waits = "Fill item 48 first: its description and its amount.";
+    let opened = open("1702EX", 0);
+    for key in [desc, amt] {
+        assert_eq!(opened["locks"][key], waits, "{key}");
+        assert_eq!(opened["lock_notes"][key], waits, "{key}");
+    }
+    let refused = fill("1702EX", &opened["draft"], json!({ amt: "700" }));
+    assert_eq!(refused["rejected"][amt], waits);
+    assert_eq!(refused["draft"], opened["draft"]);
+    let zero = fill("1702EX", &opened["draft"], json!({ amt: "0", desc: "" }));
+    assert_eq!(zero["rejected"], json!({}), "clearing it is no entry");
+    // Item 48 needs both its boxes.
+    let half = fill(
+        "1702EX",
+        &opened["draft"],
+        json!({ ex("txtPg2Pt4I48OtherTaxCrPmtDesc"): "Credit A" }),
+    );
+    assert_eq!(half["relocks"][amt], waits);
+    let first = fill(
+        "1702EX",
+        &half["draft"],
+        json!({ ex("txtPg2Pt4I48OtherTaxCrPmtAmt"): "1500" }),
+    );
+    for key in [desc, amt] {
+        assert_eq!(first["relocks"][key], Value::Null, "{key} opens");
+    }
+    let both = fill(
+        "1702EX",
+        &first["draft"],
+        json!({ desc: "Credit B", amt: "700" }),
+    );
+    assert_eq!(both["rejected"], json!({}));
+    assert_eq!(
+        amount(&both["values"], &ex("txtPg2Pt4I50TotalTaxCrPmt")),
+        2200.0
+    );
+    // The same four boxes in one batch, item 49's first.
+    let batch = fill(
+        "1702EX",
+        &opened["draft"],
+        json!({
+            amt: "700",
+            desc: "Credit B",
+            ex("txtPg2Pt4I48OtherTaxCrPmtAmt"): "1500",
+            ex("txtPg2Pt4I48OtherTaxCrPmtDesc"): "Credit A",
+        }),
+    );
+    assert_eq!(batch["rejected"], json!({}));
+    assert_eq!(
+        batch["draft"]["other_credits"],
+        both["draft"]["other_credits"]
+    );
+    // Kept when saved and opened again, filed in its own boxes, printed.
+    save("1702EX", &both["draft"]);
+    let again = open("1702EX", 0);
+    assert_eq!(again["values"][amt], "700.00");
+    assert_eq!(again["locks"][amt], Value::Null);
+    let filed = agent::field_map(kind_of("1702EX").unwrap(), &again["draft"]).unwrap();
+    assert_eq!(filed[desc], "CREDIT B");
+    assert_eq!(filed[amt], "700.00");
+    let html = document("1702EX", &again["draft"]);
+    assert_eq!(
+        bir_print::frozen_html::printed_text(&html, &html_cell("1702ex-2018", desc)),
+        "CREDIT B"
+    );
+}
+
 /// Maintainer decision (1702EX shut rows locked like 1702MX) on a draft stored
 /// before it: a 1702EX draft holding
 /// values in item 49, Schedule 1 items 17e-17h and Schedule 2 rows 2-3
 /// (serialized by the code at e86b1424 from PR 8's stored fixture) keeps
 /// filing them unchanged: its field map is the stored draft's, the page
-/// shows them, each row says to check it, and the draft saves back byte for
-/// byte.
+/// shows them, each row it keeps shut says to check it, and the draft saves
+/// back byte for byte. Item 49 is open, so it can be corrected.
 #[test]
 fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
     let stored_on = chrono::NaiveDate::from_ymd_opt(2026, 10, 18).unwrap();
@@ -1412,6 +1487,9 @@ fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
             assert_eq!(map[&ex(key)], shown, "{key} files as stored");
             assert_eq!(opened["values"][ex(key)], shown, "{key} shows as stored");
         }
+        for key in rows_annual_corporate::EX_ITEM_49 {
+            assert_eq!(opened["locks"][key], Value::Null, "{key} is open");
+        }
         // And prints as stored.
         let html = document("1702EX", &opened["draft"]);
         for (key, text) in [
@@ -1430,11 +1508,10 @@ fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
             .unwrap()
             .iter()
             .filter_map(|error| error["message"].as_str())
-            .filter(|message| message.contains("BIR's program keeps shut"))
+            .filter(|message| message.contains("can't be changed on this page"))
             .map(str::to_string)
             .collect();
         let expected: Vec<String> = [
-            "Item 49",
             "Schedule 1 item 17e",
             "Schedule 1 item 17f",
             "Schedule 1 item 17g",
@@ -1487,11 +1564,11 @@ fn pr8_form_1702ex_folded_lines_say_what_fills_them() {
     for (stem, expected_note) in [
         (
             "txtPg3Pt6I17OthersIDesc",
-            "Filled from the attached schedule.",
+            "Enter it in the (more...) rows below.",
         ),
         (
             "txtPg3Pt6S2I4Description",
-            "Filled from the attached schedule.",
+            "Enter it in the (more...) rows below.",
         ),
         (
             "txtPg3Pt6S3I3NonDeductExpenseOtherIncomeDesc",

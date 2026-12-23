@@ -7137,6 +7137,89 @@ mod tests {
         }
     }
 
+    /// The assistant types the boxes the page lets the filer type, in one
+    /// call and in whatever order it names them: 1706's own fair market value
+    /// after Schedule 1's, 2550M Schedule 4 with item 13A, 1702EX item 49
+    /// with item 48, and the tax already paid with the amended answer.
+    #[test]
+    fn form_fill_types_the_boxes_that_wait_for_another() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for (code, year, period, fields, kept) in [
+            (
+                "1706",
+                2026,
+                1,
+                json!({
+                    "frm1706:txtFMVLI": "1700000",
+                    "frm1706:txtFMVLand": "1000000",
+                    "frm1706:txtFMVZonal": "1500000",
+                }),
+                vec![
+                    ("/fair_market_value", 1_700_000.0),
+                    ("/fmv_land_zonal", 1_500_000.0),
+                ],
+            ),
+            (
+                "2550Q",
+                2026,
+                1,
+                json!({
+                    "frm2550qv2024:lessOutputVat": "2000",
+                    "frm2550qv2024:addOutputVat": "500",
+                    "frm2550qv2024:vatableSales": "100000",
+                }),
+                vec![("/part_iv/item_37b_adjusted_output_tax_due", 10_500.0)],
+            ),
+            (
+                "2550M",
+                2020,
+                11,
+                json!({
+                    "txtinputtaxSched4": "4000",
+                    "txtInputTaxnotDirectSched4": "1200",
+                    "frm2550m:txtTax13A": "100000",
+                }),
+                vec![("/schedule_4_total", 5_200.0)],
+            ),
+            (
+                "1702EX",
+                2026,
+                0,
+                json!({
+                    "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtAmt": "700",
+                    "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtDesc": "Credit B",
+                    "frm1702EX:txtPg2Pt4I48OtherTaxCrPmtAmt": "1500",
+                    "frm1702EX:txtPg2Pt4I48OtherTaxCrPmtDesc": "Credit A",
+                    "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled": "300",
+                    "frm1702EX:rdoPg1I3AmendedYes": "true",
+                }),
+                vec![("/total_credits", 2_500.0)],
+            ),
+        ] {
+            let mut session = session();
+            session.commands = UiQueue::discarding();
+            save_scratch(&mut session);
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": year, "period": period, "tin": TIN}),
+            )
+            .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+            let filled = call(&mut session, "form.fill", json!({ "fields": fields })).unwrap();
+            assert!(filled.get("refused").is_none(), "{code}: {filled}");
+            let draft = &session.open.as_ref().unwrap().draft;
+            for (path, amount) in kept {
+                assert_eq!(
+                    draft.pointer(path).and_then(Value::as_f64),
+                    Some(amount),
+                    "{code} {path}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn form_check_previous_payment_clearing_agrees_with_fill() {
         if crate::test_isolation::isolate() {

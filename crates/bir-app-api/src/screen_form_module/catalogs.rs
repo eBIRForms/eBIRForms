@@ -107,6 +107,9 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
     if let Some(order) = rows_annual_individual::edit_order(kind, key) {
         return order;
     }
+    if let Some(order) = rows_annual_corporate::edit_order(kind, key) {
+        return order;
+    }
     if let Some(order) = rows_as_needed::edit_order(kind, key) {
         return order;
     }

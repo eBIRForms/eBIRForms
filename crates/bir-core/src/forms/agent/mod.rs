@@ -1907,15 +1907,22 @@ pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
     ms_part_reset(key, value).is_some()
 }
 
+/// The [`batch_order`] of a box typed for the return as the rest of the batch
+/// leaves it.
+pub const WRITTEN_LAST: usize = usize::MAX;
+
 /// Where a batch writes a box that others of the batch set too, so its own
 /// answer stands; 0 for every other box. 1702Q's item 5: ticking "other ATC"
 /// writes the usual code, 25%, so the list with the filer's code comes after
 /// it, and choosing an ATC sets the rate, so a typed rate comes after that.
+/// 1706's Schedule 4 item 1B: each value of Schedule 1 works it out again.
 pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
     if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2" {
         1
     } else if draft_locks::income_q::Rate::of(kind, key).is_some() {
         2
+    } else if key == "frm1706:txtFMVLI" {
+        WRITTEN_LAST
     } else {
         0
     }
@@ -2154,6 +2161,20 @@ fn write_bound_box_here(
             _ => {}
         }
     }
+    // 1706's Item 30C is worked out from Item 29 and can be typed over: the
+    // one typed last stands, as on the official page (`computeFMVLI`).
+    if kind == AgentFormKind::Queueable(QueueableKind::Form1706)
+        && matches!(
+            key,
+            "frm1706:txtFMVLand"
+                | "frm1706:txtFMVZonal"
+                | "frm1706:txtFMVImprovements"
+                | "frm1706:txtFMVBIR"
+                | "frm1706:txtFMVLI"
+        )
+    {
+        return write_1706_fair_market_value(kind, draft, key, &text);
+    }
     // 2550M's Item 13A and Item 18 base boxes run blur handlers in the
     // official HTA (`compute13B`, `changedTxtTax13A`, `compute18TransactionbyRow`)
     // that fill the paired 12% tax box (and 7% Schedule 4 standard input tax
@@ -2189,6 +2210,16 @@ fn write_bound_box_here(
             "frm2550m:txtTax18N" => {
                 return write_2550m_base_amount(kind, draft, key, &text, |d, v| {
                     d.set_purchase(Purchase::Others, v);
+                });
+            }
+            "txtinputtaxSched4" => {
+                return write_2550m_schedule_4(kind, draft, key, &text, |s, v| {
+                    s.direct_input_tax = v;
+                });
+            }
+            "txtInputTaxnotDirectSched4" => {
+                return write_2550m_schedule_4(kind, draft, key, &text, |s, v| {
+                    s.not_direct_input_tax = v;
                 });
             }
             "txtinputtaxSched5" => {
@@ -2398,9 +2429,60 @@ fn write_2550m_base_amount(
     Ok(())
 }
 
-/// One of 2550M's two typed Schedule 5 amounts, through the typed draft: the
+/// One of 1706's four Item 29 boxes, or its Item 30C. Nothing is recomputed
+/// here: the other answers of the same batch are still to come.
+fn write_1706_fair_market_value(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    key: &str,
+    text: &str,
+) -> Result<(), String> {
+    let amount =
+        if text.trim().is_empty() {
+            None
+        } else {
+            Some(parse_amount(text).ok_or_else(|| {
+                format!("`{key}` must be an amount such as 1234.50 (got `{text}`)")
+            })?)
+        };
+    let mut typed = parse::<crate::forms::form_1706::Form1706Draft>(kind, draft)?;
+    let item_29 = match key {
+        "frm1706:txtFMVLand" => Some(&mut typed.fmv_land_tax_declaration),
+        "frm1706:txtFMVZonal" => Some(&mut typed.fmv_land_zonal),
+        "frm1706:txtFMVImprovements" => Some(&mut typed.fmv_improvements_tax_declaration),
+        "frm1706:txtFMVBIR" => Some(&mut typed.fmv_improvements_bir),
+        _ => None,
+    };
+    let own = match item_29 {
+        Some(value) => {
+            *value = amount;
+            None
+        }
+        None => amount,
+    };
+    typed.type_fair_market_value(own);
+    *draft = to_json(&typed)?;
+    Ok(())
+}
+
+/// One of 2550M's two typed Schedule 4 amounts, through the typed draft: the
 /// path writer cannot create the schedule's record, which a return has only
 /// once one of them is typed.
+fn write_2550m_schedule_4(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    key: &str,
+    text: &str,
+    set: impl FnOnce(&mut crate::forms::form_2550m::Form2550MAllocation, f64),
+) -> Result<(), String> {
+    let mut written = Ok(());
+    write_2550m_base_amount(kind, draft, key, text, |typed, amount| {
+        written = typed.set_schedule_4(amount, set);
+    })?;
+    written
+}
+
+/// One of its two typed Schedule 5 amounts, in the same way.
 fn write_2550m_schedule_5(
     kind: AgentFormKind,
     draft: &mut Value,
