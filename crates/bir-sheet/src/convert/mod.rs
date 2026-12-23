@@ -18,6 +18,7 @@ use crate::derived::*;
 use crate::model::*;
 use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 
+mod drawn_boxes;
 mod lines;
 pub mod sheetdoc;
 
@@ -357,6 +358,8 @@ pub fn convert(
                         .collect(),
                 });
             }
+            let next = source_order.values().max().map_or(0, |last| last + 1);
+            drawn_boxes::place(slug, global_page, &mut cells, next)?;
             let mut rules: Vec<RuleData> = page.rules.iter().map(rule_data).collect();
             let captions: Vec<TextData> = page
                 .texts
@@ -2020,6 +2023,7 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
         not_joined_cells,
     };
     remove_donor_estate_exclusions(&mut data);
+    drawn_boxes::join(slug, &mut data);
     Ok(data)
 }
 

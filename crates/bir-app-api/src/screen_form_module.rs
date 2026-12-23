@@ -9663,6 +9663,8 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+    // Every tick and every choice of the page has its own X on the paper, on every form.
+    mod ticks_on_paper;
     // The longest text each box takes is whole on the paper, on every form.
     mod whole_texts_on_paper;
 

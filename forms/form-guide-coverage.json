@@ -211,8 +211,8 @@
   "old_own_key": 45
  },
  "1702MX": {
-  "printed": 511,
-  "field": 483,
+  "printed": 512,
+  "field": 484,
   "gate": 0,
   "add_row": 0,
   "note": {
@@ -220,7 +220,7 @@
    "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 24
   },
   "none": 0,
-  "old_own_key": 473
+  "old_own_key": 474
  },
  "1702Q": {
   "printed": 101,

@@ -54,7 +54,7 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
 ];
 
 /// Answers that open boxes only together, in the order the page asks for them.
-const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
+pub(super) const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
     (
         "1701MS",
         &[
@@ -185,14 +185,14 @@ fn squeezed(text: &str) -> String {
 
 /// A return as its page has it.
 #[derive(Clone)]
-struct Page {
+pub(super) struct Page {
     kind: AgentFormKind,
     draft: Value,
-    values: Value,
+    pub(super) values: Value,
 }
 
 impl Page {
-    fn of(kind: AgentFormKind, draft: &Value) -> Self {
+    pub(super) fn of(kind: AgentFormKind, draft: &Value) -> Self {
         Self {
             kind,
             draft: draft.clone(),
@@ -201,7 +201,7 @@ impl Page {
     }
 
     /// The page after `edits`, with what it says of the ones it refuses.
-    fn with(
+    pub(super) fn with(
         &self,
         edits: &Map<String, Value>,
         open: &BTreeSet<String>,
@@ -233,20 +233,24 @@ impl Page {
     }
 
     /// The boxes the page keeps shut for now.
-    fn shut(&self) -> Map<String, Value> {
+    pub(super) fn shut(&self) -> Map<String, Value> {
         conditions::off_boxes(self.kind, &self.draft, &self.values)
     }
 
-    /// The texts of the printed return, a box each, in the order they are printed.
-    fn paper(&self) -> Vec<String> {
+    /// The printed return.
+    pub(super) fn printed(&self) -> bir_sheet::FilledSheet {
         let fields = with_database(|db| print_map(db, self.kind, &self.draft))
             .expect("a print map")
             .0;
         let slug = crate::bir_module::print_slug_for(self.kind.form_code()).expect("a sheet");
         let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
-        let filled = bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet");
+        bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet")
+    }
+
+    /// The texts of the printed return, a box each, in the order they are printed.
+    fn paper(&self) -> Vec<String> {
         let mut texts = Vec::new();
-        for paper in &filled.papers {
+        for paper in &self.printed().papers {
             let boxes = (paper.pages.iter().flat_map(|page| &page.cells))
                 .chain(paper.strips.iter().flat_map(|strip| &strip.cells));
             for cell in boxes {
@@ -549,7 +553,7 @@ fn typed_texts<'a>(
 }
 
 /// Why a form's paper has no box for a key, from its sheet.
-fn reasons(code: &str) -> BTreeMap<String, String> {
+pub(super) fn reasons(code: &str) -> BTreeMap<String, String> {
     let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
     let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
     let named = sheet.writer_cells.not_joined.iter();
