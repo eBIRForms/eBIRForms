@@ -23979,7 +23979,8 @@
     },
     "frm1702MX:txtPg2Sc3It31": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 3 item 31 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 3 item 31 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Pt4I32CA": {
       "label": "A. Exempt",
@@ -24423,15 +24424,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17dA": {
       "label": "d. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17dB": {
       "label": "d. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17dC": {
       "label": "d. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17dD": {
       "label": "d. D. Total All Columns",
@@ -24439,15 +24443,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17eA": {
       "label": "e. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17eB": {
       "label": "e. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17eC": {
       "label": "e. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17eD": {
       "label": "e. D. Total All Columns",
@@ -24455,15 +24462,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17fA": {
       "label": "f. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17fB": {
       "label": "f. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17fC": {
       "label": "f. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17fD": {
       "label": "f. D. Total All Columns",
@@ -24471,15 +24481,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17gA": {
       "label": "g. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17gB": {
       "label": "g. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17gC": {
       "label": "g. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17gD": {
       "label": "g. D. Total All Columns",
@@ -24487,15 +24500,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17hA": {
       "label": "h. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17hB": {
       "label": "h. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17hC": {
       "label": "h. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17hD": {
       "label": "h. D. Total All Columns",
@@ -24503,15 +24519,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17iA": {
       "label": "i. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17iB": {
       "label": "i. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17iC": {
       "label": "i. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17iD": {
       "label": "i. D. Total All Columns",
@@ -24663,15 +24682,18 @@
     },
     "frm1702MX:txtPg4Sc10Itm2A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm2B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm2C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm2D": {
       "label": "D. Total All Columns",
@@ -24683,19 +24705,23 @@
     },
     "frm1702MX:txtPg4Sc10Itm3": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 10 item 3 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 10 item 3 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3D": {
       "label": "D. Total All Columns",
@@ -24707,15 +24733,18 @@
     },
     "frm1702MX:txtPg4Sc10Itm5A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm5B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm5C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm5D": {
       "label": "D. Total All Columns",
@@ -24723,19 +24752,23 @@
     },
     "frm1702MX:txtPg4Sc10Itm6": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 10 item 6 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 10 item 6 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6D": {
       "label": "D. Total All Columns",
@@ -24747,15 +24780,18 @@
     },
     "frm1702MX:txtPg4Sc10Itm7A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm7B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm7C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm7D": {
       "label": "D. Total All Columns",
@@ -24763,19 +24799,23 @@
     },
     "frm1702MX:txtPg4Sc10Itm8": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 10 item 8 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 10 item 8 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8D": {
       "label": "D. Total All Columns",
@@ -24872,11 +24912,13 @@
     },
     "frm1702MX:txtPg6Sc6I2CA": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I2CC": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I2CD": {
       "label": "D. Total All Columns",
@@ -24884,11 +24926,13 @@
     },
     "frm1702MX:txtPg6Sc6I3CA": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I3CC": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I3CD": {
       "label": "D. Total All Columns",
@@ -25052,7 +25096,8 @@
     },
     "frm1702MX:txtPg2Sc2It18C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc2It18D": {
       "label": "D. Total All Columns",
@@ -25216,15 +25261,18 @@
     },
     "frm1702MX:txtPg2Sc3It30A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It30B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It30C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It30D": {
       "label": "D. Total All Columns",
@@ -25232,15 +25280,18 @@
     },
     "frm1702MX:txtPg2Sc3It31A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It31B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It31C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It31D": {
       "label": "D. Total All Columns",
@@ -25284,23 +25335,28 @@
     },
     "frm1702MX:txtPg3Sc5It17e": {
       "label": "e. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17e description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17e description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17f": {
       "label": "f. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17f description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17f description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17g": {
       "label": "g. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17g description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17g description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17h": {
       "label": "h. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17h description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17h description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17i": {
       "label": "i. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17i description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17i description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3IShed88D": {
       "label": "8 Total NOLCO, column D (Schedule 8.1)",
@@ -26456,23 +26512,28 @@
     },
     "frm1702MX:txtPg3Sc6I2CB": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc6I3CB": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CA": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CB": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CC": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CD": {
       "label": "D. Total All Columns",

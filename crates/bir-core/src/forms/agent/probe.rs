@@ -2960,6 +2960,12 @@ fn decide_probed(
             .into_iter()
             .min_by_key(|(path, value_kind, _)| {
                 (
+                    // The printed line of an (Add more...) table is an entry
+                    // of its own, not one of the table's rows.
+                    path.contains("/more_rows/")
+                        && GATED_ENTRY
+                            .iter()
+                            .any(|(k, why)| *k == key && *why == MX_ADD_MORE_LINE),
                     !evidence
                         .real_echoes
                         .contains(&(key.to_string(), path.clone())),

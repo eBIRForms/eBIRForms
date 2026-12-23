@@ -3286,8 +3286,24 @@ fn form_1702mx_rows_and_taxes_the_page_opens_are_the_filers() {
         ("txtPg2Sc2Itm1C", "5000000"),
         ("txtPg2Sc2It14B", "5"),
         ("txtPg2Sc2It14C", "25"),
+        ("txtPg2Pt4I34SpecialTaxRate", "5"),
+        ("txtPg3Sc4Itm1B", "30000"),
+        ("txtPg2Sc4Itm2A", "1000"),
+        ("txtPg2Sc4Itm2B", "1000"),
+        ("txtPg2Sc4Itm2C", "1000"),
     ] {
         edits.insert(mx(stem), json!(value));
+    }
+    for (item, value) in [
+        (31, "Peza"),
+        (32, "Ra 7916"),
+        (33, "Export"),
+        (35, "01/01/2020"),
+        (36, "12/31/2026"),
+    ] {
+        for column in ["A", "B"] {
+            edits.insert(mx(&format!("txtPg2Pt4I{item}C{column}")), json!(value));
+        }
     }
     let opened = open_for(TIN, "1702MX", 2024, 0);
     let all = typed("1702MX", &opened["draft"], Value::Object(edits.clone()));
@@ -3349,6 +3365,7 @@ fn form_1702mx_rows_and_taxes_the_page_opens_are_the_filers() {
     .unwrap();
     for (key, typed) in &shown {
         assert!(reopened["locks"].get(key).is_none(), "{key} is open");
+        assert!(!schema_computed("1702MX", key), "{key} is typed");
         let holds = reopened["values"][key].as_str().unwrap();
         let cell = html_cell(slug_of("1702MX"), key);
         let paper = crate::static_html::cell_text(&html, &cell);

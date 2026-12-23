@@ -2214,7 +2214,7 @@ mod tests {
         assert_eq!(opened, d);
         assert_eq!(
             d.to_official_field_map()["frm1702MX:txtPg2Sc2It15B"],
-            "75,000"
+            "75000"
         );
 
         // An amount of another column leaves it. The rate, an amount behind
@@ -2407,7 +2407,7 @@ mod tests {
             for (column, unit) in [("A", 1), ("B", 10), ("C", 100)] {
                 assert_eq!(
                     filed[&format!("frm1702MX:{boxes}{column}")],
-                    official_display(unit * n),
+                    (unit * n).to_string(),
                     "{name} {column}"
                 );
             }
