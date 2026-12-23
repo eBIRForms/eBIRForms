@@ -100,6 +100,8 @@ interface Params extends EmailParams {
   ownerResetProof?: boolean;
   /** The email reset can send the invented fixture code 246810. */
   ownerResetCode?: boolean;
+  /** The words a refused reset start brings, as the host would say them. */
+  ownerResetSays?: string;
   /** A verified reset proof is still waiting for its replacement PIN. */
   ownerPinResetWaiting?: boolean;
   /** The proof is present when Set PIN opens but has expired by the time Done is pressed. */
@@ -585,7 +587,7 @@ function fakeAccount(p: Params): void {
     h.cloud_pin_reset_start = async () => {
       called("cloud_pin_reset_start");
       if (ownerClientRecord && owner.unlocked) return { step: "unavailable" as const, message: null };
-      return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: null };
+      return p.ownerResetCode === true ? { step: "code" as const, expires_in: 600 } : { step: "unavailable" as const, message: p.ownerResetSays ?? "PIN reset is not available yet. Try again later." };
     };
     h.cloud_pin_reset_verify = async (code: string) => {
       called(`cloud_pin_reset_verify ${code}`);
