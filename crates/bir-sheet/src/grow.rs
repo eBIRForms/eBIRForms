@@ -3128,7 +3128,11 @@ fn paginate(
                     shift_rule(&mut lower, dy);
                     rules.push(lower);
                 }
-                kept_rules.extend(rect_piece(&rule, y0, cut + close.weight));
+                // The tip of a box that starts at the cut is no part of the page
+                // before it.
+                if cut - y0 >= BOX_TIP || !is_upright(&rule) {
+                    kept_rules.extend(rect_piece(&rule, y0, cut + close.weight));
+                }
             } else {
                 let on_cut = y1 > cut + 0.3 && is_across(&rule, source.width);
                 // The top edge of a box under the cut goes with its box.
@@ -3225,6 +3229,19 @@ fn paginate(
             text
         }));
     page_labels
+}
+
+/// How much of a box's side may stand over a page's cut and still be the tip
+/// of a box under it.
+pub(crate) const BOX_TIP: f64 = 1.5;
+
+/// Whether `rule` is a black line from top to bottom, however short.
+pub(crate) fn is_upright(rule: &RuleData) -> bool {
+    let RuleData::Rect(rect) = rule else {
+        return false;
+    };
+    let (x0, x1) = rect_across(rect);
+    is_dark(&rect.fill) && x1 - x0 <= LINE_MAX
 }
 
 /// How far under a line a shade may end that belongs to the row over it.

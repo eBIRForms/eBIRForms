@@ -21,6 +21,9 @@ const PIXEL: f64 = 0.75;
 /// How far over a row's bottom the line closing it starts, at most.
 const CLOSING_REACH: f64 = 1.6;
 
+/// How far over the foot of its row a shade in pieces may end.
+const SHADE_REACH: f64 = 4.0;
+
 /// What a text needs of its box beyond the height it has.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Taller {
@@ -313,6 +316,15 @@ fn stretch_row(
                 && piece.3 > end + 0.05
         })
     };
+    let carries_on = |rect: &RectRule, (x0, x1): (f64, f64), start: f64| {
+        pieces.iter().any(|piece| {
+            piece.4 == rect.fill
+                && (piece.0 - x0).abs() < 0.6
+                && (piece.1 - x1).abs() < 0.6
+                && (piece.3 - start).abs() < 0.6
+                && piece.2 < start - 0.05
+        })
+    };
     for rule in &mut page.rules {
         let (y0, y1) = rule_extent(rule);
         if let RuleData::Rect(rect) = rule
@@ -323,6 +335,22 @@ fn stretch_row(
             && goes_on(rect, rect_across(rect), y1)
         {
             rect.h += offset / rect.matrix[3];
+            continue;
+        }
+        // The last piece of such a shade, ending a little over the row's foot,
+        // reaches as far down as before.
+        if let RuleData::Rect(rect) = rule
+            && !is_dark(&rect.fill)
+            && !matches!(rect.fill.to_ascii_lowercase().as_str(), "#ffffff" | "#fff")
+            && y1 - y0 > LINE_MAX
+            && y0 > top + 1.0
+            && y1 < bottom - CLOSING_REACH
+            && y1 >= bottom - SHADE_REACH
+            && rect.matrix[3] > 0.0
+            && carries_on(rect, rect_across(rect), y0)
+        {
+            rect.h += (by - offset) / rect.matrix[3];
+            shift_rule(rule, offset);
             continue;
         }
         let across = match rule {

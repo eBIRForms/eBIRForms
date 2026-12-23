@@ -365,7 +365,7 @@ fn shade_at(rules: &[crate::model::RuleData], x: f64, y: f64) -> Option<&str> {
 #[test]
 fn a_taller_row_keeps_its_shade_from_top_to_bottom() {
     let (mut faults, mut count) = (BTreeSet::new(), 0);
-    samples_with_a_long_text(200, |name, data, _, grown| {
+    let mut check = |name: &str, data: &SheetData, grown: &SheetData| {
         let pages = |sheet: &SheetData| -> Vec<crate::model::FormPageData> {
             let papers = sheet.papers.iter();
             papers.flat_map(|paper| paper.pages.clone()).collect()
@@ -403,7 +403,18 @@ fn a_taller_row_keeps_its_shade_from_top_to_bottom() {
                 }
             }
         }
-    });
+    };
+    for letters in [200, 3000] {
+        samples_with_a_long_text(letters, |name, data, _, grown| check(name, data, grown));
+    }
+    // A row whose shades are drawn in two pieces, on one page and over several.
+    let data = crate::embedded_sheet("0619f-2018").expect("embedded sheet");
+    for letters in [30, 100, 1200] {
+        let code = long_text(1, letters);
+        let fields = BTreeMap::from([("frm0619F:txtTaxTypeCode".to_owned(), code)]);
+        let grown = crate::grow::grow_sheet(&data, &fields).expect("a taller row");
+        check("0619f-2018 Item 5", &data, &grown.data);
+    }
     eprintln!("{count} shades in taller rows");
     assert!(count > 100, "only {count} shades");
     let faults: Vec<String> = faults.into_iter().collect();
@@ -488,12 +499,27 @@ fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
         }
         found
     }
+    /// The upright lines of a page: where each stands, and from where to where.
+    fn uprights_of(page: &FormPageData) -> Vec<(f64, (f64, f64))> {
+        let uprights = page
+            .rules
+            .iter()
+            .filter(|rule| crate::grow::is_upright(rule));
+        uprights
+            .filter_map(|rule| match rule {
+                RuleData::Rect(rect) => Some((rect_across(rect).0, rule_extent(rule))),
+                _ => None,
+            })
+            .collect()
+    }
     let (mut faults, mut pages, mut numbers) = (Vec::new(), 0, 0);
     for letters in [200, 1000, 3000] {
         samples_with_a_long_text(letters, |name, data, _, grown| {
             let own: Vec<_> = data.papers.iter().flat_map(|paper| &paper.pages).collect();
             let known: BTreeSet<String> = own.iter().flat_map(|page| covered_lines(page)).collect();
             let lines: BTreeMap<_, _> = own.iter().flat_map(|page| numbered(page)).collect();
+            // The form's own short marks, a comb's or a stray one.
+            let marks: Vec<_> = own.iter().flat_map(|page| uprights_of(page)).collect();
             for page in grown.papers.iter().flat_map(|paper| &paper.pages) {
                 pages += 1;
                 for line in covered_lines(page).difference(&known) {
@@ -508,6 +534,24 @@ fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
                             end - foot
                         ));
                     }
+                }
+                let uprights = uprights_of(page);
+                let foot = uprights.iter().map(|line| line.1.1).fold(0.0, f64::max);
+                let tips = uprights
+                    .iter()
+                    .filter(|(x, (y0, y1))| {
+                        *y1 > foot - 2.5
+                            && y1 - y0 > 0.05
+                            && y1 - y0 < crate::grow::BOX_TIP + 1.9
+                            && !marks.iter().any(|(at, (a, b))| {
+                                (at - x).abs() < 0.05 && (b - a - (y1 - y0)).abs() < 0.05
+                            })
+                    })
+                    .count();
+                if tips > 0 {
+                    faults.push(format!(
+                        "{name} {letters}: {tips} tips of boxes at the foot"
+                    ));
                 }
                 if crate::grow_tests::starts_with_a_total(page) {
                     faults.push(format!("{name} {letters}: a page starts with a total"));
