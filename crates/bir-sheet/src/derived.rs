@@ -126,6 +126,16 @@ pub const NATIVE_NOT_JOINED: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Rates the form prints as text where a return may file another one:
+/// `(sheet, caption, writer key)`. The filed rate prints in the place and
+/// type of the caption; without one the form keeps its own text.
+pub const PRINTED_RATES: &[(&str, &str, &str)] = &[
+    // Interest on foreign currency deposits: the 2019 page says 15%, and a
+    // return for July 2025 or later files 20%.
+    ("1602q-2019", "p2t89", "frm1602Q:txtSched1TaxRate13"),
+    ("1602q-2019", "p2t95", "frm1602Q:txtSched1TaxRate14"),
+];
+
 /// The whole part and the decimals of a rate such as `25.00`, `5.0`, `12.5%`
 /// or `12.55`: `("25", "0")`, `("5", "0")`, `("12", "5")`, `("12", "55")`.
 /// Leading zeros of the whole part drop (`05` prints `5`), and zeros after

@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 use crate::SheetDataError;
-use crate::derived::{DerivedJoinOp, WriterRewrite};
+use crate::derived::{DerivedJoinOp, PRINTED_RATES, WriterRewrite};
 use crate::metrics::{
     Face, TextMeasure, floor_size, is_breakable_whitespace, trim_wrap_end, trim_wrap_start,
 };
@@ -2494,8 +2494,25 @@ impl<'a> FillPass<'a> {
         })
     }
 
+    /// The rates of [`PRINTED_RATES`] as the return files them.
+    fn print_filed_rates(&self, filled: &mut FilledSheet) {
+        for (slug, id, key) in PRINTED_RATES {
+            let rate = self.fields.get(*key).map_or("", |rate| rate.trim());
+            if *slug != self.data.slug || rate.is_empty() {
+                continue;
+            }
+            let pages = filled.papers.iter_mut().flat_map(|paper| &mut paper.pages);
+            for caption in pages.flat_map(|page| &mut page.captions) {
+                if own_id(&caption.id) == *id {
+                    caption.text = rate.to_owned();
+                }
+            }
+        }
+    }
+
     fn finish(self) -> Result<FilledSheet, SheetDataError> {
         let mut filled = FilledSheet::empty(self.data);
+        self.print_filed_rates(&mut filled);
         for (paper_index, paper) in filled.papers.iter_mut().enumerate() {
             for (page_index, page) in paper.pages.iter_mut().enumerate() {
                 for cell in &mut page.cells {

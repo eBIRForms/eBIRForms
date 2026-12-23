@@ -6329,6 +6329,14 @@ pub(crate) fn page_gate_refusal(
     {
         return None;
     }
+    // Item 12 of 1701MS is one question with the options of both columns:
+    // column B's wait for a joint return, column A's are every filer's.
+    if code == "1701MS"
+        && key == "frm1701MS:txtTaxpayerNo12"
+        && agent::chosen_option(kind, key, value).is_some_and(|option| !option.ends_with('1'))
+    {
+        return None;
+    }
     if kind == AgentFormKind::Form2551Q
         && key == bir_core::forms::agent::draft_locks::item16_2551q::KEY
         && let Some(reason) = bir_core::forms::agent::draft_locks::item16_2551q::lock_reason(draft)
