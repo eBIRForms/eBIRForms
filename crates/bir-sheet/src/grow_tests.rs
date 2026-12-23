@@ -3154,6 +3154,90 @@ fn every_frame_closes_as_thick_as_its_sides() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// A section ends on one line, as thick as its frame's sides from one side to
+/// the other, and the sides end with it.
+#[test]
+fn a_section_ends_on_one_line_as_thick_as_its_sides() {
+    // The form, its page and the top of the line.
+    const SECTION_LINES: [(&str, usize, f64); 1] = [
+        // The Tax Agent row, the last one of Part II.
+        ("0619f-2018", 1, 604.9),
+    ];
+    let is = |value: f64, expected: f64| (value - expected).abs() < 0.01;
+    for (slug, page, top) in SECTION_LINES {
+        let name = format!("{slug} page {page} at {top}");
+        let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+        let mut pages = sheet.papers.iter().flat_map(|paper| &paper.pages);
+        let lines = dark_lines(&pages.nth(page - 1).expect("the page").rules);
+        let mut sides = lines.clone();
+        sides.retain(|(_, y, w, h)| (1.0..3.0).contains(w) && *y < top && y + h > top);
+        sides.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let [left, right] = sides[..] else {
+            panic!("{name}: the frame's sides are {sides:?}");
+        };
+        let weight = left.2;
+        for (_, y, w, h) in [left, right] {
+            assert!(
+                is(w, weight) && is(y + h, top + weight),
+                "{name}: {sides:?}"
+            );
+        }
+        let mut line = lines.clone();
+        line.retain(|(_, y, w, h)| is(*y, top) && *w > 10.0 && *h < 3.0);
+        line.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut reach = left.0;
+        for (x, _, w, h) in &line {
+            assert!(is(*h, weight) && *x < reach + 0.01, "{name}: {line:?}");
+            reach = reach.max(x + w);
+        }
+        assert!(is(reach, right.0 + right.2), "{name}: {line:?}");
+    }
+}
+
+/// A line across a page has one thickness from end to end, on every page of
+/// every form. Three lines of 1701MS hold the frame of a total on a part of
+/// their length.
+#[test]
+fn no_line_across_a_page_is_thick_on_a_part_of_its_length() {
+    const TOTALS: [&str; 3] = [
+        "1701ms-2024 page 1 at 606.0",
+        "1701ms-2024 page 1 at 620.5",
+        "1701ms-2024 page 1 at 636.4",
+    ];
+    let (mut uneven, mut across) = (Vec::new(), 0);
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+        for (index, page) in sheet.papers.iter().flat_map(|p| &p.pages).enumerate() {
+            let mut lines = dark_lines(&page.rules);
+            lines.retain(|(_, _, w, h)| *w > 8.0 && *h < 2.6);
+            lines.sort_by(|a, b| a.1.total_cmp(&b.1));
+            for line in lines.chunk_by(|a, b| b.1 - a.1 < 0.1) {
+                let from = line.iter().map(|piece| piece.0).fold(f64::MAX, f64::min);
+                let to = line
+                    .iter()
+                    .map(|piece| piece.0 + piece.2)
+                    .fold(0.0, f64::max);
+                if to - from < page.width * 0.6 {
+                    continue;
+                }
+                across += 1;
+                let thick: Vec<_> = line.iter().filter(|piece| piece.3 >= 1.0).collect();
+                let bare = line.iter().filter(|piece| piece.3 < 0.8).any(|thin| {
+                    !thick.iter().any(|over| {
+                        over.0 < thin.0 + 0.6 && over.0 + over.2 > thin.0 + thin.2 - 0.6
+                    })
+                });
+                if !thick.is_empty() && bare {
+                    uneven.push(format!("{slug} page {} at {:.1}", index + 1, line[0].1));
+                }
+            }
+        }
+    }
+    eprintln!("{across} lines across a page");
+    assert!(across > 4000, "only {across} lines across a page");
+    assert_eq!(uneven, TOTALS);
+}
+
 /// The black lines of a page: left, top, width and height.
 fn dark_lines(rules: &[RuleData]) -> Vec<(f64, f64, f64, f64)> {
     rules

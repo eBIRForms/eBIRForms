@@ -101,11 +101,25 @@ fn sides(rules: &[RuleData]) -> Vec<Bar> {
     joined
 }
 
-/// A frame whose closing line is thinner than its sides.
+/// Whether `lines`, sorted by their left edges, reach from one side of a frame
+/// to the other without a gap.
+fn reach_across(left: Bar, right: Bar, lines: impl Iterator<Item = Bar>) -> bool {
+    let reach = lines.fold(left.right, |reach, bar| {
+        if bar.left <= reach + PIECES {
+            reach.max(bar.right)
+        } else {
+            reach
+        }
+    });
+    reach + PIECES >= right.left
+}
+
+/// A frame whose closing line is thinner than its sides, on its whole length
+/// or on a part of it.
 pub(crate) struct ThinClosing {
     left: Bar,
     right: Bar,
-    /// The places of the closing line's pieces in the page's rules.
+    /// The places of the closing line's thinner pieces in the page's rules.
     line: Vec<usize>,
 }
 
@@ -124,7 +138,7 @@ impl std::fmt::Display for ThinClosing {
 }
 
 /// The frames of a page whose sides end together on a line across them that
-/// is thinner than they are.
+/// is thinner than they are, or thinner on a part of its length.
 pub(crate) fn thin_closings(rules: &[RuleData]) -> Vec<ThinClosing> {
     let sides = sides(rules);
     let mut found = Vec::new();
@@ -161,22 +175,19 @@ pub(crate) fn thin_closings(rules: &[RuleData]) -> Vec<ThinClosing> {
             };
             line.retain(|(_, bar)| (bar.top - top).abs() < PIECES);
             line.sort_by(|a, b| a.1.left.total_cmp(&b.1.left));
-            // The pieces reach from side to side without a gap.
-            let reach = line.iter().fold(left.right, |reach, (_, bar)| {
-                if bar.left <= reach + PIECES {
-                    reach.max(bar.right)
-                } else {
-                    reach
-                }
-            });
-            let thickest = line.iter().map(|(_, bar)| bar.height()).fold(0.0, f64::max);
-            if reach + PIECES >= right.left
-                && thickest < left.width().min(right.width()) - SAME_WEIGHT
+            // The pieces close the frame, and those as thick as its sides
+            // alone do not.
+            let weight = left.width().min(right.width());
+            let thin = |bar: &Bar| bar.height() < weight - SAME_WEIGHT;
+            let pieces = || line.iter().map(|(_, bar)| *bar);
+            if reach_across(*left, *right, pieces())
+                && !reach_across(*left, *right, pieces().filter(|bar| !thin(bar)))
             {
+                let thinner = line.iter().filter(|(_, bar)| thin(bar));
                 found.push(ThinClosing {
                     left: *left,
                     right: *right,
-                    line: line.into_iter().map(|(index, _)| index).collect(),
+                    line: thinner.map(|(index, _)| *index).collect(),
                 });
             }
         }
