@@ -921,6 +921,7 @@ impl Session {
         // boxes. The 1701MS source/rate/deduction choices reset Part V Item 6 in
         // the official runtime, so apply those reset choices before any dependent
         // amounts; the stable sort keeps unrelated input order unchanged.
+        pending.sort_by_key(|(key, value)| !agent::not_chosen(kind, key, value));
         if kind.form_code() == "1701MS" {
             pending.sort_by_key(|(key, value)| agent::ms_part_reset_order(key, value));
         }
@@ -1340,6 +1341,7 @@ impl Session {
         let fields = joined.fields.clone();
         refused.extend(joined.refused.clone());
         let mut ordered: Vec<(&String, &Value)> = fields.iter().collect();
+        ordered.sort_by_key(|(key, value)| !agent::not_chosen(kind, key, value));
         if kind.form_code() == "1701MS" {
             ordered.sort_by_key(|(key, value)| agent::ms_part_reset_order(key, value));
         }
@@ -7676,6 +7678,109 @@ mod tests {
             assert_eq!(agent::parse_amount(&map[typed.0]), Some(shown), "{code}");
             call(&mut session, "form.dismiss", json!({})).unwrap();
         }
+    }
+
+    /// A question sent with all its options, one of them chosen, means that one
+    /// alone: every question of every form whose options are boxes of their own
+    /// (1701's nine ATCs, 1601EQ's over-remittance), the chosen one sent first
+    /// or last, in the assistant's fill, in its check and in a filing from the
+    /// account.
+    #[test]
+    fn a_question_with_all_its_options_sent_means_the_chosen_one() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        let mut asked = [0; 3];
+        let mut lost = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            let form = json!({"code": code, "year": 2026, "period": 1, "tin": TIN});
+            call(&mut session, "form.open", form.clone())
+                .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+            let new = session.open.as_ref().unwrap().draft.clone();
+            // The boxes whose tick writes one field, by that field.
+            let mut questions: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (key, bound) in &kind.definition().bindings {
+                let Binding::Choice { options } = &bound.binding else {
+                    continue;
+                };
+                for tick in options.iter().filter(|option| option.value == "true") {
+                    for path in tick.set.keys() {
+                        questions.entry(path.clone()).or_default().push(key.clone());
+                    }
+                }
+            }
+            questions.retain(|_, boxes| boxes.len() > 1);
+            for (path, boxes) in &questions {
+                for chosen in boxes {
+                    // The chosen one alone, or before or after the others.
+                    let sent = |all: bool, last: bool| -> Map<String, Value> {
+                        let mut keys: Vec<&String> =
+                            boxes.iter().filter(|key| all || *key == chosen).collect();
+                        keys.sort_by_key(|key| (*key == chosen) == last);
+                        keys.into_iter()
+                            .map(|key| (key.clone(), json!((key == chosen).to_string())))
+                            .collect()
+                    };
+                    for (way, name) in ["form.fill", "form.check", "a filing"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        // What a new return then holds; `None` when it does not take the answer.
+                        let mut held = |fields: Map<String, Value>| -> Option<Value> {
+                            match name {
+                                "form.fill" => {
+                                    session.open.as_mut().unwrap().draft = new.clone();
+                                    let done = call(&mut session, name, json!({"fields": fields}))
+                                        .unwrap_or_else(|error| panic!("{code} {chosen}: {error}"));
+                                    let taken = done["refused"].get(chosen).is_none();
+                                    let draft = &session.open.as_ref().unwrap().draft;
+                                    draft.pointer(path).filter(|_| taken).cloned()
+                                }
+                                "form.check" => {
+                                    let mut args = form.clone();
+                                    args["fields"] = Value::Object(fields);
+                                    let done = call(&mut session, name, args)
+                                        .unwrap_or_else(|error| panic!("{code} {chosen}: {error}"));
+                                    let discarded = done["discarded"].as_array().unwrap();
+                                    let taken = done["refused"].get(chosen).is_none()
+                                        && !discarded.contains(&json!(chosen));
+                                    taken.then(|| json!("kept"))
+                                }
+                                _ => {
+                                    let mut draft = new.clone();
+                                    let refused =
+                                        crate::bir_module::fill_standing(kind, &mut draft, &fields);
+                                    let taken = !refused
+                                        .iter()
+                                        .any(|entry| entry["field"] == json!(chosen));
+                                    draft.pointer(path).filter(|_| taken).cloned()
+                                }
+                            }
+                        };
+                        let Some(alone) = held(sent(false, false)) else {
+                            continue;
+                        };
+                        asked[way] += 1;
+                        for last in [false, true] {
+                            let all = held(sent(true, last));
+                            if all.as_ref() != Some(&alone) {
+                                let place = if last { "last" } else { "first" };
+                                lost.push(format!(
+                                    "{code} {name}, {chosen} sent {place}: {path} is {all:?}, not {alone}"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
+        assert!(asked.iter().all(|options| *options > 100), "{asked:?}");
     }
 
     /// The other options of 1701MS's item 11, sent as "false" beside the
