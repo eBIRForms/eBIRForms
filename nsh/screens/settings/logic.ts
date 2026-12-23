@@ -135,8 +135,8 @@ export function groupSections(view: readonly SettingsViewSection[]): { group: st
 
 const PRODUCTION_ACCOUNT = "https://account.buwiz.com";
 
-/** The privacy policy's public page: Settings > General opens it, and the store listings name the same address. */
-export const PRIVACY_POLICY_URL = "https://ebirforms.buwiz.com/privacy";
+/** The privacy policy's public page: Settings > General opens it, and the Google Play listing names the same address. */
+export const PRIVACY_POLICY_URL = "https://forms.buwiz.com/privacy";
 
 /**
  * The page where the signed-in person deletes their Buwiz account (they confirm with a code sent to their email):

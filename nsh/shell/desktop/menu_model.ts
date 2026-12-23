@@ -92,7 +92,7 @@ export const APP_NAME = "Buwiz Forms";
 /** Help > Contact Support. */
 export const SUPPORT_URL = "mailto:support@buwiz.com?subject=Buwiz%20Forms%20Support%20Request";
 /** Help > Buwiz Forms Website. */
-export const WEBSITE_URL = "https://ebirforms.buwiz.com";
+export const WEBSITE_URL = "https://forms.buwiz.com";
 /** The About text's last line. */
 export const COPYRIGHT = "© 2026 Goldcoders Corp";
 

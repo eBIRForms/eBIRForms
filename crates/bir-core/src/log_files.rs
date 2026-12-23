@@ -13,7 +13,13 @@ use chrono::NaiveDate;
 
 use crate::db::Database;
 
-pub const LOG_FILE_PREFIX: &str = "ebirforms";
+/// Android's files carry the app's name. The other systems keep the one their
+/// files already have.
+pub const LOG_FILE_PREFIX: &str = if cfg!(target_os = "android") {
+    "buwiz-forms"
+} else {
+    "ebirforms"
+};
 pub const LOG_FILE_SUFFIX: &str = "log";
 /// The pre-rotation single file. Adopted into the dated scheme on first run.
 pub const LEGACY_LOG_FILE: &str = "ebirforms.log";

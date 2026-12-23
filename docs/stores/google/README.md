@@ -5,7 +5,7 @@ Paste-ready and answer-sheet text for the Google Play 1.0.2 listing and review. 
 ## Owner-only steps before submission
 
 1. Re-check every line of this folder against the exact 1.0.2 tag after the version cut.
-2. Publish the updated privacy policy page at `https://ebirforms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
+2. Publish the updated privacy policy page at `https://forms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
 3. Enter the app name `Buwiz Forms` and icon, the original listing text, the What's New text, reviewer notes, Data safety answers, content-rating answers and target-audience answers in Play Console.
 4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN and registered name.
 5. Upload/release the signed bundle. This job never opens Play Console and never presses release.

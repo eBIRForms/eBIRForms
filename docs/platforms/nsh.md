@@ -5,9 +5,9 @@ The NSH (TSX) app in `nsh/`, updated 2026-11-24. Plan and hard rules: [docs/plan
 
 ## Logging
 
-The app writes a daily log file, `ebirforms.YYYY-MM-DD.log`, inside the `logs` folder of its data
-directory, and only there: it never writes its log to stdout, so a `just nsh-run` terminal shows
-nothing of it. The file on each desktop platform:
+The app writes a daily log file, `ebirforms.YYYY-MM-DD.log` (`buwiz-forms.YYYY-MM-DD.log` on Android),
+inside the `logs` folder of its data directory, and only there: it never writes its log to stdout, so a
+`just nsh-run` terminal shows nothing of it. The file on each desktop platform:
 
 - macOS: `~/Library/Application Support/dev.goldcoders.bir/logs/` (a release build inside its group container uses the group container's `logs/` instead)
 - Windows: `%LOCALAPPDATA%\dev.goldcoders.bir\logs\`
