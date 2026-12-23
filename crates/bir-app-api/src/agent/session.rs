@@ -7833,6 +7833,114 @@ mod tests {
         }
     }
 
+    /// The tax code a column of 1701MS shows already changes nothing, in a
+    /// call of its own and in a filing from the account: an assistant that
+    /// answers one question after the other sends it last, and an exempt or
+    /// special rate stays, with items 13 to 16. Another source's code still
+    /// writes its source and rate.
+    #[test]
+    fn a_tax_code_1701ms_shows_already_changes_nothing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        let item = |no: &str| format!("frm1701MS:txtTaxpayerNo{no}");
+        for (column, letter, code_box) in [
+            ("taxpayer", "a", "taxCodeDropdown"),
+            ("spouse", "b", "taxCodeDropdownSpouse"),
+        ] {
+            let relief = [
+                ("legal_basis", item(&format!("13{letter}")), "RA 9178"),
+                ("promotion_agency", item(&format!("14{letter}")), "DTI"),
+                ("registered_activity", item(&format!("15{letter}")), "STORE"),
+                (
+                    "effectivity_from",
+                    item(&format!("16{letter}")),
+                    "01/01/2025",
+                ),
+                (
+                    "effectivity_to",
+                    item(&format!("16{letter}1")),
+                    "12/31/2026",
+                ),
+            ];
+            for (option, rate, code, sales, sales_box) in [
+                ("b", "graduated", "II012", "sales", "SalesRevenueNo5"),
+                (
+                    "c",
+                    "eight_percent",
+                    "II015",
+                    "eight_sales",
+                    "SalesRevenuesFeesANo19",
+                ),
+                ("d", "exempt", "II012", "sales", "SalesRevenueNo5"),
+                ("e", "special", "II012", "sales", "SalesRevenueNo5"),
+            ] {
+                let relieved = option == "d" || option == "e";
+                let spouses = format!("{option}1");
+                let mut answers = match column {
+                    // Column A's graduated rates are a question of their own.
+                    "taxpayer" if option == "b" => {
+                        vec![(item("11group"), "a"), (item("12b"), "true")]
+                    }
+                    "taxpayer" => vec![
+                        (item("11group"), "a"),
+                        (item("12b"), "false"),
+                        (item("12"), option),
+                    ],
+                    _ => vec![
+                        ("frm1701MS:civilStatus".to_string(), "Married"),
+                        ("frm1701MS:txtIfMarriedJointlyNo5".to_string(), "true"),
+                        (item("11"), "a1"),
+                        (item("12"), spouses.as_str()),
+                    ],
+                };
+                if relieved {
+                    answers.extend(relief.iter().map(|(_, key, text)| (key.clone(), *text)));
+                }
+                answers.push((format!("frm1701MS:txt{sales_box}{letter}"), "900000"));
+                answers.push((code_box.to_string(), code));
+                answers.push((code_box.to_string(), code));
+
+                let form = json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN});
+                call(&mut session, "form.open", form).unwrap();
+                for (key, text) in &answers {
+                    let one = json!({"fields": {key.as_str(): text}});
+                    let done = call(&mut session, "form.fill", one).unwrap();
+                    assert!(done.get("refused").is_none(), "{column} {rate}: {done}");
+                }
+                let open = session.open.as_ref().unwrap();
+                let (kind, mut standing) = (open.kind, open.draft.clone());
+                let send = |draft: &mut Value, code: &str| {
+                    let fields = Map::from_iter([(code_box.to_string(), json!(code))]);
+                    let refused = crate::bir_module::fill_standing(kind, draft, &fields);
+                    assert!(refused.is_empty(), "{column} {rate}: {refused:?}");
+                    agent::compute(kind, draft).unwrap();
+                };
+                send(&mut standing, code);
+                for (way, draft) in [("form.fill", &open.draft), ("a filing", &standing)] {
+                    let held = &draft[column];
+                    let said = format!("{way}, {column} {rate}: {held}");
+                    assert_eq!(held["tax_option"], rate, "{said}");
+                    assert_eq!(held["source"], "business", "{said}");
+                    assert_eq!(held[sales], 900_000.0, "{said}");
+                    for (field, _, text) in &relief {
+                        let text = if relieved { *text } else { "" };
+                        assert_eq!(held[*field], text, "{said}");
+                    }
+                }
+
+                send(&mut standing, "II014");
+                let held = &standing[column];
+                assert_eq!(held["source"], "profession", "{column} {rate}: {held}");
+                assert_eq!(held["tax_option"], "graduated", "{column} {rate}: {held}");
+                call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+            }
+        }
+    }
+
     /// 1701MS's tax codes II012 to II014 are those of graduated, exempt and
     /// special rates alike, so beside one of them item 12 says which. Its
     /// answer stands in either column, with items 13 to 16 and the column's

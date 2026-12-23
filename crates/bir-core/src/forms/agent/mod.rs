@@ -1987,6 +1987,20 @@ fn write_bound_box(
         *draft = to_json(&typed)?;
         return Ok(());
     }
+    // The tax code a column of 1701MS shows already changes nothing: II012 to
+    // II014 write graduated rates, and are the codes of an exempt or special
+    // rate too.
+    if kind.form_code() == "1701MS" && key.starts_with("taxCodeDropdown") {
+        let typed = parse::<crate::forms::form_1701ms::Form1701MsDraft>(kind, draft)?;
+        let column = match key {
+            "taxCodeDropdown" => &typed.taxpayer,
+            _ => &typed.spouse,
+        };
+        let code = chosen_option(kind, key, value);
+        if code.is_some() && code.as_deref() == column.atc() {
+            return Ok(());
+        }
+    }
     let employer_row = (kind.form_code() == "1701")
         .then(|| {
             if key.contains("chkPg2IShed1a_1") {
