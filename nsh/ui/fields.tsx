@@ -137,7 +137,8 @@ export function TextField(props: TextFieldProps) {
           masked={props.masked}
           keyboardType={props.keyboardType}
           autoCapitalize={props.autoCapitalize}
-          autoCorrect={props.keyboardType ? false : undefined}
+          // Names and addresses are filed as typed: no autocorrection, smart quotes or text replacement, in any box.
+          autoCorrect={false}
           autoComplete={props.autoComplete as never}
           maxLength={props.maxLength}
           autoFocus={props.autoFocus}
