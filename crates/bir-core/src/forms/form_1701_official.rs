@@ -2159,7 +2159,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::filing_queue::QueueAuthSource;
     use crate::forms::FilingStatus;
-    use crate::forms::form_1701::{Form1701EmployerRow, Form1701TaxpayerType};
+    use crate::forms::form_1701::{
+        Form1701EmployerRow, Form1701Spouse, Form1701SpouseType, Form1701TaxpayerType,
+    };
 
     pub(crate) fn sample() -> Form1701Draft {
         let mut d = Form1701Draft {
@@ -2542,5 +2544,117 @@ pub(crate) mod tests {
             );
         }
         assert_eq!(draft.page_header_name(), "DELA CRUZ");
+    }
+
+    /// Items 17 and 18 and the spouse's Part IV stand on the paper while the
+    /// answers before them ask for them. After any of the ways out the paper
+    /// is empty there, as the filed return is, and changing back brings the
+    /// spouse back.
+    #[test]
+    fn a_spouse_who_is_not_on_the_return_is_not_on_the_paper() {
+        let spouse_items = |map: &BTreeMap<String, String>| -> BTreeMap<String, String> {
+            let is_theirs = |key: &str| {
+                key.contains("Pg1I17") || key.contains("Pg1I18") || {
+                    let item = key.split_once("Pg2I").map(|(_, item)| item);
+                    item.is_some_and(|item| item.starts_with(|c: char| c.is_ascii_digit()))
+                }
+            };
+            map.iter()
+                .filter(|(key, value)| is_theirs(key) && !matches!(value.as_str(), "" | "false"))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        };
+        let ticked = |keys: &[&str]| -> BTreeMap<String, String> {
+            keys.iter()
+                .map(|key| (format!("{P}{key}"), "true".to_owned()))
+                .collect()
+        };
+
+        let mut joint = sample();
+        joint.civil_status = Some(Form1701CivilStatus::Married);
+        joint.spouse_has_income = Some(true);
+        joint.joint_filing_status = Some(Form1701JointFilingStatus::Joint);
+        joint.spouse_rdo_code = "040".into();
+        joint.spouse = Form1701Spouse {
+            tin: "123-456-788-00001".into(),
+            filer_type: Some(Form1701SpouseType::Professional),
+            atc: Some(Form1701Atc::Ii014),
+            name: "Dummy, Sample Spouse".into(),
+            contact_number: "09180000000".into(),
+            citizenship: "Filipino".into(),
+            claims_foreign_tax_credits: Some(true),
+            foreign_tax_number: "FT-1".into(),
+            has_exempt_income: Some(false),
+            has_special_rate_income: Some(false),
+            deduction_method: Some(Form1701DeductionMethod::Osd),
+            ..Form1701Spouse::default()
+        };
+        joint.recompute();
+        let whole = spouse_items(&joint.to_print_field_map());
+        for (key, value) in [
+            ("rdoPg1I17SpouseIncomeYes", "true"),
+            ("rdoPg1I18FilingStatusJ", "true"),
+            ("txtPg2I1TIN1", "123"),
+            ("txtPg2I1TIN2", "456"),
+            ("txtPg2I1TIN3", "788"),
+            ("txtPg2I1BranchCode", "00001"),
+            ("txtPg2I2SpouseRDOCode", "040"),
+            ("rdoPg2I3SpouseTypeP", "true"),
+            ("rdoPg2I4ATC_II014", "true"),
+            ("txtPg2I5SpouseName", "DUMMY, SAMPLE SPOUSE"),
+            ("txtPg2I6TelNum", "09180000000"),
+            ("txtPg2I7Citizenship", "FILIPINO"),
+            ("rdoPg2I8ForeignTaxCreditsYes", "true"),
+            ("txtPg2I9ForeignTaxNumber", "FT-1"),
+            ("rdoPg2I10IncomeExemptNo", "true"),
+            ("rdoPg2I11IncomeSpecialNo", "true"),
+        ] {
+            let key = format!("{P}{key}");
+            assert_eq!(whole.get(&key).map(String::as_str), Some(value), "{key}");
+        }
+
+        type Change = fn(&mut Form1701Draft);
+        let ways_out: [(&str, Change, &[&str]); 6] = [
+            (
+                "Single",
+                |d| d.civil_status = Some(Form1701CivilStatus::Single),
+                &[],
+            ),
+            (
+                "Legally Separated",
+                |d| d.civil_status = Some(Form1701CivilStatus::LegallySeparated),
+                &[],
+            ),
+            (
+                "Widow/er",
+                |d| d.civil_status = Some(Form1701CivilStatus::Widowed),
+                &[],
+            ),
+            ("no civil status", |d| d.civil_status = None, &[]),
+            (
+                "a spouse without income",
+                |d| d.spouse_has_income = Some(false),
+                &["rdoPg1I17SpouseIncomeNo"],
+            ),
+            (
+                "Separate Filing",
+                |d| d.joint_filing_status = Some(Form1701JointFilingStatus::Separate),
+                &["rdoPg1I17SpouseIncomeYes", "rdoPg1I18FilingStatusS"],
+            ),
+        ];
+        for (way, change, left) in ways_out {
+            let mut draft = joint.clone();
+            change(&mut draft);
+            draft.recompute();
+            let paper = spouse_items(&draft.to_print_field_map());
+            assert_eq!(paper, ticked(left), "{way}: the paper");
+
+            draft.civil_status = joint.civil_status;
+            draft.spouse_has_income = joint.spouse_has_income;
+            draft.joint_filing_status = joint.joint_filing_status;
+            draft.recompute();
+            let back = spouse_items(&draft.to_print_field_map());
+            assert_eq!(back, whole, "{way}, and back");
+        }
     }
 }
