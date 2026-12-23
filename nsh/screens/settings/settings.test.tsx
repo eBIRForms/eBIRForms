@@ -15,7 +15,7 @@ for (const { name, size } of SIZES) {
     // The privacy policy is one press away on every platform, and opens the page the store listings name.
     expectTexts(app, ["About", "Privacy policy"]);
     await app.press("id:settings-privacy-open");
-    expect(app.openedUrls()).toEqual(["https://ebirforms.buwiz.com/privacy"]);
+    expect(app.openedUrls()).toEqual(["https://forms.buwiz.com/privacy"]);
 
     await app.press("id:settings-theme-trigger");
     await app.waitFor("text:Dark");

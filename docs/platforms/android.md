@@ -164,8 +164,8 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 | App name | Buwiz Forms |
 | Developer account | Hexuria (organization; Google also shows the organization's legal name and address) |
 | Contact email | support@buwiz.com |
-| Website | https://ebirforms.buwiz.com |
-| Privacy policy | https://ebirforms.buwiz.com/privacy |
+| Website | https://forms.buwiz.com |
+| Privacy policy | https://forms.buwiz.com/privacy |
 | Category | Finance; free, no ads |
 | Countries | Philippines only |
 | Languages | English and Filipino |
