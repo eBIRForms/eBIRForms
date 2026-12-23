@@ -149,3 +149,45 @@ fn an_over_remittance_takes_one_of_the_three_choices() {
         assert_eq!(validate(&nothing_over["draft"])["off"][key], TAG);
     }
 }
+
+/// The choice is that quarter's own money: the next quarter's return starts
+/// with none ticked and asks for it, and a recipe made for the assistant
+/// takes it as an answer of its own instead of proposing the last one.
+#[test]
+fn the_choice_is_asked_again_every_quarter() {
+    setup();
+    let kind = kind_of("1601EQ").unwrap();
+    for (key, held) in CHOICES {
+        let last = open("1601EQ", 2);
+        let last = fill("1601EQ", &last["draft"], json!({ REMITTED: "1000" }));
+        let last = fill("1601EQ", &last["draft"], json!({ key: "true" }));
+        assert_eq!(on_page(&last["values"]), [key]);
+        let last = save("1601EQ", &last["draft"])["draft"].clone();
+        assert_eq!(last["over_remittance"], held);
+
+        let next = open("1601EQ", 3);
+        assert!(on_page(&next["values"]).is_empty(), "after {key}");
+        let over = fill("1601EQ", &next["draft"], json!({ REMITTED: "1000" }));
+        assert!(on_page(&over["values"]).is_empty(), "after {key}");
+        assert_eq!(asked(&over["draft"]).len(), CHOICES.len());
+
+        let made = agent::recipe::generate(&agent::recipe::Inputs {
+            kind,
+            tin: TIN,
+            template: None,
+            previous: &[last],
+            options: agent::recipe::Options::default(),
+        })
+        .unwrap();
+        let (name, _) = made
+            .params
+            .iter()
+            .find(|(_, key)| *key == "frm1601EQ:if")
+            .expect("the choice is one of the recipe's questions");
+        let question = &made.input_schema["properties"][name];
+        assert_eq!(question["x-carry"], "left_open", "{question}");
+        assert_eq!(question.get("default"), None, "{question}");
+        let required = made.input_schema["required"].as_array().unwrap();
+        assert!(!required.contains(&json!(name)), "only when it applies");
+    }
+}
