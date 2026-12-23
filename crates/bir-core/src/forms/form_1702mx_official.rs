@@ -1008,12 +1008,20 @@ impl Form1702MXDraft {
             );
         }
 
-        // The amounts typed on Schedules 7, 8.1 and 9 take no minus.
+        // The tax typed on Item 15B and the amounts typed on Schedules 7, 8.1
+        // and 9 take no minus.
         let mut negative = |amount: i64, field: String, label: String| {
             if amount < 0 {
                 err(&field, format!("Enter a non-negative amount on {label}."));
             }
         };
+        if let Some(typed) = &self.schedule_2.item_15_special_typed {
+            negative(
+                typed.amount.0,
+                "schedule_2.item_15_special_typed.amount".to_string(),
+                "Page 2 Schedule 2 Item 15B".to_string(),
+            );
+        }
         for (table, field, schedule) in [
             (&self.schedule_7_1, "schedule_7_1", "7"),
             (&self.schedule_8_1, "schedule_8_1", "8.1"),
@@ -2236,6 +2244,16 @@ mod tests {
             105_000
         );
         assert_eq!(figure(|d| d.set_item_15_special(None)), 100_000);
+
+        // The box takes no minus: Check names it in a return that holds one.
+        d.set_item_15_special(Some(WholePeso(-5)));
+        assert!(
+            messages(&d).contains(
+                &"Enter a non-negative amount on Page 2 Schedule 2 Item 15B.".to_string()
+            ),
+            "{:?}",
+            messages(&d)
+        );
     }
 
     /// Schedule 2 Item 18C: typed while IC 055 applies (enableMCITFields; the
