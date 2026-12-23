@@ -1,7 +1,7 @@
 // An open letter on a phone: a sheet with what it says in large type ("Short") or its own words ("Original"), and the next letter of the list.
 import type { JSX } from "nsh";
-import { computed, Text as NText, View } from "nsh";
-import { today } from "../../shell";
+import { computed, effect, signal, Text as NText, View, type ViewRef } from "nsh";
+import { shareSheetAvailable, today } from "../../shell";
 import { AppButton, Icon, IconButton, Segmented, Sheet, Text } from "../../ui";
 import { letterWords, nearTime, type Row } from "./model";
 import { OriginalText } from "./parts";
@@ -51,9 +51,10 @@ function Short(props: { row: Row }) {
   );
 }
 
-/** The two buttons under the letter: the return it is for, when that is on this device, and its text on the clipboard. */
-function Actions(props: { row: Row }) {
+/** The two buttons under the letter: the return it is for, when that is on this device, and its text for another app. */
+function Actions(props: { row: Row; shares: boolean }) {
   const sent = () => (props.row.letter.test ? null : mail.returnOf(props.row.id));
+  let button: ViewRef | undefined;
   return (
     <View class="min-w-0 flex-1 flex-row gap-2">
       <If when={sent()}>
@@ -64,7 +65,20 @@ function Actions(props: { row: Row }) {
         )}
       </If>
       <View class="min-w-0 flex-1">
-        <AppButton testID="mail-copy-letter" label="Copy" icon="copy" variant="primary" block onPress={() => void mail.copyLetter(props.row.id)} />
+        <If
+          when={props.shares}
+          else={<AppButton testID="mail-copy-letter" label="Copy" icon="copy" variant="primary" block onPress={() => void mail.copyLetter(props.row.id)} />}
+        >
+          <AppButton
+            testID="mail-share"
+            label="Share"
+            icon="share"
+            variant="primary"
+            block
+            focusRef={(ref) => (button = ref)}
+            onPress={() => void mail.shareLetter(props.row.id, button)}
+          />
+        </If>
       </View>
     </View>
   );
@@ -103,6 +117,11 @@ function Head() {
 export function LetterSheet(): JSX.Element {
   // The letter stays drawn while the sheet slides away.
   const row = computed<Row | null>((before) => mail.open() ?? before ?? null);
+  const shares = signal(false);
+  effect(() => {
+    if (mail.open() === null) return;
+    shareSheetAvailable().then((yes) => shares.set(yes), () => shares.set(false));
+  });
   return (
     <Sheet
       testID="mail-sheet"
@@ -110,7 +129,7 @@ export function LetterSheet(): JSX.Element {
       onOpenChange={(open) => !open && mail.closeLetter()}
       title={row()?.letter.test ? "Test letter" : "Letter from the BIR"}
       head={<Head />}
-      footer={<If when={row()}>{(at) => <Actions row={at()} />}</If>}
+      footer={<If when={row()}>{(at) => <Actions row={at()} shares={shares()} />}</If>}
     >
       <If when={row()}>
         {(at) => (

@@ -1,9 +1,9 @@
 // Mail's state: whose box, which branch and letter are on screen, the search, and the letters' texts as they come. One for the app, for both
 // looks: a window made narrow keeps its letter. It belongs to one session and goes with it (app.onSessionChange).
-import { batch, Clipboard, computed, effect, lifecycle, signal, untracked } from "nsh";
+import { batch, Clipboard, computed, effect, lifecycle, signal, untracked, type ViewRef } from "nsh";
 import { bir, type MailLetterText, type ReturnRow, type TinStatusRow } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app, openReturn, store, type ViewParams } from "../../shell";
+import { app, openReturn, ownScreens, store, type ViewParams } from "../../shell";
 import { MAIL_KEYS } from "../../shell/store";
 import { openAction } from "../taxpayer/TinChip";
 import { refreshTins, tinsList } from "../taxpayer/tins";
@@ -300,6 +300,17 @@ async function copyLetter(id: string): Promise<void> {
   await copy(text.text, "Copied the letter");
 }
 
+/** The same text through the system's share sheet, which points at `anchor` on a tablet. Closing the sheet is an answer too. */
+async function shareLetter(id: string, anchor: ViewRef | undefined): Promise<void> {
+  const text = await fetchText(id);
+  if (text === null) return void app.toast(failedLine(id), "triangle-alert");
+  try {
+    await ownScreens.share({ title: text.subject, text: text.text, anchor });
+  } catch {
+    app.toast("The letter could not be shared. Try again.", "triangle-alert");
+  }
+}
+
 function goToReturn(r: ReturnRow): void {
   openReturn({ tin: r.tin, code: r.form_code, year: r.taxable_year, period: r.period, ...(r.return_key != null ? { returnKey: r.return_key } : {}) });
 }
@@ -387,6 +398,7 @@ export const mail = {
   printing,
   printLetter,
   copyLetter,
+  shareLetter,
   copyAddress: (address: string): Promise<void> => copy(address, `Copied ${address}`),
   goToReturn,
   unlock,

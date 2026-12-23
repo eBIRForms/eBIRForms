@@ -51,6 +51,7 @@ import i_save from "../assets/icons/save.svg";
 import i_search from "../assets/icons/search.svg";
 import i_send from "../assets/icons/send.svg";
 import i_settings from "../assets/icons/settings.svg";
+import i_share from "../assets/icons/share.svg";
 import i_shield_check from "../assets/icons/shield-check.svg";
 import i_square_terminal from "../assets/icons/square-terminal.svg";
 import i_square from "../assets/icons/square.svg";
@@ -123,6 +124,7 @@ export const ICONS = {
   sun: i_sun,
   trash: i_trash,
   "triangle-alert": i_triangle_alert,
+  share: i_share,
   upload: i_upload,
   user: i_user,
   users: i_users,
