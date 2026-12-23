@@ -246,7 +246,7 @@ for (const look of LOOKS) {
 
   test(`${look.name}: the last try failed: a strip says so, the letters stay, and one that is here still opens`, async () => {
     const app = await start(look, { stale: true, opens: "offline" });
-    expect(says(app, "id:mail-stale")).toContain("Mail could not be refreshed.");
+    expect(says(app, "id:mail-stale")).toBe("Mail could not be refreshed. These are the letters from last time.");
     expect(listed(app).length).toBe(10);
     await app.press(row("santos-1601c-oct"));
     await original(app, look);
@@ -259,13 +259,22 @@ for (const look of LOOKS) {
   test(`${look.name}: an empty box says too that mail could not be refreshed`, async () => {
     const app = await start(look, { boxes: "one", letters: "none", waiting: false, stale: true });
     await app.waitFor("id:mail-empty");
-    expect(app.shows("id:mail-stale")).toBe(true);
+    expect(says(app, "id:mail-stale")).toBe("Mail could not be refreshed.");
+  });
+
+  test(`${look.name}: a TIN without a box says nothing of mail that could not be refreshed`, async () => {
+    const app = await start(look, { boxes: "locks", stale: true, start: "tp=000123479;view=mail" });
+    await app.waitFor("id:mail-stale");
+    await app.press(wide ? "id:mail-switch-one" : "id:mail-card-000123479");
+    await app.waitFor("id:mail-lock-line");
+    expect(app.shows("id:mail-stale")).toBe(false);
   });
 
   test(`${look.name}: when the first letters could not be loaded, "Try again" gets them`, async () => {
     const app = await start(look, { ready: false, stale: true });
     await app.waitFor("id:mail-failed");
     expect(app.texts()).toContain("Your letters could not be loaded.");
+    expect(app.shows("id:mail-stale")).toBe(false);
     await app.host.send("mail", { heals: true });
     await app.press("id:mail-try-again");
     await app.waitFor(row("santos-1601c-nov"));
