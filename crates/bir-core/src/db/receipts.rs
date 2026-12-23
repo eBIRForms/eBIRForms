@@ -55,7 +55,21 @@ pub(crate) fn receipt_content_key(
 pub(crate) fn receipt_file_base(name: &str) -> String {
     let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let name = name.split('#').next().unwrap_or(name);
-    name.trim_end_matches(".xml").to_ascii_lowercase()
+    name.to_ascii_lowercase()
+        .trim_end_matches(".xml")
+        .to_string()
+}
+
+/// Whether a return confirmed at `confirmed_at` names this receipt: the same
+/// file, received at that time. An imported return keeps the receipt number of
+/// the computer it came from, which is another mail's here, so the number
+/// alone says nothing.
+fn is_receipt_of(receipt: &SubmissionReceipt, filename: &str, confirmed_at: &str) -> bool {
+    receipt_file_base(&receipt.filename) == receipt_file_base(filename)
+        && confirmed_at.starts_with(&format!(
+            "{}T{}",
+            receipt.received_date, receipt.received_time
+        ))
 }
 
 pub(super) fn is_audited_2551q_receipt_form_type(form_type: &str) -> bool {
@@ -736,13 +750,7 @@ impl Database {
             }
             let theirs = match used {
                 Some(used) => match self.get_submission_receipt_by_id(used)? {
-                    Some(kept)
-                        if receipt_file_base(&kept.filename) == file
-                            && confirmed_at.starts_with(&format!(
-                                "{}T{}",
-                                kept.received_date, kept.received_time
-                            )) =>
-                    {
+                    Some(kept) if is_receipt_of(&kept, &receipt.filename, &confirmed_at) => {
                         self.receipt_message_ids(used)?
                     }
                     _ => Vec::new(),
@@ -826,6 +834,19 @@ impl Database {
             .get_submission_receipt_by_content_key(&content_key)?
             .ok_or_else(|| DbError::Other("account receipt missing after save".into()))?;
         Ok((saved, changes > 0))
+    }
+
+    /// The receipt a confirmed return names by its number, or nothing where
+    /// the receipt under that number is another return's.
+    pub fn receipt_of_confirmed_return(
+        &self,
+        receipt_id: i64,
+        filename: &str,
+        confirmed_at: &str,
+    ) -> Result<Option<SubmissionReceipt>, DbError> {
+        Ok(self
+            .get_submission_receipt_by_id(receipt_id)?
+            .filter(|receipt| is_receipt_of(receipt, filename, confirmed_at)))
     }
 
     pub fn get_submission_receipt_by_id(
@@ -1223,6 +1244,46 @@ mod tests {
             .unwrap();
         assert_eq!(amendment_row.raw_text, "amendment");
         assert_eq!(amendment_row.received_date, "2026-10-20");
+    }
+
+    /// The number a return names its receipt by counts only where the receipt
+    /// under it is the return's own: its file, at the time it was confirmed.
+    #[test]
+    fn a_receipt_number_counts_only_for_the_returns_own_file_and_time() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let (original, _) = db
+            .save_submission_receipt(&bir_receipt(10, "original"))
+            .unwrap();
+        let id = original.id.unwrap();
+        let read = |id: i64, filename: &str, confirmed_at: &str| {
+            db.receipt_of_confirmed_return(id, filename, confirmed_at)
+                .unwrap()
+                .map(|receipt| receipt.raw_text)
+        };
+        let filed_as = "123456789000-1601Cv2018-092026#filer@example.com#.xml";
+        for confirmed_at in ["2026-10-10T09:00:00", "2026-10-10T09:00:00+08:00"] {
+            assert_eq!(
+                read(id, filed_as, confirmed_at).as_deref(),
+                Some("original"),
+                "{confirmed_at}"
+            );
+        }
+        for (filename, confirmed_at, case) in [
+            (
+                "987654321000-1601Cv2018-092026#filer@example.com#.xml",
+                "2026-10-10T09:00:00",
+                "another taxpayer's return",
+            ),
+            (
+                "123456789000-1601Cv2018-082026#filer@example.com#.xml",
+                "2026-10-10T09:00:00",
+                "another month",
+            ),
+            (filed_as, "2026-10-20T09:00:00", "the month's amendment"),
+        ] {
+            assert_eq!(read(id, filename, confirmed_at), None, "{case}");
+        }
+        assert_eq!(read(id + 1, filed_as, "2026-10-10T09:00:00"), None);
     }
 
     /// #860 box 1: an exact redelivery — the same confirmation arriving again — is ignored:

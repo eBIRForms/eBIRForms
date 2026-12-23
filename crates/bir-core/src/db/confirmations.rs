@@ -66,7 +66,8 @@ impl std::fmt::Debug for AccountConfirmationFeedState {
 }
 
 /// One cached feed item. Raw mail is deliberately not part of this metadata
-/// row: it is read only when a person opens the confirmation.
+/// row: it is read only when a person opens the confirmation or prints the
+/// return it confirmed.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountConfirmation {
     pub server_url: String,
@@ -537,6 +538,24 @@ impl Database {
             .map_err(DbError::from)
     }
 
+    /// The raw mail behind one receipt row, when it has been opened and kept.
+    /// A receipt confirmed through the account feed carries no mail of its own.
+    pub fn account_confirmation_raw_for_receipt(
+        &self,
+        receipt_id: i64,
+    ) -> Result<Option<Vec<u8>>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT raw_mail FROM account_confirmations
+                 WHERE receipt_id = ?1 AND raw_mail IS NOT NULL
+                 ORDER BY stored_at DESC LIMIT 1",
+                params![receipt_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
     /// Store the first fetched copy. A stored copy is never overwritten; the
     /// answer is whether this write stored it.
     pub fn store_account_confirmation_raw(
@@ -616,6 +635,34 @@ mod tests {
                 .as_deref(),
             Some(b"first".as_slice())
         );
+    }
+
+    #[test]
+    fn a_receipt_finds_the_raw_mail_of_its_own_confirmation_only() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        for (id, receipt_id) in [("c1", 7), ("c2", 8)] {
+            db.insert_account_confirmation("server", "account", &item(id, 100, Some(id)))
+                .unwrap();
+            db.mark_account_confirmation(
+                "server",
+                "account",
+                id,
+                "matched",
+                None,
+                Some(receipt_id),
+            )
+            .unwrap();
+        }
+        assert_eq!(db.account_confirmation_raw_for_receipt(8).unwrap(), None);
+        db.store_account_confirmation_raw("server", "account", "c2", b"mail")
+            .unwrap();
+        assert_eq!(
+            db.account_confirmation_raw_for_receipt(8)
+                .unwrap()
+                .as_deref(),
+            Some(b"mail".as_slice())
+        );
+        assert_eq!(db.account_confirmation_raw_for_receipt(7).unwrap(), None);
     }
 
     #[test]
