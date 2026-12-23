@@ -1,6 +1,6 @@
 # Claim audit for Apple store text and privacy answers
 
-Audit base: `origin/main` `e3c3f065b` (`e3c3f065bffbf5f09183e226afbff774450d65a4`), with the account behavior taken from the account protocol (A1-A8) and the #1155 mail protocol. `TRUE` means directly backed by this repository at the audit base. `PROTOCOL` means the claim is a server behavior written in the relay/account protocol or its implementation PRs and is not independently provable from the app repository alone. `OWNER` means the fact is a store-console or operations choice. No App Store Connect page was opened.
+Audit base: `origin/main` `fc95d6df6` (`fc95d6df66773ceb283b0b2fc7f156d578e6ac45`), with the account behavior taken from the account protocol (A1-A8) and the #1155 mail protocol. `TRUE` means directly backed by this repository at the audit base. `PROTOCOL` means the claim is a server behavior written in the relay/account protocol or its implementation PRs and is not independently provable from the app repository alone. `OWNER` means the fact is a store-console or operations choice. No App Store Connect page was opened.
 
 ## Listing name, promotional text and description
 
