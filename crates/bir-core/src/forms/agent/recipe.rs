@@ -381,8 +381,12 @@ pub fn generate(inputs: &Inputs<'_>) -> Result<Generated, String> {
     let history = inputs
         .previous
         .iter()
-        .map(|draft| super::field_map(kind, draft))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|draft| {
+            let mut answers = super::field_map(kind, draft)?;
+            answers.retain(|key, _| !super::draft_locks::income_q::sets_rate(kind, draft, key));
+            Ok(answers)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let stamp = template_stamp(inputs.template);
 
     let mut taken: BTreeSet<String> = ["year", "period"].map(String::from).into();

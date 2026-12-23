@@ -107,9 +107,36 @@ for (const size of SIZES) {
     await app.type(DAYS, "120");
     await taxDue("2,465.75");
     expect(app.value(DAYS)).toBe("120");
+    // No while the box still has the keyboard: it goes with what was typed, stays away, and leaves nothing to do.
     await app.press("id:fp-ds106modNo");
     await app.waitFor(DAYS, { state: "gone", timeout: 15000 });
     await taxDue("7,500.00");
+    await app.wait(1500);
+    expect(app.count(DAYS)).toBe(0);
+    expect(app.texts().filter((t) => /Needs the DS106 question/.test(t))).toEqual([]);
+    // Yes again: the box is blank, and takes the days of the new answer.
+    await app.press("id:fp-ds106modYes");
+    await app.waitFor(DAYS, { timeout: 15000 });
+    expect(app.value(DAYS)).toBe("");
+    await app.type(DAYS, "30");
+    await taxDue("616.44");
+  });
+
+  test(`G1 ${size.name}: 0619E item 14's amount goes with a No given while its box has the keyboard`, async () => {
+    // Item 18, the total, is published as `probe <value>`.
+    const app = await page(size.options, { formCode: "0619E", year: 2025, period: 3, openParts: [0, 2], probeKey: "frm0619E:txtTax18" });
+    const AMOUNT = "id:fp-frm0619E:txtTax14";
+    const answers = ["Y", "N"].map((answer) => `id:fp-frm0619E:optWithheld:${answer}`);
+    await reach(app, answers[0]);
+    await app.press(answers[0]);
+    await app.waitFor(AMOUNT, { timeout: 15000 });
+    await app.type(AMOUNT, "500");
+    await app.press(answers[1]);
+    await app.waitFor(AMOUNT, { state: "gone", timeout: 15000 });
+    await app.wait(1500);
+    expect(app.count(AMOUNT)).toBe(0);
+    expect(app.texts()).toContain("probe 0.00");
+    expect(app.texts().filter((t) => /^Needs /.test(t))).toEqual([]);
   });
 
   test(`G1 ${size.name}: 1601EQ item 31's three choices come with an over-remittance and take one tick at a time`, async () => {
@@ -120,7 +147,10 @@ for (const size of SIZES) {
     await reach(app, "id:fp-frm1601EQ:txtTax30");
     for (const sel of choices) expect(app.count(sel)).toBe(0);
     await reachUp(app, "id:fp-frm1601EQ:txtTax20");
+    // Clear of the page's head, which covers a box at the top edge.
+    await app.scroll("id:form-scroll", -200).catch(() => {});
     await app.type("id:fp-frm1601EQ:txtTax20", "1000");
+    await app.submit("id:fp-frm1601EQ:txtTax20");
     await reach(app, certificate);
     for (const sel of choices) expect(app.enabled(sel)).toBe(true);
     expect(ticked()).toEqual([]);

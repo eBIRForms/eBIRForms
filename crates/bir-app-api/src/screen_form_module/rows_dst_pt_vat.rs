@@ -96,6 +96,9 @@ pub(super) enum Cell {
 /// What a 2000 Schedule 1 rate waits for while it is blank (PR 2's words
 /// for the same box on 1601EQ and 1601FQ).
 pub(super) const RATE_WAITS: &str = "Shows the ATC's rate once this row's ATC is chosen.";
+/// What the rate says on a DS010 row, whose tax due the filer types
+/// (`Form2000AtcRow::tax_due_is_manual`).
+pub(super) const RATE_NONE_DS010: &str = "DS010 has no rate of its own. Type the tax due.";
 /// What 2553's item 18A waits for.
 pub(super) const ATC_18_WAITS: &str = "Shows the classification of the ATC chosen in 18B.";
 /// The 2553 rows' short printed names, rows 14-17.
@@ -576,10 +579,10 @@ pub(super) fn values(kind: AgentFormKind, map: &mut std::collections::BTreeMap<S
 }
 
 /// What each box the form fills from another box of its row waits for while
-/// it shows blank: 2000's Schedule 1 rates follow the ATC; 2553's preprinted
-/// rows 14-17 show their printed classification, ATC and rate, and 18A the
-/// ATC chosen in 18B.
-pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
+/// it shows blank: 2000's Schedule 1 rates follow the ATC (DS010 has none);
+/// 2553's preprinted rows 14-17 show their printed classification, ATC and
+/// rate, and 18A the ATC chosen in 18B.
+pub(super) fn waits(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     let mut out = Map::new();
     match kind.form_code() {
         "2000" => {
@@ -587,7 +590,12 @@ pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
             let bindings = &kind.definition().bindings;
             for row in 0..bir_core::forms::form_2000::FORM_2000_MAX_ROWS {
                 if bindings.contains_key(&format!("drpATCCode{row}")) {
-                    out.insert(format!("frm2000:sched1:txtTaxRate{row}"), json!(RATE_WAITS));
+                    let says = if draft["schedule1"][row]["atc_code"] == "DS010" {
+                        RATE_NONE_DS010
+                    } else {
+                        RATE_WAITS
+                    };
+                    out.insert(format!("frm2000:sched1:txtTaxRate{row}"), json!(says));
                 }
             }
         }

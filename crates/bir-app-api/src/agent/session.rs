@@ -917,6 +917,7 @@ impl Session {
         if kind.form_code() == "1701MS" {
             pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        pending.sort_by_key(|(key, _)| agent::batch_order(kind, key));
         // Rows join an item's line as they do on the page (added_rows.rs).
         let written: Vec<String> = pending.iter().map(|(key, _)| key.clone()).collect();
         added_rows::before_writes(kind, &mut draft, written.iter());
@@ -1325,6 +1326,7 @@ impl Session {
         if kind.form_code() == "1701MS" {
             ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
+        ordered.sort_by_key(|(key, _)| agent::batch_order(kind, key));
         added_rows::before_writes(kind, &mut draft, fields.keys());
         for (key, value) in ordered {
             match agent::fill(kind, &mut draft, key, value, Some(&from_profile)) {
@@ -4944,6 +4946,52 @@ mod tests {
 
     /// The generated recipe itself runs an 8% return with Item 16A left
     /// out: the runner drops the argument from both the check and the fill.
+    /// The next quarter's 1702Q recipe offers the regular rate the filer
+    /// typed, and none where the form sets it from the ATC.
+    #[test]
+    fn a_1702q_recipe_offers_the_rate_the_filer_typed() {
+        const RATE: &str = "frm1702q:Sched2:txtTax10";
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        for (period, atc, typed) in [(1, "IC010_25%", None), (2, "IC200_5%", Some("25"))] {
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": "1702Q", "year": 2026, "period": period, "tin": TIN}),
+            )
+            .unwrap();
+            let mut fields = json!({"frm1702q:cbATC_2": atc});
+            if let Some(rate) = typed {
+                fields[RATE] = json!(rate);
+            }
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("refused").is_none(), "{filled}");
+            call(&mut session, "form.save_draft", json!({})).unwrap();
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            let made = call(
+                &mut session,
+                "recipe.generate",
+                json!({"code": "1702Q", "year": 2026, "period": period + 1}),
+            )
+            .unwrap();
+            let offered = made["input_schema"]["properties"]
+                .as_object()
+                .unwrap()
+                .values()
+                .find(|property| property["x-box"] == RATE);
+            match typed {
+                Some(rate) => assert_eq!(offered.unwrap()["default"], rate, "{made}"),
+                None => {
+                    assert_eq!(offered, None, "{made}");
+                    assert_eq!(made["left_out"][RATE], "blank in every earlier return");
+                }
+            }
+        }
+    }
+
     #[test]
     fn generated_recipe_runs_an_eight_percent_return_without_the_deduction_method() {
         if crate::test_isolation::isolate() {

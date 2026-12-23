@@ -29,7 +29,7 @@ fn code_option(code: &str, description: &str) -> Value {
 fn location(kind: AgentFormKind, key: &str) -> Option<(&str, usize)> {
     if !matches!(
         kind.form_code(),
-        "2200A" | "2200AN" | "2200C" | "2200M" | "2200P" | "2200S"
+        "2200A" | "2200AN" | "2200C" | "2200M" | "2200P" | "2200S" | "2200T"
     ) {
         return None;
     }
@@ -49,6 +49,17 @@ fn location(kind: AgentFormKind, key: &str) -> Option<(&str, usize)> {
     Some((base, level))
 }
 
+/// An answer that other boxes of its batch call for, so it keeps its place
+/// after them: 2000's DS106 question comes with a row's ATC, 1601EQ's choice
+/// for an over-remittance with the amounts that make one.
+pub(super) fn answered_late(kind: AgentFormKind, key: &str) -> bool {
+    match kind.form_code() {
+        "2000" => key.starts_with("ds106mod"),
+        "1601EQ" => key.starts_with("frm1601EQ:if"),
+        _ => false,
+    }
+}
+
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
     // A 2550M Schedule 1 amount needs its row, which choosing the ATC makes.
     if sales_2550m_row(kind, key).is_some() {
@@ -58,8 +69,19 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
     if kind.form_code() == "1600WP" && key.starts_with("frm1600WP:txtTaxBase") {
         return 1;
     }
-    if kind.form_code() == "1601EQ" && key.starts_with("frm1601EQ:txtTaxBase") {
-        return 1;
+    // 1601EQ's items 4 and 11 clear Part II, a tax base needs its row, and
+    // the choice for an over-remittance needs the amounts that make one.
+    if kind.form_code() == "1601EQ" {
+        return match key.trim_start_matches("frm1601EQ:") {
+            name if name.starts_with("opt") => 0,
+            name if name.starts_with("txtAtcCd") => 1,
+            name if name.starts_with("if") => 3,
+            _ => 2,
+        };
+    }
+    match agent::batch_order(kind, key) {
+        0 => {}
+        order => return order,
     }
     if let Some(order) = rows_2550m::edit_order(kind, key) {
         return order;
@@ -884,6 +906,8 @@ pub(super) fn sel_judged(kind: AgentFormKind, key: &str, draft: &Value) -> Optio
 /// (`" + rdo.description + "`), an empty-array literal (`[]`) and the
 /// dummy `000` beside them — is no list: 1601C's and 1701Q's RDO boxes
 /// carry one, and the host's own list (`field_options`) stands instead.
+/// Nor is the placeholder alone, "(Select Region)": 2200T's page adds its
+/// regions, provinces and cities by script.
 pub(super) fn schema_list(field: &Value) -> Option<&Vec<Value>> {
     let o = field["o"].as_array().filter(|o| !o.is_empty())?;
     let template =
@@ -891,7 +915,10 @@ pub(super) fn schema_list(field: &Value) -> Option<&Vec<Value>> {
     let leftover = o.iter().any(|x| x.as_str().is_some_and(template))
         && o.iter()
             .all(|x| x.as_str().is_some_and(|t| template(t) || t == "000"));
-    (!leftover).then_some(o)
+    let placeholder = o
+        .iter()
+        .all(|x| x.as_str().is_some_and(|t| t.starts_with("(Select")));
+    (!leftover && !placeholder).then_some(o)
 }
 
 /// One schema `o` entry's code, as the page's `optionOf` reads it: an

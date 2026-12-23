@@ -4,14 +4,20 @@
 //! Each form opens blank and every message is answered as a filer would.
 //! Then each choice and each amount the page takes is tried on its own, and
 //! what the check asks next is answered too. A form fails when a message is
-//! left standing with every box of it shut, or with one of them shut while
-//! nothing typed in the others takes it away; and when a box the page leaves
-//! open is refused in words that give the filer nothing to do.
+//! left standing with every box of it shut, with one of them shut while
+//! nothing typed in the others takes it away, or with none of them keeping
+//! what is typed; and when a box the page leaves open is refused in words
+//! that give the filer nothing to do.
 //!
 //! What is typed only has to lead on; whether it is right is for other
-//! tests. Not tried: a table's rows after its first, the third and later
-//! entries of a list of places, district offices, months or years, and pages
-//! more than five choices away from the blank one.
+//! tests. The host is asked, for one taxpayer and one period a form; what
+//! the screen makes of its answers is for the page's own tests. A profile
+//! box behind Edit counts as open. Not tried: a choice or an amount a second
+//! time, so no two of them in another order; a text, a number or a date that
+//! nothing asks for, but all at once on the first page and beside a chosen
+//! row; a table's rows after its first; the third and later entries of a
+//! list of places, district offices, months or years; and pages more than
+//! five choices away from the blank one.
 use super::*;
 use std::collections::VecDeque;
 
@@ -22,6 +28,11 @@ const MEANS: &[(&str, &str, &[&str])] = &[
         "0605",
         "other manner of payment",
         &["frm0605:txtOthersName"],
+    ),
+    (
+        "1600WP",
+        "Please fill up Part II",
+        &["frm1600WP:txtAtcCode1"],
     ),
     (
         "0619F",
@@ -70,7 +81,13 @@ const MEANS: &[(&str, &str, &[&str])] = &[
             "frm1701:chkPg2IShed1a_1Spouse",
         ],
     ),
-    ("1701", "page 1 Item 25A", &["frm1701:txtPg1I25A"]),
+    // With more special tax than tax due, Item 22 is below zero: the way out
+    // is Part VI Item 3.
+    (
+        "1701",
+        "page 1 Item 25A",
+        &["frm1701:txtPg1I25A", "frm1701:txtPg4ISc6_3A"],
+    ),
     (
         "1701",
         "Part IX Item 11 must be equal to Item 23 on Page 2 Part V Schedule 3.A (Taxpayer",
@@ -320,6 +337,17 @@ const MEANS: &[(&str, &str, &[&str])] = &[
         "Only dates on or before December 31, 2021",
         &["txtDatePurchase10"],
     ),
+    (
+        "2550Q",
+        "schedule_4[0]: Empty fields are not allowed",
+        &[
+            "txtDate40",
+            "txtDate4To0",
+            "txtNameOfMiller40",
+            "txtNameOfTaxpayer40",
+            "txtOfficialReceiptNumber40",
+        ],
+    ),
 ];
 
 /// Parts of such a refusal: the app's own words for a box it cannot write.
@@ -338,13 +366,13 @@ fn without_a_way(refused: &Map<String, Value>) -> Vec<String> {
         .collect()
 }
 
-type Edits = Vec<(String, String)>;
+pub(super) type Edits = Vec<(String, String)>;
 
 /// One box of the page, from its schema entry.
 #[derive(Clone, Default)]
-struct Drawn {
-    key: String,
-    kind: String,
+pub(super) struct Drawn {
+    pub(super) key: String,
+    pub(super) kind: String,
     /// Its item's number and name with its own, to know a ZIP code by.
     label: String,
     choices: Vec<String>,
@@ -352,16 +380,16 @@ struct Drawn {
     /// It takes whole pesos.
     whole: bool,
     /// The boxes of its one-answer group.
-    group: Vec<String>,
+    pub(super) group: Vec<String>,
     /// The month, day and year boxes it is one date or period with.
     date: Vec<String>,
     computed: bool,
     /// Its table, and the row there.
-    row: Option<(usize, usize)>,
+    pub(super) row: Option<(usize, usize)>,
 }
 
 impl Drawn {
-    fn is_choice(&self) -> bool {
+    pub(super) fn is_choice(&self) -> bool {
         matches!(self.kind.as_str(), "sel" | "radio" | "chk")
     }
 
@@ -371,7 +399,7 @@ impl Drawn {
 
     /// The choices its list offers on `page`: the host's, else the
     /// schema's, without the entry that means none ("00", "(Select…)").
-    fn listed(&self, page: &Page) -> Vec<String> {
+    pub(super) fn listed(&self, page: &Page) -> Vec<String> {
         let mut listed: Vec<String> = page.options[&self.key]
             .as_array()
             .into_iter()
@@ -387,7 +415,7 @@ impl Drawn {
     }
 
     /// What a filer could type here, in the order to try.
-    fn samples(&self, page: &Page) -> Vec<String> {
+    pub(super) fn samples(&self, page: &Page) -> Vec<String> {
         let key = self.key.to_lowercase();
         let label = self.label.to_lowercase();
         let is = |word: &str| key.contains(word) || label.contains(word);
@@ -407,7 +435,7 @@ impl Drawn {
             ],
             "money" if self.whole => words(&["1000", "1"]),
             "money" => words(&["1000.00", "1.00"]),
-            _ if is("branch") => words(&["00000", "000"]),
+            _ if is("branch") => words(&["00000", "000", "001", "00001"]),
             // One of the three groups of a TIN, by the box's own number.
             _ if is("tin") && (1..=5).contains(&self.max) => {
                 match key
@@ -444,7 +472,7 @@ impl Drawn {
 
     /// Ticks it, or puts `value` in it, as the page writes that: the others
     /// of its one-answer group are unticked with it.
-    fn put(&self, value: &str) -> Edits {
+    pub(super) fn put(&self, value: &str) -> Edits {
         let others = self
             .group
             .iter()
@@ -457,7 +485,7 @@ impl Drawn {
 }
 
 /// The boxes of a form's page, in its order.
-fn drawn_boxes(code: &str) -> Vec<Drawn> {
+pub(super) fn drawn_boxes(code: &str) -> Vec<Drawn> {
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let texts =
         |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().map(text).collect() };
@@ -538,11 +566,11 @@ fn drawn_boxes(code: &str) -> Vec<Drawn> {
 
 /// The page of a return as it stands.
 #[derive(Clone)]
-struct Page {
-    draft: Value,
-    locks: Value,
+pub(super) struct Page {
+    pub(super) draft: Value,
+    pub(super) locks: Value,
     options: Value,
-    values: Value,
+    pub(super) values: Value,
     /// The boxes another answer keeps shut, as of the last check.
     off: Value,
     /// The choices that led here.
@@ -550,13 +578,44 @@ struct Page {
 }
 
 impl Page {
+    /// The page `screen_form_open` answered.
+    pub(super) fn of(opened: &Value) -> Page {
+        Page {
+            draft: opened["draft"].clone(),
+            locks: opened["locks"].clone(),
+            options: opened["options"].clone(),
+            values: opened["values"].clone(),
+            off: json!({}),
+            path: Vec::new(),
+        }
+    }
+
     fn holds(&self, key: &str) -> bool {
         let shown = self.values[key].as_str().unwrap_or("").trim();
         !matches!(shown, "" | "false" | "0" | "00" | "000" | "0.00" | "-")
     }
 
+    /// What the check says of the page, and the boxes another answer keeps shut.
+    pub(super) fn checked(&self, code: &str) -> (Value, Map<String, Value>) {
+        // Check as `screen_form_validate` does, but for the print it lays out to
+        // name the attached pages: here that would take most of the time.
+        let kind = kind_of(code).unwrap();
+        let mut draft = self.draft.clone();
+        take_amendment_mark(&mut draft);
+        on_large_stack(move || {
+            let (values, errors, _) =
+                evaluate_here(kind, &mut draft, &BTreeSet::new()).expect("the check runs");
+            (errors, conditions::off_boxes(kind, &draft, &values))
+        })
+        .unwrap()
+    }
+
     /// The page after `edits`, and the boxes that refused theirs.
-    fn after(&self, code: &str, edits: &[(String, String)]) -> (Page, Map<String, Value>) {
+    pub(super) fn after(
+        &self,
+        code: &str,
+        edits: &[(String, String)],
+    ) -> (Page, Map<String, Value>) {
         let edits: Map<String, Value> = edits.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
         let filled = fill(code, &self.draft, Value::Object(edits));
         let mut locks = self.locks.clone();
@@ -602,17 +661,7 @@ impl Sweep {
 
     /// What the check asks on `page`: each message with its boxes.
     fn asked(&mut self, page: &mut Page) -> Vec<(String, Vec<String>)> {
-        // Check as `screen_form_validate` does, but for the print it lays out to
-        // name the attached pages: here that would take most of the time.
-        let kind = kind_of(self.code).unwrap();
-        let mut draft = page.draft.clone();
-        take_amendment_mark(&mut draft);
-        let (errors, off) = on_large_stack(move || {
-            let (values, errors, _) =
-                evaluate_here(kind, &mut draft, &BTreeSet::new()).expect("the check runs");
-            (errors, conditions::off_boxes(kind, &draft, &values))
-        })
-        .unwrap();
+        let (errors, off) = page.checked(self.code);
         page.off = Value::Object(off);
         let mut asked = Vec::new();
         for error in errors.as_array().unwrap() {
@@ -680,17 +729,31 @@ impl Sweep {
         b.samples(page).get(n).map(|value| b.put(value))
     }
 
+    /// The page after `edits`, all to boxes it leaves open, and the boxes that
+    /// refused theirs; notes those refused with nothing to do.
+    fn enter(&mut self, page: &Page, edits: &[(String, String)]) -> (Page, Map<String, Value>) {
+        let (next, refused) = page.after(self.code, edits);
+        self.dead_ends.extend(without_a_way(&refused));
+        (next, refused)
+    }
+
     /// Answers what the check asks until it asks nothing more that can be
-    /// typed, and notes the messages left with a shut box. With `only_new`, a
-    /// page that asks nothing it has not asked before stays as it is.
+    /// typed, and notes the messages left with a shut box or with nothing
+    /// kept. With `only_new`, only as long as the page asks something it had
+    /// not asked before.
     fn answer(&mut self, mut page: Page, only_new: bool) -> Page {
         let mut tries: BTreeMap<String, usize> = BTreeMap::new();
+        let mut first_said = BTreeSet::new();
         loop {
             let asked = self.asked(&mut page);
             let mut new = !only_new;
             for (message, keys) in &asked {
                 let open: Vec<&String> = keys.iter().filter(|k| !self.is_shut(&page, k)).collect();
-                new |= self.seen.insert(format!("{message} {open:?}")) || open.is_empty();
+                let said = format!("{message} {open:?}");
+                if self.seen.insert(said.clone()) {
+                    first_said.insert(said.clone());
+                }
+                new |= first_said.contains(&said) || open.is_empty();
             }
             if !new {
                 return page;
@@ -701,6 +764,9 @@ impl Sweep {
                 let (shut, open): (Vec<&String>, Vec<&String>) =
                     keys.iter().partition(|key| self.is_shut(&page, key));
                 let open: Vec<&Drawn> = open.into_iter().map(|key| &self.boxes[key]).collect();
+                let held =
+                    |b: &Drawn| page.holds(&b.key) || b.group.iter().any(|key| page.holds(key));
+                let kept = open.iter().any(|b| held(b));
                 // One row at a time, a date or a group once, blank boxes first.
                 let row = open.iter().filter_map(|b| b.row).min();
                 let mut once = BTreeSet::new();
@@ -713,13 +779,14 @@ impl Sweep {
                         self.typed(&page, b, n).is_some()
                     })
                     .collect();
-                let held =
-                    |b: &Drawn| page.holds(&b.key) || b.group.iter().any(|key| page.holds(key));
                 if next.iter().any(|b| !held(b)) {
                     next.retain(|b| !held(b));
                 }
-                if next.is_empty() && (keys.is_empty() || !shut.is_empty()) {
-                    left.insert(format!("{message} | shut {shut:?} | after {:?}", page.path));
+                if next.is_empty() && (!shut.is_empty() || !kept) {
+                    left.insert(format!(
+                        "{message} | boxes {keys:?} | shut {shut:?} | after {:?}",
+                        page.path
+                    ));
                 }
                 for b in next {
                     if !edits.iter().any(|(key, _)| *key == b.key) {
@@ -733,7 +800,7 @@ impl Sweep {
                 self.dead_ends.extend(left);
                 return page;
             }
-            page = page.after(self.code, &edits).0;
+            page = self.enter(&page, &edits).0;
         }
     }
 
@@ -812,18 +879,10 @@ fn sweep(code: &'static str) {
         said: BTreeSet::new(),
         dead_ends: BTreeSet::new(),
     };
-    let blank = Page {
-        draft: opened["draft"].clone(),
-        locks: opened["locks"].clone(),
-        options: opened["options"].clone(),
-        values: opened["values"].clone(),
-        off: json!({}),
-        path: Vec::new(),
-    };
-    let first = sweep.answer(blank, false);
+    let first = sweep.answer(Page::of(&opened), false);
     // Everything it leaves open, typed at once.
-    let refused = first.after(code, &sweep.rest(&first, |_| true)).1;
-    sweep.dead_ends.extend(without_a_way(&refused));
+    let rest = sweep.rest(&first, |_| true);
+    sweep.enter(&first, &rest);
     let mut tried: BTreeSet<String> = BTreeSet::new();
     let mut pages = VecDeque::from([(first, BTreeSet::new())]);
     // Each page with what the page before it refused.
@@ -837,7 +896,7 @@ fn sweep(code: &'static str) {
             .collect();
         let mut refused = BTreeSet::new();
         if !again.is_empty() {
-            let still = page.after(code, &again).1;
+            let still = sweep.enter(&page, &again).1;
             offers.retain(|(name, key, _)| {
                 let not_yet = refused_before.contains(name) && still.contains_key(key);
                 if not_yet {
@@ -848,19 +907,18 @@ fn sweep(code: &'static str) {
         }
         let mut led_to = Vec::new();
         for (name, key, edits) in offers {
-            let b = &sweep.boxes[&key];
-            let (mut next, not_taken) = page.after(code, &edits);
+            let (mut next, not_taken) = sweep.enter(&page, &edits);
             if not_taken.contains_key(&key) {
                 refused.insert(name);
-                sweep.dead_ends.extend(without_a_way(&not_taken));
                 continue;
             }
             next.path.push(name.clone());
             tried.insert(name);
+            let b = &sweep.boxes[&key];
             if b.is_choice() {
                 let rest = sweep.rest(&next, |cell| b.row.is_some() && cell.row == b.row);
                 if !rest.is_empty() {
-                    next = next.after(code, &rest).0;
+                    next = sweep.enter(&next, &rest).0;
                 }
             }
             led_to.push(sweep.answer(next, true));

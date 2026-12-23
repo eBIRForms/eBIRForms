@@ -955,7 +955,9 @@ impl AgentFormDef {
                 .options
                 .iter()
                 .zip(&entry.members)
-                .find(|(_, member)| map.get(*member).is_some_and(|value| value == "true"))
+                // Only 1702-Q Item 5 can have both of its ticks: the answer is
+                // then IC055 MCIT, for the list beside it says the other ATC.
+                .rfind(|(_, member)| map.get(*member).is_some_and(|value| value == "true"))
                 .map(|(option, _)| option.value.clone())
                 .unwrap_or_default(),
             _ => map.get(key).cloned().unwrap_or_default(),
@@ -1905,6 +1907,20 @@ pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
     ms_part_reset(key, value).is_some()
 }
 
+/// Where a batch writes a box that others of the batch set too, so its own
+/// answer stands; 0 for every other box. 1702Q's item 5: ticking "other ATC"
+/// writes the usual code, 25%, so the list with the filer's code comes after
+/// it, and choosing an ATC sets the rate, so a typed rate comes after that.
+pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
+    if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2" {
+        1
+    } else if draft_locks::income_q::Rate::of(kind, key).is_some() {
+        2
+    } else {
+        0
+    }
+}
+
 fn write_bound_box(
     kind: AgentFormKind,
     def: &AgentFormDef,
@@ -1932,7 +1948,13 @@ fn write_bound_box(
     let before_1601fq =
         (kind == AgentFormKind::Queueable(QueueableKind::Form1601FQ)).then(|| draft.clone());
     let was_ms_amended = kind.form_code() == "1701MS" && draft["is_amended"] == true;
+    let before_1702q_atc = (kind.form_code() == "1702Q").then(|| draft["atc"].clone());
     write_bound_box_here(kind, def, draft, key, value)?;
+    // Every ATC sets Schedule 2 Item 10 again (cbATC_2 runs
+    // `Sched2Item10TaxRate`), so a rate typed for another ATC goes.
+    if before_1702q_atc.is_some_and(|before| before != draft["atc"]) {
+        draft["regular_rate_text"] = json!("0.00");
+    }
     if let Some(before) = before_1601fq {
         use crate::forms::form_1601fq::Form1601FqDraft;
 
@@ -2386,11 +2408,9 @@ fn write_2550m_schedule_5(
     text: &str,
     set: impl FnOnce(&mut crate::forms::form_2550m::Form2550MAllocation, f64),
 ) -> Result<(), String> {
-    let mut written = Ok(());
     write_2550m_base_amount(kind, draft, key, text, |typed, amount| {
-        written = typed.set_schedule_5(amount, set);
-    })?;
-    written
+        typed.set_schedule_5(amount, set);
+    })
 }
 
 /// The page's batch for one 0605 split date: `[month, day, year]` as the

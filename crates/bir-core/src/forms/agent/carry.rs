@@ -51,12 +51,14 @@ pub const ONE_OFF_FORMS: &[&str] = &[
 /// Answers the app leaves blank on a new return on purpose, so the user
 /// gives them each time, by item number, or by key for a box without one:
 /// 1601C Items 3 (Any Taxes Withheld?) and 11 (Category of Withholding
-/// Agent), 2551Q Item 13 (the 8% choice), and 2000's days of a DS106 debt
-/// instrument, which are that month's own and go into its tax.
+/// Agent), 2551Q Item 13 (the 8% choice), what becomes of 1601EQ's
+/// over-remittance, which is that quarter's own money, and 2000's days of a
+/// DS106 debt instrument, which are that month's own and go into its tax.
 pub const LEFT_OPEN: &[(&str, &str)] = &[
     ("1601C", "3"),
     ("1601C", "11"),
     ("2551Q", "13"),
+    ("1601EQ", "frm1601EQ:if"),
     ("2000", "frm2000:numOfDays"),
 ];
 
@@ -419,7 +421,7 @@ mod tests {
         ("1600VT", 35),
         ("1600WP", 12),
         ("1601C", 7),
-        ("1601EQ", 114),
+        ("1601EQ", 113),
         ("1601FQ", 55),
         ("1602Q", 7),
         ("1603Q", 6),
@@ -434,7 +436,7 @@ mod tests {
         ("1701Q", 15),
         ("1702EX", 9),
         ("1702MX", 11),
-        ("1702Q", 7),
+        ("1702Q", 9),
         ("1702RT", 16),
         ("1706", 0),
         ("1707", 0),
@@ -520,6 +522,8 @@ mod tests {
                 "frm1702q:rbTxRlf",
                 "frm1702q:txtTxRlfSpcfy",
                 "frm1702q:txtSheets",
+                "frm1702q:Sched2:txtTax10",
+                "frm1702q:Sched3:txtTax5",
             ],
         ),
         (
@@ -615,6 +619,7 @@ mod tests {
             ("1601C", "frm1601c:AmendedRtn", Carry::Amended),
             // Left open on purpose, and the 8% choice.
             ("1601C", "frm1601c:TaxWithheld", Carry::LeftOpen),
+            ("1601EQ", "frm1601EQ:if", Carry::LeftOpen),
             ("2000", "frm2000:numOfDays", Carry::LeftOpen),
             ("2551Q", "frm2551Qv2018:taxRate", Carry::Election),
             ("1701Q", "frm1701q:optTaxRate", Carry::Election),

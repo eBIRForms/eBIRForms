@@ -303,6 +303,8 @@ export interface ScreenFormValidated {
     extra_pages?: ScreenFormExtraPages | null;
     /** Rows held past what a table shows (see `ScreenFormOpened.held_rows`). */
     held_rows?: Record<string, string>;
+    /** The blank boxes' reasons that move with an answer (see `ScreenFormOpened.waits`): a rate its row's ATC has none of. */
+    waits?: Record<string, string>;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
 }
@@ -614,7 +616,6 @@ fn override_texts(is_android: bool) -> Cow<'static, str> {
     }
     let words = [
         ("The BIR's own eBIRForms program", "The BIR's own program"),
-        ("The official eBIRForms program", "The official program"),
         ("(the eBIRForms page", "(the BIR's page"),
         ("\"eBIRForms keeps", "\"The BIR's own program keeps"),
     ];
@@ -4627,7 +4628,7 @@ fn opened_json(
     // nothing for a form it does not own).
     let mut waits = rows_withholding::waits(kind);
     waits.extend(rows_monthly::waits(kind));
-    waits.extend(rows_dst_pt_vat::waits(kind));
+    waits.extend(rows_dst_pt_vat::waits(kind, &draft));
     waits.extend(rows_annual_corporate::waits(kind));
     waits.extend(rows_annual_individual::waits(kind));
     waits.extend(rows_as_needed::waits(kind, &draft));
@@ -5879,8 +5880,12 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     agent::prepare_for_writes(kind, &mut base).map_err(host_error)?;
     added_rows::before_writes(kind, &mut base, row_keys.iter());
     // A row with a live-locked cell is not removable: deleting it would
-    // bypass the same lock that refuses a write to that cell.
+    // bypass the same lock that refuses a write to that cell. The tax due of
+    // a 2000 Schedule 1 row is only what the row comes to, and goes with it.
     for key in &row_keys {
+        if agent::draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some() {
+            continue;
+        }
         if let Some(reason) = agent::draft_locks::draft_lock(kind, &base, key, None) {
             return Err(host_error(reason));
         }
@@ -6520,7 +6525,7 @@ fn apply_screen_edits_here(
                     | Some(bir_core::forms::agent::Binding::Text { date: Some(_), .. })
             ) || (!recompute_gated.contains(key.as_str())
                 && (matches!(step, ChoiceStep::Set(_) | ChoiceStep::Untick) || sent_date));
-            usize::from(!opening_answer)
+            usize::from(!opening_answer || catalogs::answered_late(kind, key))
         });
     }
     // The draft paths this batch's picks write — a member's pick, a group
@@ -7606,6 +7611,7 @@ fn screen_form_validate(
             let pool_texts = combs::pool_texts(kind, &draft);
             let extra_pages = extra_pages::answer(kind, &status, &draft, sample.as_ref());
             let held_rows = rows_dst_pt_vat::held_rows(kind, &draft);
+            let waits = rows_dst_pt_vat::waits(kind, &draft);
             put_sample_mark(&mut draft, sample.as_ref());
             put_amendment_mark(&mut draft, amendment);
             Ok(json!({
@@ -7615,6 +7621,7 @@ fn screen_form_validate(
                 "errors": errors,
                 "extra_pages": extra_pages,
                 "held_rows": held_rows,
+                "waits": waits,
                 "fact_errors": fact_errors,
                 "off": off,
                 "penalties": penalty_groups,
@@ -8750,13 +8757,21 @@ struct PrintMapOutput {
     zero_default_keys: BTreeSet<String>,
 }
 
+/// The receipt a draft names: its number, with the file and the time that show
+/// the receipt under that number to be the draft's own.
+struct NamedReceipt {
+    id: Option<i64>,
+    filename: Option<String>,
+    confirmed_at: Option<String>,
+    /// The address BIR's receipt went to.
+    mailbox: String,
+}
+
 /// What a draft prints in its own boxes, and what its receipt page is looked
 /// up by. It reads the draft alone, never the database.
 struct PrintFields {
     fields: BTreeMap<String, String>,
-    receipt_id: Option<i64>,
-    /// The address BIR's receipt went to.
-    mailbox: String,
+    receipt: NamedReceipt,
     test_send: bool,
     #[cfg(feature = "print-oracle")]
     zero_default_keys: BTreeSet<String>,
@@ -8769,7 +8784,13 @@ fn print_map_detailed(
 ) -> Result<PrintMapOutput, HostError> {
     let printed = print_fields(kind, draft)?;
     Ok(PrintMapOutput {
-        receipt: crate::bir_module::receipt_page(db, printed.receipt_id, &printed.mailbox),
+        receipt: crate::bir_module::receipt_page(
+            db,
+            printed.receipt.id,
+            printed.receipt.filename.as_deref(),
+            printed.receipt.confirmed_at.as_deref(),
+            &printed.receipt.mailbox,
+        ),
         fields: printed.fields,
         test_send: printed.test_send,
         #[cfg(feature = "print-oracle")]
@@ -8783,14 +8804,18 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
     }
     use bir_core::forms::dry_run::is_dry_run;
     let draft = &flattened_lifecycle_for_print(draft);
-    type Printed = (BTreeMap<String, String>, Option<i64>, String, bool);
+    type Printed = (BTreeMap<String, String>, NamedReceipt, bool);
     let res: Result<Printed, HostError> = match kind {
         AgentFormKind::Form1601C => out_of_line(|| {
             let d: bir_core::forms::Form1601CDraft = typed(draft)?;
             Ok((
                 d.to_print_field_map(),
-                d.receipt_id,
-                d.email_address.clone(),
+                NamedReceipt {
+                    id: d.receipt_id,
+                    filename: d.submission_filename.clone(),
+                    confirmed_at: d.confirmed_at.clone(),
+                    mailbox: d.email_address.clone(),
+                },
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
@@ -8798,8 +8823,12 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
             let d: bir_core::forms::Form2551QDraft = typed(draft)?;
             Ok((
                 d.to_print_field_map(),
-                d.receipt_id,
-                d.email.clone(),
+                NamedReceipt {
+                    id: d.receipt_id,
+                    filename: d.submission_filename.clone(),
+                    confirmed_at: d.confirmed_at.clone(),
+                    mailbox: d.email.clone(),
+                },
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
@@ -8809,14 +8838,18 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
                 let lifecycle = d.lifecycle();
                 Ok((
                     d.print_field_map(),
-                    lifecycle.receipt_id,
-                    d.submission_email().to_string(),
+                    NamedReceipt {
+                        id: lifecycle.receipt_id,
+                        filename: lifecycle.submission_filename.clone(),
+                        confirmed_at: lifecycle.confirmed_at.clone(),
+                        mailbox: d.submission_email().to_string(),
+                    },
                     is_dry_run(&lifecycle.status, lifecycle.submitted_dry_run),
                 ))
             }))
         }
     };
-    let (mut fields, receipt_id, mailbox, test_send) = res?;
+    let (mut fields, receipt, test_send) = res?;
     #[cfg(feature = "print-oracle")]
     let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
@@ -8841,8 +8874,7 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
     zero_default_keys.retain(|key| fields.get(key).is_some_and(|value| !value.is_empty()));
     Ok(PrintFields {
         fields,
-        receipt_id,
-        mailbox,
+        receipt,
         test_send,
         #[cfg(feature = "print-oracle")]
         zero_default_keys,
@@ -9604,6 +9636,8 @@ mod tests {
     mod unfillable;
     // Every box the check asks for takes typing, whatever is chosen.
     mod asked_boxes;
+    // What a new return copies is the last return's answer, on every form.
+    mod copied_answers;
     // Every form's RDO box offers the RDO catalog, never 1601C's leftover
     // "000" option script; "000" is no RDO.
     mod rdo_lists;
@@ -11274,6 +11308,14 @@ mod tests {
         let none = Vec::<String>::new();
         assert_eq!(naming(&override_texts(true)), none);
         assert_ne!(naming(&override_texts(false)), none);
+        // "The official program" does not say whose: a text names the BIR.
+        for is_android in [true, false] {
+            let mut texts = Vec::new();
+            let overrides = serde_json::from_str(&override_texts(is_android)).unwrap();
+            shown(&overrides, &mut texts);
+            texts.retain(|text| text.to_lowercase().contains("the official "));
+            assert_eq!(texts, none);
+        }
         for file in [
             include_str!("../../../forms/forms-schema.json"),
             include_str!("../../../forms/screen-1700-v2018.json"),
@@ -11586,7 +11628,9 @@ mod tests {
     #[test]
     fn catalog_locations_filter_cascade_and_roundtrip_all_excise_forms() {
         setup();
-        for code in ["2200A", "2200AN", "2200C", "2200M", "2200P", "2200S"] {
+        for code in [
+            "2200A", "2200AN", "2200C", "2200M", "2200P", "2200S", "2200T",
+        ] {
             let kind = kind_of(code).unwrap();
             let base = if code == "2200C" {
                 "/place"
@@ -14971,7 +15015,7 @@ mod tests {
         assert_eq!(no["draft"]["schedule"], json!([]));
         assert_eq!(
             no["removes"]["message"],
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "Changing item 4 to No removes the 1 Part II ATC row you typed and clears items 20 to 23 and the penalties. Continue?"
         );
         let government = fill(
             "1601EQ",
@@ -14982,8 +15026,45 @@ mod tests {
         assert_eq!(government["draft"]["category"], "government");
         assert_eq!(
             government["removes"]["message"],
-            "Changing item 11 removes the 1 Part II ATC row you typed. Continue?"
+            "Changing item 11 removes the 1 Part II ATC row you typed and clears items 20 to 23 and the penalties. Continue?"
         );
+        // Items 20 to 23 go with the rows, whatever the amount; an amount
+        // sent along with the answer is the filer's next one.
+        let paid = fill(
+            "1601EQ",
+            &eq["draft"],
+            json!({"frm1601EQ:txtTax20": "1000", "frm1601EQ:ifRefund": "true"}),
+        );
+        assert_eq!(paid["values"]["frm1601EQ:ifRefund"], "true");
+        for answer in ["frm1601EQ:optWithheld:N", "frm1601EQ:optCategory:G"] {
+            let cleared = fill("1601EQ", &paid["draft"], json!({ answer: "true" }));
+            for item in ["frm1601EQ:txtTax20", "frm1601EQ:txtTax30"] {
+                assert_eq!(cleared["values"][item], "0.00", "{answer}");
+            }
+            assert_eq!(cleared["values"]["frm1601EQ:ifRefund"], "false");
+            let along = fill(
+                "1601EQ",
+                &paid["draft"],
+                json!({"frm1601EQ:txtTax20": "500", answer: "true"}),
+            );
+            assert_eq!(along["values"]["frm1601EQ:txtTax20"], "500.00", "{answer}");
+        }
+        // A return typed before its period is set comes in one fill.
+        let whole = fill(
+            "1601EQ",
+            &open("1601EQ", 3)["draft"],
+            json!({
+                "frm1601EQ:ifRefund": "true",
+                "frm1601EQ:txtTax22": "1000",
+                "frm1601EQ:txtTaxBase1": "250.5",
+                "frm1601EQ:txtAtcCd1": "WI010",
+                "frm1601EQ:optCategory:P": "true",
+                "frm1601EQ:optWithheld:Y": "true",
+                "frm1601EQ:optAmend:Y": "true",
+            }),
+        );
+        assert_eq!(whole["rejected"], json!({}));
+        assert_eq!(whole["values"]["frm1601EQ:ifRefund"], "true");
         // A cleared ATC in the same batch as an answer that closes the
         // section: the answer's question.
         let batch = fill(
@@ -18921,6 +19002,7 @@ mod tests {
         confirmed["status"] = json!("Confirmed");
         confirmed["receipt_id"] = json!(receipt_id);
         confirmed["submission_filename"] = json!(filename);
+        confirmed["confirmed_at"] = json!("2026-06-20T09:08:07+08:00");
         let (_, expected_receipt, expected_test_send) =
             with_database(|db| print_map(db, kind_of("1601C").unwrap(), &confirmed))
                 .expect("receipt print facts");

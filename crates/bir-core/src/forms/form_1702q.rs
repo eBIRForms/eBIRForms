@@ -576,14 +576,15 @@ fn print_amount(text: &str, slots: usize) -> Option<String> {
     super::print_map::whole_peso_comb_text(text, slots)
 }
 
-/// A whole-number rate right-aligned in a 2-slot box; `None` when the rate
-/// has a fraction the box cannot show.
+/// A rate right-aligned in a 2-slot box. One with a fraction, or too wide for
+/// the box, is left unpadded, and the print engine lays it over the box as one
+/// plain text, as it does an amount with centavos.
 fn print_whole_rate(text: &str) -> Option<String> {
     let rate: f64 = text.trim().parse().ok()?;
-    if rate.fract() != 0.0 || !(0.0..100.0).contains(&rate) {
+    if !rate.is_finite() || rate < 0.0 {
         return None;
     }
-    Some(format!("{:>2}", rate as u32))
+    Some(format!("{rate:>2}"))
 }
 
 /// A rate as the 2-slot whole box and the 1-slot tenths box after the
@@ -746,6 +747,19 @@ impl Form1702qDraft {
         self.atc_mcit && self.atc_option().is_some()
     }
 
+    /// Whether the filer types Schedule 2 Item 10: `Sched2Item10TaxRate`
+    /// leaves it at 0.00 for the chosen ATC (a special or exempt one), or for
+    /// the year (one that ends in August, or in July 2020).
+    pub fn regular_rate_open(&self) -> bool {
+        self.atc_option().is_some() && self.forced_regular_rate().is_none()
+    }
+
+    /// Whether the filer types Schedule 3 Item 5: the schedule is open and
+    /// `Sched3Item5TaxRate` leaves the rate of the year at 0.00.
+    pub fn mcit_rate_open(&self) -> bool {
+        self.mcit_open() && form_1702q_mcit_rate(self.taxable_year, self.year_end_month).1
+    }
+
     /// The Schedule 2 Item 10 text `Sched2Item10TaxRate` leaves, or `None`
     /// when the filer types it.
     pub fn forced_regular_rate(&self) -> Option<&'static str> {
@@ -890,6 +904,14 @@ impl Form1702qDraft {
         }
         if self.quarter < 3 {
             self.mcit_gross_income_q3 = 0.0;
+        }
+        // A typed rate goes when the form sets the rate again; an emptied
+        // box is 0 (`setDecimal`).
+        if !self.regular_rate_open() || self.regular_rate_text.trim().is_empty() {
+            self.regular_rate_text = default_rate_text();
+        }
+        if !self.mcit_rate_open() || self.mcit_rate_text.trim().is_empty() {
+            self.mcit_rate_text = default_rate_text();
         }
 
         // Schedule 1 (column A's rate field is disabled at 0.00).
@@ -1386,6 +1408,14 @@ impl Form1702qDraft {
                 "regular_rate_text",
                 "Decimal point must be less than 5 places only",
             );
+        } else if self.regular_rate_open()
+            && self.total_taxable_income > 0.0
+            && rate_value(&self.regular_rate_text) == 0.0
+        {
+            err(
+                "regular_rate_text",
+                "Type the tax rate at Schedule 2 Item 10. Exempt income and income with a special rate go in Schedule 1.",
+            );
         }
         if !(0.0..100.0).contains(&self.special.rate) {
             err(
@@ -1401,6 +1431,11 @@ impl Form1702qDraft {
                 "mcit_rate_text",
                 "Enter the Schedule 3 Item 5 MCIT rate in percent.",
             );
+        } else if self.mcit_rate_open()
+            && self.mcit_total_gross_income > 0.0
+            && rate_value(&self.mcit_rate_text) == 0.0
+        {
+            err("mcit_rate_text", "Type the MCIT rate at Schedule 3 Item 5.");
         }
         if self.share_of_other_agencies > self.exempt.tax_due + self.special.tax_due {
             // netIncome() floors Item 13B at zero while Item 17 keeps the
@@ -1790,6 +1825,107 @@ mod tests {
         assert_eq!(form_1702q_mcit_rate(2019, 12), ("2.00", false));
     }
 
+    /// Schedule 2 Item 10 where `Sched2Item10TaxRate` leaves it at 0.00: a
+    /// year that ends in August (every ATC), the one that ended in July 2020,
+    /// and a special or exempt ATC beside regular income.
+    #[test]
+    fn a_regular_rate_the_form_leaves_open_is_typed() {
+        const ASKS: &str = "Type the tax rate at Schedule 2 Item 10. Exempt income and income with a special rate go in Schedule 1.";
+        let ends = |year: u16, month: u8| {
+            move |d: &mut Form1702qDraft| {
+                d.set_tax_period_basis(TaxPeriodBasis::Fiscal);
+                d.taxable_year = year;
+                d.year_end_month = month;
+            }
+        };
+        let with = |atc: &'static str| move |d: &mut Form1702qDraft| d.atc = atc.into();
+        let cases: [(&dyn Fn(&mut Form1702qDraft), &str, f64); 6] = [
+            (&ends(2025, 8), "25", 875_000.0),
+            (&ends(2021, 8), "25.00", 875_000.0),
+            (&ends(2020, 7), "29.58", 1_035_300.0),
+            (&with("IC200_5%"), "25", 875_000.0),
+            (&with("IC200_0%"), "20", 700_000.0),
+            (&with("IC080_2.5%"), "25", 875_000.0),
+        ];
+        for (open, rate, due) in cases {
+            let mut d = sample();
+            open(&mut d);
+            d.recompute();
+            assert!(d.regular_rate_open());
+            assert_eq!(d.regular_rate_display(), "0.00");
+            assert_eq!(d.regular_tax_due, 0.0);
+            assert!(
+                messages(&d).iter().any(|said| said == ASKS),
+                "{:?}",
+                messages(&d)
+            );
+            d.regular_rate_text = rate.into();
+            d.recompute();
+            assert_eq!(d.regular_tax_due, due, "{} {rate}", d.atc);
+            assert_eq!(d.to_bir_field_map()["frm1702q:Sched2:txtTax10"], rate);
+            assert!(!messages(&d).iter().any(|said| said == ASKS));
+            // Emptied, the box is 0 again, as `setDecimal` leaves it.
+            d.regular_rate_text = " ".into();
+            d.recompute();
+            assert_eq!(d.regular_rate_display(), "0.00");
+            // With no regular income there is no tax to rate.
+            d.sales = 0.0;
+            d.other_income = 0.0;
+            d.previous_quarters_taxable_income = 0.0;
+            d.recompute();
+            assert!(!messages(&d).iter().any(|said| said == ASKS));
+        }
+        // Where the ATC names the rate, it is the form's, whatever was typed.
+        let mut d = sample();
+        d.regular_rate_text = "5".into();
+        d.recompute();
+        assert!(!d.regular_rate_open());
+        assert_eq!(d.regular_rate_text, "0.00");
+        assert_eq!(d.regular_tax_due, 875_000.0);
+    }
+
+    /// Schedule 3 Item 5 where `Sched3Item5TaxRate` leaves it at 0.00.
+    #[test]
+    fn an_mcit_rate_the_form_leaves_open_is_typed() {
+        const ASKS: &str = "Type the MCIT rate at Schedule 3 Item 5.";
+        for (year, month, rate, mcit) in [
+            (2021, 12, "1", 69_000.0),
+            (2020, 12, "1.50", 103_500.0),
+            (2023, 12, "1.5", 103_500.0),
+            (2024, 6, "2", 138_000.0),
+        ] {
+            let mut d = sample();
+            d.set_tax_period_basis(TaxPeriodBasis::Fiscal);
+            d.taxable_year = year;
+            d.year_end_month = month;
+            d.recompute();
+            assert!(d.mcit_rate_open(), "{year}/{month}");
+            assert_eq!((d.mcit_rate_display().as_str(), d.mcit), ("0.00", 0.0));
+            assert!(
+                messages(&d).iter().any(|said| said == ASKS),
+                "{:?}",
+                messages(&d)
+            );
+            d.mcit_rate_text = rate.into();
+            d.recompute();
+            assert_eq!(d.mcit, mcit, "{year}/{month} {rate}");
+            assert_eq!(d.to_bir_field_map()["frm1702q:Sched3:txtTax5"], rate);
+            assert!(!messages(&d).iter().any(|said| said == ASKS));
+            // Schedule 3 shuts without the MCIT box, and its rate with it.
+            d.atc_mcit = false;
+            d.recompute();
+            assert!(!d.mcit_rate_open());
+            assert_eq!(d.mcit_rate_text, "0.00");
+            assert!(!messages(&d).iter().any(|said| said == ASKS));
+        }
+        // The sample's year has its own rate, 2 percent.
+        let mut d = sample();
+        d.mcit_rate_text = "1".into();
+        d.recompute();
+        assert!(!d.mcit_rate_open());
+        assert_eq!(d.mcit, 138_000.0);
+    }
+
     #[test]
     fn period_codes_round_trip() {
         let d = sample();
@@ -2009,7 +2145,10 @@ mod tests {
             Some("1234567890123")
         );
         assert_eq!(print_amount("", 12), None);
-        assert_eq!(print_whole_rate("2.5"), None);
+        assert_eq!(print_whole_rate("2.00").as_deref(), Some(" 2"));
+        assert_eq!(print_whole_rate("25").as_deref(), Some("25"));
+        assert_eq!(print_whole_rate("27.50").as_deref(), Some("27.5"));
+        assert_eq!(print_whole_rate("29.58").as_deref(), Some("29.58"));
         assert_eq!(print_tenths_rate("2.5"), Some((" 2".into(), "5".into())));
         assert_eq!(print_tenths_rate("2.25"), None);
     }

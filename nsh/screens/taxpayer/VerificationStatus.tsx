@@ -1,11 +1,11 @@
 // The tax-profile verification status card: the only place a needs-a-fix reason is written out.
 // It reads the detailed row once per account profile id and can replace one paper in memory-to-server flow.
 import type { JSX } from "nsh";
-import { effect, Image, Picker, signal, View } from "nsh";
+import { effect, Image, signal, View } from "nsh";
 import { bir, type TinStatusRow, type VerificationProfile } from "../../bir";
 import { isoDate } from "../../lib/dates";
 import { errorText } from "../../lib/errors";
-import { app, toast } from "../../shell";
+import { app, ownScreens, toast } from "../../shell";
 import { AppButton, Card, Dialog, Text } from "../../ui";
 import { failedVerification, paperFromFile, PAPER_LABEL, requiredPaperKinds, setFailedVerification, type PaperKind, type TaxpayerKind } from "./verification";
 import { openAction, ActivateRow, RefusalRow } from "./TinChip";
@@ -290,10 +290,10 @@ export function VerificationStatusCard(): JSX.Element {
       let file: File | null = null;
       let fallback = `${kind}.jpg`;
       if (kind === "selfie") {
-        const images = await Picker.pickImages({ maxDimension: 2048, quality: 0.88 });
+        const images = await ownScreens.pickImages({ maxDimension: 2048, quality: 0.88 });
         file = images[0]?.file ?? null;
       } else {
-        const files = await Picker.pickFiles({
+        const files = await ownScreens.pickFiles({
           maxSize: MAX_PAPER_BYTES,
           filters: [{ name: "Photos and PDFs", extensions: ["jpg", "jpeg", "png", "webp", "heic", "pdf"] }],
         });

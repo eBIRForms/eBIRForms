@@ -11,7 +11,7 @@ import { app, contentColumn, go, store, today } from "../../shell";
 import { SAVED_RETURNS_KEY } from "../../shell/store";
 import { recentLabel, visibleRecent } from "../../shell/Sidebar";
 import { recentOpenOptions } from "../../lib/recent";
-import { AppButton, deviceCopy, EmptyRow, Icon, type IconName, ListGroup, ListRow, NameCell, PageHeader, SectionTitle, StepCircle, Text, TOUCH } from "../../ui";
+import { AppButton, EmptyRow, Icon, type IconName, ListGroup, ListRow, NameCell, PageHeader, SectionTitle, StepCircle, Text, TOUCH } from "../../ui";
 import { WelcomeNote } from "../auth/welcome";
 import { HomeMigrationNote } from "../auth/migrationNote";
 import { AsNeededHead, AsNeededUndated, DeadlineStrip, DueRow, FiledRow, StatTile, TaxpayerRow } from "./parts";
@@ -59,7 +59,7 @@ function Welcome() {
     <View testID="home-welcome" class="w-full">
       <PageHeader
         title="Welcome to Buwiz Forms"
-        lede={deviceCopy("Prepare, print and track BIR returns for every taxpayer you handle. Everything stays on this computer.")}
+        lede="Prepare, file, print and track BIR returns for every taxpayer you handle."
       />
       <View class="mt-7">
         <ListGroup testID="welcome-steps">

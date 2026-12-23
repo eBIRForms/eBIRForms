@@ -1,5 +1,6 @@
 // A test fixture of the form page, not a screen: shots/rows2000.test.tsx opens it. The demo taxpayer's return of host params { code, period }, made-up
-// figures only: 2000 takes { rows } rows in each of Schedules 1 to 4, then { edits } fills boxes, and the parts of the boxes of { open } stand open.
+// figures only: 2000 takes { rows } rows in Schedule 1 and in the schedules of item 13's answer { mode }, then { edits } fills boxes, and the parts of
+// the boxes of { open } stand open.
 // At the nsh root: a real-window run serves assets only from the entry's folder.
 import { host as launch, mount, signal, View } from "nsh";
 import "./theme/fonts";
@@ -12,11 +13,12 @@ interface Params {
   code?: string;
   period?: number;
   rows?: number;
+  mode?: number;
   edits?: Record<string, string>;
   open?: string[];
 }
 
-const { code = "2000", period = 11, rows = 0, edits = {}, open = [] } = (launch.params ?? {}) as Params;
+const { code = "2000", period = 11, rows = 0, mode = 0, edits = {}, open = [] } = (launch.params ?? {}) as Params;
 const ready = signal(false);
 
 const ATCS = [
@@ -30,7 +32,8 @@ const ATCS = [
 async function store() {
   createDemoTaxpayer();
   const opened = await bir.screen_form_open(DEMO.tin, code, 2025, period);
-  const draft = opened.draft as Record<string, unknown>;
+  const answered = mode ? bir.screen_form_fill(code, opened.draft, { [`frm2000:optMode_${mode}`]: "true" }).draft : opened.draft;
+  const draft = answered as Record<string, unknown>;
   if (rows > 0) {
     const each = <T,>(make: (n: number, date: string) => T) => Array.from({ length: rows }, (_, n) => make(n, `11/${String(n + 1).padStart(2, "0")}/2025`));
     draft.schedule1 = each((n) => ({ atc_code: ATCS[n % ATCS.length][0], description: ATCS[n % ATCS.length][1], tax_base: 25_000 * (n + 1), tax_due: 0 }));

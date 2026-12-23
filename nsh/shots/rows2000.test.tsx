@@ -4,8 +4,12 @@
 import { expect, open, test, type App } from "nsh/test";
 import { LOOKS, shoot } from "./shoot";
 
-const SCHEDULES = ["drpATCCode0", "frm2000:sched2:txtPaymentDate0", "frm2000:sched3:txtPaymentDate0", "frm2000:sched4:txtRCOCode0"];
-const [FIRST] = SCHEDULES;
+const FIRST = "drpATCCode0";
+// The first box of each schedule, by the answer at item 13 that opens it: Constructive Affixture 1, 2 and 4, Electronic DST 3.
+const SCHEDULES = [
+  { mode: 2, tables: [[1, FIRST], [2, "frm2000:sched2:txtPaymentDate0"], [4, "frm2000:sched4:txtRCOCode0"]] },
+  { mode: 1, tables: [[3, "frm2000:sched3:txtPaymentDate0"]] },
+] as const;
 const WIDE = LOOKS.filter((look) => look.name.startsWith("wide"));
 
 async function page(look: (typeof LOOKS)[number], params: Record<string, unknown>): Promise<App> {
@@ -15,11 +19,16 @@ async function page(look: (typeof LOOKS)[number], params: Record<string, unknown
   return app;
 }
 
-/** Scrolls until `id` is drawn, a little further so it clears the page's edge, and lets the page come to rest. */
+/** Scrolls until `id` stands whole on the page, clear of its lower edge, and lets the page come to rest. */
 async function reach(app: App, id: string): Promise<void> {
-  for (let i = 0; i < 80 && !app.shows(`id:${id}`); i++) await app.scroll("id:form-scroll", 300).catch(() => {});
-  await app.waitFor(`id:${id}`, { timeout: 20_000 });
-  await app.scroll("id:form-scroll", 160).catch(() => {});
+  const page = app.layout("id:form-scroll")!;
+  const whole = () => {
+    const at = app.layout(`id:${id}`);
+    return at !== null && !at.clipped && at.y + at.height < page.y + page.height - 60;
+  };
+  await app.waitFor(`id:${id}`, { timeout: 20_000 }).catch(() => {});
+  for (let i = 0; i < 120 && !whole(); i++) await app.scroll("id:form-scroll", 150).catch(() => {});
+  expect(whole()).toBe(true);
   await app.wait(600);
 }
 
@@ -27,12 +36,14 @@ for (const look of WIDE) {
   const shot = (app: App, step: string) => shoot(app, `rows2000-${look.name}-${step}`);
 
   test(`five rows in each schedule, ${look.name}`, async () => {
-    const app = await page(look, { rows: 5, open: SCHEDULES });
-    for (const [n, first] of SCHEDULES.entries()) {
-      await reach(app, `fp-table-${first}-add`);
-      expect(app.count(`id:fp-row-${first}-4`)).toBe(1);
-      expect(app.count(`id:fp-row-${first}-5`)).toBe(0);
-      await shot(app, `schedule${n + 1}-five-rows`);
+    for (const { mode, tables } of SCHEDULES) {
+      const app = await page(look, { rows: 5, mode, open: tables.map(([, first]) => first) });
+      for (const [n, first] of tables) {
+        await reach(app, `fp-table-${first}-add`);
+        expect(app.count(`id:fp-row-${first}-4`)).toBe(1);
+        expect(app.count(`id:fp-row-${first}-5`)).toBe(0);
+        await shot(app, `schedule${n}-five-rows`);
+      }
     }
   }, 240_000);
 
@@ -120,6 +131,7 @@ for (const look of WIDE) {
     await reach(app, "fp-txtAmountInputnotDirectSched5");
     await app.type(DIRECT, "100");
     await app.type("id:fp-txtAmountInputnotDirectSched5", "300");
+    await app.keyboard.press("tab");
     await app.waitUntil(() => app.texts().some((text) => text.includes("112.25")), { timeout: 20_000 });
     await app.wait(600);
     await shot(app, "2550m-schedule5");
