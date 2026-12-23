@@ -10881,6 +10881,7 @@ mod tests {
         error: Option<String>,
         next_retry_at: Option<chrono::DateTime<Utc>>,
         relay_receipt: Option<String>,
+        ticket: Option<String>,
         dry_run: bool,
         fingerprint: Option<String>,
     }
@@ -10989,6 +10990,7 @@ mod tests {
                         error: d.submission_error.clone(),
                         next_retry_at: retry_time(d.next_retry_at.as_deref()),
                         relay_receipt: d.relay_receipt.clone(),
+                        ticket: d.relay_ticket_jti.clone(),
                         dry_run: d.submitted_dry_run,
                         fingerprint: d.queued_submission_fingerprint.clone(),
                     }
@@ -11008,6 +11010,7 @@ mod tests {
                         error: d.last_error.clone(),
                         next_retry_at: retry_time(d.next_retry_at.as_deref()),
                         relay_receipt: d.relay_receipt.clone(),
+                        ticket: d.relay_ticket_jti.clone(),
                         dry_run: d.submitted_dry_run,
                         fingerprint: d.queued_submission_fingerprint.clone(),
                     }
@@ -11032,6 +11035,7 @@ mod tests {
                         error: l.submission_error.clone(),
                         next_retry_at: retry_time(l.next_retry_at.as_deref()),
                         relay_receipt: l.relay_receipt.clone(),
+                        ticket: l.relay_ticket_jti.clone(),
                         dry_run: l.submitted_dry_run,
                         fingerprint: l.queued_submission_fingerprint.clone(),
                     }
@@ -11165,6 +11169,35 @@ mod tests {
                         .map_err(|error| error.to_string())
                 }
             }
+        }
+
+        /// The person's answer about a send whose end the app never saw.
+        fn answer(&self, received: bool) {
+            let db = self.db.lock().unwrap();
+            let (tin, year, period) = (self.tin.as_str(), self.year, self.period);
+            let slot = i64::from(period);
+            let reason = crate::db::ABANDONED_CLAIM_RELEASE_REASON;
+            let done = match (self.path, received) {
+                (SendPath::Monthly1601C, true) => {
+                    db.mark_claimed_1601c_received(tin, year, period).map(drop)
+                }
+                (SendPath::Monthly1601C, false) => db
+                    .release_abandoned_claimed_1601c_submission(tin, year, period, reason)
+                    .map(drop),
+                (SendPath::Quarterly2551Q, true) => {
+                    db.mark_claimed_2551q_received(tin, year, period).map(drop)
+                }
+                (SendPath::Quarterly2551Q, false) => db
+                    .release_abandoned_claimed_2551q_submission(tin, year, period, reason)
+                    .map(drop),
+                (SendPath::Generic, true) => db
+                    .mark_claimed_queueable_received::<TestForm>(tin, year, slot)
+                    .map(drop),
+                (SendPath::Generic, false) => db
+                    .release_abandoned_claimed_queueable::<TestForm>(tin, year, slot, reason)
+                    .map(drop),
+            };
+            done.unwrap();
         }
 
         /// The noted send, as if it had been noted `hours` ago.
@@ -11577,6 +11610,82 @@ mod tests {
             );
             assert_eq!(r.stored.relay_receipt, None, "{:?}", r.path);
             assert_eq!(r.sent_again, 0, "{:?}", r.path);
+        }
+    }
+
+    /// However the question ends without a receipt, the send's ticket stays on
+    /// the return: the BIR's confirmation may still come, and names it.
+    #[tokio::test]
+    async fn a_note_that_is_dropped_leaves_its_ticket_on_the_return() {
+        use crate::relay::Settlement;
+        fn unknown(_: &bir_submit::PendingSend) -> Settlement {
+            failed(bir_submit::SendError::MaybeSent("no receipt".into()))
+        }
+        type Settles = fn(&bir_submit::PendingSend) -> Settlement;
+        let ends: [(Settles, i64); 3] = [
+            (unknown, 0),
+            (|_| Settlement::Gone, 0),
+            (|_| Settlement::NotYet, 25),
+        ];
+        for (settles, hours) in ends {
+            for r in reconciled_on_every_path(settles, hours).await {
+                assert!(
+                    r.stored.claimed && r.stored.pending.is_none(),
+                    "{:?}",
+                    r.path
+                );
+                assert_eq!(r.stored.ticket.as_deref(), Some("jti-1"), "{:?}", r.path);
+                assert_eq!(r.stored.relay_receipt, None, "{:?}", r.path);
+                assert_eq!(r.sent_again, 0, "{:?}", r.path);
+            }
+        }
+    }
+
+    /// The same whether the note was dropped before the person answered or was
+    /// still there (it names a server this device has left).
+    #[tokio::test]
+    async fn the_person_s_answer_keeps_the_ticket_only_of_a_return_that_was_sent() {
+        for path in SEND_PATHS {
+            for (dropped, received) in [(true, true), (true, false), (false, true), (false, false)]
+            {
+                let queue = Queue::new(path);
+                queue.killed_during_the_send().await;
+                let killed = queue.read();
+                let token = killed.token.unwrap();
+                let note = bir_submit::PendingSend {
+                    confirmation_owner_only: true,
+                    ..killed.pending.unwrap()
+                };
+                let note = serde_json::to_string(&note).unwrap();
+                assert!(queue.note(&token, Some(&note)));
+                if dropped {
+                    assert!(queue.note(&token, None));
+                }
+                queue.answer(received);
+
+                let what = format!("{path:?}, note dropped: {dropped}, received: {received}");
+                let stored = queue.read();
+                let status = if received {
+                    FilingStatus::Submitted
+                } else {
+                    FilingStatus::Draft
+                };
+                assert_eq!(stored.status, status, "{what}");
+                assert_eq!(
+                    stored.ticket.as_deref(),
+                    received.then_some("jti-1"),
+                    "{what}"
+                );
+                assert!(!stored.claimed && stored.pending.is_none(), "{what}");
+                assert_eq!(stored.relay_receipt, None, "{what}");
+                let json = stored_json(&queue.db, queue.form_code, &queue.tin);
+                assert_eq!(
+                    json.contains(r#""confirmation_owner_only":true"#),
+                    received,
+                    "{what}: whose account gets the confirmation"
+                );
+                assert!(!json.contains("submitted_via_relay"), "{what}: a real send");
+            }
         }
     }
 

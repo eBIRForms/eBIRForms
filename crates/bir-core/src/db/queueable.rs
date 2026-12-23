@@ -1032,7 +1032,7 @@ impl Database {
             .unwrap_or_else(|| draft.submission_filename());
         draft
             .lifecycle_mut()
-            .transition_to_submitted(filename, false);
+            .transition_to_submitted_by_answer(filename);
         let json = serde_json::to_string(&draft)?;
         let updated = tx.execute(
             "UPDATE form_drafts SET status = 'Submitted', data_json = ?1, updated_at = datetime('now')
@@ -1174,7 +1174,10 @@ impl Database {
         {
             return Ok(false);
         }
-        draft.lifecycle_mut().relay_pending = pending.map(str::to_owned);
+        match pending {
+            Some(note) => draft.lifecycle_mut().relay_pending = Some(note.to_owned()),
+            None => draft.lifecycle_mut().drop_relay_pending(),
+        }
         let json = serde_json::to_string(&draft)?;
         let updated = tx.execute(
             "UPDATE form_drafts SET data_json = ?1, updated_at = datetime('now')
