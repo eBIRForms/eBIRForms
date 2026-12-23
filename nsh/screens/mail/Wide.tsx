@@ -1,5 +1,5 @@
 // Mail on a computer: the letters on the left, the open one on the right. Above them, with more than one TIN, "All taxpayers" or the
-// taxpayer that is open in the app; its branches; and with many TINs a field that finds one.
+// taxpayer that is open in the app; that one's branches; and with many TINs a field that finds one.
 import type { JSX, ScrollRef } from "nsh";
 import { effect, keymap, Scroll, untracked, View } from "nsh";
 import { app, contentBox, today } from "../../shell";
@@ -12,15 +12,18 @@ import { LetterTag } from "./Tag";
 /** The list's widest, in points. */
 const LIST = 300;
 
-/** The open taxpayer's box, or its lock; null when it has neither: Mail then shows every TIN and has no switch. */
-const openBox = (): Box | null => mail.boxes().find((b) => b.root === app.taxpayer()?.tin_root) ?? null;
+/**
+ * The one box beside "All taxpayers": the one on screen (a narrow window that is made wide may show another TIN's than the open taxpayer's),
+ * else the open taxpayer's box or its lock. Null when there is neither: Mail then shows every TIN and has no switch.
+ */
+const oneBox = (): Box | null => mail.box() ?? mail.boxes().find((b) => b.root === app.taxpayer()?.tin_root) ?? null;
 
 /** A half of the switch: whose mail, and how much of it is new. */
 const half = (name: string, fresh: number): string => (fresh > 0 ? `${clip(name, 28)} ${badge(fresh)}` : clip(name, 28));
 
-/** "All taxpayers" | the open taxpayer, that one's branches, and "Find a TIN". */
+/** "All taxpayers" | one of them, that one's branches, and "Find a TIN". */
 function Controls() {
-  const switched = () => mail.boxes().length > 1 && openBox() !== null;
+  const switched = () => mail.boxes().length > 1 && oneBox() !== null;
   return (
     <If when={switched() || (mail.box()?.branches.length ?? 0) > 1 || mail.canFind()}>
       <View testID="mail-controls" class="w-full flex-row flex-wrap items-center gap-2">
@@ -31,9 +34,9 @@ function Controls() {
             value={mail.box() ? "one" : "all"}
             options={[
               { value: "all", label: half("All taxpayers", mail.freshAll()) },
-              { value: "one", label: half(openBox()?.name ?? "", mail.fresh().get(openBox()?.root ?? "") ?? 0) },
+              { value: "one", label: half(oneBox()?.name ?? "", mail.fresh().get(oneBox()?.root ?? "") ?? 0) },
             ]}
-            onChange={(value) => mail.showBox(value === "one" ? (openBox()?.root ?? null) : null)}
+            onChange={(value) => mail.showBox(value === "one" ? (oneBox()?.root ?? null) : null)}
           />
         </If>
         <If when={(mail.box()?.branches.length ?? 0) > 1}>
@@ -111,7 +114,7 @@ function ListPane() {
   const width = () => Math.min(LIST, Math.round(app.layout.mainWidth() * 0.42));
   return (
     <View testID="mail-list-pane" class="min-h-0 shrink-0 border-r border-border" style={{ width: width() }}>
-      <If when={mail.stale() && mail.shown().length > 0}>
+      <If when={mail.stale()}>
         <StaleStrip class="border-b border-border" />
       </If>
       <If when={mail.waiting().length > 0 || mail.waitingOnly()}>
@@ -225,6 +228,9 @@ export function Wide(): JSX.Element {
         when={!whole()}
         else={
           <Scroll testID="mail-whole" class="min-h-0 flex-1">
+            <If when={mail.stale()}>
+              <StaleStrip class="border-b border-border" />
+            </If>
             <If when={mail.nothing()}>
               {(what) => <NothingHere what={what()} finding={{ title: "No taxpayer like that" }} />}
             </If>

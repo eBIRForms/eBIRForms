@@ -156,7 +156,7 @@ function Letters() {
           <BranchChips all="All" />
         </Scroll>
       </If>
-      <If when={mail.stale() && mail.shown().length > 0}>
+      <If when={mail.stale()}>
         <View class="w-full px-3.5 pt-3">
           <StaleStrip class="rounded-(--radius-card)" />
         </View>
