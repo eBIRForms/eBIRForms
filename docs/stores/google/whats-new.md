@@ -7,5 +7,5 @@ Printing and print preview are now produced natively on Android with no embedded
 
 Printing opens the native Android print preview and system print manager directly with the final PDF for all 44 BIR forms, including BIR Form 2307. Save as PDF is a choice in that preview.
 
-Rows you add to a table print inside that table. When a page is full, the table goes on to a lettered page (2-A, 2-B). Whole-peso boxes take whole pesos, as on the official form.
+Added rows and long texts print whole inside the form. A full page goes on to a lettered page (2-A, 2-B). Peso boxes show amounts the way the form files them.
 ```
