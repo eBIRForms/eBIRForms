@@ -2849,9 +2849,12 @@ impl<'a> FillPass<'a> {
                 && trimmed
                     .chars()
                     .all(|ch| ch.is_ascii_digit() || matches!(ch, ',' | '.' | '-' | '(' | ')'));
+            // A text with a letter or a blank for every box stands as it is: a
+            // payment row's date keeps its boxes where the others are empty.
             if amount_like
                 && print.starts_with(' ')
                 && trimmed.len() != print.len()
+                && print.chars().count() != ordered.len()
                 && trimmed.chars().count() <= ordered.len()
             {
                 print_repadded = format!("{trimmed:>width$}", width = ordered.len());

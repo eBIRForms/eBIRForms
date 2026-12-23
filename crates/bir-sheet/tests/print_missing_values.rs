@@ -21,7 +21,7 @@ use bir_core::forms::queueable::QueueableForm;
 mod support;
 
 use serde_json::json;
-use support::{fill_sheet as filled_document, input_value, printed_cell};
+use support::{fill_sheet as filled_document, input_value, printed_cell, printed_slots};
 
 /// The signed number an amount cell prints: commas dropped, `(123)` and
 /// `-123` both negative. Amounts compare as numbers so the sheet's own way of
@@ -471,13 +471,13 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
     );
     assert_eq!(
         printed_cell(&doc, "p1c111").0,
-        "TDM00101172026             ",
-        "12-digit amount must not be truncated to 11 digits"
+        "TDM00101172026             123,456,789,012.34",
+        "12-digit amount must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc, "p1c114").0,
-        "LBP  OTH00101182026             ",
-        "13-digit amount must not be truncated to 11 digits"
+        "LBP  OTH00101182026             1,234,567,890,123.45",
+        "13-digit amount must stand whole over its boxes"
     );
 
     // 5. Negative amount, 6. Bank 1 char over 5, 7. Number 1 char over 6
@@ -499,17 +499,40 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
 
     assert_eq!(
         printed_cell(&doc2, "p1c108").0,
-        "BDO  12345601152026             ",
-        "negative amount must never print as positive"
+        "BDO  12345601152026             -500.00",
+        "negative amount must keep its sign"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c110").0,
-        "     65432101162026        25000",
-        "6-char bank must not be cut to 5 chars"
+        "     65432101162026        25000BDO-QC",
+        "6-char bank must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c114").0,
-        "LBP        01182026        75000",
-        "7-char number must not be cut to 6 chars"
+        "LBP        01182026        750001234567",
+        "7-char number must stand whole over its boxes"
     );
+}
+
+/// Bank, number, date and amount of a payment share one row of boxes: each
+/// stays in the boxes of its column, whatever the others hold.
+#[test]
+fn a_payment_row_keeps_each_part_in_the_boxes_of_its_column() {
+    let mut draft = Form2200ADraft::new_from_profile(&demo_profile(), 2026, 1);
+    // Item 25: a date between texts too long for their boxes.
+    draft.payment.cash_bank = "LANDBANK".into();
+    draft.payment.cash_number = "CHK-0012345".into();
+    draft.payment.cash_date = "01/15/2026".into();
+    draft.payment.cash_amount = "123,456,789,012.00".into();
+    // Item 26: a date alone. Item 28: a number alone.
+    draft.payment.check_date = "01/16/2026".into();
+    draft.payment.others_number = "654321".into();
+    let doc = filled_document("2200a-2020", &draft.to_print_field_map()).expect("2200a-2020");
+    for (cell, boxes) in [
+        ("p1c108", format!("{:11}01152026{:13}", "", "")),
+        ("p1c110", format!("{:11}01162026{:13}", "", "")),
+        ("p1c114", format!("{:5}654321{:21}", "", "")),
+    ] {
+        assert_eq!(printed_slots(&doc, cell).concat(), boxes, "{cell}");
+    }
 }
