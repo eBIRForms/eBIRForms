@@ -54,7 +54,7 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
 ];
 
 /// Answers that open boxes only together, in the order the page asks for them.
-const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
+pub(super) const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
     (
         "1701MS",
         &[
@@ -165,6 +165,38 @@ impl TextBox<'_> {
     }
 }
 
+fn kind_of(field: &Value) -> &str {
+    field["t"].as_str().unwrap_or("text")
+}
+
+/// The boxes of a page that take a text.
+fn text_boxes(shown: &BTreeMap<String, Value>) -> Vec<TextBox<'_>> {
+    (shown.iter().enumerate())
+        .filter(|(_, (_, field))| matches!(kind_of(field), "text" | "email" | "phone"))
+        .map(|(number, (key, field))| TextBox { key, field, number })
+        .collect()
+}
+
+/// An amount for each box of a page that takes one.
+fn amounts(shown: &BTreeMap<String, Value>) -> Map<String, Value> {
+    (shown.iter())
+        .filter(|(_, field)| matches!(kind_of(field), "money" | "num" | "int" | "pct"))
+        .map(|(key, _)| (key.clone(), json!("10")))
+        .collect()
+}
+
+/// `page` with a text and an amount in every box it opens for them, so that
+/// each row is complete.
+pub(super) fn with_every_row(
+    page: &Page,
+    shown: &BTreeMap<String, Value>,
+    open: &BTreeSet<String>,
+) -> Page {
+    let boxes = text_boxes(shown);
+    let boxes: Vec<&TextBox> = boxes.iter().collect();
+    type_into(page, &boxes, &amounts(shown), open).0
+}
+
 /// The length a refusal names: "This box holds at most 40 characters."
 fn most_letters(why: &str) -> Option<usize> {
     if why.starts_with("A TIN has 9 digits") {
@@ -185,14 +217,14 @@ fn squeezed(text: &str) -> String {
 
 /// A return as its page has it.
 #[derive(Clone)]
-struct Page {
+pub(super) struct Page {
     kind: AgentFormKind,
     draft: Value,
-    values: Value,
+    pub(super) values: Value,
 }
 
 impl Page {
-    fn of(kind: AgentFormKind, draft: &Value) -> Self {
+    pub(super) fn of(kind: AgentFormKind, draft: &Value) -> Self {
         Self {
             kind,
             draft: draft.clone(),
@@ -201,7 +233,7 @@ impl Page {
     }
 
     /// The page after `edits`, with what it says of the ones it refuses.
-    fn with(
+    pub(super) fn with(
         &self,
         edits: &Map<String, Value>,
         open: &BTreeSet<String>,
@@ -233,20 +265,24 @@ impl Page {
     }
 
     /// The boxes the page keeps shut for now.
-    fn shut(&self) -> Map<String, Value> {
+    pub(super) fn shut(&self) -> Map<String, Value> {
         conditions::off_boxes(self.kind, &self.draft, &self.values)
     }
 
-    /// The texts of the printed return, a box each, in the order they are printed.
-    fn paper(&self) -> Vec<String> {
+    /// The printed return.
+    pub(super) fn printed(&self) -> bir_sheet::FilledSheet {
         let fields = with_database(|db| print_map(db, self.kind, &self.draft))
             .expect("a print map")
             .0;
         let slug = crate::bir_module::print_slug_for(self.kind.form_code()).expect("a sheet");
         let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
-        let filled = bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet");
+        bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet")
+    }
+
+    /// The texts of the printed return, a box each, in the order they are printed.
+    fn paper(&self) -> Vec<String> {
         let mut texts = Vec::new();
-        for paper in &filled.papers {
+        for paper in &self.printed().papers {
             let boxes = (paper.pages.iter().flat_map(|page| &page.cells))
                 .chain(paper.strips.iter().flat_map(|strip| &strip.cells));
             for cell in boxes {
@@ -486,11 +522,10 @@ fn typed_texts<'a>(
     // The answers of the page from its top to its foot: each may open boxes, and answers under it.
     let mut fields: Vec<(&String, &Value)> = shown.iter().collect();
     fields.sort_by_key(|(_, field)| field["place"].as_u64());
-    let kind_of = |field: &Value| field["t"].as_str().unwrap_or("text").to_string();
     let mut page = Page::of(kind, drafts.last().expect("a return"));
     let mut shut = page.shut();
     let answers = (fields.iter())
-        .filter(|(_, field)| matches!(kind_of(field).as_str(), "chk" | "radio" | "sel"))
+        .filter(|(_, field)| matches!(kind_of(field), "chk" | "radio" | "sel"))
         .flat_map(|(key, field)| {
             let offered = print_key_sources::trials(field, "").into_iter().take(8);
             offered.map(move |answer| Map::from_iter([((*key).clone(), json!(answer))]))
@@ -529,10 +564,7 @@ fn typed_texts<'a>(
         pages.push(page);
     }
     // Last every text on one return, beside an amount in every box for one, so that each row is complete.
-    let amounts: Map<String, Value> = (fields.iter())
-        .filter(|(_, field)| matches!(kind_of(field).as_str(), "money" | "num" | "int" | "pct"))
-        .map(|(key, _)| ((*key).clone(), json!("10")))
-        .collect();
+    let amounts = amounts(shown);
     for page in pages {
         for amounts in [&none, &amounts] {
             let still = waiting(&told);
@@ -549,7 +581,7 @@ fn typed_texts<'a>(
 }
 
 /// Why a form's paper has no box for a key, from its sheet.
-fn reasons(code: &str) -> BTreeMap<String, String> {
+pub(super) fn reasons(code: &str) -> BTreeMap<String, String> {
     let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
     let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
     let named = sheet.writer_cells.not_joined.iter();
@@ -576,17 +608,7 @@ fn every_typed_text_is_whole_on_the_paper() {
         let code = kind.form_code();
         let start = std::time::Instant::now();
         let shown = print_key_sources::shown_fields(schema_entry(code).expect("schema"));
-        let boxes: Vec<TextBox> = shown
-            .iter()
-            .enumerate()
-            .filter(|(_, (_, field))| {
-                matches!(
-                    field["t"].as_str().unwrap_or("text"),
-                    "text" | "email" | "phone"
-                )
-            })
-            .map(|(number, (key, field))| TextBox { key, field, number })
-            .collect();
+        let boxes = text_boxes(&shown);
         let reasons = reasons(code);
         let mut whole = 0;
         let mut without: BTreeMap<&str, usize> = BTreeMap::new();
