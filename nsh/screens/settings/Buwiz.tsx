@@ -62,7 +62,7 @@ export function BuwizCard() {
         </If>
       </SettingRow>
       <If when={status().practice}>
-        <SettingRow testID="settings-account-practice" title="Practice account" hint="Returns are simulated and never sent to the BIR" />
+        <SettingRow testID="settings-account-practice" title="Practice account" hint="You can prepare returns; Buwiz never sends them to the BIR" />
       </If>
       <If when={status().signed_in}>
         <SettingRow testID="settings-account-profiles" title="Tax profiles" hint={deviceCopy("Update the profiles on this device from your Buwiz account")}>

@@ -804,6 +804,11 @@ impl Form2552Draft {
                 "frm2552:txtPg1I1Year",
             ],
         );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2552:txtPg1Pt1I7RegisteredAddress2",
+            &caps(&self.registered_address),
+        );
         fields
     }
 

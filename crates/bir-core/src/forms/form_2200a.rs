@@ -33,6 +33,9 @@ use crate::profile::TaxpayerProfile;
 /// Rule-package id of the official layout.
 pub const FORM_2200A_FORM_ID: &str = "2200a-v2020";
 const PREFIX: &str = "frm2200Av2020";
+/// Where Region, Province and City start in the comb they share (Items 10 and 11):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 24], 40);
 
 /// Fixed Schedule 1 rows in page order: (control key between `txtSched1_`
 /// and `_Export`/`_Taxable`/`_Due`, ATC, product, period, printed rate, the
@@ -1021,7 +1024,8 @@ impl Form2200ADraft {
     /// The print preview's map: the submit map plus `derived:` keys for the
     /// printed combs that Items 8-9, the three Item 10 levels and the three
     /// Item 11 levels share (one 40-slot comb each, values placed under their
-    /// own captions). The email prints as typed. `derived:page_header` is the
+    /// own captions; the levels print as names, the upload carries their
+    /// PSGC codes). The email prints as typed. `derived:page_header` is the
     /// page 2 and 3 header comb (TIN then name, one 40-slot comb on this
     /// sheet); `derived:address_line1` / `derived:line:address_line2` put
     /// Item 7 over both its lines.
@@ -1051,17 +1055,10 @@ impl Form2200ADraft {
             ("place_of_production", &self.place_of_production),
             ("place_of_removal", &self.place_of_removal),
         ] {
-            put(
-                key,
-                super::excise_places::shared_comb_line(
-                    &[
-                        (0, place.region.trim()),
-                        (10, place.province.trim()),
-                        (24, place.city.trim()),
-                    ],
-                    40,
-                ),
-            );
+            let place = [&place.region, &place.province, &place.city].map(String::as_str);
+            for (key, value) in super::excise_places::shared_place_comb(key, place, PLACE_BOXES) {
+                put(&key, value);
+            }
         }
         put(
             "page_header",
@@ -1741,8 +1738,9 @@ mod tests {
         assert_eq!(&line[12..], "Me@Example.ph");
         assert_eq!(
             print["derived:place_of_removal"],
-            "010000000 012800000     012801000"
+            "     ILOCOS NORTE       ADAMS"
         );
+        assert_eq!(print["derived:place_of_removal@0-4"], "REGION I");
     }
 
     #[test]

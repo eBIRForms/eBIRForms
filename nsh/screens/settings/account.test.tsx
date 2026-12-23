@@ -176,11 +176,11 @@ for (const { name, size } of SIZES) {
     expect(app.texts()).not.toContain(name === "phone" ? "Admin · this computer" : "Admin · this device");
   }, 60_000);
 
-  test(`${name}: a practice account says its returns are simulated; a real account does not`, async () => {
+  test(`${name}: a practice account says its returns are never sent; a real account does not`, async () => {
     const app = await openSettings(size, { cloud: "practice", solo: true }, "account");
     await app.waitFor(ready);
     await app.waitFor("id:settings-account-practice");
-    expectTexts(app, ["Practice account", "Returns are simulated and never sent to the BIR"]);
+    expectTexts(app, ["Practice account", "You can prepare returns; Buwiz never sends them to the BIR"]);
     const real = await openSettings(size, { cloud: "in", solo: true }, "account");
     await real.waitFor(ready);
     await real.waitUntil(() => calls(real).includes("cloud_account_refresh"), { timeout: 15000 });

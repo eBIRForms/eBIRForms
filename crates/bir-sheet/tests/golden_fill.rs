@@ -352,16 +352,24 @@ struct OracleCapture {
     page_count: usize,
 }
 
+/// Whether `key` holds a text over some boxes of a comb that several items
+/// share (`{key}@{first box}-{last box}`): native prints it whole over those
+/// boxes. The oracle knows one text a comb and is not given them.
+fn over_part_of_a_comb(key: &str) -> bool {
+    key.contains('@')
+}
+
 fn oracle(sample: &bir_sheet_test_fixtures::PrintMapSample) -> Result<OracleCapture, String> {
+    let mut fields = sample.fields.clone();
+    fields.retain(|key, _| !over_part_of_a_comb(key));
     let document =
-        bir_print::frozen_html::filled_document_with_report(sample.slug, &sample.fields, None)?
-            .html;
+        bir_print::frozen_html::filled_document_with_report(sample.slug, &fields, None)?.html;
     Ok(OracleCapture {
         golden: GoldenSample {
             schema_version: 1,
             slug: sample.slug.to_string(),
             sample: sample.sample.clone(),
-            unprinted_keys: bir_print::frozen_html::unprinted_keys(sample.slug, &sample.fields)?,
+            unprinted_keys: bir_print::frozen_html::unprinted_keys(sample.slug, &fields)?,
             cells: golden_cells(&document),
         },
         page_count: document.matches("<div class=\"page").count(),
@@ -531,8 +539,11 @@ fn comparable_sheet_cell_id(id: &str) -> Option<String> {
     Some(id.to_string())
 }
 
-fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> {
+/// What native prints, by cell, and the texts over some boxes of a comb: each
+/// is one run without a box of its own beside the letters in the others.
+fn sheet_cells(filled: &bir_sheet::FilledSheet) -> (BTreeMap<String, GoldenCell>, Vec<String>) {
     let mut out = BTreeMap::new();
+    let mut over_parts = Vec::new();
     for paper in &filled.papers {
         for cell in paper
             .pages
@@ -541,6 +552,10 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
             .chain(paper.strips.iter().flat_map(|strip| &strip.cells))
         {
             let mut runs = cell.runs.clone();
+            if runs.iter().any(|run| run.slot_index.is_some()) {
+                let texts = runs.extract_if(.., |run| run.slot_index.is_none());
+                over_parts.extend(texts.map(|run| run.text.text));
+            }
             if runs.is_empty() || runs.iter().all(|run| run.text.text.is_empty()) {
                 continue;
             }
@@ -599,7 +614,7 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
             }
         }
     }
-    out
+    (out, over_parts)
 }
 
 /// Cells where native print departs from the HTML oracle because the HTML
@@ -1566,6 +1581,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_unprinted = BTreeSet::new();
     let mut unnamed_unprinted = BTreeSet::new();
     let mut long_texts = 0usize;
+    let mut texts_over_parts = 0usize;
     let mut shared_sizes = SharedSizes::default();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
@@ -1602,7 +1618,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
             "{} {}: filled_for must consume exactly the HTML fill input",
             sample.slug, sample.sample
         );
-        let mut actual = sheet_cells(&filled);
+        let (mut actual, over_parts) = sheet_cells(&filled);
         let mut oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
         // Rows added to a table print inside it (the grow tests place each
         // of their values), where the oracle continues them on an extra
@@ -1647,7 +1663,20 @@ fn sheet_fill_matches_html_oracle_goldens() {
         );
         let expected_cells =
             with_values_in_closing_boxes(&data, &sample.fields, expected_cells, &actual);
-        let cell_diff = diff_cells(&expected_cells, &actual);
+        let mut cell_diff = diff_cells(&expected_cells, &actual);
+        let mut printed: Vec<String> = over_parts.iter().map(|text| without_spaces(text)).collect();
+        let mut wanted: Vec<String> = sample
+            .fields
+            .iter()
+            .filter(|(key, _)| over_part_of_a_comb(key))
+            .map(|(_, text)| without_spaces(text))
+            .collect();
+        printed.sort();
+        wanted.sort();
+        texts_over_parts += wanted.len();
+        if printed != wanted {
+            cell_diff.push(format!("over a part of a comb {printed:?}, not {wanted:?}"));
+        }
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
         // A grown sample prints its added rows' keys, which the oracle left
@@ -1694,6 +1723,10 @@ fn sheet_fill_matches_html_oracle_goldens() {
     eprintln!("forms passing: {forms_passing}/44, {long_texts} long texts whole");
     eprintln!("smaller than the oracle: {shared_sizes:?}");
     assert!(long_texts > 0, "no sample prints a long text");
+    assert!(
+        texts_over_parts > 0,
+        "no sample prints a text over a part of a comb"
+    );
     assert!(
         errors.is_empty(),
         "{} fills failed: {}",

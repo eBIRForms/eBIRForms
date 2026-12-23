@@ -385,6 +385,11 @@ fn is_final_status(status: &str) -> bool {
     )
 }
 
+/// Why a return whose name is not `{TIN}-{form}-{period}#{email}#.xml` is not
+/// sent. A page and the log show it, so it never repeats the name, which holds
+/// the TIN and the email address.
+const BAD_FILE_NAME: &str = "The return's file name could not be made. Check the TIN and the email address in the tax profile.";
+
 /// The parts of an eBIRForms file name, `{TIN}-{form}-{period}#{email}#.xml`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct FileName {
@@ -1080,8 +1085,8 @@ impl Submitter {
     /// this to let the server answer `account_practice`; the caller never
     /// seals or uploads the return, whatever the server answers here.
     pub async fn ticket_probe(&self, filename: &str, xml: &[u8]) -> Result<(), ClientError> {
-        let name = FileName::parse(filename)
-            .ok_or_else(|| ClientError::Other(format!("not an eBIRForms file name: {filename}")))?;
+        let name =
+            FileName::parse(filename).ok_or_else(|| ClientError::Other(BAD_FILE_NAME.into()))?;
         let xml_sha256 = hex(&Sha256::digest(xml));
         let idempotency_key = hex(&Sha256::digest(
             format!("buwiz-send\0{filename}\0{xml_sha256}").as_bytes(),
@@ -1125,8 +1130,8 @@ impl Submitter {
         xml: &[u8],
         note: Note<'_>,
     ) -> Result<Sent, SendError> {
-        let name = FileName::parse(filename)
-            .ok_or_else(|| SendError::NotSent(format!("not an eBIRForms file name: {filename}")))?;
+        let name =
+            FileName::parse(filename).ok_or_else(|| SendError::NotSent(BAD_FILE_NAME.into()))?;
         let xml_sha256 = hex(&Sha256::digest(xml));
         let idempotency_key = hex(&Sha256::digest(
             format!("buwiz-send\0{filename}\0{xml_sha256}").as_bytes(),
@@ -2227,6 +2232,27 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(tokens.asked(), [false]);
+    }
+
+    /// A name without a whole TIN or without an email address is not sent. The
+    /// reason says what to check and repeats neither, and no server is asked.
+    #[tokio::test]
+    async fn a_return_without_a_whole_file_name_says_what_to_check() {
+        use crate::testkit::{Answer, serve, submitter};
+        let (url, seen) = serve(|_| Answer::json(200, &json!({"ok": true})));
+        let client = submitter(&url, true, Vec::new());
+        for name in [
+            "12345678-1601C-102026#juana@example.test#.xml",
+            "123456789000-1601C-102026#juana.example.test#.xml",
+        ] {
+            assert_eq!(
+                client.send(name, b"<xml/>").await.unwrap_err(),
+                SendError::NotSent(BAD_FILE_NAME.into())
+            );
+            let asked = client.ticket_probe(name, b"<xml/>").await.unwrap_err();
+            assert_eq!(asked.to_string(), BAD_FILE_NAME);
+        }
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     /// The host's `SignedOut` is the call's, and nothing is asked of the

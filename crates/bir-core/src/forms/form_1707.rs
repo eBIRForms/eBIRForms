@@ -545,6 +545,11 @@ impl Form1707Draft {
                 "frm1707:txtPg1I1Year",
             ],
         );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm1707:ProfileAddress2",
+            &self.registered_address.to_uppercase(),
+        );
         super::print_map::match_upload_case("1707-v2021", &mut fields, None);
         fields
     }

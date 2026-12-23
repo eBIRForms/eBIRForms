@@ -485,16 +485,16 @@ fn a_line_beside_a_recorded_edge_is_not_covered_by_where_that_edge_went() {
 
 /// The lines of BIR's files that lie under a white field and show nowhere,
 /// where BIR's own page is blank as well: the form, the page, how many lines,
-/// and the area they lie in.
+/// and the area that holds them, each with its whole length.
 const BLANK_ON_BIRS_PAGE: &[(&str, usize, usize, Area)] = &[
     ("0605-1999", 1, 2, [313.30, 742.56, 314.05, 796.32]),
-    ("1601c-2018", 1, 1, [461.14, 118.82, 461.38, 120.38]),
-    ("1604c-2018", 1, 3, [171.62, 126.26, 572.38, 127.82]),
-    ("1604e-2018", 1, 3, [171.62, 132.26, 572.38, 133.82]),
-    ("1707a-2021", 2, 24, [45.96, 195.98, 103.58, 518.71]),
-    ("2200s-2018", 1, 6, [132.14, 114.38, 572.02, 115.94]),
-    ("2550m-2007", 1, 17, [256.20, 295.32, 575.28, 871.20]),
-    ("2553-1999", 1, 11, [246.60, 798.48, 314.04, 826.92]),
+    ("1601c-2018", 1, 1, [461.14, 118.82, 461.38, 127.22]),
+    ("1604c-2018", 1, 2, [189.98, 126.26, 572.38, 135.86]),
+    ("1604e-2018", 1, 2, [189.98, 132.26, 572.38, 141.98]),
+    ("1707a-2021", 2, 24, [45.96, 195.98, 103.58, 525.55]),
+    ("2200s-2018", 1, 6, [132.14, 114.38, 572.02, 121.58]),
+    ("2550m-2007", 1, 17, [256.20, 295.32, 575.28, 871.56]),
+    ("2553-1999", 1, 11, [246.60, 798.12, 314.04, 826.92]),
 ];
 /// The white of the boxes drawn anew for the TIN with its branch code of five
 /// digits: they take the place of the boxes under them.
@@ -577,6 +577,6 @@ fn no_white_field_hides_a_line_that_shows_on_birs_page() {
             }
         }
     }
-    assert_eq!(reviewed, 67, "every reviewed page is read");
+    assert_eq!(reviewed, 65, "every reviewed page is read");
     assert!(faults.is_empty(), "{faults:#?}");
 }

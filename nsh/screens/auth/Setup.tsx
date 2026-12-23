@@ -50,7 +50,7 @@ function Choose() {
         testID="setup-helpdesk"
         icon="users"
         title="I help other taxpayers"
-        line="An RDO help desk, an accountant or a bookkeeper. You get a separate admin account, and each taxpayer signs in as themselves."
+        line="An accountant or a bookkeeper. You get a separate admin account, and each taxpayer signs in as themselves."
         onPress={auth.chooseHelpdesk}
       />
     </AuthCard>

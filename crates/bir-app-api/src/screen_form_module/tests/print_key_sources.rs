@@ -26,7 +26,7 @@ const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/v2-print-input
 
 /// Every box the form page draws: key -> its type (`t`). Page copies and
 /// other `hidden` fields are not drawn.
-fn shown_fields(form: &Value) -> BTreeMap<String, Value> {
+pub(super) fn shown_fields(form: &Value) -> BTreeMap<String, Value> {
     let mut place = 0;
     let mut shown = BTreeMap::new();
     let items = form["parts"]
