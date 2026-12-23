@@ -9,6 +9,7 @@ use crate::calendar_rules::{
     DeadlineOverride, DeadlineResolver, ResolvedTaxDeadline, canonical_form_code,
 };
 use crate::forms::atc::find_atc;
+use crate::forms::official_inputs::has_cent_precision;
 use crate::forms::registry::FilingFrequency;
 use crate::forms::{FormSuggestion, FormSuggestionSource};
 use crate::integration::models::UniversalTaxPayload;
@@ -107,11 +108,7 @@ impl PayloadValidationError {
 /// Validate a payload's structural integrity (independent of any profile).
 pub fn validate_payload(payload: &UniversalTaxPayload) -> Vec<PayloadValidationError> {
     let mut errors = Vec::new();
-    let valid_money = |value: f64| {
-        value.is_finite()
-            && value >= 0.0
-            && ((value * 100.0) - (value * 100.0).round()).abs() < 1e-7
-    };
+    let valid_money = |value: f64| value >= 0.0 && has_cent_precision(value);
 
     // TIN format
     let tin_len = payload.tin.len();
