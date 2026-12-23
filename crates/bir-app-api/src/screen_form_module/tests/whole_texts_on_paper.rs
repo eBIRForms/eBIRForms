@@ -53,21 +53,24 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// Answers that open boxes only together.
+/// Answers that open boxes only together, in the order the page asks for them.
 const OPENED_TOGETHER: &[(&str, &[(&str, &str)])] = &[
     (
         "1701MS",
         &[
             ("frm1701MS:civilStatus", "Married"),
             ("frm1701MS:txtIfMarriedJointlyNo5", "true"),
+            ("frm1701MS:txtTaxpayerNo11b1", "true"),
+            ("frm1701MS:txtTaxpayerNo12e1", "true"),
         ],
     ),
     (
         "1701Q",
         &[
+            ("frm1701q:optType_1", "true"),
             (rows_income_q::CIVIL_STATUS, "Married"),
-            ("frm1701q:optTaxRate_2", "true"),
-            ("frm1701q:optSpouseTaxRate_2", "true"),
+            ("frm1701q:optSpouseType_1", "true"),
+            ("frm1701q:optSpouseATC_5", "true"),
         ],
     ),
     ("2552", &[("frm2552:rdoPg1I11TransactionSecondary", "true")]),
@@ -146,6 +149,8 @@ impl TextBox<'_> {
         match self.field["t"].as_str() {
             Some("email") => [email(self.number, length)].into(),
             Some("phone") => [digits].into(),
+            // The number of an ATC: the page opens no other row under one with letters.
+            _ if self.key.ends_with("_Atc") => [digits, words(self.number, length)].into(),
             _ => [words(self.number, length), digits].into(),
         }
     }
@@ -441,6 +446,11 @@ fn typed_texts<'a>(
         }
         any
     };
+    let waiting = |told: &BTreeMap<&'a str, Told>| -> Vec<&TextBox<'a>> {
+        (boxes.iter())
+            .filter(|one| told.get(one.key).is_some_and(Told::may_open))
+            .collect()
+    };
     let mut drafts = print_key_sources::sample_drafts(code);
     if code != "2307" {
         drafts.push(self::open(code, page_period_of(code))["draft"].clone());
@@ -474,10 +484,8 @@ fn typed_texts<'a>(
             offered.map(move |answer| Map::from_iter([((*key).clone(), json!(answer))]))
         });
     for answer in answers {
-        let waiting: Vec<&TextBox> = (boxes.iter())
-            .filter(|one| told.get(one.key).is_some_and(Told::may_open))
-            .collect();
-        if waiting.is_empty() {
+        let still = waiting(&told);
+        if still.is_empty() {
             return told;
         }
         let Ok((answered, refused)) = page.with(&answer, &open) else {
@@ -487,7 +495,7 @@ fn typed_texts<'a>(
             continue;
         }
         let now = answered.shut();
-        let typed: Vec<&TextBox> = (waiting.into_iter())
+        let typed: Vec<&TextBox> = (still.into_iter())
             .filter(|one| !now.contains_key(one.key))
             .collect();
         if !typed.is_empty() {
@@ -497,23 +505,31 @@ fn typed_texts<'a>(
             (page, shut) = (answered, now);
         }
     }
+    let mut pages = vec![page];
+    for (_, answers) in OPENED_TOGETHER.iter().filter(|(form, _)| *form == code) {
+        let mut page = Page::of(kind, drafts.last().expect("a return"));
+        for (key, answer) in *answers {
+            let edit = Map::from_iter([(key.to_string(), json!(answer))]);
+            let (after, refused) = page.with(&edit, &open).expect("the page");
+            assert!(refused.is_empty(), "{code}: {refused:?}");
+            page = after;
+        }
+        pages.push(page);
+    }
     // Last every text on one return, with an amount in every box for one, so that each row is complete.
-    let together: Map<String, Value> = (OPENED_TOGETHER.iter())
-        .filter(|(form, _)| *form == code)
-        .flat_map(|(_, answers)| answers.iter())
-        .map(|(key, answer)| (key.to_string(), json!(answer)))
-        .collect();
     let amounts: Map<String, Value> = (fields.iter())
         .filter(|(_, field)| matches!(kind_of(field).as_str(), "money" | "num" | "int" | "pct"))
         .map(|(key, _)| ((*key).clone(), json!("10")))
         .collect();
-    for edits in [together, amounts] {
-        if let Ok((after, _)) = page.with(&edits, &open) {
-            page = after;
+    for page in pages {
+        let still = waiting(&told);
+        tell(&mut told, &page, &still);
+        if let Ok((page, _)) = page.with(&amounts, &open) {
+            let still = waiting(&told);
+            tell(&mut told, &page, &still);
+            tell(&mut told, &page, &boxes.iter().collect::<Vec<_>>());
         }
     }
-    let every: Vec<&TextBox> = boxes.iter().collect();
-    tell(&mut told, &page, &every);
     told
 }
 
