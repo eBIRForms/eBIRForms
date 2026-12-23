@@ -314,17 +314,19 @@ pub fn receipt_strips(receipt: &ReceiptPage, width: f64, height: f64) -> Vec<Flo
         .email_received_at
         .as_deref()
         .unwrap_or(receipt.received_at.as_str());
-    strip.captions.push(text(
-        "receipt-from",
-        format!("{} <{}>", receipt.from, receipt.from),
-        left,
-        y,
-        content_w * 0.68,
-        10.5,
-        700,
-        "#000000",
-        TextAlign::Left,
-    ));
+    if !receipt.from.is_empty() {
+        strip.captions.push(text(
+            "receipt-from",
+            format!("{} <{}>", receipt.from, receipt.from),
+            left,
+            y,
+            content_w * 0.68,
+            10.5,
+            700,
+            "#000000",
+            TextAlign::Left,
+        ));
+    }
     strip.captions.push(text(
         "receipt-date",
         arrived.to_string(),

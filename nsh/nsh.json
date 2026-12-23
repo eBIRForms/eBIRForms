@@ -25,6 +25,7 @@
     "notifications": true,
     "openUrl": true,
     "picker": true,
+    "share": true,
     "process": {
       "env": [
         "BIR_PRINT_PREVIEW_SIZE",
@@ -140,7 +141,8 @@
     "nsh-extra": {
       "version": "^0.8.1",
       "features": [
-        "camera"
+        "camera",
+        "share"
       ]
     }
   }

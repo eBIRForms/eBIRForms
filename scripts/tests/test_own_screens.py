@@ -1,6 +1,6 @@
 """Every screen of another app that this app opens and waits for goes through nsh/shell/ownScreens.ts.
 
-On Android the app stops under the camera, a picker or a folder dialog. Its lock takes that for the person leaving, unless the
+On Android the app stops under the camera, a picker, a folder dialog or the share sheet. Its lock takes that for the person leaving, unless the
 request went through the one rule in nsh/lib/ownScreen.ts. nsh/shell/ownScreens.test.tsx walks through every entry of
 ownScreens.ts; these checks keep every other file from opening such a screen by itself.
 """
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OWNER = "nsh/shell/ownScreens.ts"
 # The kit's modules whose calls show another app's screen and wait for its answer.
 SYSTEM_IMPORT = re.compile(r'import\s+(?!type\b)\{([^}]*)\}\s*from\s*"nsh(?:-extra)?"')
-SYSTEM_MODULES = {"Picker", "Camera"}
+SYSTEM_MODULES = {"Picker", "Camera", "Share"}
 # The host functions that open the host's file or folder dialog, and why one may be called elsewhere.
 HOST_DIALOGS = {"import_archive": OWNER, "legacy_scan_folder": OWNER, "export_profile": "Android writes straight to Downloads"}
 # The wrappers of every host function; fixtures and tests replace the calls.
@@ -45,7 +45,7 @@ class OwnScreenTests(unittest.TestCase):
         self.assertEqual(system_modules('import { Camera } from "nsh-extra";'), {"Camera"})
         self.assertEqual(system_modules('import type { PickedImage } from "nsh-extra";'), set())
 
-    def test_the_camera_and_the_pickers_are_opened_in_one_place(self):
+    def test_the_camera_the_pickers_and_the_share_sheet_are_opened_in_one_place(self):
         openers = {name: system_modules(source) for name, source in pages().items() if system_modules(source)}
         self.assertEqual(openers, {OWNER: SYSTEM_MODULES}, "open it through ownScreens (nsh/shell/ownScreens.ts)")
 

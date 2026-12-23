@@ -2740,6 +2740,7 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// (1702EX shut rows locked like 1702MX)) and its item 49 while item 48 is
 /// blank, 2551Q Item 16 while its amended-return or 8% gate shuts it zeroed,
 /// the amended-return previous-payment boxes, which are zero while shut,
+<<<<<<< bdc6c987f8a83fd993b3588dac071893419075e4
 <<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 /// 2550M's Schedule 4 amounts, which ended with 2020, 1600WP item 11, which
 /// the form fixes on No, and 1702MX item 18C, which holds a zero until the
@@ -2748,6 +2749,11 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// 2550M's Schedule 4 amounts, which ended with 2020, and 1600WP item 11,
 /// which the form fixes on No.
 >>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
+=======
+/// 2550M's Schedule 4 amounts, which ended with 2020, 1600WP item 11, which
+/// the form fixes on No, and 1702MX item 18C, which holds a zero until the
+/// minimum tax applies.
+>>>>>>> 7479b9046476998e81b8934d02f33a31d80cb3c5
 #[test]
 fn p4_14_no_new_return_lists_a_note_shown_always() {
     setup();

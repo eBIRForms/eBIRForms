@@ -6,7 +6,10 @@ warmForms();
 
 const box = (stem: string) => `id:fp-frm1702MX:${stem}`;
 const columns = (stem: string) => ["A", "B", "C"].map((column) => stem + column);
+<<<<<<< bdc6c987f8a83fd993b3588dac071893419075e4
 <<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
+=======
+>>>>>>> 7479b9046476998e81b8934d02f33a31d80cb3c5
 /** The boxes by schedule, and the schedule's place among the page's parts: a test draws one part only. */
 const TYPED: [schedule: string, part: number, stems: string[]][] = [
   ["Schedule 2", 6, ["txtPg2Sc2It15B", "txtPg2Sc2It18C"]],
@@ -43,6 +46,7 @@ for (const [schedule, part, stems] of TYPED)
     }
     expect(missing()).toEqual([]);
   }, 60_000);
+<<<<<<< bdc6c987f8a83fd993b3588dac071893419075e4
 =======
 const TYPED = [
   "txtPg2Sc2It15B",
@@ -76,3 +80,5 @@ test("1702MX: every row BIR's page opens takes typing", async () => {
   expect(TYPED.filter((stem) => !typed.has(stem))).toEqual([]);
 }, 60_000);
 >>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
+=======
+>>>>>>> 7479b9046476998e81b8934d02f33a31d80cb3c5

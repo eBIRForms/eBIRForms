@@ -135,6 +135,7 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
         // decision because this proof was owed runs now that the proof has landed. Runs after
         // the binding write, outside every lock the machine holds.
         crate::session::resume_gated_legacy_ready();
+        bir_core::confirmation_sync::want_mail_check();
     }
     Ok(true)
 }

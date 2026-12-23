@@ -95,6 +95,8 @@ export interface SheetProps {
   onOpenChange: (open: boolean) => void;
   /** The header's title; the header also holds the close button. */
   title?: string;
+  /** Stands in the header instead of the title and the close button, so it holds a way to close the sheet itself; `title` is then what screen readers call the sheet. */
+  head?: JSX.Element;
   /** A wide window's drawer width (default 480), never wider than the window less 48. */
   width?: number;
   /** Fixed under the scrolling body: the drawer's actions. */
@@ -195,6 +197,7 @@ export function Sheet(props: SheetProps) {
   return (
     <BaseSheet
       testID={props.testID}
+      accessibilityLabel={props.head ? props.title : undefined}
       open={props.open}
       onOpenChange={(e) => props.onOpenChange(e.open)}
       side={narrow() ? "bottom" : "right"}
@@ -215,9 +218,18 @@ export function Sheet(props: SheetProps) {
       <If when={narrow()}>
         <View class="mt-2 h-1 w-9 self-center rounded-full bg-border-strong" />
       </If>
-      <View ref={props.headerRef} class="flex-row items-center gap-2 border-b border-border py-2 pr-2 pl-4">
-        <Text variant="emph" class="flex-1" lines={1}>{props.title ?? ""}</Text>
-        <IconButton icon="x" tooltip="Close" onPress={() => props.onOpenChange(false)} />
+      <View ref={props.headerRef} class={cx("flex-row items-center gap-2 border-b border-border py-2 pr-2", props.head ? "pl-2" : "pl-4")}>
+        <If
+          when={props.head}
+          else={
+            <>
+              <Text variant="emph" class="flex-1" lines={1}>{props.title ?? ""}</Text>
+              <IconButton icon="x" tooltip="Close" onPress={() => props.onOpenChange(false)} />
+            </>
+          }
+        >
+          {props.head}
+        </If>
       </View>
       <If
         when={props.scroll === false}

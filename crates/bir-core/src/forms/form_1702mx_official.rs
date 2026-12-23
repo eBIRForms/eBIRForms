@@ -2244,7 +2244,10 @@ mod tests {
             105_000
         );
         assert_eq!(figure(|d| d.set_item_15_special(None)), 100_000);
+<<<<<<< bdc6c987f8a83fd993b3588dac071893419075e4
 <<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
+=======
+>>>>>>> 7479b9046476998e81b8934d02f33a31d80cb3c5
 
         // The box takes no minus: Check names it in a return that holds one.
         d.set_item_15_special(Some(WholePeso(-5)));
@@ -2255,8 +2258,11 @@ mod tests {
             "{:?}",
             messages(&d)
         );
+<<<<<<< bdc6c987f8a83fd993b3588dac071893419075e4
 =======
 >>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
+=======
+>>>>>>> 7479b9046476998e81b8934d02f33a31d80cb3c5
     }
 
     /// Schedule 2 Item 18C: typed while IC 055 applies (enableMCITFields; the

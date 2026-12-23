@@ -4096,13 +4096,19 @@ fn open_screen_form(
                 consumed,
             ))
         })?;
-    let known = Known {
-        checked,
-        open_item_1: if sample {
-            Vec::new()
-        } else {
-            with_database(|db| Ok(start_date::open_item_1(db, kind, &draft)))?
-        },
+    let known = if sample {
+        Known {
+            checked,
+            ..Known::default()
+        }
+    } else {
+        with_database(|db| {
+            Ok(Known {
+                checked,
+                open_item_1: start_date::open_item_1(db, kind, &draft),
+                reads_mail: db.letter_comes_here(&tin, true),
+            })
+        })?
     };
     // The tax facts this return reads that are not set (decision 3), and
     // the "Save to profile?" answers already remembered for its taxpayer
@@ -4448,6 +4454,8 @@ struct Known {
     checked: BTreeSet<String>,
     /// Item 1's boxes, where its date is typed ([`start_date::open_item_1`]).
     open_item_1: Vec<String>,
+    /// The TIN's letters come to this account, whoever owns the TIN.
+    reads_mail: bool,
 }
 
 /// What `screen_form_open`, `screen_form_sample` and a rebuilt sample answer.
@@ -4464,6 +4472,7 @@ fn opened_json(
     let Known {
         checked,
         open_item_1,
+        reads_mail,
     } = known;
     if agent::identity(kind, &draft)?.status == FilingStatus::Draft && !has_profile_baseline(&draft)
     {
@@ -4690,7 +4699,8 @@ fn opened_json(
         "submitted_dry_run": lifecycle_flag(&draft, "submitted_dry_run"),
         // ...and it went to the mock relay, as the worker recorded it then (not how this run sends).
         "submitted_via_relay": lifecycle_flag(&draft, "submitted_via_relay"),
-        "confirmation_owner_only": lifecycle_flag(&draft, "confirmation_owner_only"),
+        "confirmation_owner_only":
+            lifecycle_flag(&draft, "confirmation_owner_only") && !reads_mail,
         "confirmed_at": lifecycle_text(&draft, "confirmed_at"),
         "errors": errors,
         "quiet": quiet,
@@ -8378,7 +8388,7 @@ fn screen_form_filed_original(
 ) -> Result<impl Future<Output = HostResult> + Send + use<>, HostError> {
     let kind = kind_of(arguments.string(0)?)?;
     let id = arguments.integer(1)?;
-    let (draft, snapshot) = with_database(|db| {
+    let (draft, snapshot, reads_mail, confirmation) = with_database(|db| {
         let snapshot = db
             .get_amendment_snapshot(id)
             .map_err(|error| host_error(error.to_string()))?
@@ -8386,7 +8396,10 @@ fn screen_form_filed_original(
             .ok_or_else(|| host_error(format!("no filed {} original #{id}", kind.form_code())))?;
         let draft: Value = serde_json::from_str(&snapshot.draft_json)
             .map_err(|error| host_error(error.to_string()))?;
-        Ok((draft, snapshot))
+        let reads_mail = db.letter_comes_here(&snapshot.tin, true);
+        let confirmation =
+            crate::account_confirmations_module::confirmation_json_for_original(db, &snapshot)?;
+        Ok((draft, snapshot, reads_mail, confirmation))
     })?;
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     let year = identity.taxable_year;
@@ -8402,13 +8415,17 @@ fn screen_form_filed_original(
                 draft,
                 from_profile,
                 None,
-                Known::default(),
+                Known {
+                    reads_mail,
+                    ..Known::default()
+                },
             )
         })
         .and_then(|result| result)
         .map_err(host_error)?;
         // Never a draft: what was filed, kept as it was.
         opened["editable"] = Value::Bool(false);
+        opened["account_confirmation"] = confirmation;
         opened["filed_original_view"] = json!({
             "status": snapshot.status_at_revert,
             "filed_on": snapshot.confirmed_at.or(snapshot.submitted_at),
@@ -9703,6 +9720,7 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+<<<<<<< bdc6c987f8a83fd993b3588dac071893419075e4
 <<<<<<< 6b98004b863ed859c6b5a929a18e0a32d6d5d600
 =======
     // Every tick and every choice of the page has its own X on the paper, on every form.
@@ -9710,6 +9728,8 @@ mod tests {
     // What a changed answer takes off the filed return is off the paper too, on every form.
     mod emptied_boxes_on_paper;
 >>>>>>> 06acc5dc442c0f9cd01832ffcf4290f4f26ac6c2
+=======
+>>>>>>> 7479b9046476998e81b8934d02f33a31d80cb3c5
     // The longest text each box takes is whole on the paper, on every form.
     mod whole_texts_on_paper;
 
@@ -18385,6 +18405,24 @@ mod tests {
                 true,
                 "{code}: the worker's file-grant fact reaches the page"
             );
+            let lent = |on: bool| {
+                with_database(|db| {
+                    if on {
+                        crate::mail_module::tests::lend_mail(db, "123-456-788", "00000");
+                    } else {
+                        crate::mail_module::tests::switch_mail_off(db);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"].clone()
+            };
+            assert_eq!(
+                lent(true),
+                false,
+                "{code}: the owner lets this account read"
+            );
+            assert_eq!(lent(false), true, "{code}");
         }
     }
 
@@ -19561,6 +19599,55 @@ mod tests {
                 assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
             }
         }
+    }
+
+    /// The BIR's confirmation of an original came after the return was amended:
+    /// the view of that original has it, and the amendment waits for its own.
+    #[test]
+    fn the_view_of_a_filed_original_has_the_confirmation_of_that_original() {
+        use crate::mail_module::tests::{ACCOUNT, SERVER, letter, sign_in};
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _folder = sign_in();
+        setup();
+        let opened = open_for(TIN, "1601C", 2024, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let name = format!("{TIN}-1601Cv2018-062024#filer@example.com#.xml");
+        raw_exec(
+            &format!(
+                "UPDATE form_drafts SET data_json = json_set(data_json,
+                     '$.relay_ticket_jti', 'jti-1', '$.submission_filename', ?1) WHERE id = {id}"
+            ),
+            &[&name],
+        );
+        let original = with_database(|db| {
+            let amended = db.revert_1601c_for_amendment(TIN, 2024, 6).unwrap();
+            let mut item = letter("the-original's", chrono::Utc::now().timestamp());
+            item.file_name = Some(name);
+            item.period = Some("062024".into());
+            item.ticket = Some("jti-1".into());
+            db.insert_account_confirmation(SERVER, ACCOUNT, &item)
+                .unwrap();
+            bir_core::confirmations::match_account_confirmations(db, SERVER, ACCOUNT).unwrap();
+            Ok(amended.snapshot_id.unwrap())
+        })
+        .unwrap();
+        let view = || {
+            let of = vec!["1601C".into(), original.into()];
+            call_async("screen_form_filed_original", of).unwrap()["account_confirmation"].clone()
+        };
+        assert_eq!(view()["id"], "the-original's");
+        assert_eq!(view()["match_state"], "matched");
+        let amendment = open_for(TIN, "1601C", 2024, 6);
+        assert_eq!(amendment["filed_original"]["id"], original);
+        assert_eq!(amendment["account_confirmation"], Value::Null);
+
+        raw_exec(
+            "UPDATE account_confirmations SET account_key = 'user-2'",
+            &[],
+        );
+        assert_eq!(view(), Value::Null, "another account's confirmation");
     }
 
     #[test]
