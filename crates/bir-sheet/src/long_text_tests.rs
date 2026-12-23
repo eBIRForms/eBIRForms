@@ -499,6 +499,16 @@ fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
                 for line in covered_lines(page).difference(&known) {
                     faults.push(format!("{name} {letters}: the line {line} is covered"));
                 }
+                let lettered = page.cells.iter().any(|cell| cell.id.contains('@'));
+                if lettered {
+                    for (at, foot) in crate::grow::shades_past_a_line(&page.rules, page.width) {
+                        let end = rule_extent(&page.rules[at]).1;
+                        faults.push(format!(
+                            "{name} {letters}: a shade ends {:.2} under the line at {foot:.1}",
+                            end - foot
+                        ));
+                    }
+                }
                 if crate::grow_tests::starts_with_a_total(page) {
                     faults.push(format!("{name} {letters}: a page starts with a total"));
                 }

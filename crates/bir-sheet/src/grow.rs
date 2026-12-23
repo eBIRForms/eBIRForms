@@ -3177,6 +3177,7 @@ fn paginate(
             frame_top.extend(rules.extract_if(.., |rule| on_junction(rule)));
         }
         rules.extend(frame_top);
+        end_shades_at_lines(&mut rules, source.width);
         close_foot(&mut kept_rules);
         page.rules = kept_rules;
         let (stay, go): (Vec<_>, Vec<_>) = page
@@ -3224,6 +3225,54 @@ fn paginate(
             text
         }));
     page_labels
+}
+
+/// How far under a line a shade may end that belongs to the row over it.
+const SHADE_OVERRUN: f64 = 1.0;
+
+/// The shades that end just under a line across the page, with nothing shaded
+/// going on from there, and that line's lower edge: a strip of the shade
+/// would show under the line.
+pub(crate) fn shades_past_a_line(rules: &[RuleData], width: f64) -> Vec<(usize, f64)> {
+    let lines: Vec<(f64, f64)> = rules
+        .iter()
+        .filter(|rule| is_across(rule, width))
+        .map(rule_extent)
+        .collect();
+    let shade = |rule: &RuleData| match rule {
+        RuleData::Rect(rect)
+            if !is_dark(&rect.fill)
+                && !matches!(rect.fill.to_ascii_lowercase().as_str(), "#ffffff" | "#fff") =>
+        {
+            Some((rect_across(rect), rule_extent(rule)))
+        }
+        _ => None,
+    };
+    let shades: Vec<_> = rules.iter().filter_map(shade).collect();
+    rules
+        .iter()
+        .enumerate()
+        .filter_map(|(at, rule)| {
+            let ((x0, x1), (y0, y1)) = shade(rule)?;
+            let (_, foot) = lines
+                .iter()
+                .find(|(top, foot)| y0 < *top && y1 > foot + 0.05 && y1 <= foot + SHADE_OVERRUN)?;
+            let goes_on = shades.iter().any(|((a, b), (c, d))| {
+                b.min(x1) > a.max(x0) && *c > y0 + 0.05 && *c <= y1 + 0.3 && *d > y1 + 0.3
+            });
+            (!goes_on).then_some((at, *foot))
+        })
+        .collect()
+}
+
+/// Ends every such shade at its line.
+fn end_shades_at_lines(rules: &mut [RuleData], width: f64) {
+    for (at, foot) in shades_past_a_line(rules, width) {
+        let (top, _) = rule_extent(&rules[at]);
+        if let Some(piece) = rect_piece(&rules[at], top, foot) {
+            rules[at] = piece;
+        }
+    }
 }
 
 /// The page-space extent across of a rectangle.
