@@ -12434,11 +12434,9 @@ no bundle
         let html = filled_document("2200a-2020", &draft.to_print_field_map()).unwrap();
         // Items 8-9 share comb p1c34: contact from slot 0, email (as typed) from slot 12.
         assert_eq!(comb_text(&html, "p1c34"), "09171234567 Me@Example.ph");
-        // Item 10 comb p1c39: region from slot 0, province from 10, city from 24.
-        assert_eq!(
-            comb_text(&html, "p1c39"),
-            "010000000 012800000     012801000"
-        );
+        // Item 10 comb p1c39: province from slot 5, city from 24. The region,
+        // longer than its five slots, is a value of its own.
+        assert_eq!(comb_text(&html, "p1c39"), "     ILOCOS NORTE       ADAMS");
         assert_eq!(comb_text(&html, "p1c44"), "");
         // Others row 2: ATC p3c103, description p3c104, bracket p3c105, rate p3c106
         // (the sheet prints in capitals; only the email stays as typed).
@@ -12541,11 +12539,10 @@ no bundle
             named_values(&html, "p2c126"),
             vec![fields["frm2200C:ACexciseTotal"].clone()]
         );
-        // Item 11 shares comb p1c41: region from slot 0, province from 10, city from 24.
-        assert_eq!(
-            comb_text(&html, "p1c41"),
-            "010000000 012800000     012801000"
-        );
+        // Item 11 shares comb p1c41: province from slot 5, city from 24. The
+        // region, longer than its five slots, is a value of its own.
+        assert_eq!(comb_text(&html, "p1c41"), "     ILOCOS NORTE       ADAMS");
+        assert_eq!(fields["derived:place@0-4"], "REGION I");
     }
 
     fn withholding_profile(code: &str) -> bir_core::profile::TaxpayerProfile {

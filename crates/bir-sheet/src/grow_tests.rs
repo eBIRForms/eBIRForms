@@ -1143,9 +1143,14 @@ fn headings_without_a_row(page: &crate::model::FormPageData) -> Option<String> {
     })
 }
 
-/// The heavy lines across a page that end a hair past the frame's side that
-/// goes down from them there, or short of it.
-fn corners_not_flush(page: &crate::model::FormPageData) -> Vec<String> {
+/// The heavy lines across a page that leave an open or an uneven corner with
+/// the frame's side that goes down from them: the line ends a hair past the
+/// side, or short of its outer edge where the side starts under the line's
+/// top. Where a side comes down to the line at that end as well, the line
+/// parts two frames that stand on each other and the corner is closed, however
+/// the line ends (2200-M draws its lines from inner edge to inner edge, and
+/// 1604-C's own frames lie 0.4 pt apart from side to side).
+pub(crate) fn corners_not_flush(page: &crate::model::FormPageData) -> Vec<String> {
     let lines = dark_lines(&page.rules);
     let heavy = |weight: f64| (0.9..=2.0).contains(&weight);
     let mut faults = Vec::new();
@@ -1153,14 +1158,24 @@ fn corners_not_flush(page: &crate::model::FormPageData) -> Vec<String> {
         if *w0 < page.width * 0.8 || !heavy(*h0) {
             continue;
         }
+        let from_above = |end: f64| {
+            lines.iter().any(|(x, y, w, h)| {
+                heavy(*w)
+                    && *h >= 10.0
+                    && *y < y0 - 5.0
+                    && y + h > y0 - 0.1
+                    && (x - 0.1..=x + w + 0.1).contains(&end)
+            })
+        };
         for (x, y, w, h) in &lines {
             if !heavy(*w) || *h < 10.0 || (y - y0).abs() > h0 + 0.5 {
                 continue;
             }
-            for (end, side) in [(*x0, *x), (x0 + w0, x + w)] {
-                if (0.1..1.5).contains(&(end - side).abs()) {
+            for (end, side, past) in [(*x0, *x, x - x0), (x0 + w0, x + w, (x0 + w0) - (x + w))] {
+                let open = -past > 0.1 && (-past > w + 0.1 || *y > y0 + 0.1);
+                if past.abs() < 1.5 && (past > 0.1 || open) && !from_above(end) {
                     faults.push(format!(
-                        "the line at {y0:.2} ends at {end:.2}, its side at {side:.2}"
+                        "the line at {y0:.2} ends at {end:.2}, its side at {side:.2} from {y:.2} on"
                     ));
                 }
             }

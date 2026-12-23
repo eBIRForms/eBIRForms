@@ -1652,6 +1652,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
         .iter_mut()
         .flatten()
         .map(|page_lines| {
+            let fills = page_lines.areas.clone();
             let moves = double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas);
             // A fill that ended on a stored line reaches the line it prints
             // as, whichever step joined, left out, thinned or moved it.
@@ -1659,6 +1660,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
             double_edges::fills_follow(&mut page_lines.areas, &printed_as);
             // Grey pieces thin enough to be line pieces are fills too.
             double_edges::fills_follow(&mut page_lines.lines, &printed_as);
+            double_edges::ground_ends_at_boxes(&mut page_lines.lines, &fills, &page_lines.areas);
             moves
         })
         .collect();
@@ -1831,7 +1833,9 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
             let (mut rules, first_line) =
                 rule_paint_order(&strip_rules, &backings_of(&strip.cells));
             let mut strip_lines = rules.split_off(first_line);
+            let fills = rules.clone();
             let _ = double_edges::edges_once(&mut strip_lines, &mut rules);
+            double_edges::ground_ends_at_boxes(&mut strip_lines, &fills, &rules);
             rules.extend(strip_lines);
             ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
@@ -3346,6 +3350,9 @@ pub(crate) mod row_line_clearance_tests;
 
 #[cfg(test)]
 mod whole_text_tests;
+
+#[cfg(test)]
+mod excise_place_tests;
 
 #[cfg(test)]
 mod x_mark_tests;

@@ -681,9 +681,16 @@ pub fn unprinted_keys(
         })
         .flatten()
         .collect();
+    // An item longer than its own boxes of a comb prints with the comb.
+    let parts: BTreeSet<&String> = joined
+        .iter()
+        .flat_map(|key| parts_of(fields, key))
+        .map(|(part, ..)| part)
+        .collect();
     Ok(fields
         .iter()
         .filter(|(_, value)| !value.trim().is_empty())
+        .filter(|(key, _)| !parts.contains(key))
         .filter(|(key, value)| {
             !(short_date_sources.contains(key.as_str())
                 && !value.trim().is_empty()
@@ -816,6 +823,25 @@ struct BoxText<'a> {
     caption: Option<&'a str>,
     /// Whether a join puts it there, in the place of what the box held.
     joined: bool,
+    /// The boxes of the cell's comb it runs over, beside what the comb holds.
+    part: Option<(u32, u32)>,
+}
+
+/// The texts of `fields` that print over some boxes of the comb of `key`:
+/// `{key}@{first box}-{last box}`, for an item of several that share the comb
+/// and that is longer than its own boxes.
+fn parts_of<'a>(
+    fields: &'a BTreeMap<String, String>,
+    key: &str,
+) -> impl Iterator<Item = (&'a String, &'a String, (u32, u32))> {
+    let of_key = format!("{key}@");
+    fields
+        .range(of_key.clone()..)
+        .take_while(move |(part, _)| part.starts_with(&of_key))
+        .filter_map(|(part, text)| {
+            let (first, last) = part.rsplit_once('@')?.1.split_once('-')?;
+            Some((part, text, (first.parse().ok()?, last.parse().ok()?)))
+        })
 }
 
 /// The texts of `fields` with their boxes, in the order they are filled.
@@ -868,6 +894,7 @@ fn texts_in_boxes<'a>(
                     cell,
                     caption: None,
                     joined: false,
+                    part: None,
                 });
             }
         }
@@ -891,9 +918,10 @@ fn texts_in_boxes<'a>(
         })
         .map(|join| (&join.writer_key, &join.html_id, join.printed.as_deref()));
     for (key, id, caption) in joins.chain(derived) {
-        if let (Some((key, value)), Some(&cell)) =
-            (fields.get_key_value(key), cells.get(id.as_str()))
-        {
+        let Some(&cell) = cells.get(id.as_str()) else {
+            continue;
+        };
+        if let Some((key, value)) = fields.get_key_value(key) {
             texts.push(BoxText {
                 key,
                 column_key: column_key(cell).unwrap_or(key),
@@ -901,10 +929,48 @@ fn texts_in_boxes<'a>(
                 cell,
                 caption,
                 joined: true,
+                part: None,
             });
         }
+        texts.extend(parts_of(fields, key).map(|(key, value, part)| BoxText {
+            key,
+            column_key: key,
+            value,
+            cell,
+            caption: None,
+            joined: true,
+            part: Some(part),
+        }));
     }
     texts
+}
+
+/// How a text is measured that prints in the type of `input`.
+fn text_measure(data: &SheetData, input: Option<&InputData>) -> TextMeasure {
+    TextMeasure {
+        face: Face::Arimo,
+        word_spacing_pt: word_spacing_for_slug(&data.slug),
+        letter_spacing_pt: input.map_or(0.0, |input| input.style.letter_spacing),
+    }
+}
+
+/// The room for a line of a text over the boxes of a comb.
+fn long_text_room(cell: &CellData) -> f64 {
+    (cell.w - 4.0).max(4.0)
+}
+
+/// The boxes `first` to `last` of a comb as a cell of their own, with the
+/// input whose type a text over them takes.
+fn boxes_of(cell: &CellData, (first, last): (u32, u32)) -> Option<(CellData, Option<&InputData>)> {
+    let own = |slot: &&CombSlotData| (first..=last).contains(&slot.index);
+    let slots = || cell.comb_slots.iter().filter(own);
+    let left = slots().map(|slot| slot.x).fold(f64::INFINITY, f64::min);
+    let right = slots().map(|slot| slot.x + slot.w).fold(0.0, f64::max);
+    (left < right).then(|| {
+        let mut over = cell.clone();
+        (over.x, over.w) = (left, right - left);
+        (over, slots().find_map(|slot| slot.input.as_ref()))
+    })
 }
 
 impl BoxText<'_> {
@@ -916,6 +982,13 @@ impl BoxText<'_> {
         /// sides: a word space after a row number, or 2 pt beside a figure.
         const SPARE_PT: f64 = 4.0;
         let cell = self.cell;
+        if let Some(part) = self.part {
+            let Some((over, input)) = boxes_of(cell, part) else {
+                return true;
+            };
+            return text_measure(data, input).width(self.value, PLAIN_MAX_PT)
+                <= long_text_room(&over);
+        }
         let letters = self.value.chars().count();
         // An amount prints smaller, but never on more lines.
         let amount = is_amount_text(self.value);
@@ -935,11 +1008,7 @@ impl BoxText<'_> {
         if amount && !rate && !is_identifier_cell(self.column_key, self.caption) {
             return true;
         }
-        let measure = TextMeasure {
-            face: Face::Arimo,
-            word_spacing_pt: word_spacing_for_slug(&data.slug),
-            letter_spacing_pt: input.style.letter_spacing,
-        };
+        let measure = text_measure(data, Some(input));
         // As it may print: in capitals, and a rate with its percent sign.
         let print = self.value.to_ascii_uppercase() + if rate { " %" } else { "" };
         let side = |at: usize| input.inset[at].max(side_space(cell.w));
@@ -1182,6 +1251,9 @@ struct CellWork {
     /// The cell (or peso/cent union) box when its value prints as one plain
     /// rectangle: the comb's interior separators leave the page there.
     rect_box: Option<(f64, f64, f64, f64)>,
+    /// The boxes of a comb that a text of their own runs over, whose
+    /// separators leave the page as well.
+    part_boxes: Vec<Rect>,
     /// The cell prints one plain peso amount (not an identifier or a rate).
     plain_amount: bool,
 }
@@ -1211,6 +1283,7 @@ impl fmt::Debug for CellWork {
             .field("converted_amount", &self.converted_amount)
             .field("rect_value", &crate::model::RedactedText(&self.rect_value))
             .field("rect_box", &self.rect_box)
+            .field("part_boxes", &self.part_boxes)
             .finish()
     }
 }
@@ -1817,6 +1890,7 @@ impl<'a> FillPass<'a> {
                             converted_amount: false,
                             rect_value: String::new(),
                             rect_box: None,
+                            part_boxes: Vec::new(),
                             plain_amount: false,
                         },
                     );
@@ -2433,7 +2507,7 @@ impl<'a> FillPass<'a> {
                     .cells
                     .values()
                     .filter(|work| work.paper == paper_index && work.page == page_index)
-                    .filter_map(|work| work.rect_box)
+                    .flat_map(|work| work.rect_box.iter().chain(&work.part_boxes).copied())
                     .collect();
                 strip_rect_separators(&mut page.rules, &mut page.captions, &boxes);
                 let taken = self.closing_boxes_taken(paper_index, page_index);
@@ -2455,6 +2529,7 @@ impl<'a> FillPass<'a> {
             work.converted_amount = false;
             work.rect_value.clear();
             work.rect_box = None;
+            work.part_boxes.clear();
             work.plain_amount = false;
         }
         self.taller.remove(id);
@@ -2469,21 +2544,11 @@ impl<'a> FillPass<'a> {
         word_spacing_for_slug(&self.data.slug)
     }
     fn measure(&self, input: &InputData) -> TextMeasure {
-        TextMeasure {
-            face: Face::Arimo,
-            word_spacing_pt: self.word_spacing(),
-            letter_spacing_pt: input.style.letter_spacing,
-        }
+        text_measure(self.data, Some(input))
     }
 
     fn plain_measure(&self, input: Option<&InputData>) -> TextMeasure {
-        input
-            .map(|input| self.measure(input))
-            .unwrap_or(TextMeasure {
-                face: Face::Arimo,
-                word_spacing_pt: self.word_spacing(),
-                letter_spacing_pt: 0.0,
-            })
+        text_measure(self.data, input)
     }
 
     fn default_size(&self, input: &InputData) -> f64 {
@@ -2606,6 +2671,10 @@ impl<'a> FillPass<'a> {
         let fields = self.fields.clone();
         for text in texts_in_boxes(self.data, &fields) {
             let cell_id = &text.cell.id;
+            if let Some(part) = text.part {
+                self.fill_part_of_comb(cell_id, part, text.value);
+                continue;
+            }
             if text.joined {
                 if plan.contains_key(cell_id) {
                     continue;
@@ -2861,6 +2930,10 @@ impl<'a> FillPass<'a> {
         }
         if chars.len() > ordered.len() {
             let identifier = is_identifier_cell(key, caption);
+            if !identifier && is_rate_with_decimals(print) {
+                self.rate_over_boxes(cell_id, &cell, &ordered, print);
+                return;
+            }
             let generated_input = Self::generated_plain_input(ordered[0].input.as_ref());
             let measure = self.plain_measure(generated_input.as_ref());
             let fitted = if identifier || is_amount_comb_value(print) {
@@ -2904,6 +2977,71 @@ impl<'a> FillPass<'a> {
                 .unwrap_or_default();
             self.add_slot_char_even_without_input(cell_id, slot, &ch, None);
         }
+    }
+
+    /// A text of its own over the boxes `part` of a comb, beside what the
+    /// others hold: as a text longer than a comb over all of it.
+    fn fill_part_of_comb(&mut self, cell_id: &str, part: (u32, u32), text: &str) {
+        let Some((over, input)) = self
+            .cell(cell_id)
+            .and_then(|work| boxes_of(&work.cell, part))
+            .map(|(over, input)| (over, Self::generated_plain_input(input)))
+        else {
+            return;
+        };
+        let others = self.taller.get(cell_id).copied();
+        let (text, size, _) = self.fit_long_box_text(cell_id, &over, text, input.as_ref());
+        // The row grows as far as the item that needs most.
+        if let Some(others) = others {
+            let need = self.taller.entry(cell_id.to_string()).or_insert(others);
+            need.by = need.by.max(others.by);
+            need.block = need.block.max(others.block);
+        }
+        let rect = (over.x, over.y, over.w, over.h);
+        let whole = self.cell(cell_id).and_then(|work| work.rect_box);
+        self.amountless_text_rect(cell_id, &text, size, rect, input.as_ref());
+        if let Some(work) = self.work(cell_id) {
+            work.rect_box = whole;
+            work.part_boxes.push(rect);
+        }
+    }
+
+    /// A rate with decimals over the `boxes` of its whole digits, as those
+    /// stand: in their size if they hold it so, the last one in the middle of
+    /// the last box.
+    fn rate_over_boxes(
+        &mut self,
+        cell_id: &str,
+        cell: &CellData,
+        boxes: &[CombSlotData],
+        rate: &str,
+    ) {
+        let (Some(first), Some(last)) = (boxes.first(), boxes.last()) else {
+            return;
+        };
+        let Some(input) = Self::generated_plain_input(first.input.as_ref()) else {
+            return;
+        };
+        let measure = self.measure(&input);
+        let size = self.default_size(&input);
+        let left = cell.x + TEXT_OFF_INK_PT;
+        let right = last.x + f64::midpoint(last.w, measure.width("0", size));
+        let size = measure.fit(right - left, rate, size);
+        if let Some(work) = self.work(cell_id) {
+            work.rect_box = Some((cell.x, cell.y, cell.w, cell.h));
+        }
+        let height = last.h - input.inset[0] - input.inset[2];
+        self.add_generated_run(
+            cell_id,
+            None,
+            None,
+            rate,
+            (left, last.y + input.inset[0], right - left, height.max(0.1)),
+            Some(&input),
+            size,
+            TextAlign::Right,
+            input.style.line_height,
+        );
     }
 
     /// Whether BIR prints digits of its own in one of `boxes`.
@@ -3678,7 +3816,7 @@ impl<'a> FillPass<'a> {
         input: Option<&InputData>,
     ) -> (String, f64, bool) {
         let measure = self.plain_measure(input);
-        let room = (cell.w - 4.0).max(4.0);
+        let room = long_text_room(cell);
         let fit = self.fit_long_text(cell_id, &measure, room, cell.h - 1.5, text, PLAIN_MAX_PT);
         (fit.text, fit.font_size_pt, false)
     }
@@ -5506,6 +5644,14 @@ pub(crate) fn is_amount_comb_key(key: &str) -> bool {
         || key.starts_with("derived:p2_")
         || key.starts_with("derived:p3_")
         || key.starts_with("derived:Sched")
+}
+
+/// Whether `text` is a percentage with decimals: `1.5`, `27.5`.
+fn is_rate_with_decimals(text: &str) -> bool {
+    let text = text.trim();
+    text.contains('.')
+        && text.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && text.parse::<f64>().is_ok_and(|rate| rate <= 100.0)
 }
 
 pub(crate) fn is_amount_comb_value(text: &str) -> bool {
@@ -9231,13 +9377,11 @@ mod one_line_tests {
                     .map(|input| input.name.clone())
                     .chain([cell.writer_key.clone()])
             })
-            .chain(
-                sheet
-                    .writer_cells
-                    .joins
-                    .iter()
-                    .map(|join| join.writer_key.clone()),
-            )
+            .chain(sheet.writer_cells.joins.iter().flat_map(|join| {
+                // The whole comb, and an item over its first boxes.
+                let key = &join.writer_key;
+                [key.clone(), format!("{key}@0-4")]
+            }))
             .filter(|key| !key.is_empty())
             .map(|key| (key, "8".to_string()))
             .collect();
@@ -9257,6 +9401,7 @@ mod one_line_tests {
                         cell: text.cell,
                         caption: text.caption,
                         joined: text.joined,
+                        part: text.part,
                     };
                     text.fits_one_line(sheet)
                 })

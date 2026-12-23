@@ -11,7 +11,8 @@ use super::{
     path_bounds, scale,
 };
 use crate::model::FilledSheet;
-use crate::ops::{Op, PageOps, layout, layout_pieces, paints, rgb};
+use crate::ops::line_presence_tests::form_pages;
+use crate::ops::{Op, PageOps, double_edges, layout, layout_pieces, paints, rgb};
 
 /// Each form blank, then each print sample: the form, the sample's name and
 /// the filled sheet.
@@ -761,7 +762,6 @@ const RULES_NOT_DRAWN: &[(&str, usize, Bounds)] = &[
     ("2200c-2018", 1, [218.65, 294.57, 221.01, 294.99]),
     ("2200c-2018", 1, [221.01, 119.83, 221.43, 126.16]),
     ("2200c-2018", 1, [221.01, 294.99, 221.43, 300.15]),
-    ("2200c-2018", 1, [233.66, 124.14, 234.08, 126.16]),
     ("2200c-2018", 1, [233.93, 120.26, 234.08, 124.14]),
     ("2200c-2018", 1, [259.05, 119.83, 259.47, 126.16]),
     ("2200c-2018", 1, [259.05, 119.83, 271.23, 120.26]),
@@ -843,11 +843,13 @@ const RULES_NOT_DRAWN: &[(&str, usize, Bounds)] = &[
 /// the upright at 297.20..297.62 runs whole through the rule across the page
 /// at y 648. Page 1 of 2200C: the same upright through the rule at y 641.39,
 /// and the uprights at 195.49, 322.61 and 424.29 through the short rules at
-/// y 119.83..121.20.
+/// y 119.83..121.20; the right side of Item 2's "Yes" box, which reaches the
+/// line under the row, through the rule at x 233.66.
 const RULES_COVERED: &[(&str, usize, Bounds)] = &[
     ("2200a-2020", 1, [43.84, 648.03, 550.99, 648.45]),
     ("2200c-2018", 1, [43.84, 641.39, 550.99, 641.81]),
     ("2200c-2018", 1, [195.49, 119.83, 195.91, 121.20]),
+    ("2200c-2018", 1, [233.66, 124.14, 234.08, 126.16]),
     ("2200c-2018", 1, [322.61, 119.83, 323.03, 121.20]),
     ("2200c-2018", 1, [424.29, 119.83, 424.71, 121.20]),
     ("2200p-2020", 1, [43.84, 648.13, 550.99, 648.56]),
@@ -1012,6 +1014,91 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
     // strokes of a double line, 0.76 on the additional sheets of 1800 and
     // 1801. Every white box and backing is wider still.
     assert!(next_white_width >= 0.76 - 1e-6, "{next_white_width}");
+}
+
+/// Where the edge of a box prints as a line a little way off, the box has its
+/// own colour up to that line on every side: no strip of the ground lies
+/// between the two, whatever is painted after the box.
+#[test]
+fn a_box_has_its_own_colour_up_to_the_line_its_edge_prints_as() {
+    let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) < NEAR_COLOUR);
+    let (mut looked_at, mut faults) = (0_usize, BTreeSet::new());
+    for_each_document(|slug, sample, filled| {
+        let laid = layout(filled).expect("layout");
+        let lines = crate::ops::lines_after_edges(filled);
+        let stored = crate::ops::stored_pieces(filled);
+        let mut moves = crate::ops::edge_moves(filled);
+        for ((moves, stored), (lines, _)) in moves.iter_mut().zip(&stored).zip(&lines) {
+            moves.extend(double_edges::left_out(stored, lines));
+        }
+        let pages = form_pages(filled, &laid);
+        for (number, ((page, ops), moves)) in pages.iter().zip(&moves).enumerate() {
+            let fills = fills(&ops.ops);
+            let placed = ByPlace::new(&fills);
+            let [right, _, _, down, x, y] = page.transform;
+            for moved in moves {
+                let ([x0, y0, x1, y1], into) = (moved.from, moved.into);
+                let upright = x1 - x0 < y1 - y0;
+                let (length, edge, line) = if upright {
+                    ((y0, y1), (x0, x1), (into[0], into[2]))
+                } else {
+                    ((x0, x1), (y0, y1), (into[1], into[3]))
+                };
+                // The box lies on the side of its edge away from the line.
+                let (start, inside) = if line.0 + line.1 < edge.0 + edge.1 {
+                    (line.1, edge.1 + 0.3)
+                } else {
+                    (line.0, edge.0 - 0.3)
+                };
+                if (start - inside).abs() < 0.35 {
+                    continue;
+                }
+                for part in [0.12, 0.37, 0.63, 0.88] {
+                    let along = length.0 + (length.1 - length.0) * part;
+                    let on_top = |across: f64| {
+                        let (at_x, at_y) = if upright {
+                            (across, along)
+                        } else {
+                            (along, across)
+                        };
+                        let top = placed.top(at_x * right + x, at_y * down + y);
+                        top.map_or(WHITE, |fill| fill.colour)
+                    };
+                    let own = on_top(inside);
+                    if ink(own) {
+                        continue;
+                    }
+                    looked_at += 1;
+                    let strip = (1..10)
+                        .map(|step| start + (inside - start) * f64::from(step) / 10.0)
+                        .find(|across| {
+                            let colour = on_top(*across);
+                            !ink(colour) && !near(colour, own)
+                        });
+                    if let Some(across) = strip {
+                        faults.insert(format!(
+                            "{slug} {sample} p{}: {:?} at {across:.2} between the line {into:.2?} and the box from {:.2?}, which is {own:?} ",
+                            number + 1,
+                            on_top(across),
+                            moved.from,
+                        ));
+                    }
+                }
+            }
+        }
+    });
+    assert!(looked_at > 10_000, "only {looked_at} places looked at");
+    assert!(
+        faults.is_empty(),
+        "{} of {looked_at} places:\n{}",
+        faults.len(),
+        faults
+            .iter()
+            .take(60)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
 }
 
 /// Each operation that paints, as it lies on the page inside its clips: its

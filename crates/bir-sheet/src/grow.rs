@@ -3323,8 +3323,8 @@ fn paginate(
         }
         rules.extend(frame_top);
         rules.extend(heading_foot);
-        if let Some(line) = junction {
-            end_at_sides(&mut rules, rule_extent(line).0, source.width);
+        if let Some(line) = junction_line {
+            end_at_sides(&mut rules, line, source.width);
         }
         end_shades_at_lines(&mut rules, source.width);
         close_foot(&mut kept_rules);
@@ -3856,42 +3856,52 @@ fn frame_closes(
 /// How far apart the frames of a form's parts end at most, from side to side.
 const FRAMES_ALIKE: f64 = 1.5;
 
-/// Ends the line across the page at `y`, the first under a lettered page's
-/// header, flush with the sides that go down from it. It is the top line of
-/// the frame that stands there on the form's own page, and the frame of the
-/// part that moved may be a hair wider or narrower (1701-MS's Part III).
-fn end_at_sides(rules: &mut [RuleData], y: f64, width: f64) {
-    let sides: Vec<(f64, f64)> = rules
+/// Ends the line across the page from `top` to `foot`, the first under a
+/// lettered page's header, flush with the sides that go down from it. It is
+/// the top line of the frame that stands there on the form's own page, and the
+/// frame of the part that moved may be a hair wider or narrower (1701-MS's
+/// Part III). What the header keeps of that frame's own sides, a stub under
+/// the line, goes where a side of the moved part starts in the line.
+fn end_at_sides(rules: &mut Vec<RuleData>, (top, foot): (f64, f64), width: f64) {
+    let sides: Vec<((f64, f64), f64)> = rules
         .iter()
-        .filter(|rule| {
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
             let (y0, y1) = rule_extent(rule);
-            is_upright(rule) && y0 < y + LINE_MAX && y1 > y + 2.0 * LINE_MAX
-        })
-        .filter_map(|rule| match rule {
-            RuleData::Rect(rect) => Some(rect_across(rect)),
-            _ => None,
+            (is_upright(rule) && y0 < top + LINE_MAX && y1 > top + 2.0 * LINE_MAX)
+                .then(|| (rect_across(rect), y0))
         })
         .collect();
-    let near = |end: f64, side: f64| {
-        if (end - side).abs() < FRAMES_ALIKE {
-            side
-        } else {
-            end
-        }
+    let left = sides.iter().min_by(|a, b| a.0.0.total_cmp(&b.0.0)).copied();
+    let right = sides.iter().max_by(|a, b| a.0.1.total_cmp(&b.0.1)).copied();
+    let (Some(((left, _), left_from)), Some(((_, right), right_from))) = (left, right) else {
+        return;
     };
+    let near = |end: f64, side: f64| (end - side).abs() < FRAMES_ALIKE;
+    rules.retain(|rule| {
+        let RuleData::Rect(rect) = rule else {
+            return true;
+        };
+        let (y0, y1) = rule_extent(rule);
+        let (x0, x1) = rect_across(rect);
+        let stub = is_upright(rule) && (y0 - top).abs() < 0.05 && y1 <= top + 2.0 * LINE_MAX;
+        !(stub
+            && ((near(x0, left) && left_from <= foot) || (near(x1, right) && right_from <= foot)))
+    });
     for rule in rules.iter_mut() {
-        if !is_across(rule, width) || (rule_extent(rule).0 - y).abs() > 0.05 {
+        if !is_across(rule, width) || (rule_extent(rule).0 - top).abs() > 0.05 {
             continue;
         }
         let RuleData::Rect(rect) = rule else {
             continue;
         };
         let (x0, x1) = rect_across(rect);
-        let left = sides.iter().map(|(x, _)| *x).fold(f64::INFINITY, f64::min);
-        let right = sides.iter().map(|(_, x)| *x).fold(0.0, f64::max);
-        let (left, right) = (near(x0, left), near(x1, right));
-        rect.x = (left - rect.matrix[4]) / rect.matrix[0];
-        rect.w = (right - left) / rect.matrix[0];
+        let x0 = if near(x0, left) { left } else { x0 };
+        let x1 = if near(x1, right) { right } else { x1 };
+        rect.x = (x0 - rect.matrix[4]) / rect.matrix[0];
+        rect.w = (x1 - x0) / rect.matrix[0];
     }
 }
 
