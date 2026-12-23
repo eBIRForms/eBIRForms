@@ -149,8 +149,13 @@ impl TextBox<'_> {
         match self.field["t"].as_str() {
             Some("email") => [email(self.number, length)].into(),
             Some("phone") => [digits].into(),
-            // The number of an ATC: the page opens no other row under one with letters.
-            _ if self.key.ends_with("_Atc") => [digits, words(self.number, length)].into(),
+            // The number of an ATC: 2200-A opens no other row under one that has not three digits.
+            _ if self.key.starts_with("frm2200Av2020:") && self.key.ends_with("_Atc") => {
+                [self::digits(self.number, 3)].into()
+            }
+            _ if self.key.ends_with("Day") => {
+                [words(self.number, length), digits, "28".to_string()].into()
+            }
             _ => [words(self.number, length), digits].into(),
         }
     }
@@ -263,12 +268,14 @@ impl Page {
     }
 }
 
-/// Types the longest text each of `boxes` takes, again until the page takes no
-/// more of them: a row opens once the row over it has a text. Gives the page,
-/// what it shows of each text it took, and what it says of the others.
+/// Types the longest text each of `boxes` takes, beside `amounts`, again until
+/// the page takes no more of them: a row opens once the row over it is
+/// complete. Gives the page, what it shows of each text it took, and what it
+/// says of the others.
 fn type_into<'a>(
     page: &Page,
     boxes: &[&TextBox<'a>],
+    amounts: &Map<String, Value>,
     open: &BTreeSet<String>,
 ) -> (Page, BTreeMap<&'a str, String>, BTreeMap<&'a str, String>) {
     let mut page = page.clone();
@@ -278,14 +285,15 @@ fn type_into<'a>(
     let mut refused: BTreeMap<&'a str, String> = BTreeMap::new();
     let mut idle = 0;
     while idle < 2 {
-        let edits: Map<String, Value> = boxes
-            .iter()
+        let typed: Vec<_> = (boxes.iter())
             .filter(|one| !taken.contains(one.key))
             .map(|one| (one.key.to_string(), json!(trials[one.key][0])))
             .collect();
-        if edits.is_empty() {
+        if typed.is_empty() {
             break;
         }
+        let mut edits = amounts.clone();
+        edits.extend(typed);
         idle += 1;
         let (after, whys) = match page.with(&edits, open) {
             Ok(after) => after,
@@ -424,8 +432,11 @@ fn typed_texts<'a>(
     let code = kind.form_code();
     let open: BTreeSet<String> = shown.keys().cloned().collect();
     let mut told: BTreeMap<&'a str, Told> = BTreeMap::new();
-    let tell = |told: &mut BTreeMap<&'a str, Told>, page: &Page, typed: &[&TextBox<'a>]| {
-        let (after, taken, refused) = type_into(page, typed, &open);
+    let tell = |told: &mut BTreeMap<&'a str, Told>,
+                page: &Page,
+                typed: &[&TextBox<'a>],
+                amounts: &Map<String, Value>| {
+        let (after, taken, refused) = type_into(page, typed, amounts, &open);
         let any = !taken.is_empty();
         let paper = if any { after.paper() } else { Vec::new() };
         for (key, text) in taken {
@@ -451,6 +462,7 @@ fn typed_texts<'a>(
             .filter(|one| told.get(one.key).is_some_and(Told::may_open))
             .collect()
     };
+    let none = Map::new();
     let mut drafts = print_key_sources::sample_drafts(code);
     if code != "2307" {
         drafts.push(self::open(code, page_period_of(code))["draft"].clone());
@@ -460,13 +472,13 @@ fn typed_texts<'a>(
         let left: Vec<&TextBox> = (boxes.iter())
             .filter(|one| told.get(one.key).is_none_or(|told| !told.is_whole()))
             .collect();
-        if tell(&mut told, &page, &left) {
+        if tell(&mut told, &page, &left, &none) {
             // What does not stand there beside all the others may stand there alone.
             for one in left {
                 if matches!(told.get(one.key), Some(Told::Printed(OnPaper::Nowhere, _)))
                     && !reasons.contains_key(one.key)
                 {
-                    tell(&mut told, &page, &[one]);
+                    tell(&mut told, &page, &[one], &none);
                 }
             }
         }
@@ -499,7 +511,7 @@ fn typed_texts<'a>(
             .filter(|one| !now.contains_key(one.key))
             .collect();
         if !typed.is_empty() {
-            tell(&mut told, &answered, &typed);
+            tell(&mut told, &answered, &typed, &none);
         }
         if now.len() < shut.len() {
             (page, shut) = (answered, now);
@@ -516,19 +528,22 @@ fn typed_texts<'a>(
         }
         pages.push(page);
     }
-    // Last every text on one return, with an amount in every box for one, so that each row is complete.
+    // Last every text on one return, beside an amount in every box for one, so that each row is complete.
     let amounts: Map<String, Value> = (fields.iter())
         .filter(|(_, field)| matches!(kind_of(field).as_str(), "money" | "num" | "int" | "pct"))
         .map(|(key, _)| ((*key).clone(), json!("10")))
         .collect();
     for page in pages {
-        let still = waiting(&told);
-        tell(&mut told, &page, &still);
-        if let Ok((page, _)) = page.with(&amounts, &open) {
+        for amounts in [&none, &amounts] {
             let still = waiting(&told);
-            tell(&mut told, &page, &still);
-            tell(&mut told, &page, &boxes.iter().collect::<Vec<_>>());
+            tell(&mut told, &page, &still, amounts);
         }
+        tell(
+            &mut told,
+            &page,
+            &boxes.iter().collect::<Vec<_>>(),
+            &amounts,
+        );
     }
     told
 }
