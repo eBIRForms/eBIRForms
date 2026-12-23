@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, left, ticks, app]
+        part: [core, left, ticks, app, sheets]
     steps:
       - uses: actions/checkout@v4
         with:
