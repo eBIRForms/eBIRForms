@@ -220,7 +220,7 @@ pub fn match_account_confirmations(
 
 /// The readable parts of one raw confirmation email. The raw bytes stay in
 /// the device database unchanged; this structure is only their rendering.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AccountConfirmationEmailParts {
     pub subject: Option<String>,
     pub from: Option<String>,
@@ -231,6 +231,7 @@ pub struct AccountConfirmationEmailParts {
     pub body_text: String,
     pub body_html: Option<String>,
 }
+impl_pii_format!(AccountConfirmationEmailParts, subject, from, from_address, to, body_text, body_html; date);
 
 fn one_address(address: &mail_parser::Addr<'_>) -> Option<String> {
     match (address.name.as_deref(), address.address.as_deref()) {
@@ -487,6 +488,29 @@ mod tests {
             .unwrap();
         assert_eq!(confirmed.status, FilingStatus::Confirmed);
         assert_eq!(confirmed.submission_filename.as_deref(), Some(filed_as));
+    }
+
+    /// The server reads the BIR's line in any letter case, so the app does too.
+    /// A line that carries an address has to be the whole name.
+    #[test]
+    fn a_bir_line_names_a_file_in_any_letter_case_and_never_another_address() {
+        let filed_as = "12345678900000-1601Cv2018-102026#filer@example.com#.xml";
+        for line in [
+            "12345678900000-1601Cv2018-102026.xml",
+            "12345678900000-1601CV2018-102026.XML",
+            "12345678900000-1601Cv2018-102026",
+            filed_as,
+        ] {
+            assert!(bir_line_names_file(line, filed_as), "{line}");
+        }
+        for line in [
+            "12345678900001-1601Cv2018-102026.xml",
+            "12345678900000-1601Cv2018-092026.xml",
+            "12345678900000-1601Cv2018-102026#other@example.com#.xml",
+            "",
+        ] {
+            assert!(!bir_line_names_file(line, filed_as), "{line}");
+        }
     }
 
     #[test]

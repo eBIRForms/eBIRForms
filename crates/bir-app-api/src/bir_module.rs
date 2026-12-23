@@ -3998,19 +3998,26 @@ fn receipt_page_from_its_mail(
             return None;
         }
         receipt.source_from = mail.from_address;
+        receipt.email_received_at = mail.date.or(receipt.email_received_at);
         receipt.raw_text = mail.body_text;
         receipt.raw_html = mail.body_html;
     }
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
+/// The receipt page of a confirmed return. The receipt under its number has to be its own: see
+/// [`Database::receipt_of_confirmed_return`].
 pub(crate) fn receipt_page(
     db: &Database,
     receipt_id: Option<i64>,
+    submission_filename: Option<&str>,
+    confirmed_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_sheet::ReceiptPage> {
-    let receipt_id = receipt_id?;
-    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
+    let receipt = db
+        .receipt_of_confirmed_return(receipt_id?, submission_filename?, confirmed_at?)
+        .ok()
+        .flatten()?;
     receipt_page_from_its_mail(db, receipt, mailbox)
 }
 
@@ -4052,11 +4059,12 @@ fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
     submission_filename: Option<&str>,
+    confirmed_at: Option<&str>,
     authorized_at: Option<&str>,
     submitted_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_sheet::ReceiptPage> {
-    if let Some(page) = receipt_page(db, receipt_id, mailbox) {
+    if let Some(page) = receipt_page(db, receipt_id, submission_filename, confirmed_at, mailbox) {
         return Some(page);
     }
     let filename = submission_filename?;
@@ -4099,6 +4107,7 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft.confirmed_at.as_deref(),
                 draft
                     .queue_authorization
                     .as_ref()
@@ -4123,6 +4132,7 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft.confirmed_at.as_deref(),
                 draft
                     .queue_authorization
                     .as_ref()
@@ -4152,6 +4162,7 @@ pub(crate) fn print_fields(
                     db,
                     draft.lifecycle().receipt_id,
                     draft.lifecycle().submission_filename.as_deref(),
+                    draft.lifecycle().confirmed_at.as_deref(),
                     draft
                         .lifecycle()
                         .queue_authorization
@@ -7262,8 +7273,8 @@ mod tests {
             form_type: Some("2551Qv2018".into()),
             period: Some("122026Q1".into()),
             bir_received_at: Some(at("2026-06-02T15:05:00+08:00")),
-            received_at: at("2026-06-02T15:06:00+08:00"),
-            stored_at: at("2026-06-02T15:06:10+08:00"),
+            received_at: at("2026-06-02T15:08:00+08:00"),
+            stored_at: at("2026-06-02T15:08:10+08:00"),
             size_bytes: 600,
             ticket: Some("ticket-1".into()),
             sent_through_share: false,
@@ -7309,13 +7320,20 @@ mod tests {
                     db,
                     confirmed.receipt_id,
                     confirmed.submission_filename.as_deref(),
+                    confirmed.confirmed_at.as_deref(),
                     None,
                     confirmed.submitted_at.as_deref(),
                     &confirmed.email,
                 );
                 assert_eq!(
                     page,
-                    receipt_page(db, confirmed.receipt_id, &confirmed.email),
+                    receipt_page(
+                        db,
+                        confirmed.receipt_id,
+                        confirmed.submission_filename.as_deref(),
+                        confirmed.confirmed_at.as_deref(),
+                        &confirmed.email,
+                    ),
                     "the app's own print looks the page up the same way"
                 );
                 page
@@ -7335,7 +7353,23 @@ mod tests {
             assert_eq!(printed.to, "000123453@buwiz.com");
             assert_eq!(printed.received_at, "2 June 2026, 03:05 PM");
             assert!(printed.email_received_at.is_some());
+            assert_eq!(
+                printed.email_received_at,
+                bir_core::receipt::display_email_received_at("2026-06-02T15:06:00+08:00"),
+                "the mail's own date"
+            );
             assert_eq!(printed.authentication_line, None);
+            assert_eq!(
+                receipt_page(
+                    db,
+                    confirmed.receipt_id,
+                    Some("00098765400000-2551Qv2018-122026Q1#000987654@buwiz.com#.xml"),
+                    confirmed.confirmed_at.as_deref(),
+                    "000987654@buwiz.com",
+                ),
+                None,
+                "a return that names another return's receipt by number prints none of it"
+            );
             let words = mail.split_once("\r\n\r\n").expect("the mail's body").1;
             assert_eq!(
                 printed.body_text.replace("\r\n", "\n"),

@@ -8738,13 +8738,21 @@ struct PrintMapOutput {
     zero_default_keys: BTreeSet<String>,
 }
 
+/// The receipt a draft names: its number, with the file and the time that show
+/// the receipt under that number to be the draft's own.
+struct NamedReceipt {
+    id: Option<i64>,
+    filename: Option<String>,
+    confirmed_at: Option<String>,
+    /// The address BIR's receipt went to.
+    mailbox: String,
+}
+
 /// What a draft prints in its own boxes, and what its receipt page is looked
 /// up by. It reads the draft alone, never the database.
 struct PrintFields {
     fields: BTreeMap<String, String>,
-    receipt_id: Option<i64>,
-    /// The address BIR's receipt went to.
-    mailbox: String,
+    receipt: NamedReceipt,
     test_send: bool,
     #[cfg(feature = "print-oracle")]
     zero_default_keys: BTreeSet<String>,
@@ -8757,7 +8765,13 @@ fn print_map_detailed(
 ) -> Result<PrintMapOutput, HostError> {
     let printed = print_fields(kind, draft)?;
     Ok(PrintMapOutput {
-        receipt: crate::bir_module::receipt_page(db, printed.receipt_id, &printed.mailbox),
+        receipt: crate::bir_module::receipt_page(
+            db,
+            printed.receipt.id,
+            printed.receipt.filename.as_deref(),
+            printed.receipt.confirmed_at.as_deref(),
+            &printed.receipt.mailbox,
+        ),
         fields: printed.fields,
         test_send: printed.test_send,
         #[cfg(feature = "print-oracle")]
@@ -8771,14 +8785,18 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
     }
     use bir_core::forms::dry_run::is_dry_run;
     let draft = &flattened_lifecycle_for_print(draft);
-    type Printed = (BTreeMap<String, String>, Option<i64>, String, bool);
+    type Printed = (BTreeMap<String, String>, NamedReceipt, bool);
     let res: Result<Printed, HostError> = match kind {
         AgentFormKind::Form1601C => out_of_line(|| {
             let d: bir_core::forms::Form1601CDraft = typed(draft)?;
             Ok((
                 d.to_print_field_map(),
-                d.receipt_id,
-                d.email_address.clone(),
+                NamedReceipt {
+                    id: d.receipt_id,
+                    filename: d.submission_filename.clone(),
+                    confirmed_at: d.confirmed_at.clone(),
+                    mailbox: d.email_address.clone(),
+                },
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
@@ -8786,8 +8804,12 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
             let d: bir_core::forms::Form2551QDraft = typed(draft)?;
             Ok((
                 d.to_print_field_map(),
-                d.receipt_id,
-                d.email.clone(),
+                NamedReceipt {
+                    id: d.receipt_id,
+                    filename: d.submission_filename.clone(),
+                    confirmed_at: d.confirmed_at.clone(),
+                    mailbox: d.email.clone(),
+                },
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
@@ -8797,14 +8819,18 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
                 let lifecycle = d.lifecycle();
                 Ok((
                     d.print_field_map(),
-                    lifecycle.receipt_id,
-                    d.submission_email().to_string(),
+                    NamedReceipt {
+                        id: lifecycle.receipt_id,
+                        filename: lifecycle.submission_filename.clone(),
+                        confirmed_at: lifecycle.confirmed_at.clone(),
+                        mailbox: d.submission_email().to_string(),
+                    },
                     is_dry_run(&lifecycle.status, lifecycle.submitted_dry_run),
                 ))
             }))
         }
     };
-    let (mut fields, receipt_id, mailbox, test_send) = res?;
+    let (mut fields, receipt, test_send) = res?;
     #[cfg(feature = "print-oracle")]
     let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
@@ -8829,8 +8855,7 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
     zero_default_keys.retain(|key| fields.get(key).is_some_and(|value| !value.is_empty()));
     Ok(PrintFields {
         fields,
-        receipt_id,
-        mailbox,
+        receipt,
         test_send,
         #[cfg(feature = "print-oracle")]
         zero_default_keys,
@@ -18853,6 +18878,7 @@ mod tests {
         confirmed["status"] = json!("Confirmed");
         confirmed["receipt_id"] = json!(receipt_id);
         confirmed["submission_filename"] = json!(filename);
+        confirmed["confirmed_at"] = json!("2026-06-20T09:08:07+08:00");
         let (_, expected_receipt, expected_test_send) =
             with_database(|db| print_map(db, kind_of("1601C").unwrap(), &confirmed))
                 .expect("receipt print facts");
