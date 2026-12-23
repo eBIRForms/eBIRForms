@@ -2104,11 +2104,8 @@ fn totp_matches(secret: Option<&str>, token: &str) -> bool {
 
 fn generate_totp_secret(arguments: &gpui_shell::HostArguments) -> HostResult {
     let account = arguments.string(0)?;
-    let (secret, qr_path) = bir_core::crypto::generate_totp_secret(account);
-    Ok(HostObject::new()
-        .field("secret", secret)
-        .field("qr_path", qr_path.display().to_string())
-        .into())
+    let secret = bir_core::crypto::generate_totp_secret(account);
+    Ok(HostObject::new().field("secret", secret).into())
 }
 
 /// Deleted from `device_settings` and from the open database, so the
@@ -6167,7 +6164,6 @@ export interface ProfileAuth {
 }
 export interface TotpSecret {
     secret: string;
-    qr_path: string;
 }
 export interface RecoveryKey {
     /** Shown once, e.g. "7K3M-Q9TB-0XWD-H2RE"; only its hash is kept. */
@@ -10597,6 +10593,27 @@ mod tests {
             Some("ok"),
             "the child ran"
         );
+    }
+
+    /// Setting up the authenticator answers the key alone and writes no file:
+    /// an empty temporary folder stays empty.
+    #[test]
+    fn the_authenticator_key_comes_without_a_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = ScratchDir::new("authenticator");
+        let folder = scratch.path();
+        let temp = ["TMPDIR", "TMP", "TEMP"].map(|name| (name, Some(folder)));
+        let answer = bir_core::test_env::with_vars(temp, || {
+            assert_eq!(std::env::temp_dir(), folder);
+            generate_totp_secret(&args(vec![HostValue::from("Buwiz Forms admin")])).unwrap()
+        });
+        let answer = to_json(&answer);
+        let key = answer["secret"].as_str().expect("the key");
+        assert_eq!(answer, serde_json::json!({ "secret": key }), "nothing else");
+        assert!(key.len() >= 32, "a whole key");
+        assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0, "no file");
     }
 
     /// #523: only the newest three safety copies per account are kept; the

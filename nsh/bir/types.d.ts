@@ -91,7 +91,6 @@ export interface ProfileAuth {
 }
 export interface TotpSecret {
     secret: string;
-    qr_path: string;
 }
 export interface RecoveryKey {
     /** Shown once, e.g. "7K3M-Q9TB-0XWD-H2RE"; only its hash is kept. */

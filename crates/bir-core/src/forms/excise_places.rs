@@ -5,6 +5,8 @@
 //! `province.xml` and `city.xml` (eBIRForms 7.9.6.2.1). Each page keeps the
 //! rows whose form-type column contains its own code (`indexOf('2200S')`)
 //! and fills its selects with `value=<code>` behind a `00` placeholder.
+//! The names are for the page and the print; the upload carries the codes. An
+//! `Ñ` is written out here (`DASMARIÑAS`), where those files hold a `?`.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -127,6 +129,32 @@ mod tests {
         let (city, _) = cities("2200S", ncr, province)[0];
         assert!(is_official_place("2200S", ncr, province, city));
         assert!(!is_official_place("2200S", ncr, province, "999999999"));
+    }
+
+    #[test]
+    fn every_place_name_is_whole_and_the_same_in_both_lists() {
+        let places = places();
+        let names = (places.regions.iter().map(|row| &row.1))
+            .chain(places.provinces.iter().map(|row| &row.2))
+            .chain(places.cities.iter().map(|row| &row.3));
+        for name in names {
+            assert!(!name.contains(['?', '\u{fffd}']), "{name}");
+        }
+        assert_eq!(place_name("042106000"), Some("DASMARIÑAS"));
+        assert_eq!(place_name("043411000"), Some("LOS BAÑOS"));
+        for (_, province, ..) in &places.provinces {
+            let mut here: Vec<_> = (places.cities.iter())
+                .filter(|row| row.1 == *province)
+                .map(|row| (row.2.clone(), row.3.clone()))
+                .collect();
+            let mut there: Vec<_> = crate::reference::get_cities_for_province(province)
+                .into_iter()
+                .map(|city| (city.code, city.name))
+                .collect();
+            here.sort();
+            there.sort();
+            assert_eq!(here, there, "province {province}");
+        }
     }
 }
 
