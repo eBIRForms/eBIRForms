@@ -1290,6 +1290,7 @@ fn every_form_structurally_matches_the_html_oracle() {
             .map(String::as_str)
             .collect::<Vec<_>>(),
         [
+            "0619f-2018",
             "1601c-2018",
             "1603q-2018",
             "2200a-2020",
