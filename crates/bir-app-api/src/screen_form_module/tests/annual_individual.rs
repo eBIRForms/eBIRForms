@@ -891,7 +891,8 @@ fn form_1701ms_number_of_attachments_takes_typing() {
     assert_eq!(opened["values"][key], "");
     assert_eq!(field_map("1701MS", &opened["draft"])[key], "00");
     let mut draft = opened["draft"].clone();
-    for (typed, shown, filed) in [("3", "3", "03"), ("12", "12", "12"), ("", "", "00")] {
+    // The page sends 0 for a number box the filer empties.
+    for (typed, shown, filed) in [("3", "3", "03"), ("12", "12", "12"), ("0", "", "00")] {
         let answer = take("1701MS", &draft, json!({ key: typed }));
         assert_eq!(answer["rejected"], json!({}), "{typed:?}");
         let value = answer["values"].get(key).cloned().unwrap_or(json!(""));
