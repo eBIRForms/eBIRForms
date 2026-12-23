@@ -14,20 +14,22 @@ Prepare, check, print and file Philippine BIR tax returns.
 
 Disclaimer: Buwiz Forms is an independent app. It is not a government app and does not represent the Bureau of Internal Revenue (BIR) or any government entity.
 
-Buwiz Forms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.
+Buwiz Forms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets. It covers 44 BIR forms, with validation, print sheets, amended returns, filing status, and a calendar of deadlines. 39 of the forms can be filed from the app. BIR Forms 2200A, 2200AN, 2200M and 2200P can be prepared and printed, but not filed from the app. BIR Form 2307 is a certificate to print.
 
-Work offline first: taxpayer profiles, drafts, filings, settings and the app lock are stored in the app's own storage on your device. The details of a taxpayer profile are also kept in your Buwiz account, so they come back on your other devices. You can prepare, check and print a return without a connection after signing in.
+You need a Buwiz account to use the app: you sign in with your email address and a 6-digit code. After that you can prepare, check and print a return without a connection. Filing needs a connection.
 
-When a return is ready, Queue files it through Buwiz. No return is sent merely by editing, checking or printing: filing starts only when you press Queue. Buwiz checks permission for the account and TIN; the app seals the return on this device for Buwiz's filing service. Buwiz then gives the app its own signed record of the send. This is not a receipt from the BIR: the BIR sends its confirmation by email.
+Taxpayer profiles, drafts, filings, settings and the app lock are stored in the app's own storage on your device. Once a TIN is on your Buwiz account, that profile's registration details are also kept in the account, so they come back on your other devices. Drafts and filed returns do not.
 
-Receipt tracking is optional. If you turn it on, Buwiz Forms reads the mailbox you choose for BIR confirmation mail so a return can move to Confirmed. The connection uses an app password from your mail provider; the mailbox is read from your device, not through Buwiz.
+When a return is ready, press Queue to file it through Buwiz. No return is sent merely by editing, checking or printing: filing starts only when you press Queue. Keep the app open until the return shows as Submitted.
 
-A device PIN protects the app when it is locked.
+The app encrypts the return on your device for Buwiz's filing service. That service opens it in memory to check it and send it to the BIR, and does not keep its contents after the send. Buwiz then gives the app its own signed record of the send. This is not a receipt from the BIR: the BIR sends its confirmation by email to the address given on the return.
 
-Buwiz Forms covers 44 BIR forms, with validation, print sheets, draft amendments, filing status, and a calendar of deadlines.
+Receipt tracking is optional. If you turn it on, Buwiz Forms looks in your mailbox for BIR confirmation mail while the app is open, so a return can move to Confirmed. It connects with an app password from your mail provider. Outlook, Hotmail, Live and Microsoft 365 mailboxes cannot be used. The mailbox is read from your device, not through Buwiz.
+
+The app has its own lock: a 4-digit PIN that you set on each device.
 
 Source of government information
-The forms, rules and deadlines in this app come from the Bureau of Internal Revenue's official website:
+The forms, rules and deadlines in this app follow what the Bureau of Internal Revenue (BIR) publishes. Buwiz Forms works out the deadline dates itself; they are not official notices. You can check them on the BIR's official website:
 • BIR website: https://www.bir.gov.ph
 • BIR Forms: https://www.bir.gov.ph/bir-forms
 • National Internal Revenue Code (Tax Code): https://www.bir.gov.ph/tax-code

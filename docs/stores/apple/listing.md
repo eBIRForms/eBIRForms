@@ -10,7 +10,7 @@ Prepare, validate, print and file Philippine BIR returns. Sync profiles, optiona
 
 ## Description
 
-Buwiz Forms prepares, validates, prints and files Philippine BIR returns on iPhone, iPad and Mac. It covers 44 BIR forms in this release. You work offline on your device; filing starts only when you press Queue.
+Buwiz Forms prepares, validates, prints and files Philippine BIR returns on iPhone, iPad and Mac. It covers 44 BIR forms in this release; 39 of them can be filed from the app. BIR Forms 2200A, 2200AN, 2200M and 2200P can be prepared and printed, but not filed from the app, and BIR Form 2307 is a certificate to print. You work offline on your device; filing starts only when you press Queue.
 
 A Buwiz account signs you in with a code sent to your email; there is no password. Your drafts and returns stay on your device. Tax-profile registration details sync through the account so they come back on your other devices. Synced detail fields are encrypted before they are stored on the Buwiz account server; the registered and trade names are also held with the TIN verification record. PINs, device keys, mailbox passwords and other secrets are not synced.
 

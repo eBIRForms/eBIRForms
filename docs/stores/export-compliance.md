@@ -1,4 +1,4 @@
-# Export-compliance answers for all three stores (1.0.2)
+# Export-compliance answers for all three stores (1.0.3)
 
 Apple, Google and Microsoft each ask what encryption the app uses. This file is the factual basis, from the code, for those answers. It does not give legal conclusions: every row that needs the owner's own confirmation or counsel is marked OWNER, and every answer the repository cannot prove is UNPROVEN with what would prove it.
 
@@ -6,17 +6,18 @@ Apple, Google and Microsoft each ask what encryption the app uses. This file is 
 
 | Use | Mechanism | Evidence |
 |---|---|---|
-| Sign-in and account traffic with Buwiz | TLS (HTTPS) with rustls | `crates/bir-submit/Cargo.toml:21` (reqwest `rustls-tls`); the dispatcher is fetched preferring HTTPS at `crates/bir-core/src/transport.rs:983-992` (`fetch_dispatcher_prefer_https`) |
+| Sign-in and account traffic with Buwiz | TLS (HTTPS) with rustls | reqwest with `rustls-tls` in `crates/bir-submit/Cargo.toml` |
 | The filing relay and receipts | TLS (HTTPS), same client | Same rows; the envelope itself is sealed as below |
-| Sealing a return on the device before it leaves for filing | HPKE (RFC 9180) base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, `info` bound to the ticket; the relay stores the envelope and cannot open it | `crates/bir-submit/src/seal.rs:1-11`; applied at `crates/bir-submit/src/client.rs:1014` |
-| Reading the user's BIR-confirmation mailbox | TLS (native-tls) IMAP | `crates/bir-core/src/email/fetcher.rs:103-117` |
-| Account tokens at rest | The operating system's own keychain/credential store | `crates/bir-core/src/cloud_account.rs:34` |
-| The local database | NOT encrypted: the store app builds plain SQLite with no database key | `nsh/src/lib.rs:494`; SQLCipher exists only as an off-by-default feature of the core crate (`crates/bir-core/Cargo.toml:19-24`) |
-| Custom or proprietary algorithms | None — every mechanism above is a published standard (TLS, HPKE/RFC 9180, X25519, HKDF-SHA256, ChaCha20-Poly1305) implemented by maintained libraries | `crates/bir-submit/src/seal.rs:8-11`; the Cargo rows above |
+| Sealing a return on the device before it leaves for filing | HPKE (RFC 9180) base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, `info` bound to the ticket; the relay stores the envelope and cannot open it | `crates/bir-submit/src/seal.rs`; applied in `crates/bir-submit/src/client.rs` (`seal::seal`) |
+| Handing the return to the BIR's server | The connections run through the device. Buwiz's sending service asks the BIR's server where to upload over HTTPS, with plain HTTP as its fallback, then uploads over SSH; the app passes the bytes along without reading them | `crates/bir-submit/src/pipe.rs`; `PRIVACY_POLICY.md` section 3, step 4 |
+| Reading the user's BIR-confirmation mailbox | TLS (native-tls) IMAP | `crates/bir-core/src/email/fetcher.rs` |
+| Account tokens at rest | macOS, Windows and Linux: the operating system's own keychain/credential store. iPhone, iPad and Android: a private file in the app's own folder, which the app does not encrypt itself | `crates/bir-core/src/cloud_account.rs` |
+| The local database | NOT encrypted: the store app builds plain SQLite with no database key | the plain-SQLite test in `nsh/src/lib.rs`; SQLCipher exists only as an off-by-default feature of the core crate (`sqlcipher` in `crates/bir-core/Cargo.toml`) |
+| Custom or proprietary algorithms | None — every mechanism above is a published standard (TLS, HPKE/RFC 9180, X25519, HKDF-SHA256, ChaCha20-Poly1305) implemented by maintained libraries | `crates/bir-submit/src/seal.rs`; the Cargo rows above |
 
 ## Apple's export question
 
-`nsh/nsh.json:44` already ships `"ITSAppUsesNonExemptEncryption": false` in the iOS bundle.
+`nsh/nsh.json` already ships `"ITSAppUsesNonExemptEncryption": false` in the iOS bundle.
 
 What `ITSAppUsesNonExemptEncryption = false` asserts: the app uses no encryption at all, or only encryption that is exempt from the U.S. export documentation requirements — it is the developer's legal assertion to Apple, not a fact a repository can certify.
 
@@ -30,7 +31,7 @@ If counsel decides the sealing is not exempt-only, `ITSAppUsesNonExemptEncryptio
 
 ## Google Play and Microsoft Partner Center
 
-Both consoles ask a narrower version of the same question. The factual table above is the whole answer for both: TLS for every connection, HPKE sealing of filed returns on the device, the OS keychain for tokens, an unencrypted local database, and no proprietary cryptography. Any legal classification beyond those facts is **OWNER**.
+Both consoles ask a narrower version of the same question. The factual table above is the whole answer for both: TLS for every connection to Buwiz and to a mailbox, HPKE sealing of filed returns on the device, SSH for the upload to the BIR (run by Buwiz's service through the device), account tokens as in the table, an unencrypted local database, and no proprietary cryptography. Any legal classification beyond those facts is **OWNER**.
 
 ## What nobody may answer from this file alone
 

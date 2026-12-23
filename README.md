@@ -23,7 +23,8 @@
 
 Buwiz Forms is an offline-first desktop app to prepare, validate, print and
 submit Philippine BIR returns. It is a native app: a Rust back end and screens
-built on NSH (Native Shell). It covers 43 eBIRForms 7.9.6.2.1 forms.
+built on NSH (Native Shell). It covers 44 BIR forms: the 43 of
+eBIRForms 7.9.6.2.1 and the certificate 2307. 39 of them can be filed from the app.
 Queue files through Buwiz; a practice account is refused before the return is
 sealed or uploaded (see "Sending goes through Buwiz" below). Profiles, TINs and
 drafts stay in a SQLite database on your own machine. The app does not encrypt
