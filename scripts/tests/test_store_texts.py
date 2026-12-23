@@ -106,6 +106,7 @@ class StoreTextTests(unittest.TestCase):
         self.assertIn("You need a Buwiz account to use the app", google_full)
         self.assertIn("Once a TIN is on your Buwiz account, that profile's registration details are also kept in the account", google_full)
         self.assertIn("This is not a receipt from the BIR", google_full)
+        self.assertIn("This is Buwiz's own check; the BIR has no part in it.", google_full)
 
     def test_google_whats_new_compares_with_no_earlier_version(self):
         self.assertNotRegex(google_whats_new().lower(), r"\bnow\b|\bno longer\b|\bnew\b|\bfirst version\b")

@@ -4,7 +4,7 @@ Audit base: `origin/main` `72f392e80` (`72f392e80a6a5ba6d2ad73db89ea623773566531
 
 ## Listing
 
-The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing. Of the account features it names the sign-in and account sync: that a profile's registration details are also kept in the account once its TIN is on it. It leaves out TIN verification, sharing, the Buwiz confirmation address and the copy of a confirmation.
+The full description opens with the disclaimer and ends with the BIR pages the forms, rules and deadlines come from. It keeps to preparing, checking, printing and filing. Of the account features it names the sign-in and account sync: that a profile's registration details are also kept in the account once its TIN is on it. It says what filing needs: a TIN that Buwiz approved from papers, or one shared for filing. It leaves out how TIN verification and sharing work, the Buwiz confirmation address and the copy of a confirmation.
 
 | Claim | Evidence | Verdict |
 |---|---|---|
@@ -18,6 +18,7 @@ The full description opens with the disclaimer and ends with the BIR pages the f
 | Once a TIN is on the Buwiz account, the profile's registration details are also kept there and come back on the person's other devices; drafts and filed returns do not | `crates/bir-core/src/account_details_sync.rs` (a profile the account does not list stays on the device); `PRIVACY_POLICY.md` section 1, “Profile details synced to your account”. | TRUE for the app side; PROTOCOL for the account server |
 | Preparing, checking and printing work without a connection after signing in | The print/check paths are local; the filing worker is the network path. | TRUE |
 | Queue starts filing; editing, checking or printing alone sends no return | `crates/bir-core/src/background_cron.rs` and `crates/bir-submit/src/client.rs`. | TRUE |
+| A TIN must be approved on the account, or shared for filing, before a return can be filed; the papers for a personal and a business TIN; it is Buwiz's own check | `nsh/screens/taxpayer/VerificationSection.tsx`; `PRIVACY_POLICY.md` section 1, “The TINs on your account” and “The documents you send to verify a TIN”. | TRUE for the app side; PROTOCOL for the account server |
 | Keep the app open until the return shows as Submitted | `crates/bir-core/src/send_in_flight.rs` and `nsh/src/phone_android.rs`: the send runs in the open app. “Submitted” is the status in `nsh/screens/filings/model.ts`. | TRUE |
 | The app encrypts the return for the filing service, which opens it in memory, sends it to the BIR and keeps no contents after the send | `crates/bir-submit/src/seal.rs`; `PRIVACY_POLICY.md`, “In short” and section 3, steps 2 and 3. | TRUE for the app side; PROTOCOL for the service |
 | Buwiz gives the app its own signed record of the send. It is not a receipt from the BIR, which confirms by email to the address on the return | `verify_receipt` in `crates/bir-submit/src/trust.rs`; `PRIVACY_POLICY.md` section 3, steps 4 and 5. | TRUE |
