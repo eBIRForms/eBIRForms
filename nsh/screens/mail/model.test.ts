@@ -1,9 +1,9 @@
 // Mail's words and lists: periods, Philippine days, whose box, which letters show. Pure, no app and no host. Every name and TIN is made up.
 import { expect, test } from "nsh/test";
-import type { MailLetter, MailPeriod, MailState, MailWaiting, Taxpayer, TinStatusRow } from "../../bir";
+import type { MailLetter, MailPeriod, MailState, MailWaiting, ReturnRow, Taxpayer, TinStatusRow } from "../../bir";
 import {
-  badge, boxCount, boxesOf, clip, clockTime, confirms, dayGroups, dayHeading, firstToOpen, fromOf, fullTime, letterWords, nearTime, newByBox, newFirst,
-  nextAfter, noBoxLine, periodLong, periodShort, phoneLine, rowLabel, rowsOf, sentDay, shortDay, shownRows, waitingOf, waitingWords, whoOf, wideLines,
+  badge, bellLetters, boxCount, boxesOf, clip, clockTime, confirms, dayGroups, dayHeading, firstToOpen, fromOf, fullTime, letterWords, nearTime, newByBox, newFirst,
+  nextAfter, noBoxLine, periodLong, periodShort, phoneLine, returnsByLetter, rowLabel, rowsOf, sentDay, shortDay, shownRows, waitingOf, waitingWords, whoOf, wideLines,
 } from "./model";
 
 /** A moment by the clock in Manila. */
@@ -195,6 +195,14 @@ test("counts, the letter that opens by itself, and the next one", () => {
   expect(firstToOpen(rows.slice(0, 1))).toBe(null);
   expect([nextAfter(rows, list[0].id), nextAfter(rows, list[2].id), nextAfter(rows, "gone")]).toEqual([list[1].id, null, null]);
   expect([badge(0), badge(7), badge(99), badge(100)]).toEqual(["", "7", "99", "99+"]);
+});
+
+test("the bell: every new letter, but not the one a return on this device tells of", () => {
+  const [old, told, early, late] = [
+    letter({ is_new: false }), letter({ bir_received_at: ph(2026, 12, 11) }), letter({ bir_received_at: ph(2026, 12, 9) }), letter({ bir_received_at: ph(2026, 12, 12) }),
+  ];
+  const here = returnsByLetter([{ id: 7, account_confirmation: null }, { id: 8, account_confirmation: { id: told.id } }] as unknown as ReturnRow[]);
+  expect(bellLetters([old, told, early, late], boxesOf(STATE, [], []), here).map((r) => r.id)).toEqual([late.id, early.id]);
 });
 
 test("a return without a letter: the last sent first, in the letters' words", () => {

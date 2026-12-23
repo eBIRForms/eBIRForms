@@ -472,6 +472,11 @@ export function returnsByLetter(returns: readonly ReturnRow[]): Map<string, Retu
   return map;
 }
 
+/** The new letters the app's bell tells of, the newest first. One that confirmed a return on this device is that return's own line there. */
+export function bellLetters(letters: readonly MailLetter[], boxes: readonly Box[], here: ReadonlyMap<string, ReturnRow>): Row[] {
+  return rowsOf(letters.filter((letter) => letter.is_new && !here.has(letter.id)), boxes);
+}
+
 /** A name for a place that holds one line: at most `max` characters, the last an ellipsis. */
 export function clip(name: string, max: number): string {
   return name.length <= max ? name : `${name.slice(0, max - 1).trimEnd()}…`;
