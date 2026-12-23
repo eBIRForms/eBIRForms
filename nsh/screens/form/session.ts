@@ -293,6 +293,8 @@ export interface HeaderInfo {
   filedOriginal: boolean;
   /** On the filed original: its strip, or "". */
   filedOriginalView: { status: string; filed_on: string | null } | null;
+  /** On the filed original: the Buwiz account has the BIR's confirmation of it. */
+  originalConfirmed: boolean;
   /**
    * "Sent to BIR … Nothing here can be changed." ("Dry run …, not sent to BIR" for a dry-run send), or "". Where the host says what the
    * send is (`send`), its words instead: a Queued return's ("Queued to send.", a held or waiting send with its next time), a sent one's.
@@ -5270,6 +5272,27 @@ export class FormSession {
     void this.open({ ...s.target, mode: "filed_original", snapshotId: s.filedOriginal.id });
   }
 
+  /** The BIR's email about the filed original on screen: read from the account the first time, then opened from this device. */
+  async openOriginalConfirmation(): Promise<void> {
+    const id = this.st.filedOriginalView ? this.st.accountConfirmation?.id : undefined;
+    if (!id) return;
+    const token = this.token;
+    try {
+      await this.fetchMail(id);
+      if (token === this.token) bir.open_account_confirmation(id);
+    } catch (e) {
+      this.toast(errorText(e), "triangle-alert");
+    }
+  }
+
+  /** Read the BIR's email of a confirmation from the account; one that is on this device already is not read again. */
+  private async fetchMail(id: string): Promise<void> {
+    await bir.fetch_account_confirmation(id);
+    this.wrote("fetch_account_confirmation");
+    const c = this.st.accountConfirmation;
+    if (c?.id === id) this.st.accountConfirmation = { ...c, raw_fetched: true };
+  }
+
   backToAmendment() {
     const back = this.st.back;
     if (back) void this.open(back);
@@ -5799,6 +5822,7 @@ export class FormSession {
       amendUnsaved: Boolean(s.amends && !s.saved && s.editable),
       filedOriginal: Boolean(s.filedOriginal && !s.filedOriginalView),
       filedOriginalView: s.filedOriginalView,
+      originalConfirmed: Boolean(s.filedOriginalView) && s.accountConfirmation?.match_state === "matched",
       submittedLine: !s.editable && !s.filedOriginalView ? sendLine || sentLine : "",
       receiptQuestion: s.receiptQuestion && !s.editable && !s.filedOriginalView ? receiptQuestionWords(s.receiptQuestion, new Date()) : null,
       queueDropNote: s.queueDropNote ?? "",

@@ -169,12 +169,14 @@ pub(super) const CONFIRMATION_COLUMNS: &str = "server_url, account_key, id, prof
     sent_through_share, match_state, matched_return_key, receipt_id, raw_fetched_at,
     access, test, is_new, amended";
 
-/// One locally Submitted relay send the account feed can match. `return_key`
-/// is the draft row's durable key inside this database.
+/// One relay send that waits for the account feed's confirmation. `return_key`
+/// is its durable key inside this database: the stored return's, or that of the
+/// kept original when the return was amended before the confirmation came.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SubmittedRelayDraft {
     pub return_key: String,
-    pub draft_id: i64,
+    /// The stored return; `None` for a kept original.
+    pub draft_id: Option<i64>,
     pub tin: String,
     pub form_code: String,
     pub taxable_year: u16,
@@ -336,26 +338,35 @@ pub(super) fn insert_confirmation_with(
 impl Database {
     /// Every waiting relay send, keyed by the plaintext jti written at send
     /// completion or by the already verified receipt payload on older rows.
+    /// An original that was amended before its confirmation came waits too: its
+    /// kept copy is the whole stored row of then.
     pub fn submitted_relay_drafts(&self) -> Result<Vec<SubmittedRelayDraft>, DbError> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, tin, form_code, taxable_year, quarter, period_key, data_json
+            "SELECT 'form_draft:' || id, id, tin, form_code, taxable_year, quarter, period_key,
+                    data_json
              FROM form_drafts
-             WHERE status IN ('Submitted', 'Filed')",
+             WHERE status IN ('Submitted', 'Filed')
+             UNION ALL
+             SELECT 'amendment_snapshot:' || id, NULL, tin, form_code, taxable_year, NULL,
+                    period_key, draft_json
+             FROM amendment_snapshots
+             WHERE status_at_revert IN ('Submitted', 'Filed')",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, String>(1)?,
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<i64>>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, Option<i64>>(4)?,
-                row.get::<_, Option<String>>(5)?,
-                row.get::<_, String>(6)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, Option<i64>>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, String>(7)?,
             ))
         })?;
         let mut drafts = Vec::new();
         for row in rows {
-            let (id, tin, form_code, year, quarter, period_key, data_json) = row?;
+            let (return_key, draft_id, tin, form_code, year, quarter, period_key, data_json) = row?;
             let Ok(data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
                 continue;
             };
@@ -366,8 +377,8 @@ impl Database {
                 continue;
             };
             drafts.push(SubmittedRelayDraft {
-                return_key: format!("form_draft:{id}"),
-                draft_id: id,
+                return_key,
+                draft_id,
                 tin,
                 form_code,
                 taxable_year: year as u16,
@@ -536,6 +547,29 @@ impl Database {
                      ORDER BY stored_at DESC LIMIT 1"
                 ),
                 params![server_url, account_key, return_key],
+                confirmation_from_row,
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    /// The confirmation of a kept original: its own when it came after the
+    /// amendment, else the one with the receipt that confirmed it before.
+    pub fn account_confirmation_for_original(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        original: &super::AmendmentSnapshot,
+    ) -> Result<Option<AccountConfirmation>, DbError> {
+        self.conn
+            .query_row(
+                &format!(
+                    "SELECT {CONFIRMATION_COLUMNS} FROM account_confirmations
+                     WHERE server_url = ?1 AND account_key = ?2
+                       AND (matched_return_key = 'amendment_snapshot:' || ?3 OR receipt_id = ?4)
+                     ORDER BY stored_at DESC LIMIT 1"
+                ),
+                params![server_url, account_key, original.id, original.receipt_id],
                 confirmation_from_row,
             )
             .optional()

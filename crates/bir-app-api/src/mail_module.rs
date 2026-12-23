@@ -338,11 +338,11 @@ pub(crate) mod tests {
         db.store_mail_answer("server", "account", None, 0).unwrap();
     }
 
-    const SERVER: &str = "https://buwiz.example.test";
-    const ACCOUNT: &str = "user-1";
+    pub(crate) const SERVER: &str = "https://buwiz.example.test";
+    pub(crate) const ACCOUNT: &str = "user-1";
 
     /// A signed-in account and an empty database.
-    fn sign_in() -> tempfile::TempDir {
+    pub(crate) fn sign_in() -> tempfile::TempDir {
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
         crate::bir_module::use_ephemeral_database();
@@ -384,7 +384,7 @@ pub(crate) mod tests {
         chrono::Utc::now().timestamp()
     }
 
-    fn letter(id: &str, received_at: i64) -> BirConfirmation {
+    pub(crate) fn letter(id: &str, received_at: i64) -> BirConfirmation {
         BirConfirmation {
             id: id.into(),
             profile_id: "row-1".into(),

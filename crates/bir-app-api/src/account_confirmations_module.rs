@@ -138,6 +138,20 @@ pub(crate) fn confirmation_json_for_draft_id(
         .unwrap_or(Value::Null))
 }
 
+/// The confirmation of the original that an amendment replaced.
+pub(crate) fn confirmation_json_for_original(
+    db: &Database,
+    original: &bir_core::db::AmendmentSnapshot,
+) -> Result<Value, HostError> {
+    let Some(scope) = current_scope()? else {
+        return Ok(Value::Null);
+    };
+    let row = db
+        .account_confirmation_for_original(&scope.server_url, &scope.account_key, original)
+        .map_err(host_error)?;
+    Ok(row.as_ref().map(confirmation_json).unwrap_or(Value::Null))
+}
+
 fn list_account_confirmations(_arguments: &HostArguments) -> HostResult {
     crate::account_gate::ensure_unlocked()?;
     with_reader(|db| {
