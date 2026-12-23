@@ -702,6 +702,18 @@ class RealSuitesTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(bad))
             self.assertIn('suite "mock_seed_tins" is a list', problems)
 
+    def test_mock_mail_demo_names_an_invented_account(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "here.wants", "wait_until frame\n")
+            suite = {"v": 1, "mock_mail_demo": "account-a@example.com",
+                     "recipes": [{"name": "a", "file": "here.wants", "accounts": "mock"}]}
+            loaded = E2E.load_suite(str(write(folder, "s.json", json.dumps(suite))))
+            self.assertEqual(E2E.check_suite(loaded), [])
+            for bad in ("somebody@example.com", "1357", True, ["account-a@example.com"]):
+                with self.subTest(bad=bad):
+                    problems = "\n".join(E2E.check_suite({**loaded, "mock_mail_demo": bad}))
+                    self.assertIn('suite "mock_mail_demo" is the address', problems)
+
     def test_mock_approve_added_tins_validates_as_true_only(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "here.wants", "wait_until frame\n")
@@ -1514,9 +1526,9 @@ class AccountsMockTests(unittest.TestCase):
             E2E.start_mock_account("just", {"PATH": "/bin"}, Path(folder), log, timeout_s=5,
                                    popen=popen, answers=answers, sleep=lambda seconds: None,
                                    seed_tins=[["account-a@example.com", "000-222-333-00000", "AlphaServices"]],
-                                   approve_added_tins=True)
-        self.assertEqual(calls[0][0][-5:], ["--approve-added-tins", "--seed-tin", "account-a@example.com",
-                                            "000-222-333-00000", "AlphaServices"])
+                                   approve_added_tins=True, mail_demo="account-a@example.com")
+        self.assertEqual(calls[0][0][-7:], ["--approve-added-tins", "--seed-tin", "account-a@example.com",
+                                            "000-222-333-00000", "AlphaServices", "--mail-demo", "account-a@example.com"])
 
     def test_a_mock_that_ends_before_listening_is_loud(self):
         class Ended:
@@ -2803,6 +2815,7 @@ class AccountsMockTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertTrue(E2E.suite_needs_mock_accounts({**base, key: value}))
         for key, value in (("mock_seed_tins", [["account-a@example.com", "123456789", "SEEDED"]]),
+                           ("mock_mail_demo", "account-a@example.com"),
                            ("mock_approve_added_tins", True), ("runner_mock_relay_failure", "none")):
             with self.subTest(key=key, value=value):
                 self.assertFalse(E2E.suite_needs_mock_accounts({**base, key: value}))
@@ -4130,6 +4143,24 @@ class FileTests(unittest.TestCase):
             suite["recipes"][0]["runner"] = "invented"
             problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
             self.assertIn("unknown runner step", problems)
+
+    def test_a_runner_step_may_pause_after_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            entry = {"name": "mail-off", "runner": "mock-tin-mail", "setting": "off", "pause_s": 61}
+            suite = suite_of(folder, [entry])
+            suite["runner_steps"] = ["mock-tin-mail"]
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            for bad in (0, 121, 1.5, "61", True):
+                with self.subTest(bad=bad):
+                    entry_with = [{**entry, "pause_s": bad}]
+                    problems = "\n".join(E2E.check_suite({**suite, "recipes": entry_with}, accounts="mock"))
+                    self.assertIn('"pause_s" is a whole number of seconds', problems)
+        for answer, slept in ((None, [61]), ("the route did not answer", [])):
+            with self.subTest(answer=answer), mock.patch.object(E2E, "mock_tin_mail_now", return_value=answer), \
+                    mock.patch.object(E2E.time, "sleep") as sleep:
+                result = E2E.run_runner_entry(entry, {}, E2E.RunLog(None, echo=False))
+                self.assertEqual(result["status"], "fail" if answer else "pass")
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], slept)
 
     def test_foreground_wait_is_only_tin_read_on_a_mock_recipe_entry(self):
         with tempfile.TemporaryDirectory() as folder:

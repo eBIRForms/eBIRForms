@@ -1,0 +1,19 @@
+# Mail in the phone layout: a card for each TIN and its letters below. The tab comes with the server's first answer.
+wait_until tab-mail --timeout-ms 90000
+click tab-mail
+wait_until mail-cards --timeout-ms 10000
+wait_until mail-row-c0a80001-0000-4000-8000-000000000003-new --timeout-ms 20000 --screenshot
+click mail-row-c0a80001-0000-4000-8000-000000000003
+wait_until mail-short --timeout-ms 10000 --screenshot
+click mail-words-original
+wait_until mail-original-text --timeout-ms 20000 --screenshot
+click mail-close
+wait_until mail-close --absent --timeout-ms 10000
+# Its words were here, so the letter is read.
+wait_until mail-row-c0a80001-0000-4000-8000-000000000003-new --absent --timeout-ms 20000
+# One TIN, then one of its branches.
+click mail-card-000123453
+wait_until mail-row-c0a80001-0000-4000-8000-000000000008 --absent --timeout-ms 10000 --screenshot
+click mail-branch-00003
+wait_until mail-row-c0a80001-0000-4000-8000-000000000003 --absent --timeout-ms 10000
+assert mail-row-c0a80001-0000-4000-8000-000000000004 --visible --screenshot

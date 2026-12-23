@@ -1,0 +1,8 @@
+# The account's server has switched Mail off a minute ago (mail.json, pause_s): the app asks it at most once a minute, and again when Mail is
+# opened. Then the tab and the page are gone, and Home stands in its place.
+click tab-home
+wait_until home-dashboard --timeout-ms 10000
+click tab-mail
+wait_until tab-mail --absent --timeout-ms 30000
+wait_until home-dashboard --timeout-ms 10000 --screenshot
+assert mail --absent

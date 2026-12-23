@@ -385,6 +385,12 @@ state.
   mode; use it for a mock sign-in boundary that a bypass run cannot pass.
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
+- `pause_s`: on a runner step, the seconds (1 to 120) the runner waits after it. It is for what the app asks the server only so
+  often: a recipe's own `wait` is a readiness wait and does not pause.
+
+**Mail.** `mock_mail_demo` on the suite names one of the invented mock accounts; the mock server then gives it made-up mail boxes and
+letters with the same ids in every run (`--mail-demo`, which switches Mail on too). The runner step `mock-tin-mail` with `off` takes Mail
+away again while the app runs. `mail.json` is the canonical use.
 
 `just e2e check <suite>` checks a suite with no app:
 - every file exists and parses;
@@ -393,7 +399,7 @@ state.
 - the offline check judges the secret-entry and production-account rules per entry, not suite-wide: the runner's
   mock fixtures and narrow secret-entry exceptions apply only where a meaningful forcing suite-level mock marker
   (`accounts`, `plant`, `mock_relay`, `runner_mock_relay` or `mock_counts`) covers the suite, or where the entry's own
-  `accounts` / `needs_accounts` leaves mock as its only mode. `mock_seed_tins`, `mock_approve_added_tins` and
+  `accounts` / `needs_accounts` leaves mock as its only mode. `mock_seed_tins`, `mock_mail_demo`, `mock_approve_added_tins` and
   `runner_mock_relay_failure` do not force mock and never relax a plain entry. An entry restricted to test, or to
   mock plus test, is judged by the production-account gate-email rule; an unmarked entry is judged by the stricter
   test rule. In an explicit `--accounts mock` or `--accounts test` check, a valid suite-level `accounts` that

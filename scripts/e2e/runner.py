@@ -1554,6 +1554,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if shares is not None and (not isinstance(shares, list) or any(
             not isinstance(row, list) or len(row) != 5 or row[3] not in ("file", "view") for row in shares)):
         problems.append('suite "mock_seed_shares" is a list of [owner email, root, branch, file|view, grantee email]')
+    mail_demo = suite.get("mock_mail_demo")
+    if mail_demo is not None and mail_demo not in [value for key, value in mock_account_params().items() if key.startswith("account_")]:
+        problems.append('suite "mock_mail_demo" is the address of one of the invented mock accounts')
     if "mock_approve_added_tins" in suite and suite.get("mock_approve_added_tins") is not True:
         problems.append('suite "mock_approve_added_tins" is true when present')
     seeds = suite.get("mock_seed_tins")
@@ -1639,6 +1642,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) \
                     and not suite.get("runner_mock_relay"):
                 problems.append(f"{where}: {runner_step} needs the suite's mock relay")
+            pause = entry.get("pause_s")
+            if pause is not None and (type(pause) is not int or not 1 <= pause <= 120):
+                problems.append(f'{where}: "pause_s" is a whole number of seconds, 1 to 120')
             if entry_files(entry):
                 problems.append(f"{where}: a runner step names no recipe file")
             continue
@@ -3112,6 +3118,9 @@ def run_runner_entry(entry, context, log):
         error = mock_copy_now(entry, context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
+    if not error and entry.get("pause_s"):
+        # For what the app asks the server only so often: a recipe's own `wait` is a readiness wait, not a pause.
+        time.sleep(entry["pause_s"])
     result["status"] = "fail" if error else "pass"
     if error:
         result["error"] = error
@@ -3506,7 +3515,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, copy_state=None, seed_shares=None, approve_added_tins=False):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, copy_state=None, seed_shares=None, approve_added_tins=False, mail_demo=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -3534,6 +3543,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--copy", copy_state]
     for owner, root, branch, role, grantee in seed_shares or []:
         command += ["--share", owner, root, branch, role, grantee]
+    if mail_demo:
+        command += ["--mail-demo", mail_demo]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -4409,7 +4420,8 @@ def run(args):
                                            tin_mail=suite.get("mock_tin_mail"),
                                            copy_state=suite.get("mock_copy"),
                                            seed_shares=suite.get("mock_seed_shares"),
-                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
+                                           approve_added_tins=suite.get("mock_approve_added_tins") is True,
+                                           mail_demo=suite.get("mock_mail_demo"))
             for seed in suite.get("mock_seed_details") or []:
                 error = seed_mock_details_now(seed, log)
                 if error:

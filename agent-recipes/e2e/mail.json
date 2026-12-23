@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "description": "Mail on a fresh scratch database and the loopback mock account server with its made-up letters (--mail-demo): the menu row or the tab comes with the server's first answer, a letter opens with its own words and is read, one TIN and one branch are looked at, and the server's switch takes Mail away again. The letters' ids are the mock's own and the same in every run; their days and periods count back from the clock, so no recipe names one. Mock accounts only; no send step.",
+ "mock_mail_demo": "account-a@example.com",
+ "runner_steps": [
+  "mock-tin-mail"
+ ],
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "a1-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "finish-setup",
+   "file": "a4-finish-seeded-setup.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "mail-read",
+   "desktop": "mail-read-desktop.wants",
+   "linux": "mail-read-phone.wants",
+   "phone": "mail-read-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "mail-switched-off",
+   "runner": "mock-tin-mail",
+   "setting": "off",
+   "pause_s": 61,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "mail-gone",
+   "desktop": "mail-gone-desktop.wants",
+   "linux": "mail-gone-phone.wants",
+   "phone": "mail-gone-phone.wants",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}

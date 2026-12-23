@@ -1,0 +1,14 @@
+# Mail on a computer: the list on the left, the open letter on the right. The menu row comes with the server's first answer.
+wait_until nav-mail --timeout-ms 90000
+click nav-mail
+wait_until mail-wide --timeout-ms 10000
+# The newest letter from the BIR is open by itself, and read once its words are here. The test letter above it stays new.
+wait_until mail-fact-for --name "Santos Bakery" --timeout-ms 20000
+wait_until mail-row-c0a80001-0000-4000-8000-000000000002-new --absent --timeout-ms 20000 --screenshot
+assert mail-row-c0a80001-0000-4000-8000-000000000001-new --visible
+click mail-see-original
+wait_until mail-original-text --timeout-ms 20000 --screenshot
+# A letter of a client who lets this account read.
+click mail-row-c0a80001-0000-4000-8000-000000000008
+wait_until mail-fact-for --name "Reyes Hardware" --timeout-ms 10000
+wait_until mail-row-c0a80001-0000-4000-8000-000000000008-new --absent --timeout-ms 20000 --screenshot
