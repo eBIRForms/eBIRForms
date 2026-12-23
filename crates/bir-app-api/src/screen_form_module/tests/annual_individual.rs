@@ -941,8 +941,10 @@ fn form_1701ms_number_of_attachments_takes_typing() {
     over["number_of_attachments"] = json!(100);
     assert!(refuses(&over), "100 is refused at Check");
 
-    // An amended copy keeps the count; one of a return stored before the box
+    // An amended copy keeps the count; one of a return filed before the box
     // took typing files 00.
+    draft["status"] = json!("Submitted");
+    draft["submitted_at"] = json!("2026-04-10T01:02:03+00:00");
     let amended = agent::amended_copy(kind, &draft).unwrap();
     assert_eq!(field_map("1701MS", &amended)[key], "99");
     draft
