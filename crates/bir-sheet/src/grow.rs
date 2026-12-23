@@ -2909,13 +2909,26 @@ fn paginate(
             needs_a_page(page, header_bottom, y, entered)
                 && needs_a_page(page, y, f64::INFINITY, entered)
         };
+        // The notes under a table stay with its last row: alone they would
+        // stand under a repeated heading that heads nothing.
+        let parts_notes = |y: f64| {
+            grown_tables.iter().any(|table| {
+                let under = |cell: &CellData| cell.y > y - 1.0 && cell.y < table.end - 0.5;
+                y > table.first_row + 0.5
+                    && y < table.end - 0.5
+                    && !page
+                        .cells
+                        .iter()
+                        .any(|cell| takes_values(cell) && under(cell))
+            })
+        };
         // The page keeps what fits: it is cut at the lowest section start
         // that fits, or, where added rows run on below that, at the lowest
         // row, else at the lowest place no item crosses.
         let place = |strict: bool| {
             let lowest = |places: &mut dyn Iterator<Item = f64>| -> Option<f64> {
                 places
-                    .filter(|y| allowed(y) && (!strict || both_needed(*y)))
+                    .filter(|y| allowed(y) && (!strict || both_needed(*y) && !parts_notes(*y)))
                     .reduce(f64::max)
             };
             let section = lowest(

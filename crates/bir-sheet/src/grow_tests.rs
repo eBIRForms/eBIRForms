@@ -1114,6 +1114,35 @@ pub(crate) fn over_every_case<T: Send>(
     })
 }
 
+/// The column headings a lettered page repeats with no row of values under them
+/// before the next section starts, by their last line.
+fn headings_without_a_row(page: &crate::model::FormPageData) -> Option<String> {
+    let heading = page
+        .captions
+        .iter()
+        .filter(|text| text.id.ends_with("-heading") && !text.text.trim().is_empty())
+        .max_by(|a, b| extent_of(a).1.total_cmp(&extent_of(b).1))?;
+    let foot = extent_of(heading).1;
+    let section = page
+        .captions
+        .iter()
+        .filter(|text| !text.id.contains('@') && crate::grow::section_start(&text.text))
+        .map(|text| extent_of(text).0)
+        .fold(f64::INFINITY, f64::min);
+    let row = page.cells.iter().any(|cell| {
+        !cell.id.contains('@')
+            && crate::grow::takes_values(cell)
+            && cell.y > foot - 3.0
+            && cell.y < section
+    });
+    (!row).then(|| {
+        format!(
+            "{:?} at {foot:.1}, the next section at {section:.1}",
+            heading.text
+        )
+    })
+}
+
 /// The heavy lines across a page that end a hair past the frame's side that
 /// goes down from them there, or short of it.
 fn corners_not_flush(page: &crate::model::FormPageData) -> Vec<String> {
@@ -1140,11 +1169,48 @@ fn corners_not_flush(page: &crate::model::FormPageData) -> Vec<String> {
     faults
 }
 
+/// 2550-Q's Schedule 1 with 1 to 40 added rows, whose note under the total
+/// ("* D for Domestic Purchase") reaches the end of a page before, with and
+/// after the last row: where the note goes over to a lettered page, the last
+/// row and the total go with it.
+#[test]
+fn a_note_under_a_table_stays_with_its_last_row() {
+    let slug = "2550q-2024";
+    let data = crate::embedded_sheet(slug).expect("embedded sheet");
+    let sample = bir_sheet_test_fixtures::print_map_samples()
+        .into_iter()
+        .find(|sample| sample.slug == slug)
+        .expect("a sample");
+    let mut with_the_note = 0;
+    for extra in 1..=40 {
+        let (rows, _) = added_fields(&data, extra, &mut BTreeSet::new());
+        let mut fields = sample.fields.clone();
+        fields.extend(rows);
+        let Some(grown) = crate::grow::grow_sheet(&data, &fields) else {
+            continue;
+        };
+        for page in grown.data.papers.iter().flat_map(|paper| &paper.pages) {
+            assert_eq!(headings_without_a_row(page), None, "{extra} added rows");
+            let repeats = page
+                .captions
+                .iter()
+                .any(|text| text.id.ends_with("-heading") && text.text.starts_with("Schedule 1 "));
+            let note = page
+                .captions
+                .iter()
+                .any(|text| text.text.trim() == "for Domestic Purchase;");
+            with_the_note += usize::from(repeats && note);
+        }
+    }
+    assert!(with_the_note > 10, "{with_the_note} pages end Schedule 1");
+}
+
 /// The pages of every form with added rows, few and many, of short and of long
 /// texts, and with a long text in its boxes: each made page holds a row the
 /// filer filled or a whole part of the form, never only what the form works
-/// out, whatever that is called; the lines across it end flush with its frame;
-/// and the page before keeps every block that fits.
+/// out, whatever that is called; a heading it repeats has a row under it; the
+/// lines across it end flush with its frame; and the page before keeps every
+/// block that fits.
 #[test]
 fn every_page_made_by_growing_is_needed() {
     let pages = std::sync::atomic::AtomicUsize::new(0);
@@ -1161,6 +1227,9 @@ fn every_page_made_by_growing_is_needed() {
         };
         each_lettered_page(data, &grown.data, |limit, before, page, start| {
             pages.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if let Some(heading) = headings_without_a_row(page) {
+                faults.push(format!("{}: no row under {heading}", case.name));
+            }
             for corner in corners_not_flush(page) {
                 faults.push(format!("{}: {corner}", case.name));
             }
