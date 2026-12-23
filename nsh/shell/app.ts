@@ -135,7 +135,16 @@ const sidebarOpen = signal(true);
 const panel = signal<PanelName | null>(null);
 const lastPanel = signal<PanelName>("profile");
 const overlay = signal<OverlayName | null>(null);
-const newReturn = signal<{ code: string | null; period: number | null; date: string; refused: string }>({ code: null, period: null, date: "", refused: "" });
+/** What New return holds. saved: the return already saved for the date, on a form that takes another for the same day. */
+interface NewReturnDraft {
+  code: string | null;
+  period: number | null;
+  date: string;
+  refused: string;
+  saved: OpenReturnOptions | null;
+}
+const NEW_RETURN: NewReturnDraft = { code: null, period: null, date: "", refused: "", saved: null };
+const newReturn = signal<NewReturnDraft>(NEW_RETURN);
 const paletteQuery = signal("");
 const paletteIndex = signal(0);
 
@@ -885,7 +894,7 @@ onSessionChange(() => {
   batch(() => {
     paletteQuery.set("");
     paletteIndex.set(0);
-    newReturn.set({ code: null, period: null, date: "", refused: "" });
+    newReturn.set(NEW_RETURN);
   });
 });
 
@@ -1394,13 +1403,13 @@ function startNewReturn(code?: string): void {
   if (!forms.length) return void toast(`No forms for ${year()} yet. Choose them under Forms first.`);
   if (code && !forms.includes(code)) return void toast(`${t.name} does not file ${code} in ${year()}. Add it under Forms first.`);
   batch(() => {
-    newReturn.set({ code: code || forms[0], period: null, date: "", refused: "" });
+    newReturn.set({ ...NEW_RETURN, code: code || forms[0] });
     overlay.set("new");
   });
 }
 
 function pickNewReturnForm(code: string): void {
-  newReturn.set({ code, period: null, date: "", refused: "" });
+  newReturn.set({ ...NEW_RETURN, code });
 }
 
 function pickNewReturnPeriod(period: number): void {
@@ -1408,20 +1417,24 @@ function pickNewReturnPeriod(period: number): void {
 }
 
 function pickNewReturnDate(date: string): void {
-  newReturn.update((n) => ({ ...n, date, refused: "" }));
+  newReturn.update((n) => ({ ...n, date, refused: "", saved: null }));
 }
 
 /**
  * Starts a return for the date, month or quarter New return asked for: the one already saved for it opens; else a new form
- * opens with it filled in, as the Form library's does once its period is typed.
+ * opens with it filled in, as the Form library's does once its period is typed. Where a day can have several (1606, 1706), the
+ * dialog offers both.
  */
 async function startReturn(tin: string, code: string, start: NonNullable<FormTarget["start"]>): Promise<void> {
   try {
     const found = await bir.screen_form_sample_period(tin, code, start, true);
-    // The dialog was closed, or another form picked, while the host answered.
-    if (overlay() !== "new" || newReturn().code !== code) return;
+    // The dialog was closed, or another form or date picked, while the host answered.
+    const asked = newReturn();
+    if (overlay() !== "new" || asked.code !== code || (start.date && asked.date !== start.date)) return;
     if (found.existing && found.opens) {
-      openReturn({ tin, code, year: found.opens.year, period: found.opens.period, returnKey: found.opens.key });
+      const saved = { tin, code, year: found.opens.year, period: found.opens.period, returnKey: found.opens.key };
+      if (found.existing.actions.includes("another")) return newReturn.update((n) => ({ ...n, saved }));
+      openReturn(saved);
       return void toast(`Opened your saved ${found.existing.label} return.`);
     }
     const refused = found.refused;

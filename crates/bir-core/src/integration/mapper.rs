@@ -143,7 +143,7 @@ impl Mapper2551Q {
             return Ok(vec![row]);
         }
 
-        let mut rows = Vec::with_capacity(sources.len());
+        let mut rows: Vec<Schedule1Row> = Vec::with_capacity(sources.len());
 
         for (index, source) in sources.iter().enumerate() {
             if !source.gross_amount.is_finite()
@@ -195,6 +195,13 @@ impl Mapper2551Q {
                 )]));
             }
 
+            // The return takes each ATC once, so sources with the same ATC share a row.
+            if let Some(same) = rows.iter_mut().find(|r| r.atc == row.atc) {
+                same.taxable_amount =
+                    ((same.taxable_amount + row.taxable_amount) * 100.0).round() / 100.0;
+                same.recompute();
+                continue;
+            }
             row.recompute();
             rows.push(row);
         }
@@ -351,6 +358,7 @@ pub fn resolve_mappers(payload: &UniversalTaxPayload) -> Vec<Box<dyn FormMapper>
 mod tests {
     use super::*;
     use crate::forms::ATC_TABLE_2551Q;
+    use crate::forms::FormValidator;
     use crate::naming::Tin;
 
     fn test_profile() -> TaxpayerProfile {
@@ -546,10 +554,10 @@ mod tests {
 
         match result {
             FormDraftOutput::Form2551Q(draft) => {
-                assert_eq!(draft.schedule_1.len(), 2);
-                // Both should map to PT010 (3%)
-                let total_tax: f64 = draft.schedule_1.iter().map(|r| r.tax_due).sum();
-                assert_eq!(total_tax, 15_000.0); // (300k + 200k) * 3%
+                // Both map to PT010 (3%), which the return takes once
+                assert_eq!(draft.schedule_1.len(), 1);
+                assert_eq!(draft.schedule_1[0].taxable_amount, 500_000.0);
+                assert_eq!(draft.schedule_1[0].tax_due, 15_000.0);
             }
         }
     }
@@ -892,5 +900,44 @@ mod tests {
 
         let mappers = resolve_mappers(&payload);
         assert!(mappers.is_empty());
+    }
+
+    /// The sample file is a test in the Books repository too (`tests/forms_contract.rs`), where it must equal the
+    /// export that Books writes. Change it in both places together.
+    #[test]
+    fn the_export_that_buwiz_books_writes_becomes_a_2551q_draft() {
+        let payload: UniversalTaxPayload = serde_json::from_str(include_str!(
+            "../../tests/fixtures/universal_tax_payload.json"
+        ))
+        .unwrap();
+        assert!(crate::integration::validate_payload(&payload).is_empty());
+
+        let mut profile = test_profile();
+        profile.tin = Tin {
+            segment1: "123".into(),
+            segment2: "456".into(),
+            segment3: "789".into(),
+            branch: "000".into(),
+        };
+        let mappers = resolve_mappers(&payload);
+        assert_eq!(mappers.len(), 1);
+        let FormDraftOutput::Form2551Q(draft) = mappers[0].map(&payload, &profile).unwrap();
+
+        assert_eq!((draft.taxable_year, draft.quarter), (2026, 2));
+        let rows: Vec<_> = draft
+            .schedule_1
+            .iter()
+            .map(|row| (row.atc.as_str(), row.taxable_amount))
+            .collect();
+        assert_eq!(rows, [("PT010", 1300.75)]);
+        assert_eq!(draft.schedule_1[0].tax_due, 39.02);
+        // Books sends income tax withheld in the metadata only: it is no credit against percentage tax.
+        assert_eq!(draft.creditable_tax_withheld, 0.0);
+        assert!(
+            !draft
+                .validate()
+                .iter()
+                .any(|(field, _)| field.starts_with("schedule_1"))
+        );
     }
 }

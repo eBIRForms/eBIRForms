@@ -23,6 +23,7 @@ import { registerFormBridge, storedPreviewKey, type PreviewTarget } from "../pri
 import {
   bir,
   type IncomeTaxElectionReadiness,
+  type ReceiptQuestion,
   type ScreenFormAsk,
   type ScreenFormError,
   type ScreenFormExisting,
@@ -50,7 +51,7 @@ import { dateRange } from "./dateRules";
 import { extraPagesText } from "./extraPages";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, receiptQuestionWords, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -108,7 +109,7 @@ export interface FormTarget {
   newKey?: number | null;
   newKeyFrom?: string | null;
   /** sample from New return: its answer, the period the form opens with (`screen_form_sample_period`'s parts); empty when the form asks for it. */
-  start?: Record<string, string | number>;
+  start?: Record<string, string | number | boolean>;
   /** Parts open when the page first mounts (default only the first); the shell start/test fixtures use this to open a deep box. */
   openParts?: number[];
 }
@@ -140,6 +141,8 @@ export interface SessionHooks {
   onSaved?(target: FormTarget): void;
   /** The session now shows another return (a sample became its return, an offer loaded one, Undo came back). moved: the same return's old target, when a date typed in item 1 moved it. */
   onRetarget?(target: FormTarget, moved?: FormTarget): void;
+  /** Open another stored return in its own right: Back comes to this one again. */
+  onOpen?(target: FormTarget): void;
   /** The return was queued or taken out of the queue. */
   onQueueChanged?(target: FormTarget): void;
   onOpenProfile?(section: string, year: number): void;
@@ -250,6 +253,8 @@ export interface RowInfo {
   electionSaved: string;
   /** Notices the filer may mark checked. */
   checkable: { token: string; label: string }[];
+  /** Stored returns this row's messages are about. */
+  others: { label: string; target: FormTarget }[];
   /** "Use it" from another item: its line, or "". */
   from: string;
 }
@@ -290,6 +295,8 @@ export interface HeaderInfo {
    * send is (`send`), its words instead: a Queued return's ("Queued to send.", a held or waiting send with its next time), a sent one's.
    */
   submittedLine: string;
+  /** A BIR confirmation that fits this Submitted return and another one: the question and its answers, or null. */
+  receiptQuestion: ReturnType<typeof receiptQuestionWords> | null;
   /** A Draft the worker put back (`send` refused): the reason, shown as a notice on opening, or "". */
   sendNotice: string;
   /** A Queue press dropped because the return changed during the account read: the persistent line, or "". */
@@ -406,6 +413,8 @@ interface St {
   send: SendState | null;
   /** The account-server confirmation matched to this return (the host's `account_confirmation`), or null. */
   accountConfirmation: ScreenFormOpened["account_confirmation"] | null;
+  /** A BIR confirmation that fits this return and another one alike (the host's `receipt_question`), or null. */
+  receiptQuestion: ReceiptQuestion | null;
   confirmedAt: string | null;
   amends: ScreenFormStatus | null;
   filedOriginal: { id: number; status: string; filed_on: string | null } | null;
@@ -473,6 +482,7 @@ interface St {
   boxNotes: Record<string, string>;
   formErrors: string[];
   checkable: Record<string, { token: string; label: string }[]>;
+  others: Record<string, RowInfo["others"]>;
   electionAt: string | null;
   electionPick: string | null;
   electionSavedAt: string | null;
@@ -516,13 +526,13 @@ function freshState(target: FormTarget): St {
     blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {}, extraPages: null,
     typed: new Set(), typedEdits: {}, periodParts: new Map(), periodSet: false, periodValues: {}, periodHeld: null, periodIncomplete: false, periodAsked: null,
     periodAnswered: null, periodComplete: false, periodSeq: 0, periodToken: 0, periodInFlight: null, opens: null,
-    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, confirmedAt: null, amends: null, filedOriginal: null,
+    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, receiptQuestion: null, confirmedAt: null, amends: null, filedOriginal: null,
     filedOriginalView: null, profileUpdates: [], profileDiffers: [], profilePrerequisites: [], notes: [], saved: false, quiet: null, kept: {},
     autoStops: [], stopEdits: {}, stopKeys: new Set(), stoppable: new Set(), passed: new Set(), stepAt: null,
     stepFromTop: false, asks: [], askAt: new Map(), askPick: {}, askText: {}, askSavedAt: new Map(), factErrors: [],
     profileSave: {}, profileEdited: new Set(), profileAsked: new Set(), profileAskUnknown: false, guessed: new Set(), profileAskSeen: {}, profileAskMsg: {},
     askDone: new Set(), askDoneRaw: new Map(), profileChanged: [], errors: [], messages: {},
-    messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, electionAt: null, electionPick: null, electionSavedAt: null,
+    messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, others: {}, electionAt: null, electionPick: null, electionSavedAt: null,
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
     editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
     touched: new Set(), showAll: false, previewOpen: false, printed: new Set(), overlay: null, saveState: { state: "idle" },
@@ -1398,6 +1408,7 @@ export class FormSession {
     s.confirmationOwnerOnly = Boolean(r.confirmation_owner_only);
     s.send = r.send ?? null;
     s.accountConfirmation = r.account_confirmation ?? null;
+    s.receiptQuestion = r.receipt_question ?? null;
     s.confirmedAt = r.confirmed_at || null;
     s.amends = r.amends || null;
     s.filedOriginal = r.filed_original || null;
@@ -2983,6 +2994,7 @@ export class FormSession {
     s.boxMessages = {};
     s.boxNotes = {};
     s.checkable = {};
+    s.others = {};
     s.electionAt = null;
     const items = this.messageItems();
     // A refused edit's sentence sits on its box; it counts toward the row it belongs to.
@@ -3007,6 +3019,7 @@ export class FormSession {
         s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
         (s.messageKeys[id] ||= []).push(k);
         if (e.dismiss) (s.checkable[id] ||= []).push({ token: e.dismiss, label: e.dismiss_label || "Checked" });
+        this.offerOther(id, e.open);
         if (e.field === "annual_income_tax_election" && ELECTION_UNRECORDED.test(e.message)) s.electionAt = id;
         continue;
       }
@@ -3021,8 +3034,22 @@ export class FormSession {
       (s.messageKeys[id] ||= []).push(...(e.keys || []));
       s.messageCounts[id] = (s.messageCounts[id] || 0) + 1;
       if (e.dismiss) (s.checkable[id] ||= []).push({ token: e.dismiss, label: e.dismiss_label || "Checked" });
+      this.offerOther(id, e.open);
       if (e.field === "annual_income_tax_election" && ELECTION_UNRECORDED.test(e.message)) s.electionAt = id;
     }
+  }
+
+  /** The filer opens the return a message is about; the frame saves this one as it is left. */
+  openOther(target: FormTarget) {
+    this.hooks.onOpen?.(target);
+  }
+
+  /** The return a message is about, as a button on row id. */
+  private offerOther(id: string, open: ScreenFormError["open"]) {
+    const s = this.st;
+    if (!open) return;
+    const { label, ...at } = open;
+    (s.others[id] ||= []).push({ label, target: { tin: s.target.tin, formCode: s.target.formCode, ...at, mode: "return" } });
   }
 
   // ---------------------------------------------------------------- shown values
@@ -3469,6 +3496,30 @@ export class FormSession {
       return this.toast(errorText(e), "triangle-alert");
     }
     this.validate();
+  }
+
+  /** The filer says which return the BIR's confirmation is for; null: they do not know, so it is asked again when a return is opened. */
+  answerReceipt(draftId: number | null) {
+    const s = this.st;
+    if (!s.draft || !s.receiptQuestion) return;
+    if (draftId === null) {
+      s.receiptQuestion = null;
+      this.publish();
+      return this.toast("Nothing was changed. You can answer when you open one of these returns again.", "info");
+    }
+    const own = (s.draft as { id?: number }).id === draftId;
+    let confirmed: boolean;
+    try {
+      confirmed = bir.screen_form_receipt_answer(s.target.formCode, s.draft, s.receiptQuestion.receipt_id, draftId);
+    } catch (e) {
+      return this.toast(errorText(e), "triangle-alert");
+    }
+    this.wrote("screen_form_receipt_answer");
+    this.toast(
+      !confirmed ? "That confirmation no longer fits the return. Nothing was changed." : own ? "This return is confirmed." : "The return you chose is confirmed.",
+      confirmed ? "circle-check" : "triangle-alert",
+    );
+    void this.reload();
   }
 
   private stopBoxes(it: SchemaItem): string[] {
@@ -4929,7 +4980,8 @@ export class FormSession {
       const errors = count ? refusal.split(/;\s+(?=[a-z][a-z0-9_.]*: )/).map((entry) => {
         const at = entry.indexOf(": ");
         const field = entry.slice(0, at);
-        const error = { field, message: entry.slice(at + 2), keys: s.errors.find((old) => old.field === field)?.keys || [field] };
+        const told = s.errors.find((old) => old.field === field);
+        const error: ScreenFormError = { field, message: entry.slice(at + 2), keys: told?.keys || [field], open: told?.open };
         const row = this.refusalRow(error);
         if (row && !error.keys.some((key) => this.keyIndex.has(key))) error.keys = keysOf(this.items.get(row)!);
         return error;
@@ -5255,7 +5307,7 @@ export class FormSession {
   private offerExisting(existing: ScreenFormExisting) {
     const s = this.st;
     s.existing = existing;
-    if (existing.status === "Draft" && this.fastLane.drafts) return this.takeExisting("load", true);
+    if (existing.status === "Draft" && this.fastLane.drafts && !existing.actions.includes("another")) return this.takeExisting("load", true);
     s.overlay = { kind: "existing", existing };
     this.publish();
   }
@@ -5266,11 +5318,20 @@ export class FormSession {
   }
 
   /** The filer's choice for a stored return of the sample's period; each can be undone once. */
-  takeExisting(choice: "load" | "view" | "amend" | "keep", auto = false) {
+  takeExisting(choice: "load" | "view" | "amend" | "another" | "keep", auto = false) {
     const s = this.st;
     const existing = s.existing;
     this.closeOffer();
     if (!s.sample || !existing || !s.opens) return this.publish();
+    if (choice === "another") {
+      // The same day asked again, past the return that has it: the sample stays, with what was typed.
+      s.existing = null;
+      s.opens = null;
+      s.periodSeq++;
+      s.periodAsked = JSON.stringify({ ...s.periodValues, another: true });
+      this.publish();
+      return this.askPeriod(s.periodAsked);
+    }
     if (choice === "keep") {
       const before = this.snapshotPeriod();
       this.keepForm();
@@ -5584,6 +5645,7 @@ export class FormSession {
       election: s.editable && s.electionAt === id ? this.electionCard() : null,
       electionSaved: s.electionSavedAt === id && s.electionAt !== id ? `Saved to the tax profile for ${this.taxYear()}. Later returns reuse it.` : "",
       checkable: s.editable ? s.checkable[id] || [] : [],
+      others: msgOpen ? s.others[id] || [] : [],
       from,
     };
   }
@@ -5644,6 +5706,7 @@ export class FormSession {
       filedOriginal: Boolean(s.filedOriginal && !s.filedOriginalView),
       filedOriginalView: s.filedOriginalView,
       submittedLine: !s.editable && !s.filedOriginalView ? sendLine || sentLine : "",
+      receiptQuestion: s.receiptQuestion && !s.editable && !s.filedOriginalView ? receiptQuestionWords(s.receiptQuestion, new Date()) : null,
       queueDropNote: s.queueDropNote ?? "",
       sendNotice: send?.stage === "refused" && s.editable ? send.line : "",
       accountFix: send?.stage === "refused" && s.editable && ACCOUNT_FIX_CODES.includes(send.code ?? ""),

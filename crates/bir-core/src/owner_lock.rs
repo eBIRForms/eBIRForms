@@ -1569,7 +1569,7 @@ mod tests {
         layout.create_room_dir(&room).unwrap();
         // As between two runs: no connection held (Windows cannot delete an open SQLite file), and every delete
         // checked, so a delete that silently fails cannot pass for a loss.
-        crate::rooms::release_held_device_stores();
+        crate::rooms::release_held_device_store(&layout);
         for file in ["device.db", "device.db-wal", "device.db-shm"] {
             match std::fs::remove_file(folder.path().join(file)) {
                 Ok(()) => {}

@@ -556,6 +556,110 @@ pub fn queue_failure_message(form_label: &str, error: &str) -> String {
     }
 }
 
+/// One sale, as [`QueueableForm::sale`] reads it off a return: each box as
+/// typed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Sale {
+    /// Month, day and year.
+    pub date: (u8, u8, u16),
+    pub title: String,
+    pub tax_declaration: String,
+    /// The other side of the sale: "buyer" or "seller", its TIN and name.
+    pub party: &'static str,
+    pub party_tin: String,
+    pub party_name: String,
+    pub amended: bool,
+}
+
+impl Sale {
+    /// The title number without its spaces, dashes and small letters; `None`
+    /// where the box says there is none, as for untitled land.
+    pub fn title_key(&self) -> Option<String> {
+        let key = letters_and_digits(&self.title);
+        let none = [
+            "",
+            "NA",
+            "NONE",
+            "NIL",
+            "NOTITLE",
+            "NOTAPPLICABLE",
+            "UNTITLED",
+            "TBA",
+        ];
+        (!none.contains(&key.as_str())).then_some(key)
+    }
+
+    /// The other side, once its TIN and name are filled in.
+    pub fn party_key(&self) -> Option<(String, String)> {
+        let tin: String = self
+            .party_tin
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        let name = letters_and_digits(&self.party_name);
+        let known = tin.bytes().any(|digit| digit != b'0') && !name.is_empty();
+        known.then_some((tin, name))
+    }
+
+    /// Both name a tax declaration, and not the same one.
+    pub fn another_parcel(&self, other: &Self) -> bool {
+        let [this, that] = [self, other].map(|sale| letters_and_digits(&sale.tax_declaration));
+        !this.is_empty() && !that.is_empty() && this != that
+    }
+
+    /// Surely `other`'s sale: a real title and the same other side.
+    pub fn is_surely(&self, other: &Self) -> bool {
+        self.title_key().is_some()
+            && self.party_key().is_some()
+            && self.party_key() == other.party_key()
+            && !self.another_parcel(other)
+    }
+
+    /// What tells the two apart, for the filer to judge; empty when nothing
+    /// typed does.
+    pub fn differs(&self, other: &Self) -> String {
+        let typed = |text: &str| match text.trim() {
+            "" => "blank".to_string(),
+            text => text.to_string(),
+        };
+        let mut says = Vec::new();
+        let [this, that] = [self, other].map(|sale| letters_and_digits(&sale.tax_declaration));
+        if this != that {
+            says.push(format!(
+                "Tax declaration number: {} here, {} there.",
+                typed(&self.tax_declaration),
+                typed(&other.tax_declaration)
+            ));
+        }
+        let word = match self.party {
+            "buyer" => "Buyer",
+            _ => "Seller",
+        };
+        let names = [self, other].map(|sale| letters_and_digits(&sale.party_name));
+        let tins = [self, other].map(|sale| {
+            let digits = sale.party_tin.chars().filter(char::is_ascii_digit);
+            digits.collect::<String>()
+        });
+        if names[0] != names[1] {
+            says.push(format!(
+                "{word}: {} here, {} there.",
+                typed(&self.party_name),
+                typed(&other.party_name)
+            ));
+        } else if tins[0] != tins[1] {
+            says.push(format!("The {}'s TIN is not the same.", self.party));
+        }
+        says.join(" ")
+    }
+}
+
+fn letters_and_digits(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
 /// A form the background worker can validate, serialize exactly like the
 /// official app, upload and confirm.
 pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 'static {
@@ -628,6 +732,12 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
     /// runs the save-009 guard (refuse Amended = No once a final original or
     /// a V-numbered version exists). `None` for a form without that guard.
     fn amended_return_answer(&self) -> Option<bool> {
+        None
+    }
+
+    /// The sale a one-time return is for, on the forms whose upload BIR's
+    /// program names by the sale's date and title number.
+    fn sale(&self) -> Option<Sale> {
         None
     }
 
