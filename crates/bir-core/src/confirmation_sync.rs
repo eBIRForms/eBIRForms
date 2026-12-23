@@ -6,13 +6,21 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+mod mail;
+pub(crate) use mail::mail_check_due;
+pub use mail::want_mail_check;
+
 /// Why the feed is being read. Only the scheduled read is conditional on a
 /// waiting feed-path return; sign-in/app-start and a person's Check Now are explicit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountConfirmationSyncCause {
+    /// App start and sign-in. Mail's boxes are asked for first.
     Open,
     Scheduled,
     Manual,
+    /// Mail is opened, or its turn has come. Nothing is read while the server
+    /// has it switched off, or when nothing is new.
+    Mail,
 }
 
 /// The result of one feed check. Error text is for display after the host masks
@@ -20,6 +28,7 @@ pub enum AccountConfirmationSyncCause {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AccountConfirmationSyncOutcome {
     SignedOut,
+    /// Nothing to read: no return waits, or Mail is off or was just checked.
     NoWaitingReturn,
     NoConfirmationAddress,
     RateLimited {
@@ -51,12 +60,34 @@ pub(crate) type FeedPageFuture<'a> = Pin<
 >;
 pub(crate) type TinsFuture<'a> =
     Pin<Box<dyn Future<Output = bir_submit::tins::TinsRead> + Send + 'a>>;
+pub(crate) type MailFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, bir_submit::ClientError>> + Send + 'a>>;
 
 /// The small slice of the account client the feed walk uses, so the read rule
-/// is tested without a network.
+/// is tested without a network. What it does not say of Mail is what a server
+/// from before Mail says.
 pub(crate) trait ConfirmationFeedReader: Send + Sync {
     fn account_tins<'a>(&'a self) -> TinsFuture<'a>;
     fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a>;
+
+    /// The letters of one of the account's rows alone.
+    fn row_page<'a>(&'a self, _row: &'a str, _cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+        Box::pin(async {
+            Ok(bir_submit::BirConfirmationPage {
+                confirmations: Vec::new(),
+                next_cursor: None,
+                skipped: 0,
+            })
+        })
+    }
+
+    fn mail_boxes(&self) -> MailFuture<'_, Option<bir_submit::MailBoxes>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn mark_mail_read<'a>(&'a self, _ids: &'a [String]) -> MailFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 impl ConfirmationFeedReader for bir_submit::Submitter {
@@ -66,6 +97,18 @@ impl ConfirmationFeedReader for bir_submit::Submitter {
 
     fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
         Box::pin(async move { self.bir_confirmations(cursor, None).await })
+    }
+
+    fn row_page<'a>(&'a self, row: &'a str, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+        Box::pin(async move { self.bir_confirmations(cursor, Some(row)).await })
+    }
+
+    fn mail_boxes(&self) -> MailFuture<'_, Option<bir_submit::MailBoxes>> {
+        Box::pin(self.mail_boxes())
+    }
+
+    fn mark_mail_read<'a>(&'a self, ids: &'a [String]) -> MailFuture<'a, ()> {
+        Box::pin(self.mark_mail_read(ids))
     }
 }
 
@@ -237,17 +280,49 @@ pub(crate) async fn sync_account_confirmations_with(
     session: Option<AccountConfirmationSessionBinding>,
 ) -> AccountConfirmationSyncOutcome {
     let _flight = FEED_SYNC_FLIGHT.lock().await;
+    let check = mail::Check {
+        reader,
+        server_url,
+        account_key,
+        db: &db,
+        session: session.as_ref(),
+    };
+    match cause {
+        AccountConfirmationSyncCause::Open | AccountConfirmationSyncCause::Mail => {
+            check.run(cause).await
+        }
+        AccountConfirmationSyncCause::Scheduled | AccountConfirmationSyncCause::Manual => {
+            read_feed(
+                reader,
+                server_url,
+                account_key,
+                &db,
+                cause,
+                session.as_ref(),
+            )
+            .await
+        }
+    }
+}
+
+/// Walk the feed from its newest letter to the ones that are here, then match
+/// what is here with this device's sends. The caller holds the flight.
+async fn read_feed(
+    reader: &dyn ConfirmationFeedReader,
+    server_url: &str,
+    account_key: &str,
+    db: &Arc<Mutex<Database>>,
+    cause: AccountConfirmationSyncCause,
+    session: Option<&AccountConfirmationSessionBinding>,
+) -> AccountConfirmationSyncOutcome {
     let now = chrono::Utc::now();
 
-    let (waiting, stored_state) = match lock_database(&db).and_then(|guard| {
-        guard
-            .returns_awaiting_account_confirmation(now)
-            .map(|rows| !rows.is_empty())
-            .and_then(|waiting| {
-                guard
-                    .account_confirmation_feed_state(server_url, account_key)
-                    .map(|state| (waiting, state))
-            })
+    let (waiting, stored_state, mail_on) = match lock_database(db).and_then(|guard| {
+        Ok((
+            !guard.returns_awaiting_account_confirmation(now)?.is_empty(),
+            guard.account_confirmation_feed_state(server_url, account_key)?,
+            guard.account_mail(server_url, account_key)?.on,
+        ))
     }) {
         Ok(read) => read,
         Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
@@ -268,32 +343,36 @@ pub(crate) async fn sync_account_confirmations_with(
         };
     }
 
-    let tins = match reader.account_tins().await {
-        Ok(tins) => tins,
-        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
-    };
-    if session.as_ref().is_some_and(|binding| !binding.valid()) {
-        return AccountConfirmationSyncOutcome::SignedOut;
-    }
-    if let Err(error) =
-        lock_database(&db).and_then(|guard| guard.resolve_unknown_confirmation_owner_flags(&tins))
-    {
-        return AccountConfirmationSyncOutcome::Failed(error.to_string());
-    }
-    if !tins.rows.iter().any(|row| {
-        row.confirmation_email
-            .as_deref()
-            .is_some_and(|email| !email.trim().is_empty())
-    }) {
-        if state.walk_in_progress {
-            forget_interrupted_walk(&mut state);
-            if let Err(error) = lock_database(&db)
-                .and_then(|guard| guard.save_account_confirmation_feed_state(&state))
-            {
-                return AccountConfirmationSyncOutcome::Failed(error.to_string());
-            }
+    // Mail asked for its boxes just now: whose mail this account reads is known.
+    if cause != AccountConfirmationSyncCause::Mail {
+        let tins = match reader.account_tins().await {
+            Ok(tins) => tins,
+            Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
+        };
+        if session.is_some_and(|binding| !binding.valid()) {
+            return AccountConfirmationSyncOutcome::SignedOut;
         }
-        return AccountConfirmationSyncOutcome::NoConfirmationAddress;
+        if let Err(error) = lock_database(db)
+            .and_then(|guard| guard.resolve_unknown_confirmation_owner_flags(&tins))
+        {
+            return AccountConfirmationSyncOutcome::Failed(error.to_string());
+        }
+        let has_address = tins.rows.iter().any(|row| {
+            row.confirmation_email
+                .as_deref()
+                .is_some_and(|email| !email.trim().is_empty())
+        });
+        if !has_address && !mail_on {
+            if state.walk_in_progress {
+                forget_interrupted_walk(&mut state);
+                if let Err(error) = lock_database(db)
+                    .and_then(|guard| guard.save_account_confirmation_feed_state(&state))
+                {
+                    return AccountConfirmationSyncOutcome::Failed(error.to_string());
+                }
+            }
+            return AccountConfirmationSyncOutcome::NoConfirmationAddress;
+        }
     }
 
     let completed_newest = state.newest_stored_at;
@@ -330,7 +409,7 @@ pub(crate) async fn sync_account_confirmations_with(
     loop {
         match reader.confirmations_page(cursor.as_deref()).await {
             Ok(page) => {
-                if session.as_ref().is_some_and(|binding| !binding.valid()) {
+                if session.is_some_and(|binding| !binding.valid()) {
                     failure = Some("the account session changed during the feed read".into());
                     break;
                 }
@@ -413,8 +492,12 @@ pub(crate) async fn sync_account_confirmations_with(
                     },
                     retry_after_unix: None,
                 };
-                let write = lock_database(&db).and_then(|guard| {
-                    guard.store_account_confirmation_page(&state, &page.confirmations)
+                let write = lock_database(db).and_then(|guard| {
+                    guard.store_account_confirmation_page(&state, &page.confirmations)?;
+                    if finished_walk {
+                        guard.end_mail_walk(server_url, account_key)?;
+                    }
+                    Ok(())
                 });
                 if let Err(error) = write {
                     failure = Some(error.to_string());
@@ -439,7 +522,7 @@ pub(crate) async fn sync_account_confirmations_with(
                 cursor = next;
             }
             Err(error) => {
-                if session.as_ref().is_some_and(|binding| !binding.valid()) {
+                if session.is_some_and(|binding| !binding.valid()) {
                     failure = Some("the account session changed during the feed read".into());
                     break;
                 }
@@ -479,7 +562,7 @@ pub(crate) async fn sync_account_confirmations_with(
                     },
                     retry_after_unix: rate_limit.flatten(),
                 };
-                if let Err(write_error) = lock_database(&db)
+                if let Err(write_error) = lock_database(db)
                     .and_then(|guard| guard.save_account_confirmation_feed_state(&state))
                 {
                     failure = Some(write_error.to_string());
@@ -494,20 +577,20 @@ pub(crate) async fn sync_account_confirmations_with(
         // A startup walk can begin because sign-in/app-start asked for it while
         // no return is waiting yet. Its continuation still needs the minute job,
         // or the stored cursor is never read again.
-        if let Err(error) = lock_database(&db).map(|guard| {
+        if let Err(error) = lock_database(db).map(|guard| {
             crate::background_cron::schedule_account_confirmation_poll(&guard);
         }) {
             return AccountConfirmationSyncOutcome::Failed(error.to_string());
         }
     }
 
-    if session.as_ref().is_some_and(|binding| !binding.valid()) {
+    if session.is_some_and(|binding| !binding.valid()) {
         return AccountConfirmationSyncOutcome::Failed(
             "the account session changed during the feed read".into(),
         );
     }
 
-    let matches = match lock_database(&db)
+    let matches = match lock_database(db)
         .and_then(|guard| match_account_confirmations(&guard, server_url, account_key))
     {
         Ok(report) => report,
@@ -554,7 +637,7 @@ mod tests {
         tin_calls: Mutex<usize>,
     }
 
-    fn account_tins(with_address: bool) -> bir_submit::AccountTins {
+    pub(super) fn account_tins(with_address: bool) -> bir_submit::AccountTins {
         let confirmation_email = with_address
             .then(|| serde_json::Value::String("123456788@buwiz.com".into()))
             .unwrap_or(serde_json::Value::Null);
@@ -740,7 +823,10 @@ mod tests {
         }
     }
 
-    fn submit_relay_1601c(db: &Database, jti: &str) -> crate::forms::form_1601c::Form1601CDraft {
+    pub(super) fn submit_relay_1601c(
+        db: &Database,
+        jti: &str,
+    ) -> crate::forms::form_1601c::Form1601CDraft {
         use crate::db::Claim1601CSubmissionResult;
 
         let profile = crate::filing_queue::mandatory_lab_1601c_profile();
