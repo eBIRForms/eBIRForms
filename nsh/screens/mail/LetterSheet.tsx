@@ -70,6 +70,35 @@ function Actions(props: { row: Row }) {
   );
 }
 
+/** The sheet's own head, all in one line: the cross, what to show, the next letter of the list. */
+function Head() {
+  return (
+    <View class="min-w-0 flex-1 flex-row items-center justify-between">
+      <IconButton testID="mail-close" icon="x" tooltip="Close" onPress={mail.closeLetter} />
+      <Segmented
+        testID="mail-words"
+        label="What to show"
+        value={mail.original() ? "original" : "short"}
+        options={[
+          { value: "short", label: "Short" },
+          { value: "original", label: "Original" },
+        ]}
+        onChange={(value) => mail.original.set(value === "original")}
+      />
+      <IconButton
+        testID="mail-next"
+        icon="arrow-right"
+        tooltip="Next letter"
+        disabled={mail.next() === null}
+        onPress={() => {
+          const next = mail.next();
+          if (next !== null) mail.openLetter(next);
+        }}
+      />
+    </View>
+  );
+}
+
 /** The sheet over the list; closing it leaves the list where it was. */
 export function LetterSheet(): JSX.Element {
   // The letter stays drawn while the sheet slides away.
@@ -80,37 +109,14 @@ export function LetterSheet(): JSX.Element {
       open={mail.open() !== null}
       onOpenChange={(open) => !open && mail.closeLetter()}
       title={row()?.letter.test ? "Test letter" : "Letter from the BIR"}
+      head={<Head />}
       footer={<If when={row()}>{(at) => <Actions row={at()} />}</If>}
     >
       <If when={row()}>
         {(at) => (
-          <>
-            <View class="w-full flex-row items-center justify-between">
-              <Segmented
-                testID="mail-words"
-                label="What to show"
-                value={mail.original() ? "original" : "short"}
-                options={[
-                  { value: "short", label: "Short" },
-                  { value: "original", label: "Original" },
-                ]}
-                onChange={(value) => mail.original.set(value === "original")}
-              />
-              <IconButton
-                testID="mail-next"
-                icon="arrow-right"
-                tooltip="Next letter"
-                disabled={mail.next() === null}
-                onPress={() => {
-                  const next = mail.next();
-                  if (next !== null) mail.openLetter(next);
-                }}
-              />
-            </View>
-            <If when={mail.original()} else={<Short row={at()} />}>
-              <OriginalText row={at()} />
-            </If>
-          </>
+          <If when={mail.original()} else={<Short row={at()} />}>
+            <OriginalText row={at()} />
+          </If>
         )}
       </If>
     </Sheet>
