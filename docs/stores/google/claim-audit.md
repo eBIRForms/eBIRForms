@@ -1,6 +1,6 @@
 # Claim audit for Google Play store text
 
-Audit base: `origin/main` `fc95d6df6` (`fc95d6df66773ceb283b0b2fc7f156d578e6ac45`), with server behavior taken from the relay/account protocol. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
+Audit base: `origin/main` `3651f2ad1` (`3651f2ad1b96713176f3586f486307252d104e76`), with server behavior taken from the relay/account protocol. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
 
 ## Listing
 

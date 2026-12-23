@@ -20,4 +20,4 @@
 
 Owner-only inputs not in these files: App Store Connect test-account provisioning with its fixed sign-in code and its reserved test TIN 111-111-114, prepared and tried on the final build as step 5 of `docs/stores/google/README.md` says, screenshots, exact server-side App Privacy confirmations, the signed builds, and the actual App Store Connect submission.
 
-The audit base is `origin/main` `fc95d6df66773ceb283b0b2fc7f156d578e6ac45`.
+The audit base is `origin/main` `3651f2ad1b96713176f3586f486307252d104e76`.
