@@ -1675,7 +1675,8 @@ fn grow_slice(
 
 /// Adds the rules of added rows, each with its row's number, to a page's. A
 /// line between two rows prints over the ground of the row under it, so that
-/// it keeps its thickness.
+/// it keeps its thickness, and so does a page's upright line that runs on
+/// through the added rows, unless the form's own ground hides it.
 fn push_rows(rules: &mut Vec<RuleData>, copies: Vec<(usize, RuleData)>) {
     let grounds: Vec<(usize, RectRule)> = copies
         .iter()
@@ -1683,6 +1684,40 @@ fn push_rows(rules: &mut Vec<RuleData>, copies: Vec<(usize, RuleData)>) {
             RuleData::Rect(rect) if !is_dark(&rect.fill) => Some((*row, rect.clone())),
             _ => None,
         })
+        .collect();
+    let own_grounds: Vec<(usize, RectRule)> = rules
+        .iter()
+        .enumerate()
+        .filter_map(|(at, rule)| match rule {
+            RuleData::Rect(rect) if !is_dark(&rect.fill) => Some((at, rect.clone())),
+            _ => None,
+        })
+        .collect();
+    let meets = |ground: &RectRule, (x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
+        let (left, right) = rect_across(ground);
+        right.min(x1) - left.max(x0) > 0.05
+            && (ground.y + ground.h).min(y1) - ground.y.max(y0) > 0.05
+    };
+    let runs_through = |(at, rule): (usize, &RuleData)| {
+        let RuleData::Rect(line) = rule else {
+            return false;
+        };
+        let (across, down) = (rect_across(line), rule_extent(rule));
+        is_dark(&line.fill)
+            && across.1 - across.0 <= LINE_MAX
+            && down.1 - down.0 > across.1 - across.0
+            && grounds
+                .iter()
+                .any(|(_, ground)| meets(ground, across, down))
+            && !own_grounds
+                .iter()
+                .any(|(over, ground)| *over > at && meets(ground, across, down))
+    };
+    let upright: BTreeSet<usize> = rules
+        .iter()
+        .enumerate()
+        .filter(|(at, rule)| runs_through((*at, rule)))
+        .map(|(at, _)| at)
         .collect();
     let under_a_ground = |row: usize, rule: &RuleData| {
         let RuleData::Rect(line) = rule else {
@@ -1700,11 +1735,12 @@ fn push_rows(rules: &mut Vec<RuleData>, copies: Vec<(usize, RuleData)>) {
             })
     };
     // Row 0 is the page's own.
-    let own = std::mem::take(rules).into_iter().map(|rule| (0, rule));
+    let own = std::mem::take(rules).into_iter().enumerate();
     let (lines, rest): (Vec<_>, Vec<_>) = own
-        .chain(copies)
-        .partition(|(row, rule)| under_a_ground(*row, rule));
-    rules.extend(rest.into_iter().chain(lines).map(|(_, rule)| rule));
+        .map(|(at, rule)| (upright.contains(&at), 0, rule))
+        .chain(copies.into_iter().map(|(row, rule)| (false, row, rule)))
+        .partition(|(upright, row, rule)| *upright || under_a_ground(*row, rule));
+    rules.extend(rest.into_iter().chain(lines).map(|(_, _, rule)| rule));
 }
 
 /// The rules of a table's anchor row and added rows but the last, and those
@@ -2417,9 +2453,7 @@ fn leaves_heading(page: &FormPageData, y: f64) -> bool {
     let last_field = page
         .cells
         .iter()
-        .filter(|cell| {
-            (cell.field_kind.is_some() || is_continued(cell)) && cell.y + cell.h <= y + 0.5
-        })
+        .filter(|cell| takes_values(cell) && cell.y + cell.h <= y + 0.5)
         .map(|cell| cell.y + cell.h)
         .fold(0.0, f64::max);
     let at_section = page.captions.iter().any(|text| {
@@ -2440,8 +2474,14 @@ fn starts_with_total(page: &FormPageData, y: f64) -> bool {
     let row_over = page
         .cells
         .iter()
-        .any(|cell| (cell.fillable() || is_continued(cell)) && (cell.y + cell.h - y).abs() < 1.6);
+        .any(|cell| takes_values(cell) && (cell.y + cell.h - y).abs() < 1.6);
     row_over && is_total_row(page, y)
+}
+
+/// Whether `cell` prints a value: a field, a text carried on from the page
+/// before, or an amount the form works out.
+pub(crate) fn takes_values(cell: &CellData) -> bool {
+    cell.fillable() || is_continued(cell) || !cell.inputs.is_empty()
 }
 
 /// Whether the row of `page` that starts at `y` takes values and its label
@@ -2450,7 +2490,7 @@ pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
     let bottom = page
         .cells
         .iter()
-        .filter(|cell| cell.fillable())
+        .filter(|cell| takes_values(cell))
         .filter(|cell| (cell.y - y).abs() < 1.0)
         .map(|cell| cell.y + cell.h)
         .fold(f64::INFINITY, f64::min);
@@ -2462,7 +2502,9 @@ pub(crate) fn is_total_row(page: &FormPageData, y: f64) -> bool {
         .filter(|text| {
             let (y0, y1) = text_extent(text);
             let middle = f64::midpoint(y0, y1);
-            middle > y && middle < bottom && text.text.chars().any(|c| c.is_ascii_lowercase())
+            let words = text.text.chars().any(|c| c.is_ascii_lowercase())
+                || text.text.trim().eq_ignore_ascii_case("total");
+            middle > y && middle < bottom && words
         })
         .min_by(|a, b| caption_middle(a).total_cmp(&caption_middle(b)))
         .and_then(|text| {

@@ -876,6 +876,25 @@ fn every_cell_key(data: &SheetData) -> BTreeMap<String, String> {
 /// How far the line closing a cut table runs under the page's last row.
 const CLOSING_LINE: f64 = 2.0;
 
+/// Whether `page` is a lettered page whose first row of values is a total.
+pub(crate) fn starts_with_a_total(page: &crate::model::FormPageData) -> bool {
+    let first = page
+        .cells
+        .iter()
+        .filter(|cell| crate::grow::takes_values(cell) && !cell.id.contains('@'))
+        .map(|cell| cell.y)
+        .fold(f64::INFINITY, f64::min);
+    // A whole part that begins with a total ("14 Total Tax Due") is no such row.
+    let opens_a_part = page.captions.iter().any(|text| {
+        !text.id.contains('@')
+            && crate::grow::section_start(&text.text)
+            && crate::grow::text_extent(text).0 < first
+    });
+    !opens_a_part
+        && page.cells.iter().any(|cell| cell.id.contains('@'))
+        && crate::grow::is_total_row(page, first)
+}
+
 /// Where a page is cut between two added rows: no row is parted, nothing
 /// runs under the page's end, and the page keeps every row that fits.
 fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
@@ -895,14 +914,7 @@ fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
             }
             // A lettered page never starts with only the total of the rows
             // on the page before it.
-            let first = page
-                .cells
-                .iter()
-                .filter(|cell| cell.fillable() && !cell.id.contains('@'))
-                .map(|cell| cell.y)
-                .fold(f64::INFINITY, f64::min);
-            let lettered = page.cells.iter().any(|cell| cell.id.contains('@'));
-            if lettered && crate::grow::is_total_row(page, first) {
+            if starts_with_a_total(page) {
                 failures.push(format!(
                     "paper {paper_index} page {} starts with a total",
                     index + 1
@@ -2771,7 +2783,7 @@ fn a_page_before_its_lettered_page_closes_its_frame_under_its_last_row() {
         let last_field = before
             .cells
             .iter()
-            .filter(|cell| cell.field_kind.is_some())
+            .filter(|cell| crate::grow::takes_values(cell))
             .map(|cell| cell.y + cell.h)
             .fold(0.0, f64::max);
         let opens_section = page.captions.iter().any(|text| {

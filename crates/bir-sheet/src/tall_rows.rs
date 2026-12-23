@@ -357,7 +357,8 @@ fn stretch_row(
             shift_rule(rule, by);
         } else if y1 <= top + 1.0 {
         } else if y1 >= bottom - CLOSING_REACH || y1 - y0 > 0.6 * height {
-            let mark = width <= LINE_MAX && y0 > top + 0.35 * height && y1 <= bottom + 1.0;
+            let mark =
+                width <= LINE_MAX && y0 > top + 0.35 * height && y1 <= bottom + CLOSING_REACH;
             match rule {
                 _ if mark => shift_rule(rule, down),
                 RuleData::Rect(rect) if rect.matrix[3] > 0.0 => rect.h += by / rect.matrix[3],

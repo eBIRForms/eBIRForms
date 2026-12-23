@@ -410,31 +410,42 @@ fn a_taller_row_keeps_its_shade_from_top_to_bottom() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The lines across `page` that a lighter ground drawn after them covers in
-/// part: from where to where, and how thick.
+/// The lines across `page` and the upright ones that a lighter ground drawn
+/// after them covers in part: from where to where, and how thick.
 pub(crate) fn covered_lines(page: &crate::model::FormPageData) -> BTreeSet<String> {
     use crate::grow::{is_across, is_dark, rect_across, rule_extent};
     use crate::model::RuleData;
     let mut lines = BTreeSet::new();
     for (at, line) in page.rules.iter().enumerate() {
-        if !is_across(line, page.width) {
-            continue;
-        }
         let RuleData::Rect(rect) = line else {
             continue;
         };
         let ((x0, x1), (y0, y1)) = (rect_across(rect), rule_extent(line));
+        let upright = is_dark(&rect.fill) && x1 - x0 <= crate::grow::LINE_MAX && y1 - y0 > 6.0;
+        if !upright && !is_across(line, page.width) {
+            continue;
+        }
+        // How much of its length and of its thickness a ground covers.
+        let (length, thick) = if upright {
+            (3.0, 0.4 * (x1 - x0))
+        } else {
+            (3.0, 0.4 * (y1 - y0))
+        };
         let over = page.rules[at + 1..].iter().any(|rule| {
             let RuleData::Rect(other) = rule else {
                 return false;
             };
             let ((a, b), (c, d)) = (rect_across(other), rule_extent(rule));
             !is_dark(&other.fill)
-                && b.min(x1) - a.max(x0) > 3.0
-                && d.min(y1) - c.max(y0) > 0.4 * (y1 - y0)
+                && b.min(x1) - a.max(x0) > if upright { thick } else { length }
+                && d.min(y1) - c.max(y0) > if upright { length } else { thick }
         });
         if over {
-            lines.insert(format!("{x0:.1}..{x1:.1} by {:.2}", y1 - y0));
+            lines.insert(if upright {
+                format!("upright at {x0:.1}..{x1:.1}")
+            } else {
+                format!("{x0:.1}..{x1:.1} by {:.2}", y1 - y0)
+            });
         }
     }
     lines
@@ -487,6 +498,9 @@ fn a_cut_covers_no_line_and_parts_no_number_from_its_line() {
                 pages += 1;
                 for line in covered_lines(page).difference(&known) {
                     faults.push(format!("{name} {letters}: the line {line} is covered"));
+                }
+                if crate::grow_tests::starts_with_a_total(page) {
+                    faults.push(format!("{name} {letters}: a page starts with a total"));
                 }
                 let is = numbered(page);
                 for text in &page.captions {
