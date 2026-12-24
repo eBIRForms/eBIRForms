@@ -11,6 +11,7 @@
     "envelope_hash": "c990631565e9eca549e724e00a1640026feba9b9474184f5f76e08f96e8a9356",
     "print_map": {
       "BranchMaskP1": "00000",
+      "derived:atc_description": "",
       "derived:tin_digits": "12345678800000",
       "derived:year_end_mm1": "1",
       "derived:year_end_mm2": "2",
@@ -272,8 +273,7 @@
       "txtBranchMaskP3": "00000",
       "txtBranchMaskP4": "00000",
       "txtEnroll": "Y",
-      "txtFinalFlag": "1",
-      "derived:atc_description": ""
+      "txtFinalFlag": "1"
     },
     "receipt": null,
     "test_send": false
