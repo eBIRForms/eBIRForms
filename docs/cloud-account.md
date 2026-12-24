@@ -36,14 +36,22 @@ There is no password.
 
 1. `POST /auth/email/start` with the address. The app makes a secret for the
    request and sends only its hash.
-2. The server mails a six-digit code. `POST /auth/email/resend` asks for a
-   new one.
+2. The server mails a six-digit code and answers how long it works
+   (`expires_in`) and when a new one can be asked for (`resend_after`).
+   `POST /auth/email/resend` asks for a new one; only the newest code works.
+   The code page says both. Half a minute after a code was sent, and with
+   nothing typed, it also says where the mail may be.
 3. `POST /auth/email/verify` with the code, the request's id and the secret
    returns the tokens.
 4. `GET /me` records the email.
 5. Later, `POST /oauth/token` with `grant_type=refresh_token` renews the
    access token. `invalid_grant` signs out. A network failure keeps the
    tokens and shows the account as offline.
+
+The device keeps the request until its code is accepted, so the app opens on
+the code page after a restart. When the code ran out while the app was closed,
+within the last day, the app opens on the email page with the address filled
+in and says so, once. A sign-out and a change of server forget the request.
 
 The request body is also sent in `x-buwiz-request-body` (`b64`), which is
 how the account server reads small posts on the current Spin host.
