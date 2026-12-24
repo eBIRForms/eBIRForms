@@ -266,7 +266,8 @@
     "txtBranchMaskP3": "00000",
     "txtBranchMaskP4": "00000",
     "txtEnroll": "Y",
-    "txtFinalFlag": "0"
+    "txtFinalFlag": "0",
+    "derived:atc_description": ""
   },
   "receipt_page": false,
   "test_send": false,

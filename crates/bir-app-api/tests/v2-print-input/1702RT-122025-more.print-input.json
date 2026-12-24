@@ -321,7 +321,8 @@
     "frm1702RT:txtPg4Sc5I8.3C1": "DEDUCT 3",
     "frm1702RT:txtPg4Sc5I8.3C2": "900",
     "frm1702RT:txtPg4Sc5I8.4C1": "DEDUCT 4",
-    "frm1702RT:txtPg4Sc5I8.4C2": "1,200"
+    "frm1702RT:txtPg4Sc5I8.4C2": "1,200",
+    "derived:atc_description": "CORPORATION IN GENERAL - JAN 1, 2009"
   },
   "receipt_page": false,
   "test_send": false,

@@ -696,7 +696,6 @@ const CLOSED: &[(&str, usize)] = &[
 ];
 /// Boxes of the page that page 1 of the paper has no cell for, the same way.
 const NOT_ON_PAGE_ONE: &[(&str, usize)] = &[
-    ("1701MS frm#MS:printedName", 1),
     ("1706 frm#:txtSellerRAddress", 1),
     ("1707 frm#:ProfileAddress#", 1),
     ("1707 frm#:ProfileName", 1),
