@@ -35,6 +35,7 @@ use serde_json::{Map, Value, json};
 
 use super::form_1601c::Form1601CDraft;
 use super::form_2551q::Form2551QDraft;
+use super::payment_cells;
 use super::queueable::{QueueableForm, QueueableKind};
 use super::{FilingPeriod, FilingStatus, FormValidator};
 
@@ -1948,13 +1949,17 @@ pub const WRITTEN_LAST: usize = usize::MAX;
 /// out again, 2000's Schedule 1 tax due, which stands only until the row's
 /// ATC, tax base or DS106 term changes, and 1702MX's items 15B, which stands
 /// until the form's own figure changes, and 18C, which waits for IC 055.
+/// The input taxes of 2550Q's Schedule 2 and of 2550M's Schedules 4 and 5 come
+/// after the item whose sales open them.
 pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
     if key == "frm1706:txtFMVLI"
         || matches!(key, MX_SPECIAL_TAX | MX_MCIT)
         || draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some()
     {
         WRITTEN_LAST
-    } else if kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2" {
+    } else if (kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2")
+        || gated_rows::SalesInputTax::of_box(kind.form_code(), key).is_some()
+    {
         1
     } else if draft_locks::income_q::Rate::of(kind, key).is_some() {
         2
@@ -2022,7 +2027,18 @@ fn write_bound_box(
         (kind == AgentFormKind::Queueable(QueueableKind::Form1601FQ)).then(|| draft.clone());
     let was_ms_amended = kind.form_code() == "1701MS" && draft["is_amended"] == true;
     let before_1702q_atc = (kind.form_code() == "1702Q").then(|| draft["atc"].clone());
+    let shared_out = gated_rows::SalesInputTax::of_sales(kind.form_code(), key)
+        .filter(|schedule| schedule.has_sales(draft));
     write_bound_box_here(kind, def, draft, key, value)?;
+    // The input tax a schedule shares out by this item's sales is for them: it
+    // goes when the filer empties the item.
+    if let Some(schedule) = shared_out
+        && !schedule.has_sales(draft)
+    {
+        for input_tax in schedule.boxes {
+            write_bound_box_here(kind, def, draft, input_tax, &json!("0.00"))?;
+        }
+    }
     // Every ATC sets Schedule 2 Item 10 again (cbATC_2 runs
     // `Sched2Item10TaxRate`), so a rate typed for another ATC goes.
     if before_1702q_atc.is_some_and(|before| before != draft["atc"]) {
@@ -2322,6 +2338,15 @@ fn write_bound_box_here(
             _ => {}
         }
     }
+    // Details of Payment keeps its amounts as typed, so only an amount goes in.
+    if let Binding::Text { path, .. } = &bound.binding
+        && payment_cells::is_amount(path)
+        && !payment_cells::takes_amount(&text)
+    {
+        return Err(format!(
+            "`{key}` must be an amount such as 1234.50 (got `{text}`)"
+        ));
+    }
     match &bound.binding {
         Binding::Text {
             path,
@@ -2437,15 +2462,20 @@ fn write_bound_box_here(
         }
     }?;
     // A page that keeps the raw text of a box (2550Q) shows that text over
-    // the typed value when it reopens: keep the two in step.
-    let raw = format!(
-        "/raw_editor_state/singleton_fields/{}",
-        key.replace('~', "~0").replace('/', "~1")
-    );
-    if let Some(Value::Object(slot)) = draft.pointer_mut(&raw)
-        && slot.get("state").and_then(Value::as_str) == Some("text")
-    {
-        slot.insert("text".to_string(), Value::String(text.trim().to_string()));
+    // the typed value when it reopens: keep the two in step, and the box that
+    // shows this one again.
+    let copy =
+        gated_rows::SalesInputTax::of_sales(kind.form_code(), key).map(|schedule| schedule.copy);
+    for shown in std::iter::once(key).chain(copy) {
+        let raw = format!(
+            "/raw_editor_state/singleton_fields/{}",
+            shown.replace('~', "~0").replace('/', "~1")
+        );
+        if let Some(Value::Object(slot)) = draft.pointer_mut(&raw)
+            && slot.get("state").and_then(Value::as_str) == Some("text")
+        {
+            slot.insert("text".to_string(), Value::String(text.trim().to_string()));
+        }
     }
     // Typed values must still make a draft (an integer field refuses 1.5).
     with_agent_kind!(kind, F => parse::<F>(kind, draft).map(|_| ()))

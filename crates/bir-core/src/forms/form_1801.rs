@@ -1302,6 +1302,7 @@ impl Form1801Draft {
                 "Totals are out of date. Recompute the return.",
             );
         }
+        errors.extend(self.payment.amount_errors());
         errors
     }
 }

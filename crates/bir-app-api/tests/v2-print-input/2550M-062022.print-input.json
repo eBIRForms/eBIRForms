@@ -139,7 +139,8 @@
     "txtmodalTotalInputTaxSched3": "0.00",
     "txtmodalTotalSched6AppliedCurrent": "0.00",
     "txtmodalTotalSched7AppliedCurrent": "0.00",
-    "txtmodalTotalSched8AppliedCurrent": "0.00"
+    "txtmodalTotalSched8AppliedCurrent": "0.00",
+    "derived:line:tax_relief_specify": ""
   },
   "receipt_page": false,
   "test_send": false,

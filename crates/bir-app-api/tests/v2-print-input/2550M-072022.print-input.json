@@ -148,7 +148,11 @@
     "txtmodalTotalInputTaxSched3": "0.00",
     "txtmodalTotalSched6AppliedCurrent": "0.00",
     "txtmodalTotalSched7AppliedCurrent": "0.00",
-    "txtmodalTotalSched8AppliedCurrent": "0.00"
+    "txtmodalTotalSched8AppliedCurrent": "0.00",
+    "derived:line:tax_relief_specify": "",
+    "derived:sched1_industry1": "VAT-ON BUSINESS SERVICES-IN GENERAL",
+    "derived:sched1_industry2": "VAT -ON WHOLESALE AND RETAIL TRADE",
+    "derived:sched1_industry3": "ON SERVICES RENDERED BY PERSONS ENGAGED IN THE PRACTICE OF PROFESSION OR CALLING AND PROFESSIONAL SERVICES RENDERED BY GENERAL PROFESSIONAL PARTNERSHIPS"
   },
   "receipt_page": false,
   "test_send": false,

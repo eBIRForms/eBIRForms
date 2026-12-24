@@ -8,7 +8,7 @@
     "schema_version": 1,
     "slug": "1702rt-2018c",
     "revision": 24,
-    "envelope_hash": "211e2a80c7776c586a9519efa6ffffd5c5e421d9671fd5b36acdb5979a389cb6",
+    "envelope_hash": "c990631565e9eca549e724e00a1640026feba9b9474184f5f76e08f96e8a9356",
     "print_map": {
       "BranchMaskP1": "00000",
       "derived:tin_digits": "12345678800000",
@@ -272,7 +272,8 @@
       "txtBranchMaskP3": "00000",
       "txtBranchMaskP4": "00000",
       "txtEnroll": "Y",
-      "txtFinalFlag": "1"
+      "txtFinalFlag": "1",
+      "derived:atc_description": ""
     },
     "receipt": null,
     "test_send": false
@@ -540,7 +541,8 @@
     "txtBranchMaskP3": "00000",
     "txtBranchMaskP4": "00000",
     "txtEnroll": "Y",
-    "txtFinalFlag": "1"
+    "txtFinalFlag": "1",
+    "derived:atc_description": ""
   },
   "receipt_page": false,
   "test_send": false,

@@ -8,7 +8,7 @@
     "schema_version": 1,
     "slug": "2550m-2007",
     "revision": 40,
-    "envelope_hash": "c7576d6cbd54fc68e6baa62543abc32eb88ae9d21ebb6890cf3a935d1fffdb2b",
+    "envelope_hash": "8ebc669d7804f1c660f3419356e6bbd189821f0ea72242e72ca7200a1b86d3d7",
     "print_map": {
       "AtcCode1": "false",
       "AtcCode10": "false",
@@ -145,7 +145,8 @@
       "txtmodalTotalInputTaxSched3": "0.00",
       "txtmodalTotalSched6AppliedCurrent": "0.00",
       "txtmodalTotalSched7AppliedCurrent": "0.00",
-      "txtmodalTotalSched8AppliedCurrent": "0.00"
+      "txtmodalTotalSched8AppliedCurrent": "0.00",
+      "derived:line:tax_relief_specify": ""
     },
     "receipt": null,
     "test_send": false
@@ -286,7 +287,8 @@
     "txtmodalTotalInputTaxSched3": "0.00",
     "txtmodalTotalSched6AppliedCurrent": "0.00",
     "txtmodalTotalSched7AppliedCurrent": "0.00",
-    "txtmodalTotalSched8AppliedCurrent": "0.00"
+    "txtmodalTotalSched8AppliedCurrent": "0.00",
+    "derived:line:tax_relief_specify": ""
   },
   "receipt_page": false,
   "test_send": false,

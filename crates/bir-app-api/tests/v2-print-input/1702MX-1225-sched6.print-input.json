@@ -594,7 +594,8 @@
     "frm1702MX:txtPg6Sc6_7Col3": "0",
     "frm1702MX:txtPg6Sc6_7Col4": "0",
     "frm1702MX:txtPg6Sc6_7Col5": "7250",
-    "frm1702MX:txtPg6Sc6_7Col6": "7250"
+    "frm1702MX:txtPg6Sc6_7Col6": "7250",
+    "derived:atc_description": ""
   },
   "receipt_page": false,
   "test_send": false,

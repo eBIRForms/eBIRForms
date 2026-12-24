@@ -145,6 +145,21 @@ for (const size of SIZES) {
   });
 }
 
+for (const size of SIZES) {
+  test(`${size.name}: a TIN box passed without typing keeps the text it holds; typing replaces it`, async () => {
+    const app = await open("./tinBox.fixture.tsx", size.options);
+    const held = () => ["Words:", "Dashes:", "Long:"].map((name) => readout(app, name));
+    const stored = ["Words: TO FOLLOW", "Dashes: 123-456-789-000", "Long: 123456789000001234"];
+    expect(held()).toEqual(stored);
+    for (const box of ["words", "dashes", "long", "other"]) await app.type(`id:t-${box}`, ""); // takes the keys, types nothing
+    expect(held()).toEqual(stored);
+    expect(app.value("id:t-words")).toBe("TO FOLLOW");
+    await app.type("id:t-words", "1");
+    expect(app.value("id:t-words")).toBe("1");
+    expect(readout(app, "Words:")).toBe("Words: 1");
+  });
+}
+
 // The masked boxes against a fixture of their own (masked.fixture.tsx): what a box shows is what it reports.
 for (const size of SIZES) {
   test(`${size.name}: money rounds on the digits when the box is left, and the draft takes the rounded value`, async () => {

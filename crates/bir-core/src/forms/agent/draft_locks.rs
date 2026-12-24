@@ -39,7 +39,10 @@
 //! 11. [`schedule1_1601fq`]: 1601FQ Schedule 1 rows, shut until item 13 is
 //!     Yes and cleared row by stable row id when it closes.
 //! 12. [`gated_rows`]: the schedule and specification boxes whose own
-//!     recompute clears a typed value while the gate is shut.
+//!     recompute clears a typed value while the gate is shut, and those the
+//!     official page only shuts: the input taxes of 2550Q's Schedule 2 and
+//!     of 2550M's Schedules 4 and 5 open with the item whose sales share
+//!     them out.
 //!
 //! [`live_locks`] are the locks a page fill reports back (`relocks`), so a
 //! box shuts or opens as soon as the answer that decides it is typed.
@@ -3221,6 +3224,10 @@ pub mod pending_notices {
             && gate == super::previous_payment::gate_key(spec)
         {
             return incoming[spec.path].as_f64().unwrap_or(0.0).abs() >= 0.005;
+        }
+        // Emptying the item clears these in the edit itself, never in a save.
+        if super::gated_rows::SalesInputTax::of_gate(gate).is_some() {
+            return false;
         }
         if let Some(ids) = gate.strip_prefix("1601fq_schedule1:") {
             let ids: Vec<&str> = ids.split(',').collect();

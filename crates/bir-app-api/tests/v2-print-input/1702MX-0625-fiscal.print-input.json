@@ -552,7 +552,8 @@
     "frm1702MX:txtPg7Sc9I3CD": "0",
     "frm1702MX:txtPg7Sc9I3CE": "0",
     "frm1702MX:txtPg7Sc9I3CF": "0",
-    "frm1702MX:txtPg7Sc9I3CG": "0"
+    "frm1702MX:txtPg7Sc9I3CG": "0",
+    "derived:atc_description": "Proprietary Educational Institutions"
   },
   "receipt_page": false,
   "test_send": false,

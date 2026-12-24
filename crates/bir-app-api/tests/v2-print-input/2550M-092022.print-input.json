@@ -161,7 +161,9 @@
     "txtmodalTotalInputTaxSched3": "0.00",
     "txtmodalTotalSched6AppliedCurrent": "6,500.50",
     "txtmodalTotalSched7AppliedCurrent": "1,500.25",
-    "txtmodalTotalSched8AppliedCurrent": "0.00"
+    "txtmodalTotalSched8AppliedCurrent": "0.00",
+    "derived:line:tax_relief_specify": "",
+    "derived:sched1_industry1": "VAT-ON BUSINESS SERVICES-IN GENERAL"
   },
   "receipt_page": false,
   "test_send": false,
