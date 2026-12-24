@@ -864,6 +864,23 @@
      "derived:payee_expiry_yyyy": "frm2307:txtPayeeSignatoryDateExpiry"
     }
    }
+  ],
+  "2550M": [
+   {
+    "why": "Item 11: the relief the list names",
+    "keys": {
+     "derived:line:tax_relief_specify": "frm2550m:lstSpecialTax"
+    }
+   },
+   {
+    "why": "Schedule 1: the industry a row's ATC names",
+    "keys": {
+     "derived:sched1_industry1": "frm2550m:txtAtcCde1",
+     "derived:sched1_industry2": "frm2550m:txtAtcCde2",
+     "derived:sched1_industry3": "frm2550m:txtAtcCde3",
+     "derived:sched1_industry4": "frm2550m:txtAtcCde4"
+    }
+   }
   ]
  },
  "no_field": {}

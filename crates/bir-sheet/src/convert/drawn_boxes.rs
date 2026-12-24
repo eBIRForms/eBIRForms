@@ -12,7 +12,38 @@ use crate::model::{CellData, TextJoin, WriterCellsData, XboxJoin};
 
 /// The boxes the page has and names no answer for: form, cell, print key and
 /// what is printed at them.
-const NAMED_BOXES: &[(&str, &str, &str, &str)] = &[];
+const NAMED_BOXES: &[(&str, &str, &str, &str)] = &[
+    (
+        "2550m-2007",
+        "p1c23",
+        "derived:line:tax_relief_specify",
+        "11 If yes, specify",
+    ),
+    (
+        "2550m-2007",
+        "p2c153",
+        "derived:sched1_industry1",
+        "Schedule 1 Industries Covered by VAT, row 1",
+    ),
+    (
+        "2550m-2007",
+        "p2c0",
+        "derived:sched1_industry2",
+        "Schedule 1 Industries Covered by VAT, row 2",
+    ),
+    (
+        "2550m-2007",
+        "p2c4",
+        "derived:sched1_industry3",
+        "Schedule 1 Industries Covered by VAT, row 3",
+    ),
+    (
+        "2550m-2007",
+        "p2c8",
+        "derived:sched1_industry4",
+        "Schedule 1 Industries Covered by VAT, row 4",
+    ),
+];
 
 /// What goes in a [`DrawnBox`].
 #[derive(Clone, Copy)]
@@ -46,6 +77,28 @@ const DRAWN_BOXES: &[DrawnBox] = &[
         takes: Takes::Tick,
         writer_key: "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized",
         printed: "13 Method of Deduction Itemized Deduction",
+    },
+    // The "Amount of Input Tax not directly attributable" of Schedules 4 and
+    // 5: a line to write on.
+    DrawnBox {
+        slug: "2550m-2007",
+        page: 2,
+        id: "p2c217b",
+        at: [337.08, 525.84, 130.32, 10.08],
+        like: "p2c2",
+        takes: Takes::Text,
+        writer_key: "txtInputTaxnotDirectSched4",
+        printed: "Schedule 4 Amount of Input Tax not directly attributable",
+    },
+    DrawnBox {
+        slug: "2550m-2007",
+        page: 2,
+        id: "p2c223b",
+        at: [337.08, 611.76, 130.32, 10.08],
+        like: "p2c2",
+        takes: Takes::Text,
+        writer_key: "txtAmountInputnotDirectSched5",
+        printed: "Schedule 5 Amount of Input Tax not directly attributable",
     },
     // Schedule 2's "VAT Exempt Sale / Total Sales X Amount of Input Tax not
     // directly attributable": a blank over the line of the fraction, one
