@@ -63,6 +63,8 @@ export function NewReturn() {
   };
   /** On a phone with text above one and a half times its size the dialog is taller than the screen: all of it scrolls but its buttons. */
   const large = () => phoneLayout() && fontScale() > 1.5;
+  /** A box as wide as its text needs at the device's text size; the dialog's width is its limit. */
+  const grown = (points: number) => ({ width: points * Math.max(1, fontScale()) });
   /** At the right, also on a line of their own: the two long ones always have one. */
   const actions = () => (
     <View testID="new-return-actions" class={`${app.newReturn().saved ? "w-full" : "ml-auto"} flex-row flex-wrap justify-end gap-2`}>
@@ -77,8 +79,8 @@ export function NewReturn() {
       >
         {(saved) => (
           <>
-            <AppButton testID="new-return-another" label="Start another for this day" onPress={another} />
-            <AppButton testID="new-return-saved" label="Open the saved one" variant="primary" onPress={() => app.openReturn(saved())} />
+            <AppButton testID="new-return-another" block={large()} label="Start another for this day" onPress={another} />
+            <AppButton testID="new-return-saved" block={large()} label="Open the saved one" variant="primary" onPress={() => app.openReturn(saved())} />
           </>
         )}
       </If>
@@ -89,12 +91,12 @@ export function NewReturn() {
       <View class="gap-0.5 px-5 pt-4 pb-1">
         <Text variant="title">Start a return</Text>
         {/* The old header (chrome.js): "name ·", the TIN with its branch code, the branch's name; 4 apart, no dots after the first. */}
-        <View testID="new-return-who" class="mt-0.5 flex-row gap-1">
+        <View testID="new-return-who" class="mt-0.5 flex-row flex-wrap gap-x-1">
           <If when={tp()?.name}>
-            <Text variant="meta" tone="fg2">{`${tp()?.name ?? ""} ·`}</Text>
+            <Text variant="meta" tone="fg2" class="shrink">{`${tp()?.name ?? ""} ·`}</Text>
           </If>
           <Code tone="fg2" class="font-normal">{br()?.tin_display ?? ""}</Code>
-          <Text variant="meta" tone="fg2">{br()?.name ?? ""}</Text>
+          <Text variant="meta" tone="fg2" class="shrink">{br()?.name ?? ""}</Text>
         </View>
       </View>
       <Scroll testID="new-return-list" class={large() ? "shrink-0" : "shrink"} style={{ maxHeight: 360 }} contentClass="gap-0.5 p-3">
@@ -137,32 +139,34 @@ export function NewReturn() {
         <View class="flex-row flex-wrap items-center justify-between gap-2">
           <View class="max-w-full flex-row flex-wrap items-center gap-2">
             <If when={asks()?.what === "date"}>
-              <Text variant="meta" tone="fg2">{asks()?.label ?? ""}</Text>
+              <Text testID="new-return-asks" variant="meta" tone="fg2" class="shrink">{asks()?.label ?? ""}</Text>
               <Each of={[code()]} key={(c) => c}>
                 {() => (
-                  <DateField
-                    testID="new-return-date"
-                    accessibilityLabel={asks()?.label ?? "Date"}
-                    width={200}
-                    value={app.newReturn().date}
-                    onChange={app.pickNewReturnDate}
-                    onSubmit={open}
-                  />
+                  <View class="max-w-full" style={grown(200)}>
+                    <DateField
+                      testID="new-return-date"
+                      accessibilityLabel={asks()?.label ?? "Date"}
+                      value={app.newReturn().date}
+                      onChange={app.pickNewReturnDate}
+                      onSubmit={open}
+                    />
+                  </View>
                 )}
               </Each>
             </If>
             <If when={asks()?.what === "form"}>
-              <Text testID="new-return-asks-later" variant="meta" tone="fg2">The form asks for its period.</Text>
+              <Text testID="new-return-asks-later" variant="meta" tone="fg2" class="shrink">The form asks for its period.</Text>
             </If>
             <If when={asks()?.what !== "date" && asks()?.what !== "form"}>
-              <Dropdown
-                testID="new-return-period"
-                label="Period"
-                width={160}
-                options={options().map((o) => ({ value: String(o.value), label: o.label }))}
-                value={String(period())}
-                onChange={(v) => app.pickNewReturnPeriod(Number(v))}
-              />
+              <View class="max-w-full" style={grown(160)}>
+                <Dropdown
+                  testID="new-return-period"
+                  label="Period"
+                  options={options().map((o) => ({ value: String(o.value), label: o.label }))}
+                  value={String(period())}
+                  onChange={(v) => app.pickNewReturnPeriod(Number(v))}
+                />
+              </View>
             </If>
             <If when={hasTemplate()} else={<Chip testID="new-return-no-template" label="No template" />}>
               <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />

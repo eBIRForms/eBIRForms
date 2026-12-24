@@ -60,7 +60,7 @@ for (const phone of PHONES) {
       await app.press(`id:new-return-${form}`);
       const asked = ASKED.filter((id) => app.count(`id:${id}`) === 1);
       expect(asked).toHaveLength(1);
-      await reach(app, ["new-return-parts"], asked[0], phone);
+      for (const id of [...(app.count("id:new-return-asks") === 1 ? ["new-return-asks"] : []), asked[0]]) await reach(app, ["new-return-parts"], id, phone);
       for (const button of ["new-return-open", "new-return-cancel"]) expect(whole(app, button, phone)).toBe(true);
     }
     await app.press("id:new-return-cancel");

@@ -42,6 +42,20 @@ test("narrow phone: New tax profile's Form 2303 choice stands inside its card", 
   expectInside(app, "id:verify-kind", 360);
 }, 30_000);
 
+test("narrow phone: Start a return names the taxpayer, the TIN and the branch inside its window", async () => {
+  const app = await open("../ShellDemo.tsx", phone(320, 640));
+  await app.waitFor("id:nb-new");
+  await app.press("id:nb-new");
+  await app.waitFor("id:new-return-who");
+  const who = app.layout("id:new-return-who")!;
+  for (const text of ["/^Juana Santos/", "000-123-453-00000", "Head office"]) {
+    await app.waitFor(`id:new-return-who >> text:${text}`);
+    const box = app.layout(`id:new-return-who >> text:${text}`)!;
+    expect(box.x).toBeGreaterThanOrEqual(who.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(who.x + who.width);
+  }
+}, 30_000);
+
 test("low window: Queue's question scrolls its lines, and Continue and Cancel stay on the page", async () => {
   const lines = Array.from({ length: 6 }, (_, n) => `Fact ${n + 1} is not set in the tax profile. This return can go without it.`);
   const app = await open("../screens/form/FormPageAny.tsx", {
