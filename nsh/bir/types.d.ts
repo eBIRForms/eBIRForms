@@ -414,10 +414,14 @@ export function cloud_account_server_ending_unwatch(watcher: string): null;
 export function welcome_first_time(): boolean;
 
 export interface CloudEmailStep {
-    step: "code" | "refused" | "restart";
+    /** "expired" comes from cloud_account_email_pending alone: the kept request's code ran out while the app was closed. */
+    step: "code" | "refused" | "restart" | "expired";
     email: string;
     code_length: number;
+    /** What is left of the newest code's time, in seconds. */
     expires_in: number;
+    /** How long the newest code works in all, in seconds, as the server said when it was sent. */
+    code_life: number;
     resend_in: number;
     message: string | null;
     retry_after: number | null;

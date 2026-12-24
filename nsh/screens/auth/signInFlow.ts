@@ -5,7 +5,8 @@
 // account), the code page (six boxes that check by themselves), Home (or, on a first run, the app's first-run setup). The
 // back control on the email and code pages, and Android's back button, step back one page (`back`). Nothing else, and nothing switches to a browser. The first
 // tokens come through EmailPath (the address, then the emailed code; the host keeps the pending request, so a gate made anew,
-// after a relaunch or a new engine, opens on the code page). TokenPath is the seam
+// after a relaunch or a new engine, opens on the code page; when the code ran out meanwhile, on the email page with the address
+// and why, once). TokenPath is the seam
 // for a second way to the first tokens (a later change); nothing implements or draws one now. Every way ends in `approve`.
 import { batch, effect, Keyboard, signal } from "nsh";
 import type { CloudAccountStatus, CloudEmailCheck, CloudEmailStep } from "../../bir";
@@ -18,10 +19,15 @@ export interface Said {
   danger: boolean;
 }
 
-/** The code page's request: the address, the code's length, and when the code expires and Resend unlocks (ms, Date.now). */
+/**
+ * The code page's request: the address, the code's length, how long the code works in all (seconds, the server's answer), and
+ * when it was sent, expires, and Resend unlocks (ms, Date.now).
+ */
 export interface CodeRequest {
   email: string;
   length: number;
+  life: number;
+  sentAt: number;
   expiresAt: number;
   resendAt: number;
 }
@@ -45,7 +51,8 @@ export interface EmailPath {
   start(email: string): Promise<CloudEmailStep>;
   verify(code: string): Promise<CloudEmailCheck>;
   resend(): Promise<CloudEmailStep>;
-  /** The request the host keeps (from before a relaunch, or of another engine), or null. Local: never the server. */
+  /** The request the host keeps (from before a relaunch, or of another engine), "expired" once when its code ran out, or null.
+   *  Local: never the server. */
   pending(): CloudEmailStep | null;
 }
 
@@ -145,7 +152,15 @@ export function emailProblem(text: string): string | null {
 /** The code page's request from a host answer, counted from now. */
 function requestFrom(step: CloudEmailStep): CodeRequest {
   const at = Date.now();
-  return { email: step.email, length: step.code_length || 6, expiresAt: at + step.expires_in * 1000, resendAt: at + step.resend_in * 1000 };
+  const expiresAt = at + step.expires_in * 1000;
+  return {
+    email: step.email,
+    length: step.code_length || 6,
+    life: step.code_life,
+    sentAt: expiresAt - step.code_life * 1000,
+    expiresAt,
+    resendAt: at + step.resend_in * 1000,
+  };
 }
 
 function codePage(request: CodeRequest, said: Said | null = null, tooMany = false): SignInState {
@@ -159,6 +174,10 @@ export function sameAddress(a: string, b: string): boolean {
 
 const TOO_MANY = "Too many wrong codes. Send a new code to try again.";
 const EXPIRED = "This code has expired. Send a new code to try again.";
+const NO_EMAIL_YET = "No email yet? Check your spam or junk folder.";
+const RAN_OUT = "Your code has expired. Continue to get a new one.";
+/** How long after a code was sent the code page says where its mail may be (ms). */
+const NO_EMAIL_AFTER = 30_000;
 
 /**
  * Continue on the email page. The address of the code page left with Change email, while its code still works: that code page
@@ -338,15 +357,23 @@ function back(): boolean {
 
 /**
  * Whenever the gate stands at its start (made anew: a relaunch, a new engine, the flow's state dropped): a request the host
- * keeps opens the code page, with what is left of its countdowns. A local host call; nothing reaches the server.
+ * keeps opens the code page, with what is left of its countdowns. One whose code ran out while the app was closed opens the
+ * email page instead, its address filled in, and says why; the host answers it once. A local host call; nothing reaches the
+ * server.
  */
 function restore(): void {
   if (state().kind !== "idle") return;
   try {
     const step = email.pending();
-    if (step && step.step === "code") {
+    if (step?.step === "code") {
       emailText.set(step.email);
       setState(codePage(requestFrom(step)));
+    } else if (step?.step === "expired") {
+      batch(() => {
+        emailText.set(step.email);
+        emailOpen.set(true);
+        setState({ kind: "email", said: { text: RAN_OUT, danger: false } });
+      });
     }
   } catch {
     // Nothing kept, or it cannot be read: the email page.
@@ -364,11 +391,27 @@ export function resendLabel(request: CodeRequest, at: number, tooMany = false): 
   return `Send a new code in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 
-/** The code page's sentence under the boxes: what the state says, or the expiry once the clock passes it. */
-export function codeSaid(page: Extract<SignInState, { kind: "code" }>, at: number): Said | null {
-  if (page.said) return page.said;
+/**
+ * The code page's sentence under the boxes: what went wrong; else the expiry once the clock passes it; else, half a minute
+ * after a code was sent and with nothing typed, where its mail may be; until then what the state says ("We sent a new code to
+ * ...") or nothing.
+ */
+export function codeSaid(page: Extract<SignInState, { kind: "code" }>, at: number, typed: boolean): Said | null {
+  if (page.said?.danger) return page.said;
   if (at >= page.request.expiresAt) return { text: EXPIRED, danger: true };
-  return null;
+  if (!typed && at >= page.request.sentAt + NO_EMAIL_AFTER) return { text: NO_EMAIL_YET, danger: false };
+  return page.said;
+}
+
+/** A code's time in words: "5 minutes", "1 minute", "45 seconds". Whole minutes, never more than the code has. */
+export function lifeWords(seconds: number): string {
+  const [count, unit] = seconds >= 60 ? [Math.floor(seconds / 60), "minute"] : [Math.max(1, Math.floor(seconds)), "second"];
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** The code page's last line, the same in every state: which code works, and for how long. */
+export function newestLine(request: CodeRequest): string {
+  return `Only the newest code works, for ${lifeWords(request.life)}.`;
 }
 
 /** The flow's state and actions. */

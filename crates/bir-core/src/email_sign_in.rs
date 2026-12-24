@@ -451,6 +451,9 @@ pub fn verify(
 
 // ------------------------------------------------------------------ the pending request
 
+/// For how long after its code ran out a kept request is still told, with its address: a day, in seconds.
+const TOLD_FOR: i64 = 24 * 60 * 60;
+
 /// The email sign-in waiting for its code. A credential: [`std::fmt::Debug`] hides the secret.
 #[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PendingEmail {
@@ -460,6 +463,10 @@ pub struct PendingEmail {
     pub email: String,
     pub expires_at_unix: i64,
     pub resend_at_unix: i64,
+    /// How long the newest code works in all, in seconds: the server's `expires_in` when it was sent. 0 in a request
+    /// kept by a version that did not write it ([`Self::life`]).
+    #[serde(default)]
+    pub code_life: i64,
     pub intent: Intent,
     #[serde(default = "six")]
     pub code_length: u32,
@@ -499,6 +506,7 @@ impl PendingEmail {
             email: email.to_owned(),
             expires_at_unix: now_unix.saturating_add(answer.expires_in),
             resend_at_unix: now_unix.saturating_add(answer.resend_after),
+            code_life: answer.expires_in,
             intent,
             code_length: answer.code_length,
         }
@@ -510,12 +518,34 @@ impl PendingEmail {
         next.request_id = answer.request_id.clone();
         next.expires_at_unix = now_unix.saturating_add(answer.expires_in);
         next.resend_at_unix = now_unix.saturating_add(answer.resend_after);
+        next.code_life = answer.expires_in;
         next.code_length = answer.code_length;
         next
     }
 
     pub fn expired(&self, now_unix: i64) -> bool {
         now_unix >= self.expires_at_unix
+    }
+
+    /// What is left of the newest code's time at `now_unix`, in seconds.
+    pub fn left(&self, now_unix: i64) -> i64 {
+        self.expires_at_unix.saturating_sub(now_unix).max(0)
+    }
+
+    /// How long the newest code works in all, in seconds; what is left of it when the kept request does not say.
+    pub fn life(&self, now_unix: i64) -> i64 {
+        if self.code_life > 0 {
+            self.code_life
+        } else {
+            self.left(now_unix)
+        }
+    }
+
+    /// Whether the kept request has nothing to say any more: its code ran out more than a day ago ([`TOLD_FOR`]), or the
+    /// clock reads a time before the code was sent (more time left than the code ever had), which tells no age.
+    pub fn forgotten(&self, now_unix: i64) -> bool {
+        now_unix.saturating_sub(self.expires_at_unix) > TOLD_FOR
+            || self.left(now_unix) > self.life(now_unix)
     }
 
     fn decode(raw: &str) -> Option<Self> {
@@ -1200,24 +1230,53 @@ mod tests {
         assert_eq!((p.expires_at_unix, p.resend_at_unix), (1_300, 1_300));
         assert!(!p.expired(1_299));
         assert!(p.expired(1_300));
+        assert_eq!((p.life(1_100), p.left(1_100), p.left(1_400)), (300, 200, 0));
         let renewed = p.renewed(
             &EmailStarted {
                 request_id: "r1".into(),
-                expires_in: 300,
-                resend_after: 280,
+                expires_in: 600,
+                resend_after: 60,
                 code_length: 6,
             },
             1_400,
         );
         assert_eq!(
             (renewed.expires_at_unix, renewed.resend_at_unix),
-            (1_700, 1_680)
+            (2_000, 1_460)
         );
+        assert_eq!((renewed.life(1_500), renewed.left(1_500)), (600, 500));
         let shown = format!("{p:?}");
         assert!(
             !shown.contains("c2VjcmV0") && !shown.contains("filer@") && !shown.contains("r1"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn a_kept_request_is_told_for_a_day_after_its_code_ran_out() {
+        // Sent at 1,000, it works until 1,300.
+        let p = pending();
+        for now in [1_000, 1_299, 1_300, 1_300 + 86_400] {
+            assert!(!p.forgotten(now), "{now}");
+        }
+        for now in [1_300 + 86_401, i64::MAX] {
+            assert!(p.forgotten(now), "{now}");
+        }
+        // A clock set back to before the code was sent tells no age.
+        for now in [999, 0, i64::MIN] {
+            assert!(p.forgotten(now), "{now}");
+        }
+    }
+
+    #[test]
+    fn a_request_kept_without_its_life_answers_with_what_is_left() {
+        let mut kept = serde_json::to_value(pending()).unwrap();
+        assert_eq!(kept["code_life"], 300);
+        kept.as_object_mut().unwrap().remove("code_life");
+        let p = PendingEmail::decode(&kept.to_string()).expect("still a request");
+        assert_eq!((p.life(1_100), p.left(1_100)), (200, 200));
+        assert!(!p.forgotten(1_100) && !p.forgotten(1_300 + 86_400));
+        assert!(p.forgotten(1_300 + 86_401));
     }
 
     #[test]

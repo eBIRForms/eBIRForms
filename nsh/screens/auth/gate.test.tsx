@@ -16,6 +16,8 @@ const SIZES = [
 const EMAIL_SENTENCE = "Enter your email and we will send you a 6-digit code to sign in, or to create your Buwiz account if you are new.";
 const EXPIRED_CODE = "This code has expired. Send a new code to try again.";
 const TOO_MANY = "Too many wrong codes. Send a new code to try again.";
+const NO_EMAIL_YET = "No email yet? Check your spam or junk folder.";
+const RAN_OUT = "Your code has expired. Continue to get a new one.";
 
 function calls(app: App): string {
   return app.texts().find((t) => t.startsWith("calls:")) ?? "";
@@ -61,6 +63,8 @@ async function typeKeys(app: App, digits: string): Promise<void> {
 
 for (const { name, size, device } of SIZES) {
   const at = (params: Record<string, unknown> = {}) => open(ENTRY, { ...size, host: { params: { gate: true, readout: true, ...params } } });
+  /** The same on a clock that moves only as the test moves it. */
+  const timed = (params: Record<string, unknown> = {}) => open(ENTRY, { ...size, clock: {}, host: { params: { gate: true, readout: true, ...params } } });
 
   test(`${name}: the gate opens on the first page: the logo, one line and one button, nothing else`, async () => {
     const app = await at();
@@ -216,6 +220,51 @@ for (const { name, size, device } of SIZES) {
     expectClean(app.texts());
     await app.wait(1200);
     expect(app.texts()).toContain("Send a new code in 4:59");
+  }, 60_000);
+
+  test(`${name}: half a minute after the code was sent its page says where the mail may be; typing, a check and a wrong code take the line; nothing moves`, async () => {
+    const app = await timed();
+    await toCode(app);
+    const places = () => ["boxes", "slot", "newest"].map((part) => app.layout(`id:gate-code-${part}`)?.y).concat(app.layout("id:gate-resend")?.y);
+    const first = places();
+    expect(first.every((y) => typeof y === "number")).toBe(true);
+    expect(app.texts()).toContain("Only the newest code works, for 5 minutes.");
+    await app.clock!.runFor(28_000);
+    expect(app.texts()).not.toContain(NO_EMAIL_YET);
+    await app.clock!.runFor(3_000);
+    expect(app.texts()).toContain(NO_EMAIL_YET);
+    expect(places()).toEqual(first);
+    await app.type("id:gate-code-boxes", "1");
+    expect(app.texts()).not.toContain(NO_EMAIL_YET);
+    await app.type("id:gate-code-boxes", "23456");
+    await app.waitFor("text:That code is not right. 4 tries left.");
+    await app.clock!.runFor(31_000);
+    expect(app.texts()).toContain("That code is not right. 4 tries left.");
+    expect(app.texts()).not.toContain(NO_EMAIL_YET);
+    expect(places()).toEqual(first);
+  }, 60_000);
+
+  test(`${name}: a code that works for ten minutes, a new one after one: both are said, and a new code starts them again`, async () => {
+    const app = await timed({ expiresIn: 600, resendIn: 60 });
+    await toCode(app);
+    expect(app.texts()).toContain("Only the newest code works, for 10 minutes.");
+    expect(app.texts()).toContain("Send a new code in 1:00");
+    await app.clock!.fastForward(61_000);
+    // A new code can be sent while this one still works.
+    expect(app.enabled("id:gate-resend")).toBe(true);
+    expect(app.texts()).toContain(NO_EMAIL_YET);
+    expect(app.texts()).not.toContain(EXPIRED_CODE);
+    await app.press("id:gate-resend");
+    await app.waitFor("text:We sent a new code to juana@example.com.");
+    expect(app.texts()).toContain("Send a new code in 1:00");
+    expect(app.texts()).not.toContain(NO_EMAIL_YET);
+    await app.clock!.fastForward(31_000);
+    expect(app.texts()).toContain(NO_EMAIL_YET);
+    expect(app.texts()).not.toContain("We sent a new code to juana@example.com.");
+    await app.clock!.fastForward(570_000);
+    expect(app.texts()).toContain(EXPIRED_CODE);
+    expect(app.texts()).toContain("Only the newest code works, for 10 minutes.");
+    expect(calls(app)).toBe("calls: cloud_account_email_start,cloud_account_email_resend");
   }, 60_000);
 
   test(`${name}: a wrong code checks by itself on the sixth digit, says the tries left, and the boxes empty`, async () => {
@@ -489,6 +538,27 @@ for (const { name, size, device } of SIZES) {
     expect(app.shows("id:gate-email-page")).toBe(false);
     await app.type("id:gate-code-boxes", "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
+  }, 60_000);
+
+  test(`${name}: opened after the code ran out: the email page with the address and why, once; Continue sends a new code`, async () => {
+    const app = await at({ pending: 0, drop: true });
+    await app.waitFor("id:gate-email-page");
+    expect(app.value("id:gate-email")).toBe("juana@example.com");
+    expect(app.texts()).toContain(RAN_OUT);
+    expect(app.texts()).toContain("pending reads: 1");
+    expect(calls(app)).toBe("calls: none");
+    await app.press("id:gate-continue");
+    await app.waitFor("id:gate-code-page", { timeout: 15000 });
+    expect(sentTo(app, "juana@example.com")).toBe(true);
+    expect(app.texts()).toContain("Send a new code in 5:00");
+    expect(calls(app)).toBe("calls: cloud_account_email_start");
+    // Told once: a gate made anew opens on the first page, and the email page is empty.
+    const again = await at({ pending: 0, drop: true });
+    await again.waitFor(`text:${RAN_OUT}`);
+    await again.press("id:demo-drop-sign-in");
+    await toEmail(again);
+    expect(again.value("id:gate-email") ?? "").toBe("");
+    expect(again.texts()).not.toContain(RAN_OUT);
   }, 60_000);
 
   test(`${name}: the right code goes Home at once`, async () => {
