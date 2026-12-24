@@ -22,7 +22,7 @@ The app can read a mailbox you choose for BIR confirmations when a return uses t
 
 Buwiz Forms has no analytics, advertising, crash reporting or usage tracking. Photos are used only when you choose to provide verification papers.
 
-Privacy policy: https://ebirforms.buwiz.com/privacy
+Privacy policy: https://forms.buwiz.com/privacy
 
 ## Search keywords (exact)
 

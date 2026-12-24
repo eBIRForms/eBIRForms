@@ -29,7 +29,7 @@ With no content in any restricted category, the factual answers support the lowe
 
 ## Related answers
 
-Privacy policy URL: `https://ebirforms.buwiz.com/privacy`.
-Account deletion path: `https://ebirforms.buwiz.com/delete-account`.
+Privacy policy URL: `https://forms.buwiz.com/privacy`.
+Account deletion path: `https://forms.buwiz.com/delete-account`.
 
 Do not paste this file wholesale into App Store Connect. Answer the exact live questions, save the page, reload it, and read the answers back as issue #560 requires.

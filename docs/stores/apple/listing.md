@@ -22,7 +22,7 @@ The app can read a mailbox you choose for BIR confirmations when a return uses t
 
 Receipts, filing state and amendment state stay visible in the app. Print a clean return sheet before filing or for your records. Buwiz Forms has no analytics, advertising, crash reporting or usage tracking. The camera and photos are used only when you choose to provide verification papers.
 
-Privacy policy: https://ebirforms.buwiz.com/privacy
+Privacy policy: https://forms.buwiz.com/privacy
 
 ## Keywords (100 characters max, comma-separated, no spaces needed)
 
