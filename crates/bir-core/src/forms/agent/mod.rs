@@ -35,6 +35,7 @@ use serde_json::{Map, Value, json};
 
 use super::form_1601c::Form1601CDraft;
 use super::form_2551q::Form2551QDraft;
+use super::payment_cells;
 use super::queueable::{QueueableForm, QueueableKind};
 use super::{FilingPeriod, FilingStatus, FormValidator};
 
@@ -2336,6 +2337,15 @@ fn write_bound_box_here(
             }
             _ => {}
         }
+    }
+    // Details of Payment keeps its amounts as typed, so only an amount goes in.
+    if let Binding::Text { path, .. } = &bound.binding
+        && payment_cells::is_amount(path)
+        && !payment_cells::takes_amount(&text)
+    {
+        return Err(format!(
+            "`{key}` must be an amount such as 1234.50 (got `{text}`)"
+        ));
     }
     match &bound.binding {
         Binding::Text {
