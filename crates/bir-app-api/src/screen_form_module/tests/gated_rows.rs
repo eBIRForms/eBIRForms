@@ -1773,7 +1773,7 @@ fn schedule_2_of_2550q_shows_item_33_in_a_locked_box() {
         json!({ EXEMPT_SALES_COPY: "7000" }),
     );
     assert!(refused["rejected"][EXEMPT_SALES_COPY].is_string());
-    assert_eq!(refused["draft"], typed["draft"]);
+    assert!(as_needed::draft_same(&refused["draft"], &typed["draft"]));
     let mut draft = typed["draft"].clone();
     agent::fill(
         kind_of("2550Q").unwrap(),
@@ -1805,7 +1805,10 @@ fn the_input_taxes_of_2550q_schedule_2_open_with_item_33() {
         assert!(said_always(&opened, key), "{key} reads 0.00");
         let refused = fill("2550Q", &opened["draft"], json!({ key: "1111" }));
         assert_eq!(refused["rejected"][key], EXEMPT_INPUT_TAX_LOCK, "{key}");
-        assert_eq!(refused["draft"], opened["draft"], "{key}");
+        assert!(
+            as_needed::draft_same(&refused["draft"], &opened["draft"]),
+            "{key}"
+        );
         let zero = fill("2550Q", &opened["draft"], json!({ key: "0" }));
         assert_eq!(zero["rejected"], json!({}), "{key}: nothing to clear");
         let refusal = agent::fill(
