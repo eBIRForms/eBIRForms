@@ -14,6 +14,12 @@ use crate::model::{CellData, TextJoin, WriterCellsData, XboxJoin};
 /// what is printed at them.
 const NAMED_BOXES: &[(&str, &str, &str, &str)] = &[
     (
+        "1701ms-2024",
+        "p1c286",
+        "frm1701MS:printedName",
+        "33 Printed Name and Signature of Taxpayer/Authorized Representative",
+    ),
+    (
         "2550m-2007",
         "p1c23",
         "derived:line:tax_relief_specify",
@@ -77,6 +83,18 @@ const DRAWN_BOXES: &[DrawnBox] = &[
         takes: Takes::Tick,
         writer_key: "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized",
         printed: "13 Method of Deduction Itemized Deduction",
+    },
+    // Item 34 "TIN of Authorized Representative": the right part of the white
+    // row over the words of Items 33 and 34.
+    DrawnBox {
+        slug: "1701ms-2024",
+        page: 1,
+        id: "p1c286b",
+        at: [332.1, 729.08, 129.36, 19.54],
+        like: "p1c286",
+        takes: Takes::Text,
+        writer_key: "frm1701MS:authorizeRepresentative",
+        printed: "34 TIN of Authorized Representative",
     },
     // The "Amount of Input Tax not directly attributable" of Schedules 4 and
     // 5: a line to write on.
