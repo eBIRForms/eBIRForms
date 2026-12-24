@@ -2,11 +2,11 @@
 // exists, and the facts the form reads that are not set (named, never blocking). Opens the form page. A form with one return per
 // date (2552) asks for that date instead of a period; one that names its own month or quarter offers those (the index's `asks`).
 // Where a day can have several (1606, 1706), a date that has one offers it and another.
-import { View, Scroll } from "nsh";
+import { fontScale, View, Scroll } from "nsh";
 import { frequencyOf, periodOptions, type Frequency } from "../lib/periods";
 import { notSetForForm, notSetSentence } from "../lib/facts";
 import { parseTypedDate } from "../lib/dates";
-import { AppButton, Chip, Code, DateField, Dialog, Dropdown, Icon, NavRow, Text } from "../ui";
+import { AppButton, Chip, Code, DateField, Dialog, Dropdown, Icon, NavRow, phoneLayout, Text } from "../ui";
 import { app } from "./app";
 import { store } from "./store";
 
@@ -61,8 +61,31 @@ export function NewReturn() {
     const b = br();
     if (b) void app.startReturn(b.tin, code(), { date: app.newReturn().date, another: true });
   };
-  return (
-    <Dialog testID="new-return" open={true} onOpenChange={(o) => !o && app.closeOverlay()} width={560}>
+  /** On a phone with text above one and a half times its size the dialog is taller than the screen: all of it scrolls but its buttons. */
+  const large = () => phoneLayout() && fontScale() > 1.5;
+  /** At the right, also on a line of their own: the two long ones always have one. */
+  const actions = () => (
+    <View testID="new-return-actions" class={`${app.newReturn().saved ? "w-full" : "ml-auto"} flex-row flex-wrap justify-end gap-2`}>
+      <If
+        when={app.newReturn().saved}
+        else={
+          <>
+            <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
+            <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
+          </>
+        }
+      >
+        {(saved) => (
+          <>
+            <AppButton testID="new-return-another" label="Start another for this day" onPress={another} />
+            <AppButton testID="new-return-saved" label="Open the saved one" variant="primary" onPress={() => app.openReturn(saved())} />
+          </>
+        )}
+      </If>
+    </View>
+  );
+  const parts = () => (
+    <>
       <View class="gap-0.5 px-5 pt-4 pb-1">
         <Text variant="title">Start a return</Text>
         {/* The old header (chrome.js): "name ·", the TIN with its branch code, the branch's name; 4 apart, no dots after the first. */}
@@ -74,7 +97,7 @@ export function NewReturn() {
           <Text variant="meta" tone="fg2">{br()?.name ?? ""}</Text>
         </View>
       </View>
-      <Scroll testID="new-return-list" class="shrink" style={{ maxHeight: 360 }} contentClass="gap-0.5 p-3">
+      <Scroll testID="new-return-list" class={large() ? "shrink-0" : "shrink"} style={{ maxHeight: 360 }} contentClass="gap-0.5 p-3">
         <Each of={forms()} key={(c) => c}>
           {(c) => (
             <NavRow
@@ -145,25 +168,7 @@ export function NewReturn() {
               <Chip testID="new-return-template" label="Template" tone="success" icon="layout-template" />
             </If>
           </View>
-          {/* At the right, also on a line of their own: the two long ones always have one. */}
-          <View testID="new-return-actions" class={`${app.newReturn().saved ? "w-full" : "ml-auto"} flex-row flex-wrap justify-end gap-2`}>
-            <If
-              when={app.newReturn().saved}
-              else={
-                <>
-                  <AppButton testID="new-return-cancel" label="Cancel" variant="ghost" onPress={app.closeOverlay} />
-                  <AppButton testID="new-return-open" label="Open form" variant="primary" disabled={!dateReady()} onPress={open} />
-                </>
-              }
-            >
-              {(saved) => (
-                <>
-                  <AppButton testID="new-return-another" label="Start another for this day" onPress={another} />
-                  <AppButton testID="new-return-saved" label="Open the saved one" variant="primary" onPress={() => app.openReturn(saved())} />
-                </>
-              )}
-            </If>
-          </View>
+          <If when={!large()}>{actions()}</If>
         </View>
         <If when={app.newReturn().saved}>
           <Text testID="new-return-has-one" variant="meta" tone="fg2">{`You have a ${code()} return saved for ${app.newReturn().date}.`}</Text>
@@ -172,6 +177,14 @@ export function NewReturn() {
           <Text testID="new-return-refused" variant="meta" tone="danger">{app.newReturn().refused}</Text>
         </If>
       </View>
+    </>
+  );
+  return (
+    <Dialog testID="new-return" open={true} onOpenChange={(o) => !o && app.closeOverlay()} width={560}>
+      <If when={large()} else={parts()}>
+        <Scroll testID="new-return-parts" class="shrink">{parts()}</Scroll>
+        <View class="border-t border-border px-5 py-3">{actions()}</View>
+      </If>
     </Dialog>
   );
 }

@@ -8,6 +8,7 @@ import { createDemoTaxpayer, DEMO, installFakeTins, type FakeActivateKind, type 
 import { app, store } from "../../shell";
 import { boot, startServerEndedNoticeWatch } from "../../shell/app";
 import { bumpRoomGeneration } from "./session";
+import { scaleText } from "../../ui/textScale.fixture";
 import { FormPage, type FormTarget } from "./FormPage";
 import { boxFrames, pollBoxFrames, watchBoxFrames } from "./layoutProbe";
 
@@ -46,6 +47,8 @@ interface Params {
   tins?: FakeTinsKind;
   /** What Queue asks about before it goes on (the host says at most a line per unset fact and one about a second sale). */
   queueWarns?: string[];
+  /** The text that many times bigger, as a device's larger text setting (ui/textScale.fixture.ts). */
+  textScale?: number;
   /** After this many account_tins reads the fake throws. */
   tinsErrorAfter?: number;
   /** After this many reads the fake's sign-in becomes owner B. */
@@ -115,6 +118,7 @@ function Fixture() {
   watchBoxFrames(true);
   createDemoTaxpayer();
   const p = (host.params || {}) as Params;
+  if (p.textScale) scaleText(p.textScale);
   if (p.tins) installFakeTins(bir as unknown as Record<string, unknown>, p.tins, p.activate, (line) => tinsCalls.set([...tinsCalls(), line]), { errorAfter: p.tinsErrorAfter, ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs });
   const tin = typeof p.tin === "string" ? p.tin : DEMO.tin;
   if (p.queueWarns) {
