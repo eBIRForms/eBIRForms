@@ -4443,16 +4443,10 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     {
         keys.push(spec.key.to_string());
     }
-    // 2550M's Schedule 4 amounts read 0.00 while shut, so their note is drawn too.
-    if kind.form_code() == "2550M"
-        && bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft).is_some()
-    {
-        keys.extend(bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.map(str::to_string));
-    }
-    // So do 2550Q's two input taxes of Schedule 2.
+    // The input taxes of 2550Q's Schedule 2 and of 2550M's Schedules 4 and 5
+    // read 0.00 while shut, so their note is drawn too.
     keys.extend(
-        bir_core::forms::agent::gated_rows::EXEMPT_INPUT_TAX_2550Q
-            .into_iter()
+        bir_core::forms::agent::gated_rows::SalesInputTax::boxes_of(kind.form_code())
             .filter(|key| {
                 bir_core::forms::agent::gated_rows::lock_reason(kind, draft, key).is_some()
             })
@@ -9686,6 +9680,8 @@ mod tests {
     mod previous_payment;
     // Boxes the official pages let the filer type and that count in the tax.
     mod typed_boxes;
+    // An amount shown in two boxes is typed in the one the official page opens.
+    mod shared_amounts;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.
@@ -21291,7 +21287,7 @@ mod tests {
         // Ours whole where the official box takes a decimal point, each for
         // its reason: 1702RT's model is whole pesos (`WholePeso`) and its
         // sheet says "DO NOT enter Centavos"; the others are counts or a year.
-        const WHOLE_ANYWAY: [(&str, &str); 10] = [
+        const WHOLE_ANYWAY: [(&str, &str); 9] = [
             ("0605", "frm0605:txtNumOfInstallment"),
             ("1702RT", "frm1702RT:txtPg1I2Year"),
             ("1702RT", "frm1702RT:txtPg2Pt4I27Sales"),
@@ -21300,7 +21296,6 @@ mod tests {
             ("1702RT", "frm1702RT:txtPg2Pt4I32AddOtherTaxable"),
             ("1702RT", "frm1702RT:txtPg2Pt4I42MinimumCorporate"),
             ("1702RT", "frm1702RT:txtPg2Pt5I57SpecialAllowable"),
-            ("1702RT", "frm1702RT:txtPg2Pt5I58AddSpecialTax"),
             ("2000", "frm2000:numOfDays"),
         ];
         let (mut whole_boxes, mut centavo_boxes) = (0, 0);

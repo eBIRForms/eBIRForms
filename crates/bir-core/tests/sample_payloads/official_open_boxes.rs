@@ -3,6 +3,8 @@
 //! `tests/fixtures/official-open-boxes.json` lists, per form, the boxes a
 //! person can type in on the official 7.9.6 page at some time: open in the
 //! page's markup, or opened by one of its scripts (an answer, the row above).
+//! A box that is shut as the page shows it, such as 2550M's copies of Items
+//! 13A and 15 in Schedules 4 and 5, is not one.
 //! A box of that list which the app shuts as computed, and which no sample
 //! draft files as anything but zero or blank, cannot be filled at all: its
 //! amount never reaches the return.

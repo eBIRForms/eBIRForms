@@ -1948,7 +1948,8 @@ pub const WRITTEN_LAST: usize = usize::MAX;
 /// out again, 2000's Schedule 1 tax due, which stands only until the row's
 /// ATC, tax base or DS106 term changes, and 1702MX's items 15B, which stands
 /// until the form's own figure changes, and 18C, which waits for IC 055.
-/// 2550Q's two input taxes of Schedule 2 come after Item 33, which opens them.
+/// The input taxes of 2550Q's Schedule 2 and of 2550M's Schedules 4 and 5 come
+/// after the item whose sales open them.
 pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
     if key == "frm1706:txtFMVLI"
         || matches!(key, MX_SPECIAL_TAX | MX_MCIT)
@@ -1956,7 +1957,7 @@ pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
     {
         WRITTEN_LAST
     } else if (kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2")
-        || gated_rows::EXEMPT_INPUT_TAX_2550Q.contains(&key)
+        || gated_rows::SalesInputTax::of_box(kind.form_code(), key).is_some()
     {
         1
     } else if draft_locks::income_q::Rate::of(kind, key).is_some() {
@@ -2025,13 +2026,15 @@ fn write_bound_box(
         (kind == AgentFormKind::Queueable(QueueableKind::Form1601FQ)).then(|| draft.clone());
     let was_ms_amended = kind.form_code() == "1701MS" && draft["is_amended"] == true;
     let before_1702q_atc = (kind.form_code() == "1702Q").then(|| draft["atc"].clone());
-    let had_exempt_sales =
-        key == gated_rows::EXEMPT_SALES_2550Q && gated_rows::has_exempt_sales_2550q(draft);
+    let shared_out = gated_rows::SalesInputTax::of_sales(kind.form_code(), key)
+        .filter(|schedule| schedule.has_sales(draft));
     write_bound_box_here(kind, def, draft, key, value)?;
-    // The two input taxes typed in 2550Q's Schedule 2 are for the exempt sales
-    // of Item 33: they go when the filer empties it.
-    if had_exempt_sales && !gated_rows::has_exempt_sales_2550q(draft) {
-        for input_tax in gated_rows::EXEMPT_INPUT_TAX_2550Q {
+    // The input tax a schedule shares out by this item's sales is for them: it
+    // goes when the filer empties the item.
+    if let Some(schedule) = shared_out
+        && !schedule.has_sales(draft)
+    {
+        for input_tax in schedule.boxes {
             write_bound_box_here(kind, def, draft, input_tax, &json!("0.00"))?;
         }
     }
@@ -2452,7 +2455,7 @@ fn write_bound_box_here(
     // the typed value when it reopens: keep the two in step, and the box that
     // shows this one again.
     let copy =
-        (key == gated_rows::EXEMPT_SALES_2550Q).then_some(gated_rows::EXEMPT_SALES_COPY_2550Q);
+        gated_rows::SalesInputTax::of_sales(kind.form_code(), key).map(|schedule| schedule.copy);
     for shown in std::iter::once(key).chain(copy) {
         let raw = format!(
             "/raw_editor_state/singleton_fields/{}",

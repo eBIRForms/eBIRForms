@@ -40,8 +40,9 @@
 //!     Yes and cleared row by stable row id when it closes.
 //! 12. [`gated_rows`]: the schedule and specification boxes whose own
 //!     recompute clears a typed value while the gate is shut, and those the
-//!     official page only shuts: 2550Q's two input taxes of Schedule 2 open
-//!     with Item 33.
+//!     official page only shuts: the input taxes of 2550Q's Schedule 2 and
+//!     of 2550M's Schedules 4 and 5 open with the item whose sales share
+//!     them out.
 //!
 //! [`live_locks`] are the locks a page fill reports back (`relocks`), so a
 //! box shuts or opens as soon as the answer that decides it is typed.
@@ -3224,8 +3225,8 @@ pub mod pending_notices {
         {
             return incoming[spec.path].as_f64().unwrap_or(0.0).abs() >= 0.005;
         }
-        // Emptying Item 33 clears these in the edit itself, never in a save.
-        if gate == super::gated_rows::EXEMPT_INPUT_TAX_GATE_2550Q {
+        // Emptying the item clears these in the edit itself, never in a save.
+        if super::gated_rows::SalesInputTax::of_gate(gate).is_some() {
             return false;
         }
         if let Some(ids) = gate.strip_prefix("1601fq_schedule1:") {

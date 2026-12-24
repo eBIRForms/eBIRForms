@@ -2505,12 +2505,10 @@
     "frm1702RT:txtPg2Pt4I30LessCost",
     "frm1702RT:txtPg2Pt4I32AddOtherTaxable",
     "frm1702RT:txtPg2Pt4I42MinimumCorporate",
-    "frm1702RT:txtPg2Pt5I57SpecialAllowable",
-    "frm1702RT:txtPg2Pt5I58AddSpecialTax"
+    "frm1702RT:txtPg2Pt5I57SpecialAllowable"
    ],
    "minus": [
     "frm1702RT:txtPg1I2Year",
-    "frm1702RT:txtPg2Pt5I58AddSpecialTax",
     "frm1702RT:txtPg4Sc5I1NetIncome"
    ]
   },
@@ -4431,16 +4429,11 @@
     "txtIncomePaymentSch88",
     "txtIncomePaymentSch89",
     "txtInputTaxnotDirectSched4",
-    "txtTaxableSaleSched4",
-    "txtTotSaleSched5",
     "txtinputtaxSched4",
     "txtinputtaxSched5",
     "txtlessStdTaxSched4"
    ],
-   "minus": [
-    "txtTaxableSaleSched4",
-    "txtTotSaleSched5"
-   ]
+   "minus": []
   },
   "2550Q": {
    "digits": [

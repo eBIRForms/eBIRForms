@@ -2740,9 +2740,10 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// (1702EX shut rows locked like 1702MX)) and its item 49 while item 48 is
 /// blank, 2551Q Item 16 while its amended-return or 8% gate shuts it zeroed,
 /// the amended-return previous-payment boxes, which are zero while shut,
-/// 2550M's Schedule 4 amounts, which ended with 2020, 1600WP item 11, which
-/// the form fixes on No, and 1702MX item 18C, which holds a zero until the
-/// minimum tax applies.
+/// the input taxes of 2550M's Schedules 4 and 5 and of 2550Q's Schedule 2,
+/// which are zero until their item has sales, 1600WP item 11, which the form
+/// fixes on No, and 1702MX item 18C, which holds a zero until the minimum tax
+/// applies.
 #[test]
 fn p4_14_no_new_return_lists_a_note_shown_always() {
     setup();
@@ -2761,6 +2762,14 @@ fn p4_14_no_new_return_lists_a_note_shown_always() {
                 "frm2550m:txtTax23D",
                 "txtinputtaxSched4",
                 "txtInputTaxnotDirectSched4",
+                "txtinputtaxSched5",
+                "txtAmountInputnotDirectSched5",
+            ]
+            .map(str::to_string)
+            .to_vec(),
+            "2550Q" => [
+                "frm2550qv2024:sched2InputTaxDirect",
+                "frm2550qv2024:sched2AmountInputTax",
             ]
             .map(str::to_string)
             .to_vec(),

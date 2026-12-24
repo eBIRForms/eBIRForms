@@ -10,9 +10,10 @@
 //! name with the taxpayer's box, so its probe also checks the row owner.
 //!
 //! A gate whose amounts the official page keeps while it shuts them states
-//! its condition itself ([`explicit_closed`]). 2550Q's Schedule 2 is one:
-//! emptying Item 33 clears its two amounts in the writer, never in the
-//! recompute, so a return that holds one without Item 33 stays as it is.
+//! its condition itself ([`explicit_closed`]). The schedules that share input
+//! tax out by one item's sales are such ([`SalesInputTax`]): emptying the item
+//! clears their two amounts in the writer, never in the recompute, so a
+//! return that holds one without those sales stays as it is.
 
 use serde_json::{Map, Value, json};
 use std::cell::Cell;
@@ -21,6 +22,7 @@ thread_local! {
     static PROBE_COMPUTES: Cell<usize> = const { Cell::new(0) };
 }
 
+use crate::forms::agent::draft_locks::schedule4_2550m;
 use crate::forms::agent::{self, AgentFormKind, Binding};
 use crate::forms::form_1701::{Form1701Atc, Form1701Draft, Form1701Party};
 use crate::forms::form_1701a::Form1701ADraft;
@@ -71,7 +73,6 @@ const C1702RT_MCIT: &str = "MCIT applies to this return.";
 const C1702RT_AMENDED: &str = "Amended Return is Yes.";
 const C2000_OTHER: &str = "Item 11 names a creditor or debtor.";
 const C2000_BALANCE: &str = "Amended Return is Yes.";
-const C2550Q_EXEMPT_SALES: &str = "opens with an amount in Item 33, Exempt Sales.";
 const C2552_RELIEF: &str = "Item 10 tax relief is Yes.";
 const C_NAME_LINES: &str = "The registered name is one box, filled from the tax profile.";
 const C_ADDRESS_LINES: &str = "The registered address is one box, filled from the tax profile.";
@@ -251,12 +252,6 @@ const G_ADDRESS_LINES: Gate = Gate {
     note: "The registered address prints over these lines by itself.",
     cleared: "Item 9 held other text under the registered address. It was removed: the registered address comes from the tax profile.",
 };
-const G2550Q_EXEMPT_INPUT_TAX: Gate = Gate {
-    gate: EXEMPT_INPUT_TAX_GATE_2550Q,
-    lock: C2550Q_EXEMPT_SALES,
-    note: "Opens with an amount in Item 33, Exempt Sales.",
-    cleared: "The input tax typed in Schedule 2 was cleared: Item 33, Exempt Sales, has no amount.",
-};
 const G2552_RELIEF: Gate = Gate {
     gate: "2552_tax_relief_specification",
     lock: C2552_RELIEF,
@@ -264,21 +259,129 @@ const G2552_RELIEF: Gate = Gate {
     cleared: "The tax-relief specification was cleared: Item 10 is not Yes.",
 };
 
-/// 2550Q's Item 33, Exempt Sales.
-pub const EXEMPT_SALES_2550Q: &str = "frm2550qv2024:exemptSales";
-/// Schedule 2's "VAT Exempt Sale", which shows Item 33 again.
-pub const EXEMPT_SALES_COPY_2550Q: &str = "frm2550qv2024:sched2VatExemptSale";
-/// Schedule 2's two typed amounts, open while Item 33 has one.
-pub const EXEMPT_INPUT_TAX_2550Q: [&str; 2] = [
-    "frm2550qv2024:sched2InputTaxDirect",
-    "frm2550qv2024:sched2AmountInputTax",
-];
-/// Their gate, as a clearing names it.
-pub const EXEMPT_INPUT_TAX_GATE_2550Q: &str = "2550q_exempt_input_tax";
+/// A schedule that shares input tax out by the sales of one item. The official
+/// page takes its two amounts only while that item is above zero, and shows
+/// the item again in a box of the schedule that takes no typing. It only
+/// shuts the two boxes, so a saved return may hold an amount there that
+/// counts in the tax: both stay open while one does, to correct or empty it.
+pub struct SalesInputTax {
+    form: &'static str,
+    /// The item, and its amount in the draft.
+    sales: &'static str,
+    sales_path: &'static str,
+    /// The schedule's box that shows the item again.
+    pub copy: &'static str,
+    /// The boxes the input tax is typed in, for these sales alone and for no
+    /// one sale, and their amounts in the draft.
+    pub boxes: [&'static str; 2],
+    paths: [&'static str; 2],
+    gate: Gate,
+}
 
-/// Whether Item 33 of a 2550Q has an amount above zero.
-pub fn has_exempt_sales_2550q(draft: &Value) -> bool {
-    amount(draft, "/part_iv/item_33a_exempt_sales") >= 0.005
+static SALES_INPUT_TAX: [SalesInputTax; 3] = [
+    // showSched4 and showSched5 open the schedule's window only with the item
+    // above zero, copy it in and disable the copy (BIR-Form2550M.hta
+    // :5158-5179, :5272-5291).
+    SalesInputTax {
+        form: "2550M",
+        sales: "frm2550m:txtTax13A",
+        sales_path: "/sales_to_government",
+        copy: "txtTaxableSaleSched4",
+        boxes: schedule4_2550m::KEYS,
+        paths: [
+            "/schedule_4/direct_input_tax",
+            "/schedule_4/not_direct_input_tax",
+        ],
+        gate: Gate {
+            gate: "2550m_schedule4_input_tax",
+            lock: "opens with an amount in Item 13A, Sales to Government.",
+            note: "Opens with an amount in Item 13A, Sales to Government.",
+            cleared: "The input tax typed in Schedule 4 was cleared: Item 13A, Sales to Government, has no amount.",
+        },
+    },
+    SalesInputTax {
+        form: "2550M",
+        sales: "frm2550m:txtTax15",
+        sales_path: "/exempt_sales",
+        copy: "txtTotSaleSched5",
+        boxes: ["txtinputtaxSched5", "txtAmountInputnotDirectSched5"],
+        paths: [
+            "/schedule_5/direct_input_tax",
+            "/schedule_5/not_direct_input_tax",
+        ],
+        gate: Gate {
+            gate: "2550m_schedule5_input_tax",
+            lock: "opens with an amount in Item 15, Exempt Sales/Receipts.",
+            note: "Opens with an amount in Item 15, Exempt Sales/Receipts.",
+            cleared: "The input tax typed in Schedule 5 was cleared: Item 15, Exempt Sales/Receipts, has no amount.",
+        },
+    },
+    // enableDataInput opens both boxes while Item 33 is above zero and only
+    // greys them otherwise (BIR-Form2550Qv2024.hta :6292-6300).
+    SalesInputTax {
+        form: "2550Q",
+        sales: "frm2550qv2024:exemptSales",
+        sales_path: "/part_iv/item_33a_exempt_sales",
+        copy: "frm2550qv2024:sched2VatExemptSale",
+        boxes: [
+            "frm2550qv2024:sched2InputTaxDirect",
+            "frm2550qv2024:sched2AmountInputTax",
+        ],
+        paths: [
+            "/schedule_2/input_tax_directly_attributable_to_exempt_sales",
+            "/schedule_2/input_tax_not_directly_attributable",
+        ],
+        gate: Gate {
+            gate: "2550q_exempt_input_tax",
+            lock: "opens with an amount in Item 33, Exempt Sales.",
+            note: "Opens with an amount in Item 33, Exempt Sales.",
+            cleared: "The input tax typed in Schedule 2 was cleared: Item 33, Exempt Sales, has no amount.",
+        },
+    },
+];
+
+impl SalesInputTax {
+    /// The schedule `key` takes an input tax of.
+    pub fn of_box(form: &str, key: &str) -> Option<&'static Self> {
+        SALES_INPUT_TAX
+            .iter()
+            .find(|schedule| schedule.form == form && schedule.boxes.contains(&key))
+    }
+
+    /// The schedule whose item is `key`.
+    pub fn of_sales(form: &str, key: &str) -> Option<&'static Self> {
+        SALES_INPUT_TAX
+            .iter()
+            .find(|schedule| schedule.form == form && schedule.sales == key)
+    }
+
+    /// The schedule a clearing names by its gate.
+    pub fn of_gate(gate: &str) -> Option<&'static Self> {
+        SALES_INPUT_TAX
+            .iter()
+            .find(|schedule| schedule.gate.gate == gate)
+    }
+
+    /// Every input tax box of `form`.
+    pub fn boxes_of(form: &str) -> impl Iterator<Item = &'static str> {
+        SALES_INPUT_TAX
+            .iter()
+            .filter(move |schedule| schedule.form == form)
+            .flat_map(|schedule| schedule.boxes)
+    }
+
+    /// Whether the item is above zero.
+    pub fn has_sales(&self, draft: &Value) -> bool {
+        amount(draft, self.sales_path) >= 0.005
+    }
+
+    fn closed(&self, draft: &Value) -> bool {
+        !self.has_sales(draft)
+            && self
+                .paths
+                .iter()
+                .all(|path| amount(draft, path).abs() < 0.005)
+    }
 }
 
 fn amount(draft: &Value, path: &str) -> f64 {
@@ -449,7 +552,7 @@ fn gate_of(form: &str, key: &str) -> Option<Gate> {
             "frm2000:txtTax15A" => Some(G2000_BALANCE),
             _ => None,
         },
-        "2550Q" if EXEMPT_INPUT_TAX_2550Q.contains(&key) => Some(G2550Q_EXEMPT_INPUT_TAX),
+        "2550M" | "2550Q" => SalesInputTax::of_box(form, key).map(|schedule| schedule.gate),
         "2552" if key == "frm2552:txtPg1Pt1I10TaxReliefSpec" => Some(G2552_RELIEF),
         _ => None,
     }
@@ -580,20 +683,7 @@ fn explicit_closed(gate: Gate, draft: &Value, key: &str) -> Option<bool> {
         "1701a_amended" => serde_json::from_value::<Form1701ADraft>(draft.clone())
             .ok()
             .map(|form| !form.is_amended),
-        // enableDataInput opens both boxes while Item 33 is above zero and
-        // only greys them otherwise (BIR-Form2550Qv2024.hta :6292-6300), so a
-        // saved return may hold an amount there that counts in the tax. Both
-        // stay open while one does, to correct or empty it.
-        EXEMPT_INPUT_TAX_GATE_2550Q => Some(
-            !has_exempt_sales_2550q(draft)
-                && [
-                    "/schedule_2/input_tax_directly_attributable_to_exempt_sales",
-                    "/schedule_2/input_tax_not_directly_attributable",
-                ]
-                .iter()
-                .all(|path| amount(draft, path).abs() < 0.005),
-        ),
-        _ => None,
+        other => SalesInputTax::of_gate(other).map(|schedule| schedule.closed(draft)),
     }
 }
 
@@ -628,6 +718,13 @@ fn lock_reason_cached(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&
     let gate = gate_of(kind.form_code(), key)?;
     if gate.gate == G1701_SPOUSE_NAME.gate {
         return employer_name_lock_reason(draft, key);
+    }
+    // 2550M's Schedule 4 is over after its last month, whatever Item 13A holds.
+    if kind.form_code() == "2550M"
+        && schedule4_2550m::KEYS.contains(&key)
+        && let Some(ended) = schedule4_2550m::lock_reason(draft)
+    {
+        return Some(ended);
     }
     let closed =
         explicit_closed(gate, draft, key).unwrap_or_else(|| probe_closed(kind, draft, key));
@@ -929,9 +1026,11 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                     .pointer(path)
                     .is_none_or(|value| empty_for_kind(value, probe_kind));
                 let form = kind.form_code();
-                // Without Item 33 the filer's own emptying shuts these two
-                // boxes: only what goes with Item 33 is a clearing.
-                if gate.gate == EXEMPT_INPUT_TAX_GATE_2550Q && !has_exempt_sales_2550q(before) {
+                // The filer's own emptying can shut an input tax box too: only
+                // what goes with the item's sales is a clearing.
+                if SalesInputTax::of_gate(gate.gate).is_some_and(|schedule| {
+                    !schedule.has_sales(before) || schedule.has_sales(after)
+                }) {
                     return false;
                 }
                 if matches!(

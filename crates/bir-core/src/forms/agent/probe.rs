@@ -686,6 +686,28 @@ const COMPUTED_BY_FORM: &[(&str, &str)] = &[
          probing had bound it to /part_iv/item_33a_exempt_sales as a second box \
          for Item 33",
     ),
+    (
+        "txtTaxableSaleSched4",
+        "Schedule 4 Taxable sales to government: BIR-Form2550M.hta showSched4 copies \
+         Item 13A into it (:5173) and disables it (:5178); form_2550m.rs writes \
+         sales_to_government there once the schedule holds an amount, so probing had \
+         bound it to /sales_to_government as a second box for Item 13A",
+    ),
+    (
+        "txtTotSaleSched5",
+        "Schedule 5 Taxable exempt sale: BIR-Form2550M.hta showSched5 copies Item 15 \
+         into it (:5287) and disables it (:5291); form_2550m.rs writes exempt_sales \
+         there once the schedule holds an amount, so probing had bound it to \
+         /exempt_sales as a second box for Item 15",
+    ),
+    (
+        "frm1702RT:txtPg2Pt5I58AddSpecialTax",
+        "Part V Item 58 Special Tax Credits (From Part IV Item 52): the box is \
+         disabled (BIR-Form1702RTv2018C.hta :1747) and a script copies Item 52 into \
+         it (:8419); form_1702rt_official.rs sets item_58_special_tax_credits to \
+         Item 52, so probing had bound it to \
+         /part_iv/tax_credits/item_52_special_tax_credits as a second box for Item 52",
+    ),
     ("frm1604e:txtSched1TotRemAmt1", TOTAL_REMITTED_1604E),
     ("frm1604e:txtSched1TotRemAmt2", TOTAL_REMITTED_1604E),
     ("frm1604e:txtSched1TotRemAmt3", TOTAL_REMITTED_1604E),

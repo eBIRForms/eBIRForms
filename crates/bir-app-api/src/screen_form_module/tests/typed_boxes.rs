@@ -38,13 +38,13 @@ fn on_paper(code: &str, slug: &str, draft: &Value, writer_key: &str) -> String {
 }
 
 /// The draft after `edits`, none of them refused.
-fn taken(code: &str, draft: &Value, edits: Value) -> Value {
+pub(super) fn taken(code: &str, draft: &Value, edits: Value) -> Value {
     let filled = fill(code, draft, edits.clone());
     assert_eq!(filled["rejected"], json!({}), "{code}: {edits}");
     filled
 }
 
-fn open_in(code: &str, year: i64, period: i64) -> Value {
+pub(super) fn open_in(code: &str, year: i64, period: i64) -> Value {
     call_async(
         "screen_form_open",
         vec![TIN.into(), code.into(), year.into(), period.into()],
@@ -276,26 +276,7 @@ fn the_tax_already_paid_lowers_an_amended_1707_1707a_and_1702ex() {
 fn schedule_4_of_2550m_is_typed_up_to_2020_and_counts_in_item_20b() {
     setup();
     let [direct, shared] = ["txtinputtaxSched4", "txtInputTaxnotDirectSched4"];
-    let needs = "Please enter a valid value on Item 13A to be able to load the Schedule 4.";
     let opened = open_in("2550M", 2020, 11);
-    for key in [direct, shared] {
-        assert_eq!(opened["locks"][key], Value::Null, "{key} is open");
-    }
-    // Typed before item 13A they are kept, and Check asks at item 13A.
-    let asks_for_13a = |draft: &Value| {
-        let asked = validated("2550M", draft)["errors"].clone();
-        assert_eq!(asked[0]["message"], needs, "{asked}");
-        assert_eq!(asked[0]["keys"][0], "frm2550m:txtTax13A");
-    };
-    let early = taken(
-        "2550M",
-        &opened["draft"],
-        json!({ direct: "4000", shared: "1200" }),
-    );
-    for (key, amount) in [(direct, "4,000.00"), (shared, "1,200.00")] {
-        assert_eq!(early["values"][key], amount, "{key}");
-    }
-    asks_for_13a(&early["draft"]);
     // 100,000.00 of 400,000.00 are the government's: a quarter of 1,200.00.
     let typed = taken(
         "2550M",
@@ -330,15 +311,6 @@ fn schedule_4_of_2550m_is_typed_up_to_2020_and_counts_in_item_20b() {
         &[(direct, "4,000.00"), (shared, "1,200.00")],
     );
     assert_eq!(amended["draft"]["schedule_4"], typed["draft"]["schedule_4"]);
-
-    // Item 13A emptied: the amounts stay as well.
-    let without = taken(
-        "2550M",
-        &typed["draft"],
-        json!({ "frm2550m:txtTax13A": "0" }),
-    );
-    assert_eq!(without["draft"]["schedule_4"], typed["draft"]["schedule_4"]);
-    asks_for_13a(&without["draft"]);
 }
 
 /// From January 2021 Schedule 4 is shut and says where the VAT the government
@@ -367,6 +339,11 @@ fn schedule_4_of_2550m_ended_with_2020() {
     held["schedule_4"] = json!({ "direct_input_tax": 4000.0, "not_direct_input_tax": 0.0 });
     let corrected = taken("2550M", &held, json!({ direct: "3000" }));
     assert_eq!(corrected["values"][direct], "3,000.00");
+    let emptied = taken("2550M", &held, json!({ direct: "0" }));
+    assert_eq!(
+        emptied["relock_notes"][direct], ended,
+        "the filer cleared it"
+    );
 }
 
 /// 1701A items 42 and 51, the "(add more...)" lines: the taxpayer's amount is
