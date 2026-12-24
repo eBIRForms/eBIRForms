@@ -1357,9 +1357,12 @@ function Dialogs(props: { s: FormSession }) {
         </If>
       </Sheet>
       <Dialog testID="queue-confirm" width={420} open={kind("queue-confirm")} onOpenChange={(open) => !open && s.cancelQueueConfirm()}>
-        <View class="gap-3 p-5">
+        <View class="min-h-0 shrink gap-3 p-5">
           <Text variant="title">Queue this return?</Text>
-          <Each of={warns()}>{(w, n) => <Text variant="control" testID={`queue-warn-${n()}`}>{w()}</Text>}</Each>
+          {/* The lines scroll when they are taller than the window (large text, a low phone): Continue and Cancel stay under them. */}
+          <Scroll testID="queue-warns" class="shrink" contentClass="gap-3">
+            <Each of={warns()}>{(w, n) => <Text variant="control" testID={`queue-warn-${n()}`}>{w()}</Text>}</Each>
+          </Scroll>
           <AppButton testID="queue-continue" variant="primary" block label="Continue" onPress={() => s.confirmQueue()} />
           <AppButton testID="queue-cancel" block label="Cancel" onPress={() => s.cancelQueueConfirm()} />
         </View>

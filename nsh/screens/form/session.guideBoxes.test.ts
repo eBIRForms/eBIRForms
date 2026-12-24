@@ -118,7 +118,7 @@ function around(cells: SheetCell[], ids: string[]): { x: number; y: number; w: n
 
 const boxesOf = (hit: HoveredHighlight | null) => (hit?.rects ?? []).map(({ x, y, w, h }) => ({ x, y, w, h }));
 
-test("1700 Schedule 1: each employer row lights its name and TIN band and its own Continuation amounts, two boxes", async () => {
+test("1700 Schedule 1: each employer row lights its band of ticks, name and TIN and its own Continuation amounts, two boxes", async () => {
   await withSession("1700", (s) => {
     const cells = pagesOf("1700")[1];
     const page = previewPage(cells);
@@ -126,12 +126,12 @@ test("1700 Schedule 1: each employer row lights its name and TIN band and its ow
       const cell = cells.find((c) => c.id === id)!;
       return { x: cell.x + cell.w / 2, y: cell.y + cell.h / 2 };
     };
-    // Row n: name line 1, name line 2 and TIN up top; c, d and e in "Continuation of Schedule 1" row n.
+    // Row n: Taxpayer and Spouse, name line 1, name line 2 and TIN up top; c, d and e in "Continuation of Schedule 1" row n.
     const rows = [
-      { name: "p2c73", band: ["p2c73", "p2c74", "p2c76"], amounts: ["p2c97", "p2c98", "p2c99"] },
-      { name: "p2c78", band: ["p2c78", "p2c79", "p2c81"], amounts: ["p2c101", "p2c102", "p2c103"] },
-      { name: "p2c83", band: ["p2c83", "p2c84", "p2c86"], amounts: ["p2c105", "p2c106", "p2c107"] },
-      { name: "p2c88", band: ["p2c88", "p2c89", "p2c91"], amounts: ["p2c109", "p2c110", "p2c111"] },
+      { name: "p2c73", band: ["p2c72", "p2c72b", "p2c73", "p2c74", "p2c76"], amounts: ["p2c97", "p2c98", "p2c99"] },
+      { name: "p2c78", band: ["p2c77", "p2c77b", "p2c78", "p2c79", "p2c81"], amounts: ["p2c101", "p2c102", "p2c103"] },
+      { name: "p2c83", band: ["p2c82", "p2c82b", "p2c83", "p2c84", "p2c86"], amounts: ["p2c105", "p2c106", "p2c107"] },
+      { name: "p2c88", band: ["p2c87", "p2c87b", "p2c88", "p2c89", "p2c91"], amounts: ["p2c109", "p2c110", "p2c111"] },
     ];
     const groups = new Set<string>();
     rows.forEach((row, index) => {

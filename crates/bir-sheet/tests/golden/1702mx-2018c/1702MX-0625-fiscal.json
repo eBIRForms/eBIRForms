@@ -2,7 +2,9 @@
   "schema_version": 1,
   "slug": "1702mx-2018c",
   "sample": "1702MX-0625-fiscal",
-  "unprinted_keys": [],
+  "unprinted_keys": [
+    "derived:atc_description"
+  ],
   "cells": {
     "p1c12": {
       "text": "X",

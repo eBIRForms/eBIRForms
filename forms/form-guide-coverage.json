@@ -51,13 +51,13 @@
   "old_own_key": 99
  },
  "1600WP": {
-  "printed": 95,
-  "field": 39,
+  "printed": 97,
+  "field": 40,
   "gate": 0,
-  "add_row": 56,
+  "add_row": 57,
   "note": {},
   "none": 0,
-  "old_own_key": 70
+  "old_own_key": 71
  },
  "1601C": {
   "printed": 145,
@@ -153,42 +153,42 @@
   "old_own_key": 71
  },
  "1700": {
-  "printed": 130,
-  "field": 94,
-  "gate": 12,
-  "add_row": 24,
+  "printed": 144,
+  "field": 96,
+  "gate": 16,
+  "add_row": 32,
   "note": {},
   "none": 0,
-  "old_own_key": 42
+  "old_own_key": 56
  },
  "1701": {
-  "printed": 400,
+  "printed": 406,
   "field": 277,
-  "gate": 89,
-  "add_row": 10,
+  "gate": 91,
+  "add_row": 14,
   "note": {
    "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 24
   },
   "none": 0,
-  "old_own_key": 362
+  "old_own_key": 368
  },
  "1701A": {
-  "printed": 148,
+  "printed": 150,
   "field": 134,
-  "gate": 14,
+  "gate": 16,
   "add_row": 0,
   "note": {},
   "none": 0,
-  "old_own_key": 57
+  "old_own_key": 59
  },
  "1701MS": {
-  "printed": 177,
-  "field": 126,
+  "printed": 179,
+  "field": 128,
   "gate": 51,
   "add_row": 0,
   "note": {},
   "none": 0,
-  "old_own_key": 31
+  "old_own_key": 33
  },
  "1701Q": {
   "printed": 166,
@@ -211,8 +211,8 @@
   "old_own_key": 45
  },
  "1702MX": {
-  "printed": 512,
-  "field": 484,
+  "printed": 519,
+  "field": 491,
   "gate": 0,
   "add_row": 0,
   "note": {
@@ -232,8 +232,8 @@
   "old_own_key": 23
  },
  "1702RT": {
-  "printed": 228,
-  "field": 228,
+  "printed": 229,
+  "field": 229,
   "gate": 0,
   "add_row": 0,
   "note": {},
@@ -272,25 +272,25 @@
   "old_own_key": 108
  },
  "1800": {
-  "printed": 231,
-  "field": 88,
-  "gate": 2,
+  "printed": 233,
+  "field": 89,
+  "gate": 3,
   "add_row": 110,
   "note": {
    "For a tax agent's accreditation; the official form keeps it shut.": 3,
    "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
   },
   "none": 0,
-  "old_own_key": 196
+  "old_own_key": 197
  },
  "1801": {
-  "printed": 230,
-  "field": 154,
-  "gate": 2,
+  "printed": 241,
+  "field": 159,
+  "gate": 8,
   "add_row": 74,
   "note": {},
   "none": 0,
-  "old_own_key": 228
+  "old_own_key": 235
  },
  "2000": {
   "printed": 137,
@@ -396,22 +396,22 @@
   "old_own_key": 173
  },
  "2550M": {
-  "printed": 264,
-  "field": 92,
+  "printed": 271,
+  "field": 95,
   "gate": 0,
-  "add_row": 172,
+  "add_row": 176,
   "note": {},
   "none": 0,
-  "old_own_key": 264
+  "old_own_key": 266
  },
  "2550Q": {
-  "printed": 185,
-  "field": 149,
+  "printed": 188,
+  "field": 152,
   "gate": 0,
   "add_row": 36,
   "note": {},
   "none": 0,
-  "old_own_key": 177
+  "old_own_key": 180
  },
  "2551Q": {
   "printed": 95,

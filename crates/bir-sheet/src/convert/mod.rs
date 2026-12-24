@@ -21,6 +21,7 @@ use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 mod drawn_boxes;
 mod lines;
 pub mod sheetdoc;
+mod tick_cells;
 
 use sheetdoc::{
     SheetDoc, attr, attrs, decls, font_weight, padding_box, parse_box, parse_line_height, pt,
@@ -29,6 +30,35 @@ use sheetdoc::{
 
 fn conversion_error(message: impl Into<String>) -> SheetDataError {
     SheetDataError::Validation(message.into())
+}
+
+/// A length as the frozen pages write theirs: in hundredths of a point.
+fn hundredths(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+/// The least room words beside a cell's letter boxes take. The boxes leave no
+/// more than 1.6 points of a cell of their own.
+const WORDS_MIN: f64 = 8.0;
+
+/// A cell may hold words beside its letter boxes, as "11 TIN of Executor/
+/// Administrator" does. Its box to press is the letter boxes alone.
+fn press_the_letter_boxes(cells: &mut [CellData]) {
+    for cell in cells.iter_mut().filter(|cell| !cell.writer_key.is_empty()) {
+        let (Some(first), Some(last)) = (cell.comb_slots.first(), cell.comb_slots.last()) else {
+            continue;
+        };
+        let (left, right) = (first.x, last.x + last.w);
+        if left - cell.x < WORDS_MIN && cell.x + cell.w - right < WORDS_MIN {
+            continue;
+        }
+        cell.hit_box = Some(CellHitBox {
+            x: hundredths(left),
+            y: cell.y,
+            w: hundredths(right - left),
+            h: cell.h,
+        });
+    }
 }
 
 /// Zero-based source positions of rendered caption and field-value elements.
@@ -210,9 +240,9 @@ pub fn convert(
     input_html: &str,
     writers: &Value,
 ) -> Result<SheetData, SheetDataError> {
-    let writer_map = cell_writer_map(writers);
-    let doc = sheetdoc::parse_with_writers(html, &writer_map);
     let mut writer_cells = writer_cells_data(slug, writers)?;
+    let keys: BTreeMap<_, _> = crate::grow::joined_ids(&writer_cells).into_iter().collect();
+    let doc = sheetdoc::parse_with_writers(html, &keys);
     let rule6_layouts = scan_rule6_layouts(input_html)?;
     let input_html = promote_empty_joined_cells(input_html, &writer_cells);
     let source_order = scan_source_order(&input_html)?;
@@ -310,7 +340,10 @@ pub fn convert(
                         )
                     }
                     Some(hit) => (None, hit.writer_key.clone()),
-                    None => (None, String::new()),
+                    None => {
+                        let key = keys.get(&scanned_cell.id).cloned();
+                        (None, key.unwrap_or_default())
+                    }
                 };
                 // The browser print path lays 2307's composed signature lines
                 // out from the left edge even though the frozen input carries
@@ -358,6 +391,7 @@ pub fn convert(
                         .collect(),
                 });
             }
+            tick_cells::part(&mut cells, &writer_cells.xbox_joins);
             let next = source_order.values().max().map_or(0, |last| last + 1);
             drawn_boxes::place(slug, global_page, &mut cells, next)?;
             let mut rules: Vec<RuleData> = page.rules.iter().map(rule_data).collect();
@@ -393,6 +427,7 @@ pub fn convert(
                     }
                 }
             }
+            press_the_letter_boxes(&mut cells);
             lines::as_bir_shows_them(slug, global_page, &mut rules);
             pages.push(FormPageData {
                 width: page_sizes
@@ -1558,8 +1593,9 @@ fn raw_input_names(html: &str) -> BTreeSet<String> {
 /// The upstream 1600WP sheet emits its Schedule 1.1 total cells as empty
 /// label boxes; the HTML fill injects exactly this input shape at fill time.
 /// The committed sheet must therefore carry those inputs without editing the
-/// frozen HTML fixture. Text-like derived donor/estate joins are included for
-/// the same reason the print engine inserts them into its text joins.
+/// frozen HTML fixture, and their cells are boxes with a value like any
+/// other. Text-like derived donor/estate joins are included for the same
+/// reason the print engine inserts them into its text joins.
 fn promote_empty_joined_cells<'a>(html: &'a str, writer_cells: &WriterCellsData) -> Cow<'a, str> {
     let mut targets = BTreeSet::new();
     for join in &writer_cells.joins {
@@ -1598,6 +1634,7 @@ fn promote_empty_joined_cells<'a>(html: &'a str, writer_cells: &WriterCellsData)
             "<input type=\"text\" class=\"fi fh5\" id=\"{html_id}-i\" name=\"{html_id}\" style=\"inset:0.96pt 1.92pt 0.96pt 2pt\" autocomplete=\"off\" spellcheck=\"false\">"
         );
         out.insert_str(open_end, &injected);
+        out.insert_str(open_end - 1, " data-field-kind=\"text\"");
     }
     Cow::Owned(out)
 }
@@ -1768,71 +1805,6 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
         }
     }
     (cells, page_sizes)
-}
-
-fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    let mut insert = |cell: Option<&str>, key: Option<&str>| {
-        if let (Some(cell), Some(key)) = (cell, key)
-            && !cell.is_empty()
-            && !key.is_empty()
-        {
-            out.insert(cell.to_string(), key.to_string());
-        }
-    };
-    for group in ["joins", "peso_joins", "xbox_joins"] {
-        if let Some(rows) = writers.get(group).and_then(Value::as_array) {
-            for row in rows {
-                let key = row.get("writer_key").and_then(Value::as_str);
-                for cell in row
-                    .get("html_id")
-                    .and_then(Value::as_str)
-                    .into_iter()
-                    .chain(
-                        row.get("html_ids")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(Value::as_str),
-                    )
-                {
-                    insert(Some(cell), key);
-                }
-            }
-        }
-    }
-    if let Some(rows) = writers.get("money_joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for name in [
-                "peso_html_id",
-                "cent_html_id",
-                "decimal_html_id",
-                "peso_html_ids",
-                "cent_html_ids",
-                "decimal_html_ids",
-            ] {
-                match row.get(name) {
-                    Some(Value::String(cell)) => insert(Some(cell), key),
-                    Some(Value::Array(cells)) => {
-                        for cell in cells.iter().filter_map(Value::as_str) {
-                            insert(Some(cell), key);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    if let Some(rows) = writers.get("date_joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
-                insert(row.get(name).and_then(Value::as_str), key);
-            }
-        }
-    }
-    out
 }
 
 fn string_list(row: &Value, one: &str, many: &str) -> Vec<String> {

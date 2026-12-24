@@ -1114,7 +1114,7 @@ impl CellData {
     }
 
     /// A cell hit-tests as a form field exactly when the generator gave it a
-    /// field kind. Promoted inputs on label cells are fill data carriage only.
+    /// field kind.
     pub fn fillable(&self) -> bool {
         self.field_kind.is_some()
     }

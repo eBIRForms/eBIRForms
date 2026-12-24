@@ -133,6 +133,23 @@
       }
      ]
     }
+   },
+   {
+    "why": "Schedule total of column 5: every row's tax base adds up to it (to_print_field_map sched_total_amount)",
+    "keys": {
+     "derived:sched_total_amount": [
+      "frm1600WP:dtSched:amount1",
+      "frm1600WP:dtSched:amount2",
+      "frm1600WP:dtSched:amount3",
+      "frm1600WP:dtSched:amount4",
+      "frm1600WP:dtSched:amount5",
+      "frm1600WP:dtSched:amount6",
+      "frm1600WP:dtSched:amount7",
+      "frm1600WP:dtSched:amount8",
+      "frm1600WP:dtSched:amount9",
+      "frm1600WP:dtSched:amount10"
+     ]
+    }
    }
   ],
   "1601C": [
@@ -510,6 +527,23 @@
      "derived:year_end_yy1": "frm1702MX:txtPg1I2YearEnd",
      "derived:year_end_yy2": "frm1702MX:txtPg1I2YearEnd"
     }
+   },
+   {
+    "why": "Item 5: the name of the other tax code beside it",
+    "keys": {
+     "derived:atc_description": "frm1702MX:drpPg1I5ATCR2"
+    }
+   },
+   {
+    "why": "Rates over their whole and tenths boxes: Schedule 1 item 4, Schedule 2 item 14 columns B and C",
+    "keys": {
+     "derived:rate_whole:p2c30": "frm1702MX:txtPg2Pt4I34SpecialTaxRate",
+     "derived:rate_tenths:p2c32": "frm1702MX:txtPg2Pt4I34SpecialTaxRate",
+     "derived:rate_whole:p2c146": "frm1702MX:txtPg2Sc2It14B",
+     "derived:rate_tenths:p2c148": "frm1702MX:txtPg2Sc2It14B",
+     "derived:rate_whole:p2c151": "frm1702MX:txtPg2Sc2It14C",
+     "derived:rate_tenths:p2c153": "frm1702MX:txtPg2Sc2It14C"
+    }
    }
   ],
   "1702Q": [
@@ -574,6 +608,12 @@
      "frm1702RT:txtPg1Pt1I9Address2": "frm1702RT:txtPg1Pt1I9Address1",
      "frm1702RT:txtPg1Pt1I9Address3": "frm1702RT:txtPg1Pt1I9Address1"
     }
+   },
+   {
+    "why": "Item 5: the name of the other tax code beside it",
+    "keys": {
+     "derived:atc_description": "frm1702RT:drpPg1I5AtcOther"
+    }
    }
   ],
   "1801": [
@@ -581,6 +621,33 @@
     "why": "Page 2 header TIN: one comb of the taxpayer's TIN",
     "keys": {
      "derived:tin_digits": "frm1801v2018:tinA_1"
+    }
+   },
+   {
+    "why": "Item 1: the date of death over one comb, from its month, day and year",
+    "keys": {
+     "derived:pr10:p1c4": [
+      "frm1801v2018:txtDateMonth",
+      "frm1801v2018:txtDateDay",
+      "frm1801v2018:txtDateYear"
+     ]
+    }
+   },
+   {
+    "why": "Item 11: one comb of the executor's or administrator's TIN",
+    "keys": {
+     "derived:pr10:p1c31": [
+      "frm1801v2018:txtTINE1",
+      "frm1801v2018:txtTINE2",
+      "frm1801v2018:txtTINE3"
+     ]
+    }
+   },
+   {
+    "why": "Item 12 and Item 14A: the telephone number and the relief the treaty list names, each over its comb",
+    "keys": {
+     "derived:line:pr10:p1c33": "frm1801v2018:telephoneNumber",
+     "derived:line:pr10:p1c38": "frm1801v2018:treatyY"
     }
    }
   ],
@@ -828,6 +895,12 @@
      "frm1800v2018:txtRegAddress2": "frm1800v2018:txtRegAddress",
      "frm1800v2018:txtResAddress2": "frm1800v2018:txtResAddress"
     }
+   },
+   {
+    "why": "Item 13A: the relief the treaty list names",
+    "keys": {
+     "derived:line:pr10:p1c57": "frm1800v2018:TaxTreaty"
+    }
    }
   ],
   "0619F": [
@@ -862,6 +935,23 @@
      "derived:payee_expiry_mm": "frm2307:txtPayeeSignatoryDateExpiry",
      "derived:payee_expiry_dd": "frm2307:txtPayeeSignatoryDateExpiry",
      "derived:payee_expiry_yyyy": "frm2307:txtPayeeSignatoryDateExpiry"
+    }
+   }
+  ],
+  "2550M": [
+   {
+    "why": "Item 11: the relief the list names",
+    "keys": {
+     "derived:line:tax_relief_specify": "frm2550m:lstSpecialTax"
+    }
+   },
+   {
+    "why": "Schedule 1: the industry a row's ATC names",
+    "keys": {
+     "derived:sched1_industry1": "frm2550m:txtAtcCde1",
+     "derived:sched1_industry2": "frm2550m:txtAtcCde2",
+     "derived:sched1_industry3": "frm2550m:txtAtcCde3",
+     "derived:sched1_industry4": "frm2550m:txtAtcCde4"
     }
    }
   ]

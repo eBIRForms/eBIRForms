@@ -197,7 +197,7 @@ export function PageHeader(props: PageHeaderProps) {
         </If>
       </View>
       <If when={props.actions}>
-        <View class="shrink-0 flex-row gap-2">{props.actions}</View>
+        <View class="max-w-full shrink-0 flex-row flex-wrap gap-2">{props.actions}</View>
       </If>
     </View>
   );

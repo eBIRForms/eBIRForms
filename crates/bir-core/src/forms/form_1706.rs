@@ -771,6 +771,11 @@ impl Form1706Draft {
             Some(Form1706PropertyClass::Others) => self.property_class_other.trim().to_uppercase(),
             None => String::new(),
         };
+        // A return without a market value, as on a foreclosure sale, holds the
+        // class all the same: it prints on row 1, beside the area.
+        let no_value = [land.0, land.1, improvement.0, improvement.1]
+            .iter()
+            .all(Option::is_none);
         for (row, kind, (a, b)) in [(1, "LOT", land), (2, "IMPROVEMENT", improvement)] {
             let shown = a.is_some() || b.is_some();
             put(
@@ -779,7 +784,7 @@ impl Form1706Draft {
             );
             put(
                 &format!("sched1_class{row}"),
-                if shown {
+                if shown || row == 1 && no_value {
                     sched1_class.clone()
                 } else {
                     String::new()
@@ -1981,5 +1986,15 @@ pub(crate) mod tests {
         let p = draft.to_print_field_map();
         assert_eq!(p["derived:sched1_class1"], "PS");
         assert_eq!(p["derived:sched1_class2"], "PS");
+
+        draft.fmv_land_tax_declaration = None;
+        draft.fmv_land_zonal = None;
+        draft.fmv_improvements_tax_declaration = None;
+        draft.fmv_improvements_bir = None;
+        let p = draft.to_print_field_map();
+        assert_eq!(p["derived:sched1_class1"], "PS");
+        for key in ["class2", "kind1", "kind2", "fmv1", "fmv2"] {
+            assert_eq!(p[&format!("derived:sched1_{key}")], "", "{key}");
+        }
     }
 }

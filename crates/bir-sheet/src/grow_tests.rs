@@ -911,6 +911,9 @@ fn labelled_total(page: &crate::model::FormPageData, y: f64) -> bool {
     })
 }
 
+/// The print keys that show a sum of the filer's entries and none of them.
+const SUMS_OF_ENTRIES: &[&str] = &["derived:sched_total_amount"];
+
 /// The cells of `data` that print an entry of the filer: a box the form's own
 /// definition does not work out, or a box that prints such a box's value.
 pub(crate) fn entry_cells(data: &SheetData) -> BTreeSet<String> {
@@ -948,6 +951,7 @@ pub(crate) fn entry_cells(data: &SheetData) -> BTreeSet<String> {
     };
     every_cell_key(data)
         .into_iter()
+        .filter(|(_, key)| !SUMS_OF_ENTRIES.contains(&key.as_str()))
         .filter(|(_, key)| entered(key) || shows.get(key).is_some_and(shown))
         .map(|(id, _)| id)
         .collect()
@@ -1317,29 +1321,19 @@ fn cut_failures(data: &SheetData, grown: &SheetData) -> Vec<String> {
             if above.contains(&page) || !above.contains(&(page.wrapping_sub(1))) {
                 continue;
             }
-            let height = paper.pages[page]
-                .cells
-                .iter()
-                .filter(|cell| {
+            let cells = || {
+                paper.pages[page].cells.iter().filter(|cell| {
                     copied_from(&cell.id).is_some_and(|(source, s, row)| {
                         homes[source] == *home && s == *slice && row == *n
                     })
                 })
-                .map(|cell| cell.h)
-                .fold(0.0, f64::max);
+            };
+            let top = cells().map(|cell| cell.y).fold(f64::INFINITY, f64::min);
+            let foot = cells().map(|cell| cell.y + cell.h).fold(0.0, f64::max);
+            let height = foot - top;
             // The table's last row goes over with the total under it, which
             // never opens a page alone.
             let last = !row_pages.contains_key(&(*home, *slice, n + 1));
-            let foot = paper.pages[page]
-                .cells
-                .iter()
-                .filter(|cell| {
-                    copied_from(&cell.id).is_some_and(|(source, s, row)| {
-                        homes[source] == *home && s == *slice && row == *n
-                    })
-                })
-                .map(|cell| cell.y + cell.h)
-                .fold(0.0, f64::max);
             if last && labelled_total(&paper.pages[page], foot) {
                 continue;
             }
@@ -2079,6 +2073,7 @@ fn an_added_rows_mark_stands_where_its_tables_own_row_has_it() {
         BTreeSet::from([
             place("1601-fq-2020", "p1c127"),
             place("1700-2018", "p2c87"),
+            place("1700-2018", "p2c87b"),
             place("2200p-2020", "p2c390"),
         ]),
         "the marks compared"
