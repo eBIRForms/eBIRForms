@@ -44,6 +44,8 @@ interface Params {
   observeLeave?: boolean;
   /** The account's TIN list faked for the queue gate (D2); the calls are published as `tinscalls ...` lines. */
   tins?: FakeTinsKind;
+  /** What Queue asks about before it goes on (the host says at most a line per unset fact and one about a second sale). */
+  queueWarns?: string[];
   /** After this many account_tins reads the fake throws. */
   tinsErrorAfter?: number;
   /** After this many reads the fake's sign-in becomes owner B. */
@@ -115,6 +117,10 @@ function Fixture() {
   const p = (host.params || {}) as Params;
   if (p.tins) installFakeTins(bir as unknown as Record<string, unknown>, p.tins, p.activate, (line) => tinsCalls.set([...tinsCalls(), line]), { errorAfter: p.tinsErrorAfter, ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs });
   const tin = typeof p.tin === "string" ? p.tin : DEMO.tin;
+  if (p.queueWarns) {
+    const warns = p.queueWarns;
+    (bir as unknown as Record<string, unknown>).screen_form_queue_check = () => ({ blocks: [], warns });
+  }
   if (p.facts) {
     const year = p.year ?? 2025;
     if (!bir.list_tax_years(tin).includes(year)) bir.add_tax_year(tin, year, false);

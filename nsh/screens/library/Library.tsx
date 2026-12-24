@@ -96,6 +96,7 @@ export function Library() {
         <Segmented
           testID="library-freq"
           label="Frequency"
+          wrap
           options={FREQ_OPTIONS}
           value={freq()}
           onChange={(value) => freq.set(asFrequency(value))}

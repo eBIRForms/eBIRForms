@@ -301,6 +301,7 @@ export function VerifyTinSection(props: {
         <Segmented
           testID="verify-kind"
           label="TIN verification kind"
+          wrap
           value={props.business ? "business" : "employee"}
           options={[
             { value: "employee", label: "No Form 2303 (employee)" },
