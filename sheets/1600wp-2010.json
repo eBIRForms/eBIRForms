@@ -23974,9 +23974,9 @@
             },
             {
               "id": "p1c241",
-              "writer_key": "",
+              "writer_key": "derived:sched_total_amount",
               "field_name": "",
-              "field_kind": null,
+              "field_kind": "text",
               "x": 367.66,
               "y": 630.25,
               "w": 95.36,
@@ -24026,9 +24026,9 @@
             },
             {
               "id": "p1c243",
-              "writer_key": "",
+              "writer_key": "frm1600WP:dtSched:TotaltaxWithheld",
               "field_name": "",
-              "field_kind": null,
+              "field_kind": "text",
               "x": 491.39,
               "y": 630.25,
               "w": 102.61,

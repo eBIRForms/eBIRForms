@@ -1157,24 +1157,6 @@
             },
             {
               "type": "rect",
-              "x": 354.67,
-              "y": 147.14,
-              "w": 36.0,
-              "h": 0.48,
-              "fill": "#000000",
-              "stroke": "",
-              "stroke_width": 0.0,
-              "matrix": [
-                1.0,
-                0.0,
-                0.0,
-                1.0,
-                0.0,
-                0.0
-              ]
-            },
-            {
-              "type": "rect",
               "x": 390.67,
               "y": 147.14,
               "w": 13.44,
@@ -1198,6 +1180,24 @@
               "w": 0.48,
               "h": 3.6,
               "fill": "#d9d9d9",
+              "stroke": "",
+              "stroke_width": 0.0,
+              "matrix": [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0
+              ]
+            },
+            {
+              "type": "rect",
+              "x": 354.67,
+              "y": 147.14,
+              "w": 36.48,
+              "h": 0.48,
+              "fill": "#000000",
               "stroke": "",
               "stroke_width": 0.0,
               "matrix": [
@@ -1518,9 +1518,9 @@
             {
               "type": "rect",
               "x": 390.67,
-              "y": 150.74,
+              "y": 150.26,
               "w": 0.48,
-              "h": 9.72,
+              "h": 10.2,
               "fill": "#000000",
               "stroke": "",
               "stroke_width": 0.0,
@@ -24157,7 +24157,7 @@
             },
             {
               "id": "p1c17",
-              "writer_key": "",
+              "writer_key": "derived:atc_description",
               "field_name": "p1c17",
               "field_kind": "text",
               "x": 404.35,
@@ -176731,6 +176731,15 @@
         "catalog_id": null,
         "printed": "Schedule IIIA item 7, Year Incurred",
         "reason": "the 4-slot comb under Year Incurred; Schedule IIIA item 7 (the table numbers its rows 4-7 under the column headers, the continuation table follows the same rows)"
+      },
+      {
+        "writer_key": "derived:atc_description",
+        "html_ids": [
+          "p1c17"
+        ],
+        "catalog_id": null,
+        "printed": "5 ATC, other code: its description",
+        "reason": "the box BIR's page has and names no answer for"
       }
     ],
     "money_joins": [],
@@ -178028,11 +178037,6 @@
         "reason": "eBIRForms system field (enrolment flag, final flag, export drive, online-filing credentials), not on the paper form"
       }
     ],
-    "not_joined_cells": [
-      {
-        "html_id": "p1c17",
-        "reason": "Item 5 ATC: the IC 055 and Other boxes and code cells have no unambiguous box-to-option mapping on this sheet; the ATC keys (rdoPg1I5Atc, drpPg1I5AtcOther, rdoPg1I5AtcOther) stay blank"
-      }
-    ]
+    "not_joined_cells": []
   }
 }
