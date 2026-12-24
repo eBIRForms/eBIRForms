@@ -31,6 +31,11 @@ fn conversion_error(message: impl Into<String>) -> SheetDataError {
     SheetDataError::Validation(message.into())
 }
 
+/// A length as the frozen pages write theirs: in hundredths of a point.
+fn hundredths(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
 /// Zero-based source positions of rendered caption and field-value elements.
 /// Inputs inside `<template>` row prototypes are skipped: a template is not a
 /// rendered source element. The frozen sheet replaces inputs with spans in
@@ -210,9 +215,9 @@ pub fn convert(
     input_html: &str,
     writers: &Value,
 ) -> Result<SheetData, SheetDataError> {
-    let writer_map = cell_writer_map(writers);
-    let doc = sheetdoc::parse_with_writers(html, &writer_map);
     let mut writer_cells = writer_cells_data(slug, writers)?;
+    let keys: BTreeMap<_, _> = crate::grow::joined_ids(&writer_cells).into_iter().collect();
+    let doc = sheetdoc::parse_with_writers(html, &keys);
     let rule6_layouts = scan_rule6_layouts(input_html)?;
     let input_html = promote_empty_joined_cells(input_html, &writer_cells);
     let source_order = scan_source_order(&input_html)?;
@@ -310,7 +315,10 @@ pub fn convert(
                         )
                     }
                     Some(hit) => (None, hit.writer_key.clone()),
-                    None => (None, String::new()),
+                    None => {
+                        let key = keys.get(&scanned_cell.id).cloned();
+                        (None, key.unwrap_or_default())
+                    }
                 };
                 // The browser print path lays 2307's composed signature lines
                 // out from the left edge even though the frozen input carries
@@ -1558,8 +1566,9 @@ fn raw_input_names(html: &str) -> BTreeSet<String> {
 /// The upstream 1600WP sheet emits its Schedule 1.1 total cells as empty
 /// label boxes; the HTML fill injects exactly this input shape at fill time.
 /// The committed sheet must therefore carry those inputs without editing the
-/// frozen HTML fixture. Text-like derived donor/estate joins are included for
-/// the same reason the print engine inserts them into its text joins.
+/// frozen HTML fixture, and their cells are boxes with a value like any
+/// other. Text-like derived donor/estate joins are included for the same
+/// reason the print engine inserts them into its text joins.
 fn promote_empty_joined_cells<'a>(html: &'a str, writer_cells: &WriterCellsData) -> Cow<'a, str> {
     let mut targets = BTreeSet::new();
     for join in &writer_cells.joins {
@@ -1768,71 +1777,6 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
         }
     }
     (cells, page_sizes)
-}
-
-fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    let mut insert = |cell: Option<&str>, key: Option<&str>| {
-        if let (Some(cell), Some(key)) = (cell, key)
-            && !cell.is_empty()
-            && !key.is_empty()
-        {
-            out.insert(cell.to_string(), key.to_string());
-        }
-    };
-    for group in ["joins", "peso_joins", "xbox_joins"] {
-        if let Some(rows) = writers.get(group).and_then(Value::as_array) {
-            for row in rows {
-                let key = row.get("writer_key").and_then(Value::as_str);
-                for cell in row
-                    .get("html_id")
-                    .and_then(Value::as_str)
-                    .into_iter()
-                    .chain(
-                        row.get("html_ids")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(Value::as_str),
-                    )
-                {
-                    insert(Some(cell), key);
-                }
-            }
-        }
-    }
-    if let Some(rows) = writers.get("money_joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for name in [
-                "peso_html_id",
-                "cent_html_id",
-                "decimal_html_id",
-                "peso_html_ids",
-                "cent_html_ids",
-                "decimal_html_ids",
-            ] {
-                match row.get(name) {
-                    Some(Value::String(cell)) => insert(Some(cell), key),
-                    Some(Value::Array(cells)) => {
-                        for cell in cells.iter().filter_map(Value::as_str) {
-                            insert(Some(cell), key);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-    if let Some(rows) = writers.get("date_joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
-                insert(row.get(name).and_then(Value::as_str), key);
-            }
-        }
-    }
-    out
 }
 
 fn string_list(row: &Value, one: &str, many: &str) -> Vec<String> {
