@@ -21,6 +21,7 @@ use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 mod drawn_boxes;
 mod lines;
 pub mod sheetdoc;
+mod tick_cells;
 
 use sheetdoc::{
     SheetDoc, attr, attrs, decls, font_weight, padding_box, parse_box, parse_line_height, pt,
@@ -34,6 +35,30 @@ fn conversion_error(message: impl Into<String>) -> SheetDataError {
 /// A length as the frozen pages write theirs: in hundredths of a point.
 fn hundredths(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
+}
+
+/// The least room words beside a cell's letter boxes take. The boxes leave no
+/// more than 1.6 points of a cell of their own.
+const WORDS_MIN: f64 = 8.0;
+
+/// A cell may hold words beside its letter boxes, as "11 TIN of Executor/
+/// Administrator" does. Its box to press is the letter boxes alone.
+fn press_the_letter_boxes(cells: &mut [CellData]) {
+    for cell in cells.iter_mut().filter(|cell| !cell.writer_key.is_empty()) {
+        let (Some(first), Some(last)) = (cell.comb_slots.first(), cell.comb_slots.last()) else {
+            continue;
+        };
+        let (left, right) = (first.x, last.x + last.w);
+        if left - cell.x < WORDS_MIN && cell.x + cell.w - right < WORDS_MIN {
+            continue;
+        }
+        cell.hit_box = Some(CellHitBox {
+            x: hundredths(left),
+            y: cell.y,
+            w: hundredths(right - left),
+            h: cell.h,
+        });
+    }
 }
 
 /// Zero-based source positions of rendered caption and field-value elements.
@@ -366,6 +391,7 @@ pub fn convert(
                         .collect(),
                 });
             }
+            tick_cells::part(&mut cells, &writer_cells.xbox_joins);
             let next = source_order.values().max().map_or(0, |last| last + 1);
             drawn_boxes::place(slug, global_page, &mut cells, next)?;
             let mut rules: Vec<RuleData> = page.rules.iter().map(rule_data).collect();
@@ -401,6 +427,7 @@ pub fn convert(
                     }
                 }
             }
+            press_the_letter_boxes(&mut cells);
             lines::as_bir_shows_them(slug, global_page, &mut rules);
             pages.push(FormPageData {
                 width: page_sizes
@@ -1607,6 +1634,7 @@ fn promote_empty_joined_cells<'a>(html: &'a str, writer_cells: &WriterCellsData)
             "<input type=\"text\" class=\"fi fh5\" id=\"{html_id}-i\" name=\"{html_id}\" style=\"inset:0.96pt 1.92pt 0.96pt 2pt\" autocomplete=\"off\" spellcheck=\"false\">"
         );
         out.insert_str(open_end, &injected);
+        out.insert_str(open_end - 1, " data-field-kind=\"text\"");
     }
     Cow::Owned(out)
 }
