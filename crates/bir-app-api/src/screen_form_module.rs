@@ -1118,10 +1118,12 @@ fn hide_repeated_occurrences(form: &mut Value) {
 }
 
 /// Apply one form's corrections. Keys are a field key `k` (label, kind,
-/// options or computed flag of that field, or of a schedule column when `k`
-/// is a table cell)
+/// length, options or computed flag of that field, or of a schedule column
+/// when `k` is a table cell)
 /// or `item:<part>:<index>` (that item's printed label). `kind: "hidden"`
 /// keeps the field for validation placement but the page does not draw it;
+/// `m` is the length of a box the official page gives none, so the page draws
+/// a whole TIN as one;
 /// `why` is what a printed box the filer cannot fill says while blank.
 /// The `evidence` text is provenance only.
 fn apply_overrides(form: &mut Value, fixes: &serde_json::Map<String, Value>) {
@@ -1131,6 +1133,9 @@ fn apply_overrides(form: &mut Value, fixes: &serde_json::Map<String, Value>) {
         }
         if let Some(kind) = fix.get("kind") {
             target[kind_key] = kind.clone();
+        }
+        if let Some(length) = fix.get("m") {
+            target["m"] = length.clone();
         }
         if let Some(options) = fix.get("options") {
             target["o"] = options.clone();
@@ -4444,6 +4449,15 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     {
         keys.extend(bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.map(str::to_string));
     }
+    // So do 2550Q's two input taxes of Schedule 2.
+    keys.extend(
+        bir_core::forms::agent::gated_rows::EXEMPT_INPUT_TAX_2550Q
+            .into_iter()
+            .filter(|key| {
+                bir_core::forms::agent::gated_rows::lock_reason(kind, draft, key).is_some()
+            })
+            .map(str::to_string),
+    );
     keys
 }
 

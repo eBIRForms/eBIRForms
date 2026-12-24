@@ -224,7 +224,7 @@
 {"key":"frm1701MS:txtToBeCarried1","kind":"text","label":"To Be Carried 1","required":"optional"},
 {"key":"frm1701MS:perjuryClause","kind":"checkbox","label":"32 Agree (perjury declaration)","options":[{"value":"true"},{"value":"false"}],"required":"required"},
 {"key":"frm1701MS:printedName","kind":"text","label":"Name","required":"optional"},
-{"key":"frm1701MS:authorizeRepresentative","kind":"text","label":"Representative","required":"optional"},
+{"key":"frm1701MS:authorizeRepresentative","kind":"text","label":"TIN of Authorized Representative","required":"optional"},
 {"key":"frm1701MS:txtPg1I33NumberOfAttachments","kind":"text","label":"Page 1 Item 33 Number Of Attachments","required":"optional"},
 {"key":"frm1701MS:txtCashBankDrawee","kind":"text","label":"Cash Bank Drawee","required":"optional"},
 {"key":"frm1701MS:txtCashBankNumber","kind":"text","label":"Cash Bank Number","required":"optional"},

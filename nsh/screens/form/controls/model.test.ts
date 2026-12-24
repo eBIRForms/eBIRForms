@@ -47,6 +47,7 @@ test("tinKind: whole 14-digit boxes and the 3-3-3-5 boxes are TINs, other boxes 
   expect(tinKind({ k: "frm1701:txtPg3BranchCode", l: "Branch code", t: "text", m: 5 })).toBe("part");
   expect(tinKind({ k: "frm1601EQ:txtTIN1", l: "Taxpayer Identification Number", t: "int", m: 3 })).toBe("part");
   expect(tinKind({ k: "frm1702EX:txtPg1Pt2TINofSignatory", l: "TI nof signatory", t: "text", m: 14 })).toBe("full");
+  expect(tinKind({ k: "frm1701MS:authorizeRepresentative", l: "TIN of Authorized Representative", t: "text", m: 14 })).toBe("full");
   // No length, no TIN: the box stays a text box.
   expect(tinKind({ k: "frm1600PT:txtPg1TIN1", l: "TIN1", t: "text" })).toBeNull();
   expect(tinKind({ k: "frm1:txtInterest", l: "Interest", t: "text", m: 14 })).toBeNull();

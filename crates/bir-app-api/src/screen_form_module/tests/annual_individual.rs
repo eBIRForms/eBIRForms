@@ -879,6 +879,45 @@ fn form_1700_shows_what_was_typed_and_blank_defaults() {
     assert_eq!(typed["values"]["frm1700:txtPg1I37NumberOfAttachments"], "3");
 }
 
+/// 1701MS Item 34, "TIN of Authorized Representative", is an item of its own
+/// beside the printed name, and a whole TIN: the official page lets only digits
+/// in it. A text a draft holds there opens, shows and files as it is.
+#[test]
+fn form_1701ms_item_34_is_the_tin_of_the_representative() {
+    setup();
+    let key = "frm1701MS:authorizeRepresentative";
+    let caption = "TIN of Authorized Representative";
+    let item_of = |key: &str| {
+        let has = |item: &Value| {
+            let fields = item["f"].as_array();
+            fields.into_iter().flatten().any(|field| field["k"] == key)
+        };
+        let found = items("1701MS").into_iter().find(|(_, item)| has(item));
+        found.expect("a drawn box").1
+    };
+    let item = item_of(key);
+    assert_eq!(item["no"], "34");
+    assert_eq!(item["l"], caption);
+    let fields = item["f"].as_array().unwrap();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0]["l"], caption);
+    assert_eq!(fields[0]["t"], "text");
+    assert_eq!(fields[0]["m"], 14);
+    assert_eq!(item_of("frm1701MS:printedName")["no"], "33");
+    assert!(sheet_text("1701ms-2024").contains(&normal(caption)));
+    let assistant = kind_of("1701MS").unwrap().definition();
+    assert_eq!(assistant.box_def(key).unwrap().label, caption);
+
+    let mut page = opened("1701MS");
+    for text in ["TO FOLLOW", "123-456-789-000", "12345678900000"] {
+        let typed = take("1701MS", &page["draft"], json!({ key: text }));
+        save("1701MS", &typed["draft"]);
+        page = opened("1701MS");
+        assert_eq!(page["values"][key], text);
+        assert_eq!(field_map("1701MS", &page["draft"])[key], text);
+    }
+}
+
 /// 1701MS Item 35 takes typing as the official page's box does (two digits,
 /// open, `00` until typed): the page and the paper are blank until then, and
 /// the return files and prints what is typed, one digit in each box.

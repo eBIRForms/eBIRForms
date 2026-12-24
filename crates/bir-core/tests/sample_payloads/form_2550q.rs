@@ -287,6 +287,55 @@ pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
     ]
 }
 
+/// Schedule 2 files Item 33 and Item 34 again, the two input taxes typed there
+/// and what the official page works out of them: the exempt sales' share.
+#[test]
+fn form_2550q_schedule_2_files_the_share_of_the_exempt_sales() {
+    use bir_core::forms::agent::{self, AgentFormKind};
+
+    let mut own = sample_2550q();
+    own.part_iv.item_31a_vatable_sales = Some(100_000.0);
+    own.part_iv.item_32a_zero_rated_sales = Some(0.0);
+    own.part_iv.item_33a_exempt_sales = Some(8_888.0);
+    own.schedule_2
+        .input_tax_directly_attributable_to_exempt_sales = Some(5.0);
+    own.schedule_2.input_tax_not_directly_attributable = Some(1_111.0);
+    own.recompute();
+    let payload = own.official_payload().expect("a return with exempt sales");
+    for (key, amount) in [
+        ("sched2InputTaxDirect", "5.00"),
+        ("sched2VatExemptSale", "8,888.00"),
+        ("sched2AmountInputTax", "1,111.00"),
+        ("sched2TotalSales", "108,888.00"),
+        ("sched2TotalRatable", "90.69"),
+        ("sched2TotalAttr", "95.69"),
+    ] {
+        let key = format!("frm2550qv2024:{key}");
+        assert!(
+            payload.contains(&format!("<div>{key}={amount}{key}=</div>")),
+            "{key} files {amount}"
+        );
+    }
+
+    // The same return typed box by box is the same file.
+    let kind = AgentFormKind::from_code("2550Q").expect("2550Q kind");
+    let mut typed = serde_json::to_value(sample_2550q()).expect("sample serializes");
+    for (key, amount) in [
+        ("vatableSales", "100,000.00"),
+        ("zeroRatedSales", "0.00"),
+        ("exemptSales", "8,888.00"),
+        ("sched2InputTaxDirect", "5.00"),
+        ("sched2AmountInputTax", "1,111.00"),
+    ] {
+        let key = format!("frm2550qv2024:{key}");
+        agent::fill_as_user(kind, &mut typed, &key, &amount.into())
+            .unwrap_or_else(|error| panic!("{key}: {error}"));
+    }
+    agent::compute(kind, &mut typed).expect("compute succeeds");
+    let typed: Form2550QDraft = serde_json::from_value(typed).expect("a 2550Q draft");
+    assert_eq!(typed.official_payload().expect("the same return"), payload);
+}
+
 #[test]
 fn form_2550q_schedule_3_rows_0_and_1_are_writable_via_agent_fill() {
     use bir_core::forms::agent::{self, AgentFormKind};

@@ -678,6 +678,14 @@ const COMPUTED_BY_FORM: &[(&str, &str)] = &[
          samples leave Items 23 and 24 unset, so probing saw it move with the \
          surcharge alone and bound it to /part_ii/item_22_surcharge",
     ),
+    (
+        "frm2550qv2024:sched2VatExemptSale",
+        "Schedule 2 VAT Exempt Sale: BIR-Form2550Qv2024.hta computeVATExemptSale \
+         (:8356) copies Item 33 into it and the box is disabled (:2888); \
+         form_2550q.rs recompute sets schedule_2.vat_exempt_sales to Item 33, so \
+         probing had bound it to /part_iv/item_33a_exempt_sales as a second box \
+         for Item 33",
+    ),
     ("frm1604e:txtSched1TotRemAmt1", TOTAL_REMITTED_1604E),
     ("frm1604e:txtSched1TotRemAmt2", TOTAL_REMITTED_1604E),
     ("frm1604e:txtSched1TotRemAmt3", TOTAL_REMITTED_1604E),
@@ -2716,9 +2724,21 @@ fn word_prefix(prefix: &str) -> String {
     }
 }
 
+/// Boxes `fields.json` (read only) names only by a key whose own words ask
+/// for something else than the paper does. Each entry:
+/// `(key, printed caption, evidence)`.
+const PRINTED_LABEL: &[(&str, &str, &str)] = &[(
+    "frm1701MS:authorizeRepresentative",
+    "TIN of Authorized Representative",
+    "Item 34: the official page captions the box \"TIN of Authorized \
+     Representative\" and takes digits only (BIR-Form1701MS.hta lines \
+     2000-2008), and html-frozen/1701ms-2024/index.html prints the same \
+     caption beside 34",
+)];
+
 /// Labels a user can read. `fields.json` names many boxes only by their
 /// key; for those take the caption printed beside the box on the official
-/// sheet (`captions`: writer key -> printed text, from
+/// sheet (`PRINTED_LABEL`, then `captions`: writer key -> printed text, from
 /// `html-frozen/<sheet>/writer-cells.json`), else `Item N`, else the words of
 /// the key itself (`txtPSIC` -> `PSIC`). Boxes added from
 /// the app's field map take the printed caption first.
@@ -2740,7 +2760,9 @@ pub fn apply_labels(boxes: &mut [BoxDef], captions: &BTreeMap<String, String>) {
         if !raw && !entry.layout_only && !ambiguous {
             continue;
         }
-        if let Some(caption) = captions.get(&entry.key) {
+        if let Some((_, caption, _)) = PRINTED_LABEL.iter().find(|(key, ..)| *key == entry.key) {
+            entry.label = (*caption).to_string();
+        } else if let Some(caption) = captions.get(&entry.key) {
             entry.label = caption.clone();
         } else if raw && !entry.item.is_empty() {
             entry.label = format!("Item {}", entry.item);

@@ -90,6 +90,10 @@ export const UNDO_WINDOW = 5000;
 /** How long "Saving…" shows before the (synchronous) save runs, so it is painted (ms). */
 const SAVING_PAINT = 40;
 
+/** 2550Q Item 33, and the two input taxes of Schedule 2 that open and go with it (the host's gate). */
+const EXEMPT_SALES = "frm2550qv2024:exemptSales";
+const EXEMPT_INPUT_TAX = ["frm2550qv2024:sched2InputTaxDirect", "frm2550qv2024:sched2AmountInputTax"];
+
 /** 2551Q's message for a later-quarter return whose year has no income-tax election on the profile. */
 const ELECTION_UNRECORDED = /needs the taxpayer profile's recorded annual income-tax election/;
 /** The Item 13 radio for each answer of the election, per form. */
@@ -1954,6 +1958,18 @@ export class FormSession {
     this.choose(edits);
   }
 
+  /**
+   * Whether the box that has the keys is blank only until the next amount is typed: Item 33 of 2550Q with amounts typed in Schedule 2,
+   * which go with it, or one of those two without Item 33, which its own blank shuts. That blank waits until the box is left.
+   */
+  private blankForNow(edits: Record<string, string>): boolean {
+    const s = this.st;
+    const k = s.focusKey;
+    if (!k || edits[k] === undefined || !sameNumber(edits[k], "")) return false;
+    const holds = (key: string) => !sameNumber(String(s.values[key] ?? ""), "");
+    return k === EXEMPT_SALES ? EXEMPT_INPUT_TAX.some(holds) : EXEMPT_INPUT_TAX.includes(k) && !holds(EXEMPT_SALES);
+  }
+
   private stage(edits: Record<string, string>) {
     const s = this.st;
     if (!Object.keys(s.pending).length) s.dirtyBatch = s.dirty;
@@ -1973,6 +1989,8 @@ export class FormSession {
     this.markUnsaved();
     const token = this.token;
     if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    if (this.blankForNow(edits)) return;
     this.flushTimer = this.later(VALIDATE_DELAY, () => {
       this.flushTimer = null;
       // No editSeq guard: a mutation that is not itself a stage (a range order lifting, a row delete) moves the generation

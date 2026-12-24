@@ -1719,3 +1719,225 @@ fn blanking_an_earlier_1702mx_mcit_row_keeps_the_notice_on_the_right_stable_line
         reopened["notes"]
     );
 }
+
+const EXEMPT_SALES: &str = "frm2550qv2024:exemptSales";
+const EXEMPT_SALES_COPY: &str = "frm2550qv2024:sched2VatExemptSale";
+/// Schedule 2's typed amounts: for the exempt sales alone, and for no one sale.
+const EXEMPT_INPUT_TAX: [&str; 2] = [
+    "frm2550qv2024:sched2InputTaxDirect",
+    "frm2550qv2024:sched2AmountInputTax",
+];
+const EXEMPT_INPUT_TAX_LOCK: &str = "opens with an amount in Item 33, Exempt Sales.";
+const EXEMPT_INPUT_TAX_NOTE: &str = "Opens with an amount in Item 33, Exempt Sales.";
+const EXEMPT_INPUT_TAX_CLEARED: &str =
+    "The input tax typed in Schedule 2 was cleared: Item 33, Exempt Sales, has no amount.";
+
+/// A 2550Q with exempt sales of 8,888.00 in all sales of 108,888.00, and input
+/// taxes of 5.00 and 1,111.00 in Schedule 2, all typed at once.
+fn with_exempt_input_tax() -> Value {
+    let [direct, shared] = EXEMPT_INPUT_TAX;
+    let typed = fill(
+        "2550Q",
+        &open("2550Q", 1)["draft"],
+        json!({
+            direct: "5",
+            shared: "1111",
+            "frm2550qv2024:vatableSales": "100000",
+            EXEMPT_SALES: "8888",
+        }),
+    );
+    assert_eq!(typed["rejected"], json!({}), "Item 33 is written first");
+    typed
+}
+
+/// Schedule 2's VAT Exempt Sale is Item 33 again, as its Total Sales is Item
+/// 34: it follows what is typed there and takes nothing itself.
+#[test]
+fn schedule_2_of_2550q_shows_item_33_in_a_locked_box() {
+    setup();
+    let opened = open("2550Q", 1);
+    let total = "frm2550qv2024:sched2TotalSales";
+    assert_eq!(opened["locks"][EXEMPT_SALES_COPY], opened["locks"][total]);
+    assert_eq!(
+        opened["lock_notes"][EXEMPT_SALES_COPY],
+        "Computed by the form."
+    );
+    assert_eq!(opened["locks"][EXEMPT_SALES], Value::Null);
+
+    let typed = with_exempt_input_tax();
+    assert_eq!(typed["values"][EXEMPT_SALES_COPY], "8,888.00");
+    assert_eq!(typed["values"][total], "108,888.00");
+    let refused = fill(
+        "2550Q",
+        &typed["draft"],
+        json!({ EXEMPT_SALES_COPY: "7000" }),
+    );
+    assert!(refused["rejected"][EXEMPT_SALES_COPY].is_string());
+    assert_eq!(refused["draft"], typed["draft"]);
+    let mut draft = typed["draft"].clone();
+    agent::fill(
+        kind_of("2550Q").unwrap(),
+        &mut draft,
+        EXEMPT_SALES_COPY,
+        &json!("7000"),
+        None,
+    )
+    .expect_err("the assistant types Item 33 at Item 33");
+
+    let moved = fill("2550Q", &typed["draft"], json!({ EXEMPT_SALES: "7000" }));
+    assert_eq!(moved["values"][EXEMPT_SALES_COPY], "7,000.00");
+    assert_eq!(
+        payload_map("2550Q", &moved["draft"])[EXEMPT_SALES_COPY],
+        "7,000.00"
+    );
+}
+
+#[test]
+fn the_input_taxes_of_2550q_schedule_2_open_with_item_33() {
+    setup();
+    let opened = open("2550Q", 1);
+    let said_always = |page: &Value, key: &str| {
+        let keys = page["notes_always"].as_array().expect("keys");
+        keys.contains(&json!(key))
+    };
+    for key in EXEMPT_INPUT_TAX {
+        assert_eq!(opened["lock_notes"][key], EXEMPT_INPUT_TAX_NOTE, "{key}");
+        assert!(said_always(&opened, key), "{key} reads 0.00");
+        let refused = fill("2550Q", &opened["draft"], json!({ key: "1111" }));
+        assert_eq!(refused["rejected"][key], EXEMPT_INPUT_TAX_LOCK, "{key}");
+        assert_eq!(refused["draft"], opened["draft"], "{key}");
+        let zero = fill("2550Q", &opened["draft"], json!({ key: "0" }));
+        assert_eq!(zero["rejected"], json!({}), "{key}: nothing to clear");
+        let refusal = agent::fill(
+            kind_of("2550Q").unwrap(),
+            &mut opened["draft"].clone(),
+            key,
+            &json!("1111"),
+            None,
+        )
+        .expect_err("shut for the assistant too");
+        assert!(refusal.ends_with(EXEMPT_INPUT_TAX_LOCK), "{refusal}");
+    }
+    for nothing in ["0", "-8888"] {
+        let still = fill("2550Q", &opened["draft"], json!({ EXEMPT_SALES: nothing }));
+        for key in EXEMPT_INPUT_TAX {
+            assert_eq!(still["relocks"][key], EXEMPT_INPUT_TAX_LOCK, "{nothing}");
+        }
+    }
+
+    let typed = with_exempt_input_tax();
+    for key in EXEMPT_INPUT_TAX {
+        assert_eq!(typed["relocks"][key], Value::Null, "{key} is open");
+        assert!(!said_always(&typed, key), "{key}");
+    }
+    let shown = |key: &str| typed["values"][format!("frm2550qv2024:{key}")].clone();
+    assert_eq!(shown("sched2TotalRatable"), "90.69");
+    assert_eq!(shown("sched2TotalAttr"), "95.69");
+}
+
+/// What was typed for the exempt sales goes with Item 33, and the page says so
+/// once. Another amount there keeps it.
+#[test]
+fn emptying_item_33_of_2550q_clears_the_input_taxes_of_schedule_2() {
+    setup();
+    let typed = with_exempt_input_tax();
+    let [direct, shared] = EXEMPT_INPUT_TAX;
+    let less = fill("2550Q", &typed["draft"], json!({ EXEMPT_SALES: "0.01" }));
+    assert_eq!(less["values"][direct], "5.00");
+    assert_eq!(less["values"][shared], "1,111.00");
+
+    let stored = save("2550Q", &typed["draft"]);
+    let cleared = fill("2550Q", &stored["draft"], json!({ EXEMPT_SALES: "0" }));
+    assert_eq!(cleared["rejected"], json!({}));
+    let filed = payload_map("2550Q", &cleared["draft"]);
+    for key in EXEMPT_INPUT_TAX {
+        assert_eq!(cleared["values"][key], "0.00", "{key}");
+        assert_eq!(filed[key], "0.00", "{key}");
+        assert_eq!(
+            cleared["relock_notes"][key], EXEMPT_INPUT_TAX_CLEARED,
+            "{key}"
+        );
+    }
+    assert_eq!(filed["frm2550qv2024:sched2TotalAttr"], "0.00");
+
+    let next = fill(
+        "2550Q",
+        &cleared["draft"],
+        json!({ "frm2550qv2024:vatableSales": "90000" }),
+    );
+    assert_eq!(next["relock_notes"][shared], EXEMPT_INPUT_TAX_NOTE);
+    save("2550Q", &cleared["draft"]);
+    let reopened = open("2550Q", 1);
+    assert_eq!(reopened["values"][shared], "0.00");
+    assert!(!note_texts(&reopened).contains(&EXEMPT_INPUT_TAX_CLEARED.to_string()));
+}
+
+/// BIR's own page only greys the two boxes, so a return may hold amounts there
+/// that count in its tax while Item 33 has none. It opens as it was, and both
+/// boxes stay open until the filer has emptied them.
+#[test]
+fn a_2550q_stored_with_input_taxes_and_no_item_33_opens_as_it_was() {
+    setup();
+    let kind = kind_of("2550Q").unwrap();
+    let [direct, shared] = EXEMPT_INPUT_TAX;
+    let saved = save("2550Q", &open("2550Q", 1)["draft"]);
+    let mut held = saved["draft"].clone();
+    held["schedule_2"]["input_tax_directly_attributable_to_exempt_sales"] = json!(5.0);
+    held["schedule_2"]["input_tax_not_directly_attributable"] = json!(1111.0);
+    agent::compute(kind, &mut held).unwrap();
+    raw_exec(
+        "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+        &[&held.to_string(), &stored_id(&saved).to_string()],
+    );
+
+    let opened = open("2550Q", 1);
+    assert_eq!(
+        payload_map("2550Q", &opened["draft"]),
+        payload_map("2550Q", &held)
+    );
+    assert_eq!(opened["values"][direct], "5.00");
+    assert_eq!(opened["values"][shared], "1,111.00");
+    assert_eq!(opened["values"]["frm2550qv2024:sched2TotalAttr"], "5.00");
+    assert!(!note_texts(&opened).contains(&EXEMPT_INPUT_TAX_CLEARED.to_string()));
+    for key in EXEMPT_INPUT_TAX {
+        assert_eq!(opened["locks"][key], Value::Null, "{key} is open");
+    }
+
+    let corrected = fill("2550Q", &opened["draft"], json!({ direct: "3" }));
+    assert_eq!(corrected["rejected"], json!({}));
+    assert_eq!(corrected["values"][direct], "3.00");
+    let one = fill("2550Q", &corrected["draft"], json!({ direct: "0" }));
+    for key in EXEMPT_INPUT_TAX {
+        assert_eq!(one["relocks"][key], Value::Null, "{key}: 1,111.00 is left");
+    }
+    let none = fill("2550Q", &one["draft"], json!({ shared: "0" }));
+    for key in EXEMPT_INPUT_TAX {
+        assert_eq!(none["relocks"][key], EXEMPT_INPUT_TAX_LOCK, "{key}");
+        assert_eq!(none["relock_notes"][key], EXEMPT_INPUT_TAX_NOTE, "{key}");
+    }
+}
+
+/// A return that keeps the texts of its boxes beside their amounts passes Check
+/// only while the two agree: a corrected Item 33 corrects its copy's text too.
+#[test]
+fn a_corrected_item_33_of_2550q_agrees_with_the_kept_texts() {
+    setup();
+    let [direct, shared] = EXEMPT_INPUT_TAX;
+    let mut kept = with_exempt_input_tax()["draft"].clone();
+    let texts = &mut kept["raw_editor_state"]["singleton_fields"];
+    for (key, text) in [
+        (EXEMPT_SALES, "8,888.00"),
+        (EXEMPT_SALES_COPY, "8,888.00"),
+        (direct, "5.00"),
+        (shared, "1,111.00"),
+    ] {
+        texts[key] = json!({ "state": "text", "text": text });
+    }
+    let checked = |draft: &Value| validated("2550Q", draft)["errors"].to_string();
+    assert!(!checked(&kept).contains("raw_editor"));
+    for corrected in ["7000", "0"] {
+        let filled = fill("2550Q", &kept, json!({ EXEMPT_SALES: corrected }));
+        let errors = checked(&filled["draft"]);
+        assert!(!errors.contains("raw_editor"), "{corrected}: {errors}");
+    }
+}
