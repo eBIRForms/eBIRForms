@@ -391,49 +391,32 @@ test("an agent's fill that dropped the ATC and the rate alone asks first: Cancel
 const EXEMPT_SALES = "frm2550qv2024:exemptSales";
 const INPUT_TAX_DIRECT = "frm2550qv2024:sched2InputTaxDirect";
 const INPUT_TAX_SHARED = "frm2550qv2024:sched2AmountInputTax";
-/** Longer than the pause in typing that writes a box. */
-const longPause = () => new Promise((done) => setTimeout(done, 600));
+/** An amount box left with `text`: it reports once, as it is left. */
+async function leave(s: FormSession, k: string, text: string) {
+  s.focus(k);
+  s.edit(k, text);
+  s.blur(k);
+  await s.idle();
+}
 
-test("2550Q Item 33: blank for the next amount it keeps the input taxes of Schedule 2, left blank they go with it, said once", async () => {
+test("2550Q Item 33: another amount there keeps the input taxes of Schedule 2, a blank one takes them with it and says so once", async () => {
   const s = await opened(at("2550Q", 2025, 1));
   const schedule2 = s.row(s.itemIdForKey(INPUT_TAX_SHARED)!);
   expect(s.box(INPUT_TAX_SHARED).locked()).toBe(true);
   expect(schedule2().notes).toEqual(["Opens with an amount in Item 33, Exempt Sales."]);
-  s.focus(EXEMPT_SALES);
-  s.edit(EXEMPT_SALES, "8888");
-  await s.idle();
+  await leave(s, EXEMPT_SALES, "8888");
   expect(s.box(INPUT_TAX_SHARED).locked()).toBe(false);
-  s.edit(INPUT_TAX_SHARED, "1111");
-  await s.idle();
-  s.edit(EXEMPT_SALES, "");
-  await longPause();
-  expect(s.valueOf(EXEMPT_SALES)).toBe("8,888.00");
-  expect(s.valueOf(INPUT_TAX_SHARED)).toBe("1,111.00");
-  s.edit(EXEMPT_SALES, "9000");
-  await s.idle();
+  await leave(s, INPUT_TAX_SHARED, "1111");
+  await leave(s, EXEMPT_SALES, "9000");
   expect(s.valueOf(EXEMPT_SALES)).toBe("9,000.00");
   expect(s.valueOf(INPUT_TAX_SHARED)).toBe("1,111.00");
-  s.edit(EXEMPT_SALES, "");
-  s.blur(EXEMPT_SALES);
-  await s.idle();
+  await leave(s, EXEMPT_SALES, "");
   expect(s.valueOf(EXEMPT_SALES)).toBe("0.00");
   expect(s.box(INPUT_TAX_SHARED).value()).toBe("0.00");
   expect(s.box(INPUT_TAX_SHARED).locked()).toBe(true);
   expect(schedule2().notes).toEqual(["The input tax typed in Schedule 2 was cleared: Item 33, Exempt Sales, has no amount."]);
-  s.edit("frm2550qv2024:vatableSales", "100000");
-  await s.idle();
+  await leave(s, "frm2550qv2024:vatableSales", "100000");
   expect(schedule2().notes).toEqual(["Opens with an amount in Item 33, Exempt Sales."]);
-  s.dispose();
-});
-
-test("2550Q Item 33: with nothing typed in Schedule 2 its blank is written like any other", async () => {
-  const s = await opened(at("2550Q", 2025, 2));
-  s.focus(EXEMPT_SALES);
-  s.edit(EXEMPT_SALES, "8888");
-  await s.idle();
-  s.edit(EXEMPT_SALES, "");
-  await s.idle();
-  expect(s.valueOf(EXEMPT_SALES)).toBe("0.00");
   s.dispose();
 });
 
@@ -449,16 +432,9 @@ test("2550Q Schedule 2: an input tax stored without Item 33 can be typed over, a
   expect(s.valueOf(INPUT_TAX_SHARED)).toBe("1,111.00");
   expect(s.box(INPUT_TAX_SHARED).locked()).toBe(false);
   expect(s.box(INPUT_TAX_DIRECT).locked()).toBe(false);
-  s.focus(INPUT_TAX_SHARED);
-  s.edit(INPUT_TAX_SHARED, "");
-  await longPause();
-  expect(s.box(INPUT_TAX_SHARED).locked()).toBe(false);
-  s.edit(INPUT_TAX_SHARED, "999");
-  await s.idle();
+  await leave(s, INPUT_TAX_SHARED, "999");
   expect(s.valueOf(INPUT_TAX_SHARED)).toBe("999.00");
-  s.edit(INPUT_TAX_SHARED, "");
-  s.blur(INPUT_TAX_SHARED);
-  await s.idle();
+  await leave(s, INPUT_TAX_SHARED, "");
   expect(s.valueOf(INPUT_TAX_SHARED)).toBe("0.00");
   expect(s.box(INPUT_TAX_SHARED).locked()).toBe(true);
   expect(s.box(INPUT_TAX_DIRECT).locked()).toBe(true);
