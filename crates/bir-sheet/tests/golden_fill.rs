@@ -1037,6 +1037,108 @@ fn with_printed_prefixes_dropped(
     expected
 }
 
+/// The boxes and blanks BIR's page draws that the oracle has no input for:
+/// form, cell, print key. Native prints the key's value there.
+const BOXES_WITHOUT_AN_ORACLE: &[(&str, &str, &str)] = &[
+    ("1701ms-2024", "p1c286", "frm1701MS:printedName"),
+    (
+        "1701ms-2024",
+        "p1c286b",
+        "frm1701MS:authorizeRepresentative",
+    ),
+    ("1702mx-2018c", "p1c17", "derived:atc_description"),
+    ("1702rt-2018c", "p1c17", "derived:atc_description"),
+    ("2550m-2007", "p1c23", "derived:line:tax_relief_specify"),
+    ("2550m-2007", "p2c153", "derived:sched1_industry1"),
+    ("2550m-2007", "p2c0", "derived:sched1_industry2"),
+    ("2550m-2007", "p2c4", "derived:sched1_industry3"),
+    ("2550m-2007", "p2c8", "derived:sched1_industry4"),
+    ("2550m-2007", "p2c217b", "txtInputTaxnotDirectSched4"),
+    ("2550m-2007", "p2c223b", "txtAmountInputnotDirectSched5"),
+    ("2550q-2024", "p2c254b", "frm2550qv2024:sched2VatExemptSale"),
+    ("2550q-2024", "p2c256b", "frm2550qv2024:sched2TotalSales"),
+    (
+        "2550q-2024",
+        "p2c254c",
+        "frm2550qv2024:sched2AmountInputTax",
+    ),
+];
+
+/// The oracle cells with what native prints in [`BOXES_WITHOUT_AN_ORACLE`],
+/// after checking that it is the key's value, in capitals and on as many
+/// lines as it needs. Notes in `printed` each of them that prints.
+fn with_boxes_without_an_oracle(
+    slug: &str,
+    fields: &BTreeMap<String, String>,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    printed: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (form, cell, key) in BOXES_WITHOUT_AN_ORACLE {
+        if *form != slug {
+            continue;
+        }
+        let oracle = expected.get(*cell);
+        assert!(
+            oracle.is_none(),
+            "{slug} {cell}: the oracle prints {oracle:?}"
+        );
+        let value = fields.get(*key).map_or("", |value| value.trim());
+        let native = actual.get(*cell);
+        let text = native.map_or("", |native| native.text.as_str());
+        assert_eq!(
+            without_spaces(text),
+            without_spaces(&value.to_ascii_uppercase()),
+            "{slug} {cell}: {key}"
+        );
+        if let Some(native) = native {
+            expected.insert((*cell).to_string(), native.clone());
+            printed.insert((*form, *cell));
+        }
+    }
+    expected
+}
+
+/// The oracle has one cell for the two tick boxes of a question, the sheet one
+/// for each: both keep the names of their inputs.
+fn with_a_cell_for_each_tick(
+    data: &bir_sheet::SheetData,
+    mut expected: BTreeMap<String, GoldenCell>,
+) -> BTreeMap<String, GoldenCell> {
+    let pages = data.papers.iter().flat_map(|paper| &paper.pages);
+    let cells: Vec<_> = pages.flat_map(|page| &page.cells).collect();
+    for second in &cells {
+        let Some(first) = second.id.strip_suffix('b') else {
+            continue;
+        };
+        // Which of the oracle's two inputs a cell has.
+        let place = |cell: &bir_sheet::CellData| {
+            let input = cell.inputs.first()?.id.strip_prefix(first)?;
+            input.strip_prefix("-i")?.parse::<usize>().ok()
+        };
+        let named = cells.iter().find(|cell| cell.id == first);
+        let (Some(one), Some(other)) = (named.and_then(|cell| place(cell)), place(second)) else {
+            continue;
+        };
+        let Some(both) = expected.remove(first) else {
+            continue;
+        };
+        let texts = both.slots.unwrap_or_default();
+        assert_eq!(texts.len(), 2, "{first}: {texts:?}");
+        for (id, at) in [(first, one), (second.id.as_str(), other)] {
+            if !texts[at].is_empty() {
+                let tick = GoldenCell {
+                    text: texts[at].clone(),
+                    font_size_pt: both.font_size_pt,
+                    slots: None,
+                };
+                expected.insert(id.to_string(), tick);
+            }
+        }
+    }
+    expected
+}
+
 /// The least a text goes down in size to stay on one line, of its own size.
 const ONE_LINE_SHRINK: f64 = 0.88;
 
@@ -1593,6 +1695,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut matched_typed_amounts = BTreeSet::new();
     let mut matched_row_siblings = BTreeSet::new();
     let mut matched_unprinted = BTreeSet::new();
+    let mut without_an_oracle = BTreeSet::new();
     let mut unnamed_unprinted = BTreeSet::new();
     let mut long_texts = 0usize;
     let mut texts_over_parts = 0usize;
@@ -1677,6 +1780,14 @@ fn sheet_fill_matches_html_oracle_goldens() {
         );
         let expected_cells =
             with_values_in_closing_boxes(&data, &sample.fields, expected_cells, &actual);
+        let expected_cells = with_a_cell_for_each_tick(&data, expected_cells);
+        let expected_cells = with_boxes_without_an_oracle(
+            sample.slug,
+            &sample.fields,
+            expected_cells,
+            &actual,
+            &mut without_an_oracle,
+        );
         let mut cell_diff = diff_cells(&expected_cells, &actual);
         let mut printed: Vec<String> = over_parts.iter().map(|text| without_spaces(text)).collect();
         let mut wanted: Vec<String> = sample
@@ -1716,7 +1827,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             }
             !unnamed.is_empty()
         } else {
-            unprinted != expected.unprinted_keys
+            let own_box = |key: &String| {
+                let mut boxes = BOXES_WITHOUT_AN_ORACLE.iter();
+                boxes.any(|(form, _, printed)| *form == sample.slug && printed == key)
+            };
+            let left = expected.unprinted_keys.iter().filter(|key| !own_box(key));
+            !left.eq(unprinted.iter())
         };
         if !cell_diff.is_empty() || coverage_diff {
             failed_forms.insert(sample.slug);
@@ -1736,6 +1852,15 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let forms_passing = all_forms.len().saturating_sub(failed_forms.len());
     eprintln!("forms passing: {forms_passing}/44, {long_texts} long texts whole");
     eprintln!("smaller than the oracle: {shared_sizes:?}");
+    let left_out: Vec<_> = BOXES_WITHOUT_AN_ORACLE
+        .iter()
+        .filter(|(form, cell, _)| !without_an_oracle.contains(&(*form, *cell)))
+        .collect();
+    eprintln!("boxes without an oracle that no sample fills: {left_out:?}");
+    assert!(
+        without_an_oracle.len() > 6,
+        "few boxes without an oracle print: {without_an_oracle:?}"
+    );
     assert!(long_texts > 0, "no sample prints a long text");
     assert!(
         texts_over_parts > 0,
