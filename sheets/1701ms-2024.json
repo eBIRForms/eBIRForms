@@ -47009,12 +47009,12 @@
             },
             {
               "id": "p1c286",
-              "writer_key": "",
+              "writer_key": "frm1701MS:printedName",
               "field_name": "p1c286",
               "field_kind": "text",
               "x": 14.85,
               "y": 729.08,
-              "w": 446.61,
+              "w": 317.25,
               "h": 19.54,
               "hit_box": null,
               "inputs": [
@@ -47022,6 +47022,44 @@
                   "id": "p1c286-i",
                   "source_index": 569,
                   "name": "p1c286",
+                  "max_length": null,
+                  "inset": [
+                    8.9852,
+                    0.5,
+                    0.5,
+                    1.5
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 9.0,
+                    "line_height": 10.0548,
+                    "letter_spacing": 0.0,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "center",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p1c286b",
+              "writer_key": "frm1701MS:authorizeRepresentative",
+              "field_name": "p1c286b",
+              "field_kind": "text",
+              "x": 332.1,
+              "y": 729.08,
+              "w": 129.36,
+              "h": 19.54,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p1c286b-i",
+                  "source_index": 1614,
+                  "name": "p1c286b",
                   "max_length": null,
                   "inset": [
                     8.9852,
@@ -100566,6 +100604,24 @@
         "catalog_id": null,
         "printed": "Part V 9 Other Tax Credits/Payments (specify)",
         "reason": "print-only value derived by the model (to_print_field_map); not part of the submitted XML"
+      },
+      {
+        "writer_key": "frm1701MS:printedName",
+        "html_ids": [
+          "p1c286"
+        ],
+        "catalog_id": null,
+        "printed": "33 Printed Name and Signature of Taxpayer/Authorized Representative",
+        "reason": "the box BIR's page has and names no answer for"
+      },
+      {
+        "writer_key": "frm1701MS:authorizeRepresentative",
+        "html_ids": [
+          "p1c286b"
+        ],
+        "catalog_id": null,
+        "printed": "34 TIN of Authorized Representative",
+        "reason": "the blank BIR's page draws among its words"
       }
     ],
     "money_joins": [],
@@ -101009,13 +101065,6 @@
           "frm1701MS:txtYearNo1"
         ],
         "reason": "upload control of a value the sheet prints from a derived: key of to_print_field_map (identity tp_*/sp_*, the period, Parts II, IV, V and VI amounts as whole pesos per column, Item 31 aggregate): the official submit loop writes only the radios and the name, so the print recomputes every other value from the draft"
-      },
-      {
-        "writer_keys": [
-          "frm1701MS:authorizeRepresentative",
-          "frm1701MS:printedName"
-        ],
-        "reason": "signatory printed name / authorized representative, uploaded as typed; the signature block (Printed Name and Signature of Taxpayer/Authorized Representative) has no fillable cell"
       }
     ],
     "not_joined_cells": []

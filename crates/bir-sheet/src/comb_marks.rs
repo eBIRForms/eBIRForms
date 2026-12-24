@@ -331,7 +331,7 @@ mod tests {
             failures.len(),
             failures.join("\n")
         );
-        assert_eq!(boxes, 35, "one-character boxes measured");
+        assert_eq!(boxes, 38, "one-character boxes measured");
     }
 
     /// The two digits of an attachment count stand in the middle of their

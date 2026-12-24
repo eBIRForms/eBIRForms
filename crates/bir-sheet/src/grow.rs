@@ -21,6 +21,7 @@ use crate::added_rows::{added_key, added_rows_on_sheet};
 use crate::continuation::PopupScheduleDef;
 use crate::model::{
     CellData, FormPageData, InputData, RectRule, RuleData, SheetData, SheetPaperData, TextData,
+    WriterCellsData,
 };
 use crate::tall_rows::TallerCells;
 
@@ -762,10 +763,8 @@ fn tables(data: &SheetData, fields: &BTreeMap<String, String>) -> Vec<Table> {
     tables
 }
 
-/// The print key of every cell and input a join or the cell itself keys, by
-/// its id.
-pub(crate) fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
-    let cells = &data.writer_cells;
+/// The print key of every cell and input a join fills, by its id.
+pub(crate) fn joined_ids(cells: &WriterCellsData) -> HashMap<String, String> {
     let mut keys = HashMap::new();
     let mut put = |id: &str, key: &str| {
         keys.insert(id.to_string(), key.to_string());
@@ -814,10 +813,17 @@ pub(crate) fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
     for join in &cells.derived_joins {
         put(&join.html_id, &join.writer_key);
     }
+    keys
+}
+
+/// The print key of every cell and input a join or the cell itself keys, by
+/// its id.
+pub(crate) fn keyed_ids(data: &SheetData) -> HashMap<String, String> {
+    let mut keys = joined_ids(&data.writer_cells);
     for page in data.papers.iter().flat_map(|paper| &paper.pages) {
         for cell in &page.cells {
             if !cell.writer_key.is_empty() {
-                put(&cell.id, &cell.writer_key);
+                keys.insert(cell.id.clone(), cell.writer_key.clone());
             }
         }
     }

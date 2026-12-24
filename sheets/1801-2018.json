@@ -72465,7 +72465,7 @@
             },
             {
               "id": "p1c4",
-              "writer_key": "",
+              "writer_key": "derived:pr10:p1c4",
               "field_name": "p1c4",
               "field_kind": "comb",
               "x": 91.46,
@@ -72952,7 +72952,12 @@
               "y": 136.7,
               "w": 226.37,
               "h": 18.84,
-              "hit_box": null,
+              "hit_box": {
+                "x": 204.89,
+                "y": 136.7,
+                "w": 42.72,
+                "h": 18.84
+              },
               "inputs": [],
               "comb": {
                 "capacity": 3,
@@ -78162,14 +78167,19 @@
             },
             {
               "id": "p1c31",
-              "writer_key": "",
+              "writer_key": "derived:pr10:p1c31",
               "field_name": "p1c31",
               "field_kind": "comb",
               "x": 21.6,
               "y": 259.58,
               "w": 270.05,
               "h": 18.27,
-              "hit_box": null,
+              "hit_box": {
+                "x": 136.34,
+                "y": 259.58,
+                "w": 155.19,
+                "h": 18.27
+              },
               "inputs": [],
               "comb": {
                 "capacity": 11,
@@ -78467,14 +78477,19 @@
             },
             {
               "id": "p1c32",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:txtBranchCodeE",
               "field_name": "p1c32",
               "field_kind": "comb",
               "x": 291.65,
               "y": 259.58,
               "w": 84.74,
               "h": 18.27,
-              "hit_box": null,
+              "hit_box": {
+                "x": 305.93,
+                "y": 259.58,
+                "w": 70.34,
+                "h": 18.27
+              },
               "inputs": [],
               "comb": {
                 "capacity": 5,
@@ -78636,14 +78651,19 @@
             },
             {
               "id": "p1c33",
-              "writer_key": "",
+              "writer_key": "derived:line:pr10:p1c33",
               "field_name": "p1c33",
               "field_kind": "comb",
               "x": 376.39,
               "y": 259.58,
               "w": 212.31,
               "h": 18.27,
-              "hit_box": null,
+              "hit_box": {
+                "x": 433.03,
+                "y": 259.58,
+                "w": 154.95,
+                "h": 18.27
+              },
               "inputs": [],
               "comb": {
                 "capacity": 11,
@@ -80066,7 +80086,7 @@
             },
             {
               "id": "p1c38",
-              "writer_key": "",
+              "writer_key": "derived:line:pr10:p1c38",
               "field_name": "p1c38",
               "field_kind": "comb",
               "x": 376.39,
@@ -81125,7 +81145,7 @@
             },
             {
               "id": "p1c50",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:freq_Mon",
               "field_name": "p1c50",
               "field_kind": "text",
               "x": 303.12,
@@ -81191,7 +81211,7 @@
             },
             {
               "id": "p1c51",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:freq_Semi",
               "field_name": "p1c51",
               "field_kind": "text",
               "x": 402.48,
@@ -81243,7 +81263,7 @@
             },
             {
               "id": "p1c52",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:freq_Other",
               "field_name": "p1c52",
               "field_kind": "text",
               "x": 459.72,
@@ -81281,7 +81301,7 @@
             },
             {
               "id": "p1c197",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:freqOtherInput",
               "field_name": "p1c197",
               "field_kind": "text",
               "x": 470.28,
@@ -81324,7 +81344,7 @@
             },
             {
               "id": "p1c53",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:freq_Qtr",
               "field_name": "p1c53",
               "field_kind": "text",
               "x": 352.2,
@@ -84218,7 +84238,7 @@
             },
             {
               "id": "p1c201",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:txtInstallmentYear",
               "field_name": "p1c201",
               "field_kind": "text",
               "x": 21.6,
@@ -86834,7 +86854,12 @@
               "y": 625.15,
               "w": 523.05,
               "h": 19.83,
-              "hit_box": null,
+              "hit_box": {
+                "x": 387.67,
+                "y": 625.15,
+                "w": 156.63,
+                "h": 19.83
+              },
               "inputs": [],
               "comb": {
                 "capacity": 11,
