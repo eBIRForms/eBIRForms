@@ -8,7 +8,9 @@ use super::typed_boxes::{open_in, taken};
 use super::*;
 
 /// The amounts a person may type in either of their boxes: the form, the
-/// amount's place in the draft with `{n}` for a row, and why.
+/// amount's place in the draft with `{n}` for a row, and why. 2552's rows
+/// after the fifth are typed in a window of the official page, so its list of
+/// open boxes does not name them.
 const TYPED_IN_EACH: [(&str, &str, &str); 4] = [
     (
         "1606",
@@ -42,6 +44,17 @@ fn an_amount_shown_twice_is_typed_only_where_the_official_page_takes_it() {
             }
         }
         for (path, keys) in boxes.into_iter().filter(|(_, keys)| keys.len() > 1) {
+            let place: Vec<&str> = path
+                .split('/')
+                .map(|part| match part.parse::<usize>() {
+                    Ok(_) => "{n}",
+                    Err(_) => part,
+                })
+                .collect();
+            let place = place.join("/");
+            let in_each_there = TYPED_IN_EACH
+                .iter()
+                .any(|(form, named, _)| *form == code && *named == place);
             let (typed_there, shut_there): (Vec<_>, Vec<_>) = keys.into_iter().partition(|key| {
                 official
                     .get(kind.package())
@@ -50,21 +63,14 @@ fn an_amount_shown_twice_is_typed_only_where_the_official_page_takes_it() {
             wrong.extend(
                 shut_there
                     .into_iter()
-                    .filter(|key| !schema_computed(code, key))
+                    .filter(|key| !in_each_there && !schema_computed(code, key))
                     .map(|key| format!("{code}: {key} takes {path}, shut on the official page")),
             );
             let typed_here = typed_there
                 .into_iter()
                 .filter(|key| !schema_computed(code, key));
             if typed_here.count() > 1 {
-                let place: Vec<&str> = path
-                    .split('/')
-                    .map(|part| match part.parse::<usize>() {
-                        Ok(_) => "{n}",
-                        Err(_) => part,
-                    })
-                    .collect();
-                in_each.insert((code, place.join("/")));
+                in_each.insert((code, place));
             }
         }
     }
@@ -341,7 +347,8 @@ fn a_2550m_stored_with_input_taxes_and_no_sales_opens_as_it_was() {
         assert_eq!(asked[0]["keys"][0], sales);
 
         let sold = taken("2550M", &opened["draft"], json!({ sales: "5000" }));
-        assert_eq!(sold["draft"][schedule.stored], held[schedule.stored]);
+        assert_eq!(sold["values"][direct], "100.00");
+        assert_eq!(sold["values"][shared], "300.00");
         assert_eq!(validated("2550M", &sold["draft"])["errors"], json!([]));
 
         let one = taken("2550M", &opened["draft"], json!({ direct: "0" }));
