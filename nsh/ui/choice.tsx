@@ -257,7 +257,7 @@ export function Segmented(props: SegmentedProps) {
       accessibilityLabel={props.label}
       class={cx(
         "gap-0.5 self-start rounded-(--radius-row) bg-hover p-0.5",
-        props.stacked ? "w-full flex-col" : cx("shrink-0 flex-row", props.wrap && "flex-wrap"),
+        props.stacked ? "w-full flex-col" : cx("shrink-0 flex-row", props.wrap && "max-w-full flex-wrap"),
       )}
     >
       <Each of={props.options} key={(o) => o.value}>

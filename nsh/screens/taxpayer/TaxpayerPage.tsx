@@ -26,7 +26,7 @@ function TypeNeeded() {
   return (
     <View testID="tp-type-needed" class="mt-4 w-full max-w-xl gap-3">
       <Banner testID="tp-type-needed-banner">
-        <Text variant="meta">The Buwiz account did not say this profile's taxpayer type. Choose it before opening forms or activating the TIN.</Text>
+        <Text variant="meta" class="min-w-0 flex-1">The Buwiz account did not say this profile's taxpayer type. Choose it before opening forms or activating the TIN.</Text>
       </Banner>
       <AppButton testID="tp-type-needed-choose" label="Choose taxpayer type" variant="primary" size="sm" onPress={() => go("profile", { edit: "taxpayer" })} />
     </View>
