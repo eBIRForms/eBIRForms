@@ -55,6 +55,21 @@ pub const FORM_1702MX_ATC_OPTIONS: &[(&str, &str)] = &[
     ("IC191", "IC 191 - Foreign Currency Deposit Units (FCDU)"),
 ];
 
+/// The name BIR's page prints beside Item 5's other code: its option's text.
+/// The group in brackets, which tells the two "In General" of the list apart,
+/// is not of it.
+pub fn form_1702mx_atc_name(code: &str) -> Option<&'static str> {
+    let (_, label) = FORM_1702MX_ATC_OPTIONS
+        .iter()
+        .find(|(listed, _)| *listed == code)?;
+    let (_, name) = label.split_once(" - ")?;
+    Some(if name.starts_with("In General") {
+        "In General"
+    } else {
+        name
+    })
+}
+
 const DESCRIPTION_ALERT: &str =
     "(Amount cannot be zero [0] if Description is not empty and vice versa).";
 
@@ -2166,6 +2181,24 @@ mod tests {
             .into_iter()
             .map(|(_, message)| message)
             .collect()
+    }
+
+    #[test]
+    fn the_print_names_item_5s_other_code() {
+        let mut d = sample();
+        d.atc.other_code = "IC030".to_string();
+        assert_eq!(d.to_print_field_map()["derived:atc_description"], "");
+        d.atc.other_selected = true;
+        for (code, name) in [
+            ("IC010", "In General"),
+            ("IC031", "Non-Stock, Non-Profit Hospitals"),
+            ("IC070", "In General"),
+            ("IC190", "Offshore Banking Units (OBU's)"),
+        ] {
+            d.atc.other_code = code.to_string();
+            assert_eq!(d.to_official_field_map()["frm1702MX:drpPg1I5ATCR2"], code);
+            assert_eq!(d.to_print_field_map()["derived:atc_description"], name);
+        }
     }
 
     #[test]

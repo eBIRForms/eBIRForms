@@ -510,6 +510,12 @@
      "derived:year_end_yy1": "frm1702MX:txtPg1I2YearEnd",
      "derived:year_end_yy2": "frm1702MX:txtPg1I2YearEnd"
     }
+   },
+   {
+    "why": "Item 5: the name of the other tax code beside it",
+    "keys": {
+     "derived:atc_description": "frm1702MX:drpPg1I5ATCR2"
+    }
    }
   ],
   "1702Q": [
@@ -573,6 +579,12 @@
     "keys": {
      "frm1702RT:txtPg1Pt1I9Address2": "frm1702RT:txtPg1Pt1I9Address1",
      "frm1702RT:txtPg1Pt1I9Address3": "frm1702RT:txtPg1Pt1I9Address1"
+    }
+   },
+   {
+    "why": "Item 5: the name of the other tax code beside it",
+    "keys": {
+     "derived:atc_description": "frm1702RT:drpPg1I5AtcOther"
     }
    }
   ],

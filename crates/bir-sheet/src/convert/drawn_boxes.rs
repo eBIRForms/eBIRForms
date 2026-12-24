@@ -20,6 +20,18 @@ const NAMED_BOXES: &[(&str, &str, &str, &str)] = &[
         "33 Printed Name and Signature of Taxpayer/Authorized Representative",
     ),
     (
+        "1702mx-2018c",
+        "p1c17",
+        "derived:atc_description",
+        "5 ATC, other code: its description",
+    ),
+    (
+        "1702rt-2018c",
+        "p1c17",
+        "derived:atc_description",
+        "5 ATC, other code: its description",
+    ),
+    (
         "2550m-2007",
         "p1c23",
         "derived:line:tax_relief_specify",
