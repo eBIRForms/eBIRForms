@@ -1803,7 +1803,8 @@ fn a_blank_required_boxed_fact_says_it_once() {
 }
 
 /// Q1·a: the "Save to profile?" answer is remembered per taxpayer TIN, tax
-/// year and field in a host setting; `profile_asked` lists it on open.
+/// year and field in a host setting; `profile_asked` lists the fields kept
+/// on the return only.
 #[test]
 fn the_profile_ask_answer_is_remembered_per_tin_year_and_field() {
     setup_juana();
@@ -1828,8 +1829,15 @@ fn the_profile_ask_answer_is_remembered_per_tin_year_and_field() {
             JUANA.into(),
             2026i64.into(),
             "rdo_code".into(),
-            "save".into(),
+            "only".into(),
         ],
+    )
+    .unwrap();
+    // One that was saved is not in the list: the page asks about it again
+    // once its box differs from the profile.
+    call(
+        "screen_form_profile_asked",
+        vec![JUANA.into(), 2026i64.into(), "phone".into(), "save".into()],
     )
     .unwrap();
     let reopened = open_as(JUANA, "0605", 1);

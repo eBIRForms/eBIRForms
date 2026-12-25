@@ -122,6 +122,38 @@ test("P1b: 'Save to profile' writes the profile, shows the saved line, and is re
   s.dispose();
 });
 
+test("P1b: a box changed again after 'Save to profile' is asked about again, and its saved line goes", async () => {
+  const s = await opened(at("1701", 2020, 0));
+  const line = () => s.row(s.itemIdForKey(BIRTH)!)().profileAsk;
+  const answered = () => s.overlay()?.kind === "profile-ask";
+  await askBirth(s, "05/06/1971");
+  s.profileAskSave();
+  await s.idle();
+  expect(line()?.text).toContain("Saved to the tax profile");
+  // The filer sees a mistake and types the right date: the line is no longer true, and the question comes.
+  await askBirth(s, "05/06/1972");
+  expect(line()).toBe(null);
+  expect(answered()).toBe(true);
+  // Closed without an answer: the profile still holds the first date, so no line says otherwise.
+  s.dismissProfileAsk();
+  await s.idle();
+  expect(line()).toBe(null);
+  await askBirth(s, "05/07/1972");
+  expect(answered()).toBe(true);
+  s.profileAskSave();
+  await s.idle();
+  expect(line()?.ok).toBe(true);
+  s.dispose();
+
+  // Opened again: the return shows the last date, which the profile holds; another one is asked about.
+  const again = await opened(at("1701", 2020, 0));
+  await askBirth(again, "05/07/1972");
+  expect(again.overlay()).toBe(null);
+  await askBirth(again, "05/08/1972");
+  expect(again.overlay()?.kind).toBe("profile-ask");
+  again.dispose();
+});
+
 test("P1b: a value equal to the profile's never asks", async () => {
   // 2026's birth date was saved to the profile above; typing it again is not a change.
   const s = await opened(at("1701", 2026, 0));
