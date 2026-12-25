@@ -986,7 +986,7 @@ impl Form1701ADraft {
         put("txtTaxpayerName", name.clone());
         put(
             "txtPg2TaxpayerName",
-            name.split(',').next().unwrap_or("").to_string(),
+            super::profile_lines::later_page_name(&name).to_string(),
         );
         put("txtAddress", address);
         put("txtAddress2", address_2);

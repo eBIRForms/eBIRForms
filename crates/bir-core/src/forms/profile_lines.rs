@@ -118,6 +118,12 @@ pub(crate) fn one_address(form_code: &str, first: &str, second: &str) -> String 
     }
 }
 
+/// The name the later pages show (`loadBGData`, `split(',')[0]`): the part
+/// before the first comma, which of a person's name is the last name.
+pub(crate) fn later_page_name(name: &str) -> &str {
+    name.split_once(',').map_or(name, |(last, _)| last)
+}
+
 /// Empty the later lines of a text `first` already holds whole.
 pub(crate) fn clear<'a>(later: impl IntoIterator<Item = &'a mut String>) {
     for line in later {
@@ -366,6 +372,15 @@ mod tests {
         // Two boxes of 80 letters hold 160.
         let [one, two] = address_boxes("2552", &"B".repeat(170));
         assert_eq!([one.len(), two.len()], [80, 80]);
+    }
+
+    #[test]
+    fn a_later_page_shows_the_name_before_its_first_comma() {
+        assert_eq!(later_page_name("DELA CRUZ, JUAN, JR."), "DELA CRUZ");
+        assert_eq!(
+            later_page_name("EXAMPLE TRADING CORP"),
+            "EXAMPLE TRADING CORP"
+        );
     }
 
     /// A line of a hundred letters that ends a word: BIR's own cut goes on in

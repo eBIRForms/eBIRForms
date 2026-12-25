@@ -680,7 +680,7 @@ impl Form1700Draft {
         put("txtPg1I7TaxpayerName", name.clone());
         put(
             "txtPg2TaxpayerName",
-            name.split(',').next().unwrap_or("").to_string(),
+            super::profile_lines::later_page_name(&name).to_string(),
         );
         let address = self.registered_address.trim().to_uppercase();
         let [address, address_2] = super::profile_lines::address_boxes("1700", &address);

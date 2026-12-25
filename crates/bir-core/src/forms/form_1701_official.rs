@@ -2128,10 +2128,7 @@ impl Form1701Draft {
     /// The page 2-4 header name ("Taxpayer/Filer's Last Name"): the
     /// official loadBGData shows the registered name up to its first comma.
     pub fn page_header_name(&self) -> String {
-        self.taxpayer_name
-            .split(',')
-            .next()
-            .unwrap_or("")
+        super::profile_lines::later_page_name(&self.taxpayer_name)
             .trim()
             .to_uppercase()
     }

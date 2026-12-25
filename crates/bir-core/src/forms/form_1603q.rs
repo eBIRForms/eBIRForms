@@ -309,10 +309,7 @@ impl Form1603QDraft {
 
     /// Page 2 header name: `loadBGData` keeps the part before the first comma.
     fn page2_name(&self) -> String {
-        self.taxpayer_name
-            .split(',')
-            .next()
-            .unwrap_or("")
+        super::profile_lines::later_page_name(&self.taxpayer_name)
             .trim()
             .to_uppercase()
     }

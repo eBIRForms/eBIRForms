@@ -845,7 +845,7 @@ impl Form1701QDraft {
         // loadBGData: page 2 shows the name up to its first comma.
         put(
             "txtPg2TaxpayerName",
-            capital(self.taxpayer_name.split(',').next().unwrap_or("")),
+            capital(super::profile_lines::later_page_name(&self.taxpayer_name)),
         );
         put("txtLOB", capital(&self.line_of_business));
         put("txtTelno", capital(&self.contact_number));

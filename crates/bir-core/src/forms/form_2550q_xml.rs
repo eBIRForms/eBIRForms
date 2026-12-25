@@ -414,7 +414,7 @@ impl Form2550QDraft {
         insert(
             &mut fields,
             "frm2550qv2024:Pg2TaxPayer",
-            self.taxpayer_name.clone(),
+            super::profile_lines::later_page_name(&self.taxpayer_name),
         );
 
         let p4 = &self.part_iv;
@@ -961,12 +961,17 @@ impl Form2550QDraft {
             "frm2550qv2024:txtPg2BranchCode",
             &mut errors,
         );
-        verify_duplicate(
-            fields,
-            "frm2550qv2024:taxpayerName",
-            "frm2550qv2024:Pg2TaxPayer",
-            &mut errors,
-        );
+        // Page 2 holds the name before its first comma, or the whole name.
+        let name = semantic_text(fields, "frm2550qv2024:taxpayerName");
+        let page_2 = semantic_text(fields, "frm2550qv2024:Pg2TaxPayer");
+        if page_2 != name && page_2 != super::profile_lines::later_page_name(&name).trim() {
+            verify_duplicate(
+                fields,
+                "frm2550qv2024:taxpayerName",
+                "frm2550qv2024:Pg2TaxPayer",
+                &mut errors,
+            );
+        }
 
         let schedule_1 = SCHEDULE_ROW_SUFFIXES
             .into_iter()

@@ -670,7 +670,7 @@ impl Form1701QDraft {
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         let last_name = if self.taxpayer_last_name.trim().is_empty() {
-            self.taxpayer_name.split(',').next().unwrap_or_default()
+            super::profile_lines::later_page_name(&self.taxpayer_name)
         } else {
             self.taxpayer_last_name.as_str()
         };
