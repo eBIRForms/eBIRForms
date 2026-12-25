@@ -7074,6 +7074,51 @@ mod print_state_tests {
         }
     }
 
+    /// A letter, a form's box and its receipt with characters from a paste: the window draws what
+    /// the PDF prints, each character that the print fonts lack as another sign.
+    #[test]
+    fn any_character_is_the_same_in_the_window_and_the_pdf() {
+        let mut mail = mail_of(0);
+        mail.subject = "Bayad: \u{20b1}1,000.00 \u{2014} Pe\u{f1}a \u{1f4e7}".to_owned();
+        mail.body_text =
+            "Ref\u{2011}No\u{202f}7\u{200d} \u{201c}ok\u{201d} \u{2192}\r\n\tTama po.".to_owned();
+        let name = BTreeMap::from([(
+            "frm2551Qv2018:registeredName".to_owned(),
+            "Mu\u{f1}oz\t\u{20b1}5 \u{1f600}".to_owned(),
+        )]);
+        let letter = PrintState::new(
+            bir_sheet::CONFIRMATION_SLUG,
+            1,
+            BTreeMap::new(),
+            Some(mail.clone()),
+            false,
+        )
+        .expect("a letter");
+        let form = PrintState::new("2551q-2018", 1, name, Some(mail), false).expect("a form");
+        for (input, code) in [(letter, "confirmation"), (form, "2551Q")] {
+            let window = sheet_ops_document_for(&input, code).expect("the window's pages");
+            let ops = || window.pages.iter().flat_map(|page| &page.ops);
+            let mail: Vec<&str> = ops().map(|op| op.text.as_str()).collect();
+            for text in [
+                "Bayad: P1,000.00 \u{2014} Pe\u{f1}a \u{fffd}",
+                "Ref-No 7 \u{201c}ok\u{201d} \u{fffd}",
+                "Tama po.",
+            ] {
+                assert!(mail.contains(&text), "{code} {text}: {mail:?}");
+            }
+            let drawn: String = mail.concat();
+            assert!(
+                !drawn.contains(['\t', '\u{20b1}', '\u{1f600}', '\u{1f4e7}', '\u{202f}']),
+                "{code}"
+            );
+            if code == "2551Q" {
+                assert!(drawn.contains("MU\u{d1}OZ"), "the name's box: {drawn}");
+            }
+            let (_, _, _, pages) = native_pdf_for(&input, code).expect("the PDF");
+            assert_eq!(pages, window.pages.len(), "{code}");
+        }
+    }
+
     #[test]
     fn a_clipped_strip_of_a_made_up_sheet_draws_every_operation_inside_its_clip() {
         let input = PrintState::new("1702q-2018", 1, BTreeMap::new(), None, false).expect("state");

@@ -8,6 +8,7 @@ use std::fmt;
 
 use crate::model::*;
 use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
+use crate::printable::printable;
 
 /// BIR's receipt confirmation, printed as one more page after the form.
 /// `body_html` must already be sanitised by the caller, as in the HTML path.
@@ -65,7 +66,7 @@ fn text(
     TextData {
         source_index: None,
         id: id.into(),
-        text: value.into(),
+        text: printable(&value.into()).into_owned(),
         x,
         y,
         w,
@@ -241,7 +242,7 @@ fn wrap_receipt_line(line: &str, width: f64, size: f64) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
     let mut current_width = 0.0;
-    for word in line.split_whitespace() {
+    for word in printable(line).split_whitespace() {
         append_word_piece(
             &mut lines,
             &mut current,

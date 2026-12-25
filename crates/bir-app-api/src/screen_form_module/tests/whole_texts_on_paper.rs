@@ -13,6 +13,10 @@
 //! them. The boxes left out are the ones that take no text
 //! ([`TAKES_NO_TEXT`]), the ones the form's sheet names with a reason
 //! (`not_joined`: BIR's paper has no box for them) and [`LEFT_OUT`].
+//!
+//! The same boxes are asked once more with a text as a paste brings it: every
+//! second character is one of [`PASTED`]. Its letters are on the paper all the
+//! same, and the pages make a PDF.
 
 use std::collections::VecDeque;
 
@@ -21,6 +25,46 @@ use super::*;
 /// The letters typed into a box whose length neither the official form nor the
 /// page sets.
 const LONG: usize = 120;
+
+/// What a paste brings along: signs and letters the print fonts have, spaces
+/// and marks nobody sees, line breaks, and characters no print font has.
+const PASTED: [char; 20] = [
+    '\u{4e2d}',
+    '\u{f1}',
+    '\u{1f600}',
+    '\u{2019}',
+    '\u{20b1}',
+    '\u{201c}',
+    '\u{a0}',
+    '\u{201d}',
+    '\n',
+    '\u{2013}',
+    '\u{202f}',
+    '\u{2014}',
+    '\u{200b}',
+    '\u{2026}',
+    '\u{ad}',
+    '\u{e9}',
+    '\u{feff}',
+    '\t',
+    '\u{2009}',
+    '\u{d1}',
+];
+
+/// Those of them that the paper has another sign or none for. (A line break is
+/// one too, but a text over several lines holds its own.)
+const NOT_DRAWN: [char; 10] = [
+    '\u{4e2d}',
+    '\u{1f600}',
+    '\u{20b1}',
+    '\u{a0}',
+    '\u{202f}',
+    '\u{200b}',
+    '\u{ad}',
+    '\u{feff}',
+    '\t',
+    '\u{2009}',
+];
 
 /// What the page says of a box that takes no text from the filer, whatever the
 /// other boxes hold: the app works its value out, or it takes a date or a row
@@ -159,24 +203,53 @@ fn email(number: usize, length: usize) -> String {
     format!("{}{at}", &packed[..name])
 }
 
+/// `text` in small letters with one of [`PASTED`] for every second character, the
+/// first of them one that no font has, the others from another one on for each box.
+fn pasted(number: usize, text: &str) -> String {
+    let mut odd = (PASTED[..1].iter()).chain(PASTED[1..].iter().cycle().skip(number));
+    (text.chars().enumerate())
+        .map(|(at, letter)| {
+            let letter = letter.to_ascii_lowercase();
+            if at % 2 == 1 {
+                odd.next().copied().unwrap_or(letter)
+            } else {
+                letter
+            }
+        })
+        .collect()
+}
+
 /// A box of a form's page that takes a text.
 pub(super) struct TextBox<'a> {
     pub(super) key: &'a str,
     field: &'a Value,
     number: usize,
+    /// Whether its text comes from a paste, with [`PASTED`] in it.
+    pasted: bool,
 }
 
 impl TextBox<'_> {
-    /// What to type for a text of `length`: letters, or digits in a box that takes no letter.
+    /// What to type for a text of `length`: letters, or digits in a box that takes no letter;
+    /// for a pasted text, first the one with [`PASTED`] in it.
     fn texts(&self, length: usize) -> VecDeque<String> {
+        let mut texts = self.plain_texts(length);
+        if self.pasted && !self.is_atc_number() {
+            texts.push_front(pasted(self.number, &texts[0]));
+        }
+        texts
+    }
+
+    /// The number of an ATC: 2200-A opens no other row under one that has not three digits.
+    fn is_atc_number(&self) -> bool {
+        self.key.starts_with("frm2200Av2020:") && self.key.ends_with("_Atc")
+    }
+
+    fn plain_texts(&self, length: usize) -> VecDeque<String> {
         let digits = digits(self.number, length);
         match self.field["t"].as_str() {
             Some("email") => [email(self.number, length)].into(),
             Some("phone") => [digits].into(),
-            // The number of an ATC: 2200-A opens no other row under one that has not three digits.
-            _ if self.key.starts_with("frm2200Av2020:") && self.key.ends_with("_Atc") => {
-                [self::digits(self.number, 3)].into()
-            }
+            _ if self.is_atc_number() => [self::digits(self.number, 3)].into(),
             _ if self.key.ends_with("Day") => {
                 [words(self.number, length), digits, "28".to_string()].into()
             }
@@ -197,7 +270,12 @@ pub(super) fn kind_of(field: &Value) -> &str {
 pub(super) fn text_boxes(shown: &BTreeMap<String, Value>) -> Vec<TextBox<'_>> {
     (shown.iter().enumerate())
         .filter(|(_, (_, field))| matches!(kind_of(field), "text" | "email" | "phone"))
-        .map(|(number, (key, field))| TextBox { key, field, number })
+        .map(|(number, (key, field))| TextBox {
+            key,
+            field,
+            number,
+            pasted: false,
+        })
         .collect()
 }
 
@@ -231,11 +309,13 @@ fn most_letters(why: &str) -> Option<usize> {
     most.parse().ok()
 }
 
-/// The letters and digits of a text, in capitals.
+/// The letters and digits of a text, A to Z and 0 to 9, in capitals; the peso
+/// sign is the P it prints as.
 pub(super) fn squeezed(text: &str) -> String {
     text.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_uppercase)
+        .map(|c| if c == '\u{20b1}' { 'P' } else { c })
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
         .collect()
 }
 
@@ -298,20 +378,50 @@ impl Page {
         agent::field_map(self.kind, &self.draft).expect("a filed return")
     }
 
+    /// The slug of the form's sheet and the values that print in it.
+    fn print_input(&self) -> (&'static str, BTreeMap<String, String>) {
+        let (fields, ..) =
+            with_database(|db| print_map(db, self.kind, &self.draft)).expect("a print map");
+        let slug = crate::bir_module::print_slug_for(self.kind.form_code()).expect("a sheet");
+        (slug, fields)
+    }
+
     /// The printed return.
     pub(super) fn printed(&self) -> bir_sheet::FilledSheet {
-        let fields = with_database(|db| print_map(db, self.kind, &self.draft))
-            .expect("a print map")
-            .0;
-        let slug = crate::bir_module::print_slug_for(self.kind.form_code()).expect("a sheet");
+        let (slug, fields) = self.print_input();
         let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
         bir_sheet::fill_sheet(&sheet, &fields).expect("a filled sheet")
     }
 
+    /// The pages Print and Save as PDF give, or why they give none.
+    fn pdf(&self) -> Result<usize, String> {
+        let (slug, fields) = self.print_input();
+        let input = bir_sheet::PrintState::new(slug, 1, fields, None, false)
+            .map_err(|error| error.to_string())?;
+        let pdf = crate::native_print::native_pdf_for(&input, self.kind.form_code())?;
+        Ok(pdf.page_count)
+    }
+
     /// The texts of the printed return, a box each, in the order they are printed.
     fn paper(&self) -> Vec<String> {
-        texts(&self.printed())
+        let printed = self.printed();
+        let code = self.kind.form_code();
+        for text in runs(&printed) {
+            assert!(!text.contains(NOT_DRAWN), "{code} draws {text:?}");
+        }
+        texts(&printed)
     }
+}
+
+/// Every text a printed return draws in its boxes.
+fn runs(printed: &bir_sheet::FilledSheet) -> impl Iterator<Item = &str> {
+    (printed.papers.iter())
+        .flat_map(|paper| {
+            (paper.pages.iter().flat_map(|page| &page.cells))
+                .chain(paper.strips.iter().flat_map(|strip| &strip.cells))
+        })
+        .flat_map(|cell| &cell.runs)
+        .map(|run| run.text.text.as_str())
 }
 
 /// The texts of a printed return, a box each, in the order they are printed.
@@ -354,7 +464,9 @@ pub(super) fn type_into<'a>(
     let mut taken: BTreeSet<&'a str> = BTreeSet::new();
     let mut refused: BTreeMap<&'a str, String> = BTreeMap::new();
     let mut idle = 0;
-    while idle < 2 {
+    // A pasted text is one more text to try.
+    let tries = 2 + usize::from(boxes.iter().any(|one| one.pasted));
+    while idle < tries {
         let typed: Vec<_> = (boxes.iter())
             .filter(|one| !taken.contains(one.key))
             .map(|one| (one.key.to_string(), json!(trials[one.key][0])))
@@ -390,7 +502,7 @@ pub(super) fn type_into<'a>(
             };
             let tries = trials.get_mut(one.key).expect("its texts");
             tries.rotate_left(1);
-            if let Some(most) = most_letters(&why).filter(|most| *most < typed.len()) {
+            if let Some(most) = most_letters(&why).filter(|most| *most < typed.chars().count()) {
                 *tries = one.texts(most);
                 idle = 0;
             }
@@ -628,12 +740,10 @@ pub(super) fn reasons(code: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-#[test]
-fn every_typed_text_is_whole_on_the_paper() {
-    if crate::test_isolation::isolate() {
-        return;
-    }
-    setup();
+/// Types the longest text into every text box of all 44 forms, from a paste
+/// when `pasted`: each is whole on the paper. Gives the boxes that took the text.
+fn each_text_is_whole(pasted: bool) -> BTreeMap<&'static str, BTreeMap<String, String>> {
+    let mut took: BTreeMap<&str, BTreeMap<String, String>> = BTreeMap::new();
     let mut faults = Vec::new();
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut left_out: BTreeSet<(&str, &str)> = BTreeSet::new();
@@ -642,7 +752,10 @@ fn every_typed_text_is_whole_on_the_paper() {
         let code = kind.form_code();
         let start = std::time::Instant::now();
         let shown = print_key_sources::shown_fields(schema_entry(code).expect("schema"));
-        let boxes = text_boxes(&shown);
+        let mut boxes = text_boxes(&shown);
+        for one in &mut boxes {
+            one.pasted = pasted;
+        }
         let reasons = reasons(code);
         let mut whole = 0;
         let mut without: BTreeMap<&str, usize> = BTreeMap::new();
@@ -650,6 +763,9 @@ fn every_typed_text_is_whole_on_the_paper() {
             let named = LEFT_OUT
                 .iter()
                 .find(|(form, start, _)| *form == code && key.starts_with(start));
+            if let Told::Printed(_, text) = &told {
+                (took.entry(code).or_default()).insert(key.to_string(), text.clone());
+            }
             let class = match &told {
                 Told::Printed(OnPaper::Whole, _) => "whole",
                 Told::Printed(OnPaper::Cut(letters), text) => {
@@ -693,6 +809,122 @@ fn every_typed_text_is_whole_on_the_paper() {
         .map(|(form, start, _)| (*form, *start))
         .collect();
     assert_eq!(left_out, named, "a box that is left out for nothing");
+    took
+}
+
+#[test]
+fn every_typed_text_is_whole_on_the_paper() {
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    setup();
+    each_text_is_whole(false);
+}
+
+/// The boxes for a number or a date, by a part of their key: the page takes
+/// digits alone in them.
+const TAKES_DIGITS: [&str; 5] = ["TIN", "BranchCode", "Amt", "_Atc", "frm2307:txtPeriod"];
+
+/// Whatever a paste brings into a text box of a form, the letters beside it
+/// are on the paper, the pages make a PDF, and the return files it as typed.
+#[test]
+fn every_text_box_prints_what_a_paste_brings() {
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    setup();
+    let odd = PASTED[0];
+    let took = each_text_is_whole(true);
+    let mut faults = Vec::new();
+    let mut digits_only = 0;
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let shown = print_key_sources::shown_fields(schema_entry(code).expect("schema"));
+        let open: BTreeSet<String> = shown.keys().cloned().collect();
+        let mut boxes = text_boxes(&shown);
+        for one in &mut boxes {
+            one.pasted = true;
+        }
+        let boxes: Vec<&TextBox> = boxes.iter().collect();
+        let check = |after: &Page, taken: &BTreeMap<&str, String>| {
+            let mut faults = Vec::new();
+            // Where the letters beside it are in capitals, an accented one is too.
+            let mixed = |text: &&str| {
+                text.contains(['\u{f1}', '\u{e9}'])
+                    && text.contains(|c: char| c.is_ascii_uppercase())
+                    && !text.contains(|c: char| c.is_ascii_lowercase())
+            };
+            for text in runs(&after.printed()).filter(mixed) {
+                faults.push(format!("{code}: small letters in {text:?}"));
+            }
+            // The first letters as typed, or as BIR's page writes them with escape().
+            let filed = after.filed();
+            for (key, text) in taken.iter().filter(|(key, _)| filed.contains_key(**key)) {
+                // BIR's page cannot cut such an address into its two lines, so
+                // Check refuses it before the return is filed.
+                if ["frm0619E:txtAddress", "frm0619F:txtAddress"].contains(key) {
+                    continue;
+                }
+                let start: String = text.chars().take(3).collect();
+                let start = start.to_lowercase();
+                let escaped = start.replace(odd, &format!("%u{:04x}", u32::from(odd)));
+                let files = |value: &String| {
+                    let value = value.to_lowercase();
+                    value.contains(&start) || value.contains(&escaped)
+                };
+                if !filed.values().any(files) {
+                    faults.push(format!("{code} {key}: {text:?} is not filed as typed"));
+                }
+            }
+            match after.pdf() {
+                Ok(pages) if pages == bir_sheet::layout(&after.printed()).expect("pages").len() => {
+                }
+                Ok(pages) => faults.push(format!("{code}: {pages} pages in the PDF")),
+                Err(why) => faults.push(format!("{code}: no PDF: {why}")),
+            }
+            faults
+        };
+        let mut page = None;
+        for draft in print_key_sources::sample_drafts(code) {
+            let before = Page::of(kind, &draft);
+            let (after, mut taken, _) = type_into(&before, &boxes, &amounts(&shown), &open);
+            taken.retain(|_, text| text.contains(odd));
+            assert!(!taken.is_empty(), "{code}: no box takes a pasted text");
+            faults.extend(check(&after, &taken));
+            page = Some(with_every_row(&before, &shown, &open));
+        }
+        // A box of a row that opens late has had its other text: now this one.
+        let page = page.expect("a sample return");
+        for one in &boxes {
+            if took[code]
+                .get(one.key)
+                .is_none_or(|text| text.contains(odd))
+            {
+                continue;
+            }
+            if TAKES_DIGITS.iter().any(|part| one.key.contains(part)) {
+                digits_only += 1;
+                continue;
+            }
+            let edit = Map::from_iter([(one.key.to_string(), json!(one.longest()[0]))]);
+            let (after, refused) = page.with(&edit, &open).expect("the page");
+            let text = after.shows(one.key);
+            if !refused.is_empty() || !text.contains(odd) {
+                faults.push(format!(
+                    "{code} {}: takes no pasted text: {refused:?}",
+                    one.key
+                ));
+                continue;
+            }
+            let whole = on_paper(&text, &after.paper());
+            if whole != OnPaper::Whole {
+                faults.push(format!("{code} {}: {text:?} is {whole:?}", one.key));
+            }
+            faults.extend(check(&after, &BTreeMap::from([(one.key, text)])));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    assert_eq!(digits_only, 126, "the boxes that take digits alone");
 }
 
 /// The name, the address and the other lines of a tax profile, longer than any
