@@ -339,7 +339,8 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
     };
     let state = bir_sheet::PrintState::new(
         bir_sheet::CONFIRMATION_SLUG,
-        1,
+        // A letter opened again is a newer request, which brings its window to the front.
+        crate::bir_module::next_print_revision(),
         std::collections::BTreeMap::new(),
         Some(receipt),
         false,
@@ -576,6 +577,16 @@ mod tests {
         assert_eq!(
             page.body_html, None,
             "the paper has the letter's plain text"
+        );
+
+        let first = preview.revision();
+        write_confirmation_preview(&row(), raw).expect("preview");
+        let again =
+            crate::hooks::default_print_preview_state("account-confirmation-confirmation-1")
+                .expect("the letter opened again");
+        assert!(
+            again.revision() > first,
+            "a letter opened again is a newer request, so its open window comes to the front"
         );
 
         let test_letter = AccountConfirmation {

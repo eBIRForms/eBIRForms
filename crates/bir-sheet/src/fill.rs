@@ -239,6 +239,7 @@ pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
+    let fields = &*crate::printable::printable_fields(fields);
     // Added rows print inside their own table and a long text in its own box:
     // the sheet grows by them before it is filled.
     let (grown, output) = lay_out(data, fields)?;
@@ -1026,7 +1027,7 @@ impl BoxText<'_> {
         }
         let measure = text_measure(data, Some(input));
         // As it may print: in capitals, and a rate with its percent sign.
-        let print = self.value.to_ascii_uppercase() + if rate { " %" } else { "" };
+        let print = crate::printable::capitals(self.value) + if rate { " %" } else { "" };
         let side = |at: usize| input.inset[at].max(side_space(cell.w));
         measure.width(&print, default_input_size(data, input))
             <= cell.w - side(1) - side(3) - SPARE_PT
@@ -2766,7 +2767,8 @@ impl<'a> FillPass<'a> {
         } else {
             (key, value)
         };
-        let print_owned = (via_cell && !is_email_key(key)).then(|| value.to_ascii_uppercase());
+        let print_owned =
+            (via_cell && !is_email_key(key)).then(|| crate::printable::capitals(value));
         let print = print_owned.as_deref().unwrap_or(value);
         let Some(work) = self.cell(cell_id) else {
             return;
@@ -6559,7 +6561,7 @@ impl<'a> FillPass<'a> {
                     if is_email_key(&line.key) {
                         value.to_string()
                     } else {
-                        value.to_ascii_uppercase()
+                        crate::printable::capitals(value)
                     }
                 })
                 .collect();

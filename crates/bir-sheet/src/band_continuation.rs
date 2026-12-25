@@ -1397,7 +1397,7 @@ fn filled_cell_on_side(
     let key = format_key.unwrap_or(&cell.writer_key);
     let mut print = Cow::Borrowed(value);
     if !is_email_key(key) {
-        print = Cow::Owned(print.to_ascii_uppercase());
+        print = Cow::Owned(crate::printable::capitals(&print));
     }
     if !cell.comb_slots.is_empty()
         && is_attachment_count_key(key)

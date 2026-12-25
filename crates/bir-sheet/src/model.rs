@@ -1596,6 +1596,24 @@ pub struct FilledPaper {
     pub strips: Vec<FlowStrip>,
 }
 
+impl FilledPaper {
+    /// The size of the paper's first printed page: its form page's own, or
+    /// that of the first strip that is a page of its own. A BIR letter opened
+    /// by itself has only such strips.
+    pub fn first_page_size(&self) -> Option<(f64, f64)> {
+        let strip_page = || {
+            self.strips
+                .iter()
+                .find(|strip| strip.placement == FlowPlacement::Page)
+                .map(|strip| (strip.width, strip.height))
+        };
+        self.pages
+            .first()
+            .map(|page| (page.width, page.height))
+            .or_else(strip_page)
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilledPage {
