@@ -722,16 +722,8 @@ impl Form1800Draft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_without_number_sign(email, Some("11")) {
+            err("email", &why);
         }
 
         let mut expected = self.clone();

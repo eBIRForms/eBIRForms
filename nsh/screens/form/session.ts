@@ -456,7 +456,7 @@ interface St {
   factErrors: ScreenFormError[];
   profileSave: NonNullable<ScreenFormOpened["profile_save"]>;
   profileEdited: Set<string>;
-  /** Fields whose "Save to profile?" answer is already remembered (host's `profile_asked`, plus this session's). */
+  /** Fields answered "Only this return" (host's `profile_asked`, plus this session's): they are not asked about again. */
   profileAsked: Set<string>;
   profileAskUnknown: boolean;
   guessed: Set<string>;
@@ -3859,6 +3859,14 @@ export class FormSession {
     return null;
   }
 
+  /** The answer's line under the box, as long as it is true: "Saved" only while the box shows what the profile holds. */
+  private profileAskLine(id: string, keys: string[]): { text: string; ok: boolean } | null {
+    const s = this.st;
+    const line = s.profileAskMsg[id];
+    if (!line) return null;
+    return line.ok && this.profileDiffers(keys.filter((k) => s.profileSave[k])) ? null : line;
+  }
+
   /** The answer's line under the box: saved (ok) or kept on this return only (subtle). */
   private profileAskResult(ask: ProfileAsk, ok: boolean) {
     const id = this.askRowId(ask.keys);
@@ -3909,14 +3917,18 @@ export class FormSession {
       s.values = this.shown({ ...s.values, ...(r.values || {}) });
       if (r.pools) s.poolTexts = r.pools;
       this.syncShown(before, {});
-      for (const k of ask.keys) s.profileEdited.delete(k);
+      for (const k of ask.keys) {
+        s.profileEdited.delete(k);
+        // The profile holds what the box shows now: another value in it is asked about again.
+        const entry = s.profileSave[k];
+        if (entry) s.profileSave[k] = { ...entry, profile: String(s.values[k] ?? "") };
+      }
       try {
         bir.screen_form_profile_asked(s.target.tin, this.taxYear(), ask.field, "save");
         this.wrote("screen_form_profile_asked");
       } catch (_) {
-        // The profile write landed; a lost record only means a later return may ask again.
+        // The profile write landed; the record is only a note of the answer.
       }
-      s.profileAsked.add(ask.field);
       s.electionReady = undefined;
       this.profileAskResult(ask, true);
       const saved = (r.saved || []).join(", ");
@@ -5800,7 +5812,7 @@ export class FormSession {
       tinLine: tin && !it.typed_tin && fs.length > 0 && fs.every((x) => this.isLocked(x.k)),
       canEdit: editKeys.length > 0 && s.editable,
       editing: editingHere,
-      profileAsk: s.profileAskMsg[id] ?? null,
+      profileAsk: this.profileAskLine(id, keys),
       gateHint: s.gateHint?.rowId === id && this.hiddenBox(s.gateHint.key) ? s.gateHint.text : "",
       penalty: penalty ? (penaltyOpen ? "computed" : "edit") : null,
       tucked,

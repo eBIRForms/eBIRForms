@@ -461,6 +461,8 @@ fn pr11_2200a_and_2200t_part_iv_rows_take_and_file_their_details() {
                     key.clone(),
                     json!(if key.ends_with("Date") {
                         "10/15/2026"
+                    } else if key.ends_with("Amt") {
+                        "1,234.50"
                     } else {
                         "X1"
                     }),
@@ -490,6 +492,62 @@ fn pr11_2200a_and_2200t_part_iv_rows_take_and_file_their_details() {
                 map[key],
                 value.as_str().unwrap(),
                 "{code}: {key} files as typed"
+            );
+        }
+    }
+}
+
+/// The amounts of Details of Payment are filed as typed, so their boxes take
+/// an amount and nothing else, on the page and from the assistant. Check asks
+/// for one where a saved return holds other text.
+#[test]
+fn details_of_payment_take_and_file_an_amount_only() {
+    setup();
+    let rows = [
+        ("cashAmt", "cash_amount", "Item 25, Cash/Bank Debit Memo"),
+        ("checkAmt", "check_amount", "Item 26, Check"),
+        ("taxAmt", "tax_amount", "Item 27, Tax Debit Memo"),
+        ("othersAmt", "others_amount", "Item 28, Others"),
+    ];
+    for (code, p) in [
+        ("1801", "frm1801v2018:"),
+        ("2200A", "frm2200Av2020:"),
+        ("2200T", "frm2200Tv2020:"),
+    ] {
+        let kind = kind_of(code).unwrap();
+        let opened = open(code, 1);
+        for (control, field, item) in rows {
+            let key = format!("{p}{control}");
+            let key = key.as_str();
+            for text in ["QX", "1,2x", "PHP 1,000", "1.000.00", "-5"] {
+                let refused = fill(code, &opened["draft"], json!({ key: text }));
+                assert!(refused["rejected"][key].is_string(), "{key}: {text}");
+                assert_eq!(refused["draft"], opened["draft"], "{key}: {text}");
+                agent::fill(kind, &mut opened["draft"].clone(), key, &json!(text), None)
+                    .expect_err("the assistant is refused too");
+            }
+            for text in ["1000", "1,000.00", "0.5", ""] {
+                let filled = fill(code, &opened["draft"], json!({ key: text }));
+                assert_eq!(filled["rejected"], json!({}), "{key}: {text}");
+                let filed = agent::field_map(kind, &filled["draft"]).unwrap();
+                assert_eq!(filed[key], text, "{key} files as typed");
+            }
+            let mut held = opened["draft"].clone();
+            held["payment"][field] = json!("QX");
+            let errors = validated(code, &held)["errors"].clone();
+            let asked: Vec<&Value> = errors
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|error| error["keys"] == json!([key]))
+                .map(|error| &error["message"])
+                .collect();
+            assert_eq!(
+                asked,
+                [&json!(format!(
+                    "Enter the amount of {item}, in numbers, such as 1,000.00."
+                ))],
+                "{key}: {errors}"
             );
         }
     }
@@ -2740,9 +2798,10 @@ fn p4_14_a_kept_return_says_so_over_its_amounts() {
 /// (1702EX shut rows locked like 1702MX)) and its item 49 while item 48 is
 /// blank, 2551Q Item 16 while its amended-return or 8% gate shuts it zeroed,
 /// the amended-return previous-payment boxes, which are zero while shut,
-/// 2550M's Schedule 4 amounts, which ended with 2020, 1600WP item 11, which
-/// the form fixes on No, and 1702MX item 18C, which holds a zero until the
-/// minimum tax applies.
+/// the input taxes of 2550M's Schedules 4 and 5 and of 2550Q's Schedule 2,
+/// which are zero until their item has sales, 1600WP item 11, which the form
+/// fixes on No, and 1702MX item 18C, which holds a zero until the minimum tax
+/// applies.
 #[test]
 fn p4_14_no_new_return_lists_a_note_shown_always() {
     setup();
@@ -2761,6 +2820,14 @@ fn p4_14_no_new_return_lists_a_note_shown_always() {
                 "frm2550m:txtTax23D",
                 "txtinputtaxSched4",
                 "txtInputTaxnotDirectSched4",
+                "txtinputtaxSched5",
+                "txtAmountInputnotDirectSched5",
+            ]
+            .map(str::to_string)
+            .to_vec(),
+            "2550Q" => [
+                "frm2550qv2024:sched2InputTaxDirect",
+                "frm2550qv2024:sched2AmountInputTax",
             ]
             .map(str::to_string)
             .to_vec(),

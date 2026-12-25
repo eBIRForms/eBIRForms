@@ -474,12 +474,6 @@
   "derived:amount:txtPg3Pt6S3I9Total"
  ],
  "1702mx-2018c": [
-  "derived:rate_tenths:p2c148",
-  "derived:rate_tenths:p2c153",
-  "derived:rate_tenths:p2c32",
-  "derived:rate_whole:p2c146",
-  "derived:rate_whole:p2c151",
-  "derived:rate_whole:p2c30",
   "frm1702MX:txtPg1Pt2I14TotalIncome",
   "frm1702MX:txtPg1Pt2I15LessTotalTax",
   "frm1702MX:txtPg1Pt2I16NetTaxPayable",
@@ -699,6 +693,7 @@
   "frm1702RT:txtPg2Pt4I43TotalIncomeTax",
   "frm1702RT:txtPg2Pt4I55TotalTaxCredits",
   "frm1702RT:txtPg2Pt4I56NetTax",
+  "frm1702RT:txtPg2Pt5I58AddSpecialTax",
   "frm1702RT:txtPg4Sc3I3NetOperatingLoss",
   "frm1702RT:txtPg4Sc4I2C4",
   "frm1702RT:txtPg4Sc4I3C4",
@@ -744,7 +739,6 @@
   "frm1707Av2021:txtS2I21TotalCapitalLoss"
  ],
  "1800-2018": [
-  "derived:line:pr10:p1c57",
   "frm1800v2018:DonorTaxDue",
   "frm1800v2018:PersonalProperties",
   "frm1800v2018:RealProperties",
@@ -762,10 +756,6 @@
   "frm1800v2018:txtTaxPayable"
  ],
  "1801-2018": [
-  "derived:line:pr10:p1c33",
-  "derived:line:pr10:p1c38",
-  "derived:pr10:p1c31",
-  "derived:pr10:p1c4",
   "frm1801v2018:sched1AConj_Total",
   "frm1801v2018:sched1AExc_Total",
   "frm1801v2018:sched1Conj_Total",
@@ -1156,6 +1146,8 @@
   "frm2550qv2024:penalties",
   "frm2550qv2024:sched2TotalAttr",
   "frm2550qv2024:sched2TotalRatable",
+  "frm2550qv2024:sched2TotalSales",
+  "frm2550qv2024:sched2VatExemptSale",
   "frm2550qv2024:total43",
   "frm2550qv2024:totalAdjOutput",
   "frm2550qv2024:totalAllowInputTax",

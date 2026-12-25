@@ -225,11 +225,6 @@ pub(crate) fn tin_error(tin: &str, format_message: &str) -> Option<String> {
     None
 }
 
-pub(crate) fn email_is_plausible(email: &str) -> bool {
-    let email = email.trim();
-    !email.is_empty() && email.contains('@') && !email.contains(char::is_whitespace)
-}
-
 /// The official `checkDateSched*` rules on an `MM/DD/YYYY` entry, stricter
 /// in requiring the exact masked shape. `Err(true)` is a format error,
 /// `Err(false)` an impossible or future-year date.
@@ -1509,11 +1504,8 @@ impl FormValidator for Form2000Draft {
                 err(field, "Enter a non-negative amount in pesos and centavos.");
             }
         }
-        if !email_is_plausible(&self.email) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(&self.email, Some("9")) {
+            err("email", &why);
         }
 
         let mut expected = self.clone();

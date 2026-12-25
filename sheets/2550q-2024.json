@@ -91536,7 +91536,139 @@
               "x": 22.05,
               "y": 773.92,
               "w": 426.97,
-              "h": 27.7,
+              "h": 19.65,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c254b",
+              "writer_key": "frm2550qv2024:sched2VatExemptSale",
+              "field_name": "p2c254b",
+              "field_kind": "text",
+              "x": 112.93,
+              "y": 793.57,
+              "w": 74.8,
+              "h": 8.85,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p2c254b-i",
+                  "source_index": 1545,
+                  "name": "p2c254b",
+                  "max_length": null,
+                  "inset": [
+                    0.5,
+                    2.5,
+                    0.5,
+                    0.5
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 6.71,
+                    "line_height": 7.5,
+                    "letter_spacing": 0.0,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c254c",
+              "writer_key": "frm2550qv2024:sched2AmountInputTax",
+              "field_name": "p2c254c",
+              "field_kind": "text",
+              "x": 353.45,
+              "y": 798.28,
+              "w": 87.63,
+              "h": 8.02,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p2c254c-i",
+                  "source_index": 1547,
+                  "name": "p2c254c",
+                  "max_length": null,
+                  "inset": [
+                    0.5,
+                    2.5,
+                    0.5,
+                    0.5
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 6.71,
+                    "line_height": 7.5,
+                    "letter_spacing": 0.0,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c254d",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 22.05,
+              "y": 793.57,
+              "w": 90.88,
+              "h": 8.05,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c254e",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 187.73,
+              "y": 793.57,
+              "w": 261.29,
+              "h": 4.71,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c254f",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 187.73,
+              "y": 798.28,
+              "w": 165.72,
+              "h": 3.34,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c254g",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 441.08,
+              "y": 798.28,
+              "w": 7.94,
+              "h": 3.34,
               "hit_box": null,
               "inputs": [],
               "comb": null,
@@ -91625,7 +91757,35 @@
               "field_kind": null,
               "x": 22.05,
               "y": 801.62,
-              "w": 426.97,
+              "w": 90.88,
+              "h": 0.8,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c255b",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 187.73,
+              "y": 801.62,
+              "w": 165.72,
+              "h": 0.8,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c255c",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 441.08,
+              "y": 801.62,
+              "w": 7.94,
               "h": 0.8,
               "hit_box": null,
               "inputs": [],
@@ -91639,7 +91799,73 @@
               "field_kind": null,
               "x": 22.05,
               "y": 802.42,
-              "w": 426.97,
+              "w": 90.88,
+              "h": 3.88,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c256b",
+              "writer_key": "frm2550qv2024:sched2TotalSales",
+              "field_name": "p2c256b",
+              "field_kind": "text",
+              "x": 112.93,
+              "y": 802.42,
+              "w": 74.8,
+              "h": 8.95,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p2c256b-i",
+                  "source_index": 1546,
+                  "name": "p2c256b",
+                  "max_length": null,
+                  "inset": [
+                    0.5,
+                    2.5,
+                    0.5,
+                    0.5
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 6.71,
+                    "line_height": 7.5,
+                    "letter_spacing": 0.0,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c256c",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 187.73,
+              "y": 802.42,
+              "w": 165.72,
+              "h": 3.88,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c256d",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 441.08,
+              "y": 802.42,
+              "w": 7.94,
               "h": 3.88,
               "hit_box": null,
               "inputs": [],
@@ -91653,8 +91879,36 @@
               "field_kind": null,
               "x": 22.05,
               "y": 806.3,
+              "w": 90.88,
+              "h": 5.07,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c257b",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 187.73,
+              "y": 806.3,
+              "w": 261.29,
+              "h": 5.07,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c257c",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 22.05,
+              "y": 811.37,
               "w": 426.97,
-              "h": 15.53,
+              "h": 10.46,
               "hit_box": null,
               "inputs": [],
               "comb": null,
@@ -94462,6 +94716,33 @@
         "catalog_id": null,
         "printed": "Schedule 2 Add: Ratable portion of Input Tax not directly attributable",
         "reason": "the cell on the Add: Ratable portion row; the model writes ratable_input_tax under sched2TotalRatable"
+      },
+      {
+        "writer_key": "frm2550qv2024:sched2VatExemptSale",
+        "html_ids": [
+          "p2c254b"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 2 VAT Exempt Sale, amount",
+        "reason": "the blank BIR's page draws among its words"
+      },
+      {
+        "writer_key": "frm2550qv2024:sched2TotalSales",
+        "html_ids": [
+          "p2c256b"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 2 Total Sales, amount",
+        "reason": "the blank BIR's page draws among its words"
+      },
+      {
+        "writer_key": "frm2550qv2024:sched2AmountInputTax",
+        "html_ids": [
+          "p2c254c"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 2 Amount of Input Tax not directly attributable",
+        "reason": "the blank BIR's page draws among its words"
       }
     ],
     "money_joins": [
@@ -95441,14 +95722,6 @@
           "txtDate4To1"
         ],
         "reason": "prints from derived:sched4_period1 (the print map shapes the from and to dates in the one Period Covered cell for the sheet)"
-      },
-      {
-        "writer_keys": [
-          "frm2550qv2024:sched2VatExemptSale",
-          "frm2550qv2024:sched2TotalSales",
-          "frm2550qv2024:sched2AmountInputTax"
-        ],
-        "reason": "Schedule 2 formula operand (VAT Exempt Sale / Total Sales x Input Tax not directly attributable); the sheet prints the formula as text with no cells for its operands, the result prints from sched2TotalRatable"
       },
       {
         "writer_keys": [

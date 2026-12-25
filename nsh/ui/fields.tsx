@@ -506,9 +506,12 @@ function MaskedField(props: MaskedProps) {
     const filerEdited = edited && !refillWins;
     const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
     const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
-    const laidOut = filerEdited ? (props.shownTyped ?? ((v: string) => props.shown(v, false)))(heldZero) : props.shown(outsideValue ?? props.value ?? "", false);
+    const given = outsideValue ?? props.value ?? "";
+    const laidOut = filerEdited ? (props.shownTyped ?? ((v: string) => props.shown(v, false)))(heldZero) : props.shown(given, false);
     const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
-    const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
+    // Left unedited, a masked box stands for the value it was given, also one its mask would write otherwise (letters in a TIN box).
+    const keepsGiven = !filerEdited && !props.noLiveFormat;
+    const parsed = keepsGiven ? given : commaValueOf(props.reportUnrounded && filerEdited ? reading : semanticShown, true);
     const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
     const value = overLimitValue ?? parsed;
     const shouldReport = overLimitValue !== undefined

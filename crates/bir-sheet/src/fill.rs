@@ -239,6 +239,7 @@ pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
+    let fields = &*crate::printable::printable_fields(fields);
     // Added rows print inside their own table and a long text in its own box:
     // the sheet grows by them before it is filled.
     let (grown, output) = lay_out(data, fields)?;
@@ -298,20 +299,36 @@ pub(crate) fn later_header_cells(data: &SheetData) -> BTreeSet<&str> {
         .collect()
 }
 
-/// The cells of each text that goes over several lines, with their keys.
+/// A line of a text: its cell, its key and the letters it has boxes for.
 #[cfg(test)]
-pub(crate) fn line_group_cells(data: &SheetData) -> Vec<Vec<(String, String)>> {
+pub(crate) type TextLine = (String, String, usize);
+
+/// The lines of each text that goes over several, and whether they are typed
+/// one by one.
+#[cfg(test)]
+pub(crate) fn line_groups_of(data: &SheetData) -> Vec<(Vec<TextLine>, bool)> {
     let fields = BTreeMap::new();
     let groups = FillPass::new(data, &fields).line_groups();
     groups
         .into_iter()
         .map(|group| {
-            group
-                .into_iter()
-                .map(|line| (line.cell, line.key))
-                .collect()
+            let typed = typed_line_by_line(&group);
+            let lines = group.into_iter();
+            let lines = lines.map(|line| (line.cell, line.key, line.slots));
+            (lines.collect(), typed)
         })
         .collect()
+}
+
+/// The cells of each text that goes over several lines, with their keys.
+#[cfg(test)]
+pub(crate) fn line_group_cells(data: &SheetData) -> Vec<Vec<(String, String)>> {
+    let cells = |lines: Vec<TextLine>| {
+        let lines = lines.into_iter();
+        lines.map(|(cell, key, _)| (cell, key)).collect()
+    };
+    let groups = line_groups_of(data).into_iter();
+    groups.map(|(lines, _)| cells(lines)).collect()
 }
 
 /// How often a sheet grows again for texts that still do not fit: a row takes
@@ -1010,7 +1027,7 @@ impl BoxText<'_> {
         }
         let measure = text_measure(data, Some(input));
         // As it may print: in capitals, and a rate with its percent sign.
-        let print = self.value.to_ascii_uppercase() + if rate { " %" } else { "" };
+        let print = crate::printable::capitals(self.value) + if rate { " %" } else { "" };
         let side = |at: usize| input.inset[at].max(side_space(cell.w));
         measure.width(&print, default_input_size(data, input))
             <= cell.w - side(1) - side(3) - SPARE_PT
@@ -2750,7 +2767,8 @@ impl<'a> FillPass<'a> {
         } else {
             (key, value)
         };
-        let print_owned = (via_cell && !is_email_key(key)).then(|| value.to_ascii_uppercase());
+        let print_owned =
+            (via_cell && !is_email_key(key)).then(|| crate::printable::capitals(value));
         let print = print_owned.as_deref().unwrap_or(value);
         let Some(work) = self.cell(cell_id) else {
             return;
@@ -6543,7 +6561,7 @@ impl<'a> FillPass<'a> {
                     if is_email_key(&line.key) {
                         value.to_string()
                     } else {
-                        value.to_ascii_uppercase()
+                        crate::printable::capitals(value)
                     }
                 })
                 .collect();
@@ -6555,13 +6573,23 @@ impl<'a> FillPass<'a> {
             {
                 continue;
             }
-            let text = join_lines(&values, &slots).trim().to_string();
+            let typed = typed_line_by_line(&group);
+            let text = join_lines(&values, &slots, typed).trim().to_string();
+            // Where a line's own text would stand in another line and leave it
+            // empty, each line prints its own text.
+            let robbed = |parts: &[String]| {
+                let mut parts = parts.iter().zip(&values);
+                parts.any(|(part, value)| part.trim().is_empty() && !value.trim().is_empty())
+            };
             let boxed = split_lines(&text, &slots);
             let fits = boxed
                 .iter()
                 .zip(&slots)
                 .all(|(line, n)| line.trim_end().chars().count() <= *n);
             if fits {
+                if robbed(&boxed) {
+                    continue;
+                }
                 for (line, part) in group.iter().zip(boxed) {
                     plan.insert(
                         line.cell.clone(),
@@ -6603,6 +6631,9 @@ impl<'a> FillPass<'a> {
                     rest = rest[first.len()..].trim_start().to_string();
                     plan.insert(line.cell.clone(), CellFill::Plain(first, PLAIN_MAX_PT));
                 }
+                continue;
+            }
+            if robbed(&parts) {
                 continue;
             }
             for (line, part) in group.iter().zip(parts) {
@@ -7068,7 +7099,24 @@ fn split_lines(text: &str, slots: &[usize]) -> Vec<String> {
     lines
 }
 
-fn join_lines(lines: &[String], slots: &[usize]) -> String {
+/// Boxes of one item, a line each, that the filer types one by one, by a part
+/// of their keys: 1700's employers.
+const TYPED_LINE_BY_LINE: &[&str] = &["PartVIEmployerName"];
+
+/// Whether each line of a group is a text of its own. The lines of every other
+/// group are one text, a name or an address, which BIR's page or the app cuts.
+fn typed_line_by_line(group: &[LineCell]) -> bool {
+    let typed = |line: &LineCell| {
+        let mut names = TYPED_LINE_BY_LINE.iter();
+        names.any(|name| line.key.contains(name))
+    };
+    group.iter().all(typed)
+}
+
+/// The text of a group's lines. Lines `typed` one by one have a space between
+/// them. So have the lines of one text, but for a line over its boxes: the text
+/// was cut there at a number of letters, and the next line goes on in the word.
+fn join_lines(lines: &[String], slots: &[usize], typed: bool) -> String {
     let mut text = String::new();
     let mut previous: Option<usize> = None;
     for (i, line) in lines.iter().enumerate() {
@@ -7078,7 +7126,7 @@ fn join_lines(lines: &[String], slots: &[usize]) -> String {
         let glued = previous.is_none_or(|j| {
             text.ends_with(char::is_whitespace)
                 || line.starts_with(char::is_whitespace)
-                || lines[j].chars().count() > slots[j]
+                || (!typed && lines[j].chars().count() > slots[j])
         });
         if !glued {
             text.push(' ');

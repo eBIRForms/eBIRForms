@@ -22549,7 +22549,7 @@
             },
             {
               "id": "p1c23",
-              "writer_key": "",
+              "writer_key": "derived:line:tax_relief_specify",
               "field_name": "p1c23",
               "field_kind": "text",
               "x": 400.56,
@@ -22565,7 +22565,7 @@
                   "max_length": null,
                   "inset": [
                     0.24,
-                    0.24,
+                    2.24,
                     0.24,
                     0.24
                   ],
@@ -28300,7 +28300,7 @@
               "x": 590.04,
               "y": 78.96,
               "w": 1.92,
-              "h": 191.52,
+              "h": 200.64,
               "fill": "#000000",
               "stroke": "",
               "stroke_width": 0.0,
@@ -28570,7 +28570,7 @@
               "x": 590.04,
               "y": 279.6,
               "w": 1.92,
-              "h": 101.76,
+              "h": 110.88,
               "fill": "#000000",
               "stroke": "",
               "stroke_width": 0.0,
@@ -35677,7 +35677,7 @@
             },
             {
               "id": "p2c153",
-              "writer_key": "",
+              "writer_key": "derived:sched1_industry1",
               "field_name": "p2c153",
               "field_kind": "text",
               "x": 21.12,
@@ -35829,7 +35829,7 @@
             },
             {
               "id": "p2c0",
-              "writer_key": "",
+              "writer_key": "derived:sched1_industry2",
               "field_name": "p2c0",
               "field_kind": "text",
               "x": 21.12,
@@ -35981,7 +35981,7 @@
             },
             {
               "id": "p2c4",
-              "writer_key": "",
+              "writer_key": "derived:sched1_industry3",
               "field_name": "p2c4",
               "field_kind": "text",
               "x": 21.12,
@@ -36133,7 +36133,7 @@
             },
             {
               "id": "p2c8",
-              "writer_key": "",
+              "writer_key": "derived:sched1_industry4",
               "field_name": "p2c8",
               "field_kind": "text",
               "x": 21.12,
@@ -40107,7 +40107,73 @@
               "x": 21.12,
               "y": 501.36,
               "w": 460.32,
-              "h": 34.56,
+              "h": 24.48,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c217b",
+              "writer_key": "txtInputTaxnotDirectSched4",
+              "field_name": "p2c217b",
+              "field_kind": "text",
+              "x": 337.08,
+              "y": 525.84,
+              "w": 130.32,
+              "h": 10.08,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p2c217b-i",
+                  "source_index": 736,
+                  "name": "p2c217b",
+                  "max_length": null,
+                  "inset": [
+                    0.96,
+                    2.96,
+                    0.96,
+                    0.96
+                  ],
+                  "style": {
+                    "face": "Tinos",
+                    "size": 7.36,
+                    "line_height": 8.16,
+                    "letter_spacing": -0.0766,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c217c",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 21.12,
+              "y": 525.84,
+              "w": 315.96,
+              "h": 10.08,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c217d",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 467.4,
+              "y": 525.84,
+              "w": 14.04,
+              "h": 10.08,
               "hit_box": null,
               "inputs": [],
               "comb": null,
@@ -40367,7 +40433,73 @@
               "x": 21.12,
               "y": 585.24,
               "w": 460.32,
-              "h": 36.6,
+              "h": 26.52,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c223b",
+              "writer_key": "txtAmountInputnotDirectSched5",
+              "field_name": "p2c223b",
+              "field_kind": "text",
+              "x": 337.08,
+              "y": 611.76,
+              "w": 130.32,
+              "h": 10.08,
+              "hit_box": null,
+              "inputs": [
+                {
+                  "id": "p2c223b-i",
+                  "source_index": 737,
+                  "name": "p2c223b",
+                  "max_length": null,
+                  "inset": [
+                    0.96,
+                    2.96,
+                    0.96,
+                    0.96
+                  ],
+                  "style": {
+                    "face": "Tinos",
+                    "size": 7.36,
+                    "line_height": 8.16,
+                    "letter_spacing": -0.0766,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c223c",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 21.12,
+              "y": 611.76,
+              "w": 315.96,
+              "h": 10.08,
+              "hit_box": null,
+              "inputs": [],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c223d",
+              "writer_key": "",
+              "field_name": "",
+              "field_kind": null,
+              "x": 467.4,
+              "y": 611.76,
+              "w": 14.04,
+              "h": 10.08,
               "hit_box": null,
               "inputs": [],
               "comb": null,
@@ -50292,6 +50424,69 @@
         "catalog_id": null,
         "printed": "4 TIN branch",
         "reason": "frozen_html.rs SHEET_JOINS (the frozen writer-cells.json leaves it out)"
+      },
+      {
+        "writer_key": "derived:line:tax_relief_specify",
+        "html_ids": [
+          "p1c23"
+        ],
+        "catalog_id": null,
+        "printed": "11 If yes, specify",
+        "reason": "the box BIR's page has and names no answer for"
+      },
+      {
+        "writer_key": "derived:sched1_industry1",
+        "html_ids": [
+          "p2c153"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 1 Industries Covered by VAT, row 1",
+        "reason": "the box BIR's page has and names no answer for"
+      },
+      {
+        "writer_key": "derived:sched1_industry2",
+        "html_ids": [
+          "p2c0"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 1 Industries Covered by VAT, row 2",
+        "reason": "the box BIR's page has and names no answer for"
+      },
+      {
+        "writer_key": "derived:sched1_industry3",
+        "html_ids": [
+          "p2c4"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 1 Industries Covered by VAT, row 3",
+        "reason": "the box BIR's page has and names no answer for"
+      },
+      {
+        "writer_key": "derived:sched1_industry4",
+        "html_ids": [
+          "p2c8"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 1 Industries Covered by VAT, row 4",
+        "reason": "the box BIR's page has and names no answer for"
+      },
+      {
+        "writer_key": "txtInputTaxnotDirectSched4",
+        "html_ids": [
+          "p2c217b"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 4 Amount of Input Tax not directly attributable",
+        "reason": "the blank BIR's page draws among its words"
+      },
+      {
+        "writer_key": "txtAmountInputnotDirectSched5",
+        "html_ids": [
+          "p2c223b"
+        ],
+        "catalog_id": null,
+        "printed": "Schedule 5 Amount of Input Tax not directly attributable",
+        "reason": "the blank BIR's page draws among its words"
       }
     ],
     "money_joins": [],
@@ -50483,10 +50678,8 @@
         "writer_keys": [
           "txtTotalSaleSched4",
           "txtTaxableSaleSched4",
-          "txtInputTaxnotDirectSched4",
           "txtTotSaleSched5",
-          "txtSumTotalSaleSched5",
-          "txtAmountInputnotDirectSched5"
+          "txtSumTotalSaleSched5"
         ],
         "reason": "Schedule 4/5 formula operand of the page; the 2007 sheet prints those formulas as text and has no fillable cell for the operands"
       },

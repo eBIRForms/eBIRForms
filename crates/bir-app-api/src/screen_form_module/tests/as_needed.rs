@@ -2830,7 +2830,7 @@ fn pr3_ranges_are_registered_pairs_on_one_item() {
 
 /// The draft a refused batch leaves: `updated_at` moves on every fill
 /// (prepare_for_writes), so it is set aside; everything else is compared.
-fn draft_same(a: &Value, b: &Value) -> bool {
+pub(super) fn draft_same(a: &Value, b: &Value) -> bool {
     let mut a = a.clone();
     let mut b = b.clone();
     for draft in [&mut a, &mut b] {

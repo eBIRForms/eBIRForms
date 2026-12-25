@@ -570,11 +570,8 @@ impl FormValidator for Form1604eDraft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.

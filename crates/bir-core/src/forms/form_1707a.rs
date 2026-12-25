@@ -1077,16 +1077,8 @@ impl Form1707ADraft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_without_number_sign(email, Some("11")) {
+            err("email", &why);
         }
         let (tin1, tin2, tin3, _) = split_tin(&self.tin);
         if !tin_is_well_formed(&self.tin) {

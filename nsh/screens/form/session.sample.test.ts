@@ -87,19 +87,25 @@ test("Sample: what item 4 No cleared on 1601EQ stays cleared when the period is 
   s.dispose();
 });
 
-test("Sample: 2550M Schedule 5's amounts are kept when the month is set while item 15 is empty", async () => {
+test("Sample: 2550M Schedule 5's amounts are kept when the month is set, and those that went with item 15 stay away", async () => {
   const [direct, shared, sales] = ["txtinputtaxSched5", "txtAmountInputnotDirectSched5", "frm2550m:txtTax15"];
   const s = await sample("2550M");
-  for (const [k, text] of [[sales, "5000"], [direct, "100"], [shared, "300"], [sales, ""]]) {
+  const type = async (k: string, text: string) => {
     s.edit(k, text);
     await s.idle();
-  }
+  };
+  const amounts = () => [direct, shared, "frm2550m:txtTax20C"].map((k) => s.valueOf(k));
   const period = s.schema!.parts.flatMap((part) => part.items.flatMap(onePeriods)).find((p) => p.month.k === "frm2550m:RtnYear")!;
-  s.edit(period.periodKey, "06/2022");
-  await s.idle();
-  expect([direct, shared].map((k) => s.valueOf(k))).toEqual(["100.00", "300.00"]);
-  s.edit(sales, "5000");
-  await s.idle();
-  expect(s.valueOf("frm2550m:txtTax20C")).toBe("400.00");
+  await type(sales, "5000");
+  await type(direct, "100");
+  await type(shared, "300");
+  await type(period.periodKey, "06/2022");
+  expect(amounts()).toEqual(["100.00", "300.00", "400.00"]);
+  await type(sales, "");
+  expect(amounts()).toEqual(["0.00", "0.00", "0.00"]);
+  await type(sales, "7000");
+  await type(period.periodKey, "07/2022");
+  expect(s.valueOf(sales)).toBe("7,000.00");
+  expect(amounts()).toEqual(["0.00", "0.00", "0.00"]);
   s.dispose();
 });

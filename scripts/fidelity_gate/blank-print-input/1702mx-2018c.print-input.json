@@ -182,7 +182,7 @@
     "schema_version": 1,
     "slug": "1702mx-2018c",
     "revision": 22,
-    "envelope_hash": "b140869bdc8cc65926496438d6c7b78ac0c578bcdf1a7dd26d4ff550718d0701",
+    "envelope_hash": "6aa3bb5bd86c8b26bcdcb0b5615f31c6b236db61bf34c89c506b634d3864db9b",
     "print_map": {
       "attachmentCurrent": "0",
       "attachmentTotal": "0",
@@ -732,7 +732,8 @@
       "frm1702MX:txtPg7Sc9I4": "0",
       "frm1702MX:txtZIP": "1100",
       "txtEnroll": "Y",
-      "txtFinalFlag": "1"
+      "txtFinalFlag": "1",
+      "derived:atc_description": ""
     },
     "receipt": null,
     "test_send": false
@@ -1286,7 +1287,8 @@
     "frm1702MX:txtPg7Sc9I3CD": "0",
     "frm1702MX:txtPg7Sc9I3CE": "0",
     "frm1702MX:txtPg7Sc9I3CF": "0",
-    "frm1702MX:txtPg7Sc9I3CG": "0"
+    "frm1702MX:txtPg7Sc9I3CG": "0",
+    "derived:atc_description": ""
   },
   "receipt_page": false,
   "test_send": false,

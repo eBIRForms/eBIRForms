@@ -1695,7 +1695,7 @@ impl From<&Form2551QDraft> for FilingCalculationSnapshot {
 use super::FormValidator;
 use crate::validation::{
     OFFICIAL_INVALID_RDO_MESSAGE, OFFICIAL_MIN_FORM_YEAR, OFFICIAL_OLD_VERSION_MESSAGE,
-    fits_official_maxlength, rdo_code_is_official_option, validate_email, validate_ph_phone,
+    email_refusal, fits_official_maxlength, rdo_code_is_official_option, validate_ph_phone,
     validate_zip,
 };
 
@@ -2161,11 +2161,10 @@ impl FormValidator for Form2551QDraft {
             ));
         }
 
-        if !self.email.trim().is_empty() && !validate_email(&self.email) {
-            errors.push((
-                "email".to_string(),
-                "Email Address must be a valid email".to_string(),
-            ));
+        if !self.email.trim().is_empty()
+            && let Some(why) = email_refusal(&self.email, "Email Address must be a valid email")
+        {
+            errors.push(("email".to_string(), why));
         }
 
         // Official input caps (maxlength on the official form). The submitted
@@ -2185,7 +2184,6 @@ impl FormValidator for Form2551QDraft {
                 self.registered_address.as_str(),
                 100,
             ),
-            ("email", "Email address", self.email.as_str(), 50),
             (
                 "contact_number",
                 "Contact number",
@@ -3454,17 +3452,17 @@ mod tests {
         let errors = draft.validate();
         // `txtTaxReliefSpecify` records no official maxlength, so it is
         // deliberately absent from this list.
-        for field in [
-            "taxpayer_name",
-            "registered_address",
-            "email",
-            "contact_number",
+        for (field, word) in [
+            ("taxpayer_name", "official"),
+            ("registered_address", "official"),
+            ("email", "at most 100 characters"),
+            ("contact_number", "official"),
         ] {
             assert!(
                 errors.iter().any(|(error_field, message)| {
-                    error_field == field && message.contains("official")
+                    error_field == field && message.contains(word)
                 }),
-                "expected an official submission-limit error for {field}: {errors:?}"
+                "expected a submission-limit error for {field}: {errors:?}"
             );
         }
     }
@@ -5204,12 +5202,10 @@ mod tests {
         draft.registered_address = "A".repeat(101);
         draft.email = format!("{}@example.com", "e".repeat(40));
         let errors = draft.validate();
-        for field in ["taxpayer_name", "registered_address", "email"] {
-            assert!(
-                errors.iter().any(|(error_field, _)| error_field == field),
-                "expected an error for {field}: {errors:?}"
-            );
-        }
+        let named = |field: &str| errors.iter().any(|(error_field, _)| error_field == field);
+        assert!(named("taxpayer_name"), "{errors:?}");
+        assert!(named("registered_address"), "{errors:?}");
+        assert!(!named("email"), "{errors:?}");
     }
 
     /// Rule 8 on 2551Q: Items 20-22 compute by default; a component the

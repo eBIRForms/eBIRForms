@@ -94705,12 +94705,12 @@
             },
             {
               "id": "p2c36",
-              "writer_key": "",
+              "writer_key": "frm1701:rdoPg2I8ForeignTaxCreditsYes",
               "field_name": "p2c36",
               "field_kind": "text",
               "x": 14.88,
               "y": 209.78,
-              "w": 227.81,
+              "w": 185.64,
               "h": 18.24,
               "hit_box": {
                 "x": 157.44,
@@ -94726,7 +94726,7 @@
                   "max_length": 1,
                   "inset": [
                     2.32,
-                    73.25,
+                    31.08,
                     5.72,
                     142.56
                   ],
@@ -94741,17 +94741,37 @@
                     "align": "left",
                     "wrap": false
                   }
-                },
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c36b",
+              "writer_key": "frm1701:rdoPg2I8ForeignTaxCreditsNo",
+              "field_name": "p2c36b",
+              "field_kind": "text",
+              "x": 200.52,
+              "y": 209.78,
+              "w": 42.17,
+              "h": 18.24,
+              "hit_box": {
+                "x": 200.51999999999998,
+                "y": 212.16,
+                "w": 12.000000000000014,
+                "h": 10.2
+              },
+              "inputs": [
                 {
                   "id": "p2c36-i1",
                   "source_index": 1100,
-                  "name": "p2c36",
+                  "name": "p2c36b",
                   "max_length": 1,
                   "inset": [
                     2.38,
                     30.17,
                     5.66,
-                    185.64
+                    -0.0
                   ],
                   "style": {
                     "face": "Arimo",
@@ -96024,13 +96044,13 @@
             },
             {
               "id": "p2c54",
-              "writer_key": "",
+              "writer_key": "frm1701:chkPg2IShed1a_1Taxpayer",
               "field_name": "p2c54",
               "field_kind": "text",
               "x": 14.88,
               "y": 354.17,
               "w": 74.3,
-              "h": 31.92,
+              "h": 16.87,
               "hit_box": {
                 "x": 32.160000000000004,
                 "y": 360.48,
@@ -96046,7 +96066,7 @@
                   "inset": [
                     6.31,
                     47.18,
-                    16.25,
+                    1.2,
                     17.28
                   ],
                   "style": {
@@ -96060,14 +96080,34 @@
                     "align": "left",
                     "wrap": false
                   }
-                },
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c54b",
+              "writer_key": "frm1701:chkPg2IShed1a_1Spouse",
+              "field_name": "p2c54b",
+              "field_kind": "text",
+              "x": 14.88,
+              "y": 371.04,
+              "w": 74.3,
+              "h": 15.05,
+              "hit_box": {
+                "x": 32.160000000000004,
+                "y": 371.04,
+                "w": 9.839999999999996,
+                "h": 9.36
+              },
+              "inputs": [
                 {
                   "id": "p2c54-i1",
                   "source_index": 1127,
-                  "name": "p2c54",
+                  "name": "p2c54b",
                   "max_length": 1,
                   "inset": [
-                    16.87,
+                    0.0,
                     47.18,
                     5.69,
                     17.28
@@ -98111,13 +98151,13 @@
             },
             {
               "id": "p2c59",
-              "writer_key": "",
+              "writer_key": "frm1701:chkPg2IShed2a_2Taxpayer",
               "field_name": "p2c59",
               "field_kind": "text",
               "x": 14.88,
               "y": 386.09,
               "w": 74.3,
-              "h": 31.92,
+              "h": 16.75,
               "hit_box": {
                 "x": 31.92,
                 "y": 392.28,
@@ -98133,7 +98173,7 @@
                   "inset": [
                     6.19,
                     47.42,
-                    16.49,
+                    1.32,
                     17.04
                   ],
                   "style": {
@@ -98147,14 +98187,34 @@
                     "align": "left",
                     "wrap": false
                   }
-                },
+                }
+              ],
+              "comb": null,
+              "comb_slots": []
+            },
+            {
+              "id": "p2c59b",
+              "writer_key": "frm1701:chkPg2IShed2a_2Spouse",
+              "field_name": "p2c59b",
+              "field_kind": "text",
+              "x": 14.88,
+              "y": 402.84,
+              "w": 74.3,
+              "h": 15.17,
+              "hit_box": {
+                "x": 31.92,
+                "y": 402.84,
+                "w": 9.839999999999996,
+                "h": 9.240000000000002
+              },
+              "inputs": [
                 {
                   "id": "p2c59-i1",
                   "source_index": 1194,
-                  "name": "p2c59",
+                  "name": "p2c59b",
                   "max_length": 1,
                   "inset": [
-                    16.75,
+                    0.0,
                     47.42,
                     5.93,
                     17.04

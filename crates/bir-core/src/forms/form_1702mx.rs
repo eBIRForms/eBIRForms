@@ -445,6 +445,7 @@ impl Form1702MXDraft {
     ///   combs.
     /// - `derived:year_end_mm1` / `_mm2` / `_yy1` / `_yy2`: Item 2 Year
     ///   Ended (MM/20YY) over its four digit boxes.
+    /// - `derived:atc_description`: the name of Item 5's other code.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         // Overlay every official field value onto the sheet-aligned print map
@@ -468,6 +469,14 @@ impl Form1702MXDraft {
         fields.insert(
             "derived:tin_digits".to_string(),
             super::print_map::header_tin(&self.tin),
+        );
+        let name = fields
+            .get("frm1702MX:drpPg1I5ATCR2")
+            .filter(|_| self.atc.other_selected)
+            .and_then(|code| super::form_1702mx_official::form_1702mx_atc_name(code));
+        fields.insert(
+            "derived:atc_description".to_string(),
+            name.unwrap_or_default().to_string(),
         );
         // Item 9's first line prints the registered address the return
         // files there (the official map's `txtPg1Pt1I10RegisteredAddress`),

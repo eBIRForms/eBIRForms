@@ -1934,8 +1934,9 @@ pub(super) fn fill(
 /// once the TIN is whole), and 1700's display fixes (manual-1): the email as
 /// typed, the spouse RDO and the number of attachments blank until there
 /// is a value (the field map's `000` and `00` stay in the upload and print),
-/// and 1701's spouse RDO blank until there is one, as its print shows it.
-/// Display only.
+/// the whole address (past 127 characters the upload writes the rest in a
+/// second box the page has no place for), and 1701's spouse RDO blank until
+/// there is one, as its print shows it. Display only.
 pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
     if !is_mine(kind) {
         return;
@@ -2014,6 +2015,10 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
         && let Ok(form) = serde_json::from_value::<Form1700Draft>(draft.clone())
     {
         map.insert("frm1700:txtPg1I10Email".to_string(), form.email.clone());
+        map.insert(
+            "frm1700:txtPg1I8Address".to_string(),
+            form.registered_address.trim().to_uppercase(),
+        );
         // Item 18, the spouse's TIN, as the draft holds the digits on a
         // joint return (the field map writes a box only once it is whole).
         if form.is_joint() {

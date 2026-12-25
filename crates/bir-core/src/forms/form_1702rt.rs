@@ -32,19 +32,21 @@ pub const REVIEWED_EDITABLE_XML_SHA256: &str =
 pub const REVIEWED_ENCRYPTED_XML_SHA256: &str =
     "e45db05bb89c2513054e7f075e41a09e9ec35c9590982619dcfb1dfb57602501";
 
-/// Alternate Item 5 ATC evidence reviewed from the companion editable save and
-/// the captured January 2018 application UI. Other dropdown entries remain
-/// unsupported until their exact code/description pair is independently
-/// reviewed; printing an unreviewed description would be an unsafe inference.
-pub const REVIEWED_ALTERNATE_ATC_IC010_DESCRIPTION: &str =
-    "CORPORATION IN GENERAL - JAN 1, 2009 (2009)";
-
-pub fn reviewed_alternate_atc_description(code: &str) -> Option<&'static str> {
-    match code.trim() {
-        "IC010" => Some(REVIEWED_ALTERNATE_ATC_IC010_DESCRIPTION),
-        _ => None,
-    }
-}
+/// Item 5's other tax codes, each with the name BIR's page lists it by and
+/// prints beside it (`frm1702RT:drpPg1I5AtcOther`).
+pub const FORM_1702RT_ATC_NAMES: &[(&str, &str)] = &[
+    ("IC010", "CORPORATION IN GENERAL - JAN 1, 2009"),
+    ("IC020", "TAXABLE PARTNERSHIP - JAN 1, 2009"),
+    ("IC040", "GOVERNMENT ENTITY - JAN 1, 2009"),
+    ("IC041", "NATIONAL GOV'T.& LGU's - JAN 1, 2009"),
+    (
+        "IC070",
+        "RESIDENT FOREIGN CORPORATION IN GENERAL - JAN 1, 2009",
+    ),
+    ("IC101_25%", "REGIONAL OPERATING HEADQUARTERS - 25%"),
+    ("IC190_25%", "OFFSHORE BANKING UNITS (OBUs) - 25%"),
+    ("IC191_25%", "FOREIGN CURRENCY DEPOSIT UNITS (FCDU’s) - 25%"),
+];
 
 /// A signed, whole-peso amount. This deliberately cannot represent centavos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -665,16 +667,22 @@ impl Form1702RTDraft {
     ///   combs.
     /// - `derived:year_end_mm1` / `_mm2` / `_yy1` / `_yy2`: Item 2 Year
     ///   Ended (MM/20YY) over its four digit boxes.
+    /// - `derived:atc_description`: the name of Item 5's other code.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         fields.insert(
             "derived:tin_digits".to_string(),
             super::print_map::header_tin(&self.tin),
         );
+        let code = self.atc.elected_other_code();
+        let name = FORM_1702RT_ATC_NAMES
+            .iter()
+            .find_map(|(listed, name)| (*listed == code).then_some(*name));
         fields.insert(
-            "frm1702RT:drpPg1I5AtcOther".to_string(),
-            self.atc.elected_other_code(),
+            "derived:atc_description".to_string(),
+            name.unwrap_or_default().to_string(),
         );
+        fields.insert("frm1702RT:drpPg1I5AtcOther".to_string(), code);
         for (key, name) in [
             ("frm1702RT:ddlPg1I2Month", "mm"),
             ("frm1702RT:txtPg1I2Year", "yy"),
@@ -859,13 +867,25 @@ mod tests {
     }
 
     #[test]
-    fn reviewed_ic010_description_and_legacy_signatory_title_aliases_are_exact() {
-        assert_eq!(
-            reviewed_alternate_atc_description("IC010"),
-            Some(REVIEWED_ALTERNATE_ATC_IC010_DESCRIPTION)
-        );
-        assert_eq!(reviewed_alternate_atc_description("IC020"), None);
+    fn the_print_names_item_5s_other_code() {
+        let mut draft = Form1702RTDraft::default();
+        draft.atc.other_code = "IC101_25%".to_string();
+        assert_eq!(draft.to_print_field_map()["derived:atc_description"], "");
+        for (code, name) in FORM_1702RT_ATC_NAMES {
+            draft.atc.other_selected = true;
+            draft.atc.other_code = (*code).to_string();
+            let printed = draft.to_print_field_map();
+            assert_eq!(
+                draft.to_official_field_map()["frm1702RT:drpPg1I5AtcOther"],
+                *code
+            );
+            assert_eq!(printed["frm1702RT:drpPg1I5AtcOther"], *code);
+            assert_eq!(printed["derived:atc_description"], *name);
+        }
+    }
 
+    #[test]
+    fn legacy_signatory_title_aliases_are_exact() {
         let restored: Form1702RTDraft = serde_json::from_str(
             r#"{"president_signatory_name":"PRESIDENT","treasurer_signatory_name":"TREASURER","status":"Draft","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z"}"#,
         )

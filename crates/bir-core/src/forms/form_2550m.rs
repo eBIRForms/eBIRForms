@@ -1115,6 +1115,26 @@ impl Form2550MDraft {
         fields
     }
 
+    /// The print sheet's field map: the upload map plus `derived:` keys that
+    /// name what the upload carries as a code.
+    ///
+    /// - `derived:line:tax_relief_specify`: Item 11 "If yes, specify", the
+    ///   relief of `frm2550m:lstSpecialTax`.
+    /// - `derived:sched1_industry{n}`: "Industries Covered by VAT" of
+    ///   Schedule 1 row `n`, the name BIR's list gives `frm2550m:txtAtcCde{n}`.
+    pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
+        let mut fields = self.to_bir_field_map();
+        let relief = super::print_map::tax_relief_label(&fields["frm2550m:lstSpecialTax"]);
+        let mut names = vec![("derived:line:tax_relief_specify".to_string(), relief)];
+        for n in 1..=self.sales_schedule.len() {
+            let code = &fields[&format!("frm2550m:txtAtcCde{n}")];
+            let industry = form_2550m_atc_index(code).map_or("", |at| FORM_2550M_ATCS[at].1);
+            names.push((format!("derived:sched1_industry{n}"), industry));
+        }
+        fields.extend(names.into_iter().map(|(key, name)| (key, name.to_string())));
+        fields
+    }
+
     /// The controls of the fixed official layout.
     fn layout_fields(&self) -> BTreeMap<String, String> {
         let mut fields = BTreeMap::new();
@@ -1684,15 +1704,17 @@ impl Form2550MDraft {
         // App rule, not an official alert: BIR-Form2550M.hta has no email
         // check, but the confirmation email needs a usable address.
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.chars().count() > 60
-        {
+        if email.is_empty() {
             err(
                 "email",
                 "Enter the email address BIR sends the filing confirmation to.",
             );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            // The form's page has no box for it.
+            "Enter the whole email address in the tax profile, such as name@example.com.",
+        ) {
+            err("email", &why);
         }
 
         // Schedule 1.
@@ -1944,7 +1966,7 @@ impl Form2550MDraft {
 
 impl QueueableForm for Form2550MDraft {
     fn print_field_map(&self) -> BTreeMap<String, String> {
-        self.to_bir_field_map()
+        self.to_print_field_map()
     }
     fn penalty_items() -> Vec<PenaltyItems<Self>> {
         vec![Self::penalty_declaration()]
@@ -2186,6 +2208,39 @@ mod tests {
         let totals = payload.find(SCHEDULE_1_ANCHOR).unwrap();
         let item_26 = payload.find("<div>frm2550m:txtTax26=").unwrap();
         assert!(item_26 < rows && rows < totals);
+    }
+
+    /// The names the paper shows are those of the codes the file carries, and
+    /// the file itself stays without them.
+    #[test]
+    fn the_print_names_the_filed_codes() {
+        let mut d = sample();
+        d.tax_relief = Form2550MTaxRelief::InternationalTaxTreaty;
+        let (filed, printed) = (d.to_bir_field_map(), d.to_print_field_map());
+        assert_eq!(filed["frm2550m:lstSpecialTax"], "2");
+        assert_eq!(
+            printed["derived:line:tax_relief_specify"],
+            "INTERNATIONAL TAX TREATY"
+        );
+        assert_eq!(filed["frm2550m:txtAtcCde1"], "VB010");
+        assert_eq!(
+            printed["derived:sched1_industry1"],
+            "VAT-ON BUSINESS SERVICES-IN GENERAL"
+        );
+        assert_eq!(filed["frm2550m:txtAtcCde2"], "VT010");
+        assert_eq!(
+            printed["derived:sched1_industry2"],
+            "VAT -ON WHOLESALE AND RETAIL TRADE"
+        );
+        let own = printed.keys().filter(|key| !filed.contains_key(*key));
+        assert_eq!(own.count(), 1 + d.sales_schedule.len());
+        assert!(filed.iter().all(|(key, value)| printed[key] == *value));
+
+        d.tax_relief = Form2550MTaxRelief::No;
+        assert_eq!(
+            d.to_print_field_map()["derived:line:tax_relief_specify"],
+            ""
+        );
     }
 
     #[test]

@@ -201,7 +201,7 @@ export interface ScreenFormOpened {
     asks?: ScreenFormAsk[];
     /** The filled profile boxes Edit may open, and the boxes that answer a fact with a writable box of its own (Q1 P1b), that "Save to profile" can write back, with the field, a note for the row, and `profile`: the value the profile makes for the box (the page asks only when the answer differs). */
     profile_save?: Record<string, { field: "name" | "rdo_code" | "registered_address" | "zip_code" | "phone" | "email" | "line_of_business" | ScreenFormFact; label: string; note: string; profile?: string }>;
-    /** The profile field ids (`profile_save`'s `field`) whose "Save to profile?" answer is already remembered for this return's taxpayer and tax year (Q1·a): the page does not ask them again. */
+    /** The profile field ids (`profile_save`'s `field`) answered "Only this return" for this return's taxpayer and tax year (Q1·a): the page does not ask them again. A saved field is asked about again once its box differs from the profile. */
     profile_asked?: string[];
     /** The host could not read remembered profile asks; the page does not ask again in this session. */
     profile_ask_unknown?: boolean;
@@ -365,9 +365,9 @@ export function screen_form_print_sample(form_code: string, draft: object, edits
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
 export function screen_form_queue_check(form_code: string, draft: object): { blocks: ScreenFormError[]; warns: string[] };
-/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile.") and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
+/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile."), an empty box too ("Email is empty on this return, so the tax profile keeps what it has."), and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
 export function screen_form_save_to_profile(form_code: string, year: number, period: number, draft: object, keys: string[]): { draft: object; values: Record<string, string>; pools: Record<string, string>; saved: string[]; notes: string[] };
-/** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks each field once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
+/** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks a field that was kept on the return only once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
 export function screen_form_profile_asked(tin: string, year: number, field: string, answer: "save" | "only"): null;
 /** Queue a saved draft; 1601C and 2551Q use queue_form_draft instead. */
 export function screen_form_queue(form_code: string, draft: object): number;
@@ -697,6 +697,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     hide_repeated_occurrences(form);
     added_rows::number_rows(form, code);
     retype_by_binding(form, code);
+    lift_profile_limits(form, code);
     official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
@@ -966,6 +967,35 @@ fn mark_radio_groups(form: &mut Value, code: &str) {
     }
 }
 
+/// The name, address, line of business, phone and email boxes the tax profile
+/// fills have no length on the page. BIR's page keeps its own box for each of
+/// them closed and writes the profile's text into it whole, so the
+/// `maxlength` it carries never limits a filer there; here the box opens for
+/// typing, and what is typed is kept whole too. ZIP and RDO codes keep theirs.
+fn lift_profile_limits(form: &mut Value, code: &str) {
+    let Some(kind) = AgentFormKind::from_code(code) else {
+        return;
+    };
+    let def = kind.definition();
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for field in items.flat_map(|item| item["f"].as_array_mut().into_iter().flatten()) {
+        let holds_a_profile_text = field["k"].as_str().is_some_and(|key| {
+            def.bindings.get(key).is_some_and(|bound| {
+                bound.lock == Some(agent::Lock::Profile)
+                    && matches!(&bound.binding, Binding::Text { path, .. }
+                        if !path.ends_with("zip_code") && !path.ends_with("rdo_code"))
+            })
+        });
+        if holds_a_profile_text && let Some(field) = field.as_object_mut() {
+            field.remove("m");
+        }
+    }
+}
+
 /// Apply [`page_type`] to every field, and to every schedule column whose
 /// bound cells all agree: the page draws a box as its draft field reads (a
 /// count as a whole number, a rate as a percent, an amount as money, whole
@@ -1118,10 +1148,12 @@ fn hide_repeated_occurrences(form: &mut Value) {
 }
 
 /// Apply one form's corrections. Keys are a field key `k` (label, kind,
-/// options or computed flag of that field, or of a schedule column when `k`
-/// is a table cell)
+/// length, options or computed flag of that field, or of a schedule column
+/// when `k` is a table cell)
 /// or `item:<part>:<index>` (that item's printed label). `kind: "hidden"`
 /// keeps the field for validation placement but the page does not draw it;
+/// `m` is the length of a box the official page gives none, so the page draws
+/// a whole TIN as one;
 /// `why` is what a printed box the filer cannot fill says while blank.
 /// The `evidence` text is provenance only.
 fn apply_overrides(form: &mut Value, fixes: &serde_json::Map<String, Value>) {
@@ -1131,6 +1163,9 @@ fn apply_overrides(form: &mut Value, fixes: &serde_json::Map<String, Value>) {
         }
         if let Some(kind) = fix.get("kind") {
             target[kind_key] = kind.clone();
+        }
+        if let Some(length) = fix.get("m") {
+            target["m"] = length.clone();
         }
         if let Some(options) = fix.get("options") {
             target["o"] = options.clone();
@@ -3266,10 +3301,14 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
                 }
                 // The printed item numbers where BIR's message names its
                 // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
+                // An email's reason stands after that message.
+                let end = message.find(bir_core::validation::EMAIL_REASON);
+                let (message, reason) = message.split_at(end.unwrap_or(message.len()));
                 let message = rows_as_needed::printed_message(kind, message)
                     .or_else(|| rows_donor_estate::printed_message(kind, message))
                     .or_else(|| rows_excise::printed_message(kind, message))
                     .unwrap_or(message);
+                let message = &format!("{message}{reason}");
                 // The annual individual returns draw a message under the
                 // item it cites (PR 7, rows_annual_individual.rs).
                 rows_annual_individual::cited_keys(kind, message, &mut keys);
@@ -4438,12 +4477,15 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     {
         keys.push(spec.key.to_string());
     }
-    // 2550M's Schedule 4 amounts read 0.00 while shut, so their note is drawn too.
-    if kind.form_code() == "2550M"
-        && bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft).is_some()
-    {
-        keys.extend(bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.map(str::to_string));
-    }
+    // The input taxes of 2550Q's Schedule 2 and of 2550M's Schedules 4 and 5
+    // read 0.00 while shut, so their note is drawn too.
+    keys.extend(
+        bir_core::forms::agent::gated_rows::SalesInputTax::boxes_of(kind.form_code())
+            .filter(|key| {
+                bir_core::forms::agent::gated_rows::lock_reason(kind, draft, key).is_some()
+            })
+            .map(str::to_string),
+    );
     keys
 }
 
@@ -9231,7 +9273,7 @@ fn screen_form_queue_check(arguments: &HostArguments) -> HostResult {
 
 /// Remember the "Save to profile?" answer for a taxpayer, year and field
 /// (Q1·a): `profile_ask:<tin>:<year>:<field>` in the host settings, so the
-/// page asks each field once. The return itself is not changed; a field
+/// page asks about a field kept on the return only once. The return itself is not changed; a field
 /// of a later tax year asks again.
 fn screen_form_profile_asked(arguments: &HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
@@ -9270,9 +9312,10 @@ fn screen_form_profile_asked(arguments: &HostArguments) -> HostResult {
 /// shows a fact (B9) goes the same way: the birth date through
 /// `update_taxpayer`; the start date, the EOPT tier, the income type, the
 /// withholding category and the usual ATC through `set_year_facts`, each as
-/// the profile takes the box's answer ([`fact_asks::answer`]). A box with
-/// no safe write path, or an answer with no profile meaning, is refused,
-/// and nothing is written.
+/// the profile takes the box's answer ([`fact_asks::answer`]). What is
+/// written is what the box itself shows ([`combs::box_text`]). A box with
+/// no safe write path, an empty one, or an answer with no profile meaning is
+/// refused, and nothing is written.
 fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
     use bir_core::tax_profile::{BranchUpdate, FieldSetting, TaxpayerUpdate, YearFactsPatch};
     use fact_asks::ProfileField;
@@ -9319,29 +9362,20 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
             fields.push((key.clone(), field));
         }
     }
-    let text = |path: &str| {
-        draft
-            .pointer(path)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_string()
-    };
-    let address = ProfileField::Branch(bir_core::tax_profile::BranchField::RegisteredAddress);
-    let writes: Vec<(ProfileField, String)> = fields
-        .iter()
-        .filter(|(_, field)| !matches!(field, ProfileField::Fact(_)))
-        .map(|(_, field)| {
-            let first = text(field.path());
-            let second = text("/registered_address_2");
-            let value = if *field == address && !second.is_empty() {
-                format!("{first} {second}").trim().to_string()
-            } else {
-                first
-            };
-            (*field, value)
-        })
-        .collect();
+    let mut writes: Vec<(ProfileField, String)> = Vec::new();
+    for (key, field) in &fields {
+        if matches!(field, ProfileField::Fact(_)) {
+            continue;
+        }
+        let value = combs::box_text(kind, key, &draft);
+        if value.is_empty() {
+            return Err(host_error(format!(
+                "{} is empty on this return, so the tax profile keeps what it has.",
+                field.label()
+            )));
+        }
+        writes.push((*field, value));
+    }
     let tin = identity.tin.clone();
     let saved = with_database(|db| {
         let mut branch = BTreeMap::new();
@@ -9480,7 +9514,7 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
         let mut paths: BTreeSet<&str> = fields
             .iter()
             .filter(|(_, field)| !matches!(field, ProfileField::Fact(_)))
-            .map(|(_, field)| field.path())
+            .flat_map(|(key, _)| bound_paths(def, key))
             .collect();
         if paths.contains("/registered_address") {
             paths.insert("/registered_address_2");
@@ -9672,6 +9706,8 @@ mod tests {
     mod previous_payment;
     // Boxes the official pages let the filer type and that count in the tax.
     mod typed_boxes;
+    // An amount shown in two boxes is typed in the one the official page opens.
+    mod shared_amounts;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.
@@ -9734,6 +9770,8 @@ mod tests {
     mod emptied_boxes_on_paper;
     // The longest text each box takes is whole on the paper, on every form.
     mod whole_texts_on_paper;
+    // What is typed over a text of the tax profile is whole everywhere, on every form.
+    mod profile_boxes;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
@@ -21277,7 +21315,7 @@ mod tests {
         // Ours whole where the official box takes a decimal point, each for
         // its reason: 1702RT's model is whole pesos (`WholePeso`) and its
         // sheet says "DO NOT enter Centavos"; the others are counts or a year.
-        const WHOLE_ANYWAY: [(&str, &str); 10] = [
+        const WHOLE_ANYWAY: [(&str, &str); 9] = [
             ("0605", "frm0605:txtNumOfInstallment"),
             ("1702RT", "frm1702RT:txtPg1I2Year"),
             ("1702RT", "frm1702RT:txtPg2Pt4I27Sales"),
@@ -21286,7 +21324,6 @@ mod tests {
             ("1702RT", "frm1702RT:txtPg2Pt4I32AddOtherTaxable"),
             ("1702RT", "frm1702RT:txtPg2Pt4I42MinimumCorporate"),
             ("1702RT", "frm1702RT:txtPg2Pt5I57SpecialAllowable"),
-            ("1702RT", "frm1702RT:txtPg2Pt5I58AddSpecialTax"),
             ("2000", "frm2000:numOfDays"),
         ];
         let (mut whole_boxes, mut centavo_boxes) = (0, 0);
@@ -23030,8 +23067,13 @@ mod tests {
             let slug = crate::bir_module::print_slug_for(code).unwrap();
             let opened = open(code, page_period_of(code));
             for key in *keys {
-                let length = field_length(code, key).map_or(90, |m| m as usize).min(150);
-                let text = if key.to_ascii_lowercase().contains("mail") {
+                let mail = key.to_ascii_lowercase().contains("mail");
+                // The app's own paper is tested with longer ones (`whole_texts_on_paper`).
+                let long = if mail { 60 } else { 90 };
+                let length = field_length(code, key)
+                    .map_or(long, |m| m as usize)
+                    .min(150);
+                let text = if mail {
                     format!("{}@example.com", "q".repeat(length.saturating_sub(12)))
                 } else {
                     address_of(length).replace("UNIT", "ZQXJ")

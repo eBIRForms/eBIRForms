@@ -7,6 +7,7 @@
 //   theme  the stored theme setting before the app starts ("Dark")
 //   start  the dev route ("view=library;theme=dark")             poll true: run the polls
 //   filed  true: two filed returns appear after the start (one submitted, one confirmed): the notifications
+//   textScale  the text that many times bigger, as a device's larger text setting (ui/textScale.fixture.ts)
 //   show   "setting" prints the stored theme setting; "update" prints the update status phase (both live)
 // It sits at the nsh root because a real-window run serves assets (fonts, icons) from the entry's folder down.
 import { effect, host, mount, Text, untracked, View } from "nsh";
@@ -16,6 +17,7 @@ import { createDemoTaxpayer, warmForms } from "./bir/testing";
 import { app } from "./shell/app";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
+import { scaleText } from "./ui/textScale.fixture";
 
 interface Params {
   demo?: boolean;
@@ -27,6 +29,7 @@ interface Params {
   start?: string;
   poll?: boolean;
   filed?: boolean;
+  textScale?: number;
   show?: "setting" | "update";
   firstRun?: boolean;
   database?: string;
@@ -66,6 +69,7 @@ const FILED: ReturnRow[] = [
 
 function Demo() {
   const p = host.params as Params;
+  if (p.textScale) scaleText(p.textScale);
   if (p.demo !== false) seed(p);
   // The filed list is put in the store's cache once the frame is up, so they are news (the first look at a database is not).
   if (p.filed) {

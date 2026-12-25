@@ -30,6 +30,7 @@ mod page_shape;
 pub mod pdf;
 mod print_keys;
 mod print_state;
+mod printable;
 pub mod raster;
 mod tall_rows;
 pub mod validate;
@@ -38,6 +39,8 @@ pub mod validate;
 mod branch_tests;
 #[cfg(test)]
 mod grow_tests;
+#[cfg(test)]
+mod line_words_tests;
 #[cfg(test)]
 mod long_text_tests;
 #[cfg(test)]

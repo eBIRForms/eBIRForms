@@ -19756,7 +19756,13 @@
               "no": "33",
               "l": "Printed Name and Signature of Taxpayer/Authorized Representative",
               "k": [
-                "frm1701MS:printedName",
+                "frm1701MS:printedName"
+              ]
+            },
+            {
+              "no": "34",
+              "l": "TIN of Authorized Representative",
+              "k": [
                 "frm1701MS:authorizeRepresentative"
               ]
             },
@@ -20573,8 +20579,9 @@
       "evidence": "PR 7 (manual-2): the printed caption of the box (html-frozen/1701ms-2024/writer-cells.json caption and html-frozen/1701ms-2024/index.html)"
     },
     "frm1701MS:authorizeRepresentative": {
-      "label": "Authorized representative",
-      "evidence": "PR 7 (manual-2): the printed caption of the box (html-frozen/1701ms-2024/writer-cells.json caption and html-frozen/1701ms-2024/index.html)"
+      "label": "TIN of Authorized Representative",
+      "m": 14,
+      "evidence": "Item 34: printed caption \"34 TIN of Authorized Representative\" (html-frozen/1701ms-2024/index.html); the official page's box has the same caption and takes digits only (BIR-Form1701MS.hta lines 2000-2008, numbersonly). m: a whole TIN with its branch code, 14 digits."
     },
     "taxCodeDropdownSpouse": {
       "label": "B. ATC",
@@ -49946,7 +49953,8 @@
     },
     "frm2550qv2024:sched2VatExemptSale": {
       "label": "VAT Exempt Sale",
-      "evidence": "html-frozen/2550q-2024/index.html Schedule 2 formula 'VAT Exempt Sale / Total Sales x Amount of Input Tax not directly attributable' | agent box label: 'Vat Exempt Sale'"
+      "evidence": "html-frozen/2550q-2024/index.html Schedule 2 formula 'VAT Exempt Sale / Total Sales x Amount of Input Tax not directly attributable' | agent box label: 'Vat Exempt Sale' | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb",
+      "kind": "money"
     },
     "frm2550qv2024:amendedReturnNo5": {
       "label": "No",
