@@ -93,11 +93,18 @@ impl Form1701Draft {
             "frm1701:txtPg1I8TaxpayerName",
             self.taxpayer_name.clone(),
         );
-        insert(
-            &mut fields,
-            "frm1701:txtPg1I9Address",
-            self.registered_address.clone(),
-        );
+        if fields.contains_key(REVIEWED_ENCRYPTED_XML_EXTRA_FIELD) {
+            let [address, address_2] =
+                super::profile_lines::address_boxes("1701", &self.registered_address);
+            insert(&mut fields, "frm1701:txtPg1I9Address", address);
+            insert(&mut fields, REVIEWED_ENCRYPTED_XML_EXTRA_FIELD, address_2);
+        } else {
+            insert(
+                &mut fields,
+                "frm1701:txtPg1I9Address",
+                self.registered_address.clone(),
+            );
+        }
         insert(
             &mut fields,
             "frm1701:txtPg1I9AZipCode",
@@ -448,7 +455,11 @@ impl Form1701Draft {
             taxpayer_type: parse_taxpayer_type(fields, &mut errors),
             atc: parse_atc_group(fields, "frm1701:rdoPg1I7ATC_", "atc", &mut errors),
             taxpayer_name: text(fields, "frm1701:txtPg1I8TaxpayerName"),
-            registered_address: text(fields, "frm1701:txtPg1I9Address"),
+            registered_address: super::profile_lines::one_address(
+                "1701",
+                &text(fields, "frm1701:txtPg1I9Address"),
+                &[&text(fields, REVIEWED_ENCRYPTED_XML_EXTRA_FIELD)],
+            ),
             zip_code: text(fields, "frm1701:txtPg1I9AZipCode"),
             date_of_birth: text(fields, "frm1701:txtPg1I10BirthDate"),
             email: text(fields, "txtEmail"),

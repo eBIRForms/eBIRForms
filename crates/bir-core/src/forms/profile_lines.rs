@@ -103,20 +103,100 @@ pub(crate) fn address_boxes<const N: usize>(form_code: &str, address: &str) -> [
     })
 }
 
-/// The one address the two boxes of a filed return hold: end to end where the
-/// page cut it, else with a space between them.
-pub(crate) fn one_address(form_code: &str, first: &str, second: &str) -> String {
-    if second.trim().is_empty() {
-        return first.to_string();
+/// The one address the boxes of a filed return hold: end to end where the page
+/// cut it, else with a space between them. An escape the page cut in two
+/// (`...,%` and `20BARANGAY`) is its character again.
+pub(crate) fn one_address(form_code: &str, first: &str, later: &[&str]) -> String {
+    let cut = ADDRESS_BOXES
+        .iter()
+        .find(|boxes| boxes.forms.contains(&form_code))
+        .map_or(Cut::Letters(LINE), |boxes| boxes.cut);
+    let mut address = first.to_string();
+    let mut last = first;
+    for line in later.iter().filter(|line| !line.trim().is_empty()) {
+        let whole = format!("{last}{line}");
+        if let Some((kept, rest)) = mended(last, &whole, cut) {
+            address.truncate(address.len() - last.len() + kept);
+            address.push_str(&rest);
+        } else {
+            let of_page = cut_at(&whole, cut).0 == last;
+            if !of_page && !address.is_empty() && !address.ends_with(char::is_whitespace) {
+                address.push(' ');
+            }
+            address.push_str(line);
+        }
+        last = line;
     }
-    let whole = format!("{first}{second}");
-    let [cut, _] = address_boxes(form_code, &whole);
-    if cut == first || first.ends_with(char::is_whitespace) {
-        whole
-    } else {
-        format!("{first} {second}")
-    }
+    address
 }
+
+/// Where the page cut `whole` after `first` and inside an escape: how much of
+/// `first` is text, and what follows it with that escape as its character.
+fn mended(first: &str, whole: &str, cut: Cut) -> Option<(usize, String)> {
+    let kept = first.rfind('%').filter(|at| first.len() - at < 3)?;
+    let escape = whole.get(kept..kept + 3)?;
+    let rest = crate::official_xml::js_unescape(escape)? + &whole[kept + 3..];
+    let text = format!("{}{rest}", &first[..kept]);
+    (matches!(cut, Cut::Escaped(_)) && cut_at(&text, cut).0.len() == kept).then_some((kept, rest))
+}
+
+/// The registered address in a file of BIR's program, from every box its form
+/// has for it. `identity` is the form as the file's name has it (`1601Cv2018`).
+pub(crate) fn address_in_file(
+    identity: &str,
+    fields: &std::collections::BTreeMap<String, String>,
+) -> Option<String> {
+    let code = identity.split_once('v').map_or(identity, |(code, _)| code);
+    let of_file = |name: &str| {
+        fields
+            .iter()
+            .find(|(key, _)| {
+                (key.rsplit(':').next()).is_some_and(|field| field.eq_ignore_ascii_case(name))
+            })
+            .map(|(_, value)| value.as_str())
+    };
+    let (first, later) = FILED_ADDRESS
+        .iter()
+        .find_map(|(first, later)| Some((of_file(first)?, later)))?;
+    let later: Vec<&str> = later.iter().filter_map(|name| of_file(name)).collect();
+    Some(one_address(code, first, &later))
+}
+
+/// The boxes a filed return has for the registered address: the first, then
+/// the later ones.
+const FILED_ADDRESS: &[(&str, &[&str])] = &[
+    ("txtAddress", &["txtAddress2"]),
+    ("txtPg1I8Address", &["txtPg1I8Address2"]),
+    ("txtPg1I9Address", &["txtPg1I9Address2"]),
+    ("txtRegAddress", &["txtRegAddress2"]),
+    ("ProfileAddress1", &["ProfileAddress2"]),
+    (
+        "txtPg1Pt1I7RegisteredAddress",
+        &["txtPg1Pt1I7RegisteredAddress2"],
+    ),
+    (
+        "txtPg1Pt1I8RegisteredAddress",
+        &["txtPg1Pt1I8RegisteredAddress2"],
+    ),
+    (
+        "txtPg1Pt1I9RegisteredAddress",
+        &[
+            "txtPg1Pt1I9RegisteredAddress2",
+            "txtPg1Pt1I9RegisteredAddress3",
+        ],
+    ),
+    (
+        "txtPg1Pt1I10RegisteredAddress",
+        &[
+            "txtPg1Pt1I10RegisteredAddress2",
+            "txtPg1Pt1I10RegisteredAddress3",
+        ],
+    ),
+    (
+        "txtPg1Pt1I9Address1",
+        &["txtPg1Pt1I9Address2", "txtPg1Pt1I9Address3"],
+    ),
+];
 
 /// The name the later pages show (`loadBGData`, `split(',')[0]`): the part
 /// before the first comma, which of a person's name is the last name.
@@ -358,20 +438,64 @@ mod tests {
             let [one, two] = address_boxes("2000", &address);
             assert_eq!(format!("{one}{two}"), address);
             assert_eq!(one.len(), cut, "{before} letters before the space");
-            assert_eq!(one_address("2000", &one, &two), address);
+            assert_eq!(one_address("2000", &one, &[&two]), address);
             let (mut first, mut second) = (one, two);
             keep_one(&mut first, false, [&mut second]);
             assert_eq!(first, address);
         }
         // Two lines nobody's page cut are two words.
         assert_eq!(
-            one_address("1701Q", "12 MABINI ST", "MAKATI"),
+            one_address("1701Q", "12 MABINI ST", &["MAKATI"]),
             "12 MABINI ST MAKATI"
         );
-        assert_eq!(one_address("1701Q", "12 MABINI ST", ""), "12 MABINI ST");
+        assert_eq!(one_address("1701Q", "12 MABINI ST", &[""]), "12 MABINI ST");
         // Two boxes of 80 letters hold 160.
         let [one, two] = address_boxes("2552", &"B".repeat(170));
         assert_eq!([one.len(), two.len()], [80, 80]);
+    }
+
+    /// The files of BIR's own pages (jsdom) for addresses of 30 to 300 letters:
+    /// every form with more than one address box, the cut inside `%20` too.
+    #[test]
+    fn an_address_in_a_file_of_birs_program_is_read_from_every_box() {
+        let bir: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../bir-app-api/src/screen_form_module/tests/fixtures/long_profile.jsdom.json"
+        ))
+        .unwrap();
+        let (mut forms, mut pieces, mut broken) = (std::collections::BTreeSet::new(), 0, 0);
+        for (form, cases) in bir["forms"].as_object().unwrap() {
+            let code = form.split_once("-v").unwrap().0.to_uppercase();
+            for (case, boxes) in cases.as_object().unwrap() {
+                let fields: std::collections::BTreeMap<String, String> =
+                    serde_json::from_value(boxes.clone()).unwrap();
+                let address = bir["cases"][case]["address"].as_str().unwrap();
+                let two =
+                    |(key, text): (&String, &String)| key.contains("Address2") && !text.is_empty();
+                if !fields.iter().any(two) {
+                    continue;
+                }
+                let rule = ADDRESS_BOXES
+                    .iter()
+                    .find(|a| a.forms.contains(&code.as_str()));
+                let most = if rule.is_some_and(|rule| !rule.rest) {
+                    160
+                } else {
+                    300
+                };
+                let filed: String = address.chars().take(most).collect();
+                let read = address_in_file(&format!("{code}v2018"), &fields);
+                assert_eq!(read.as_deref(), Some(filed.as_str()), "{code} {case}");
+                broken += usize::from(
+                    fields
+                        .values()
+                        .any(|text| text.ends_with('%') || text.ends_with("%2")),
+                );
+                pieces += 1;
+                forms.insert(code.clone());
+            }
+        }
+        assert_eq!(forms.len(), 23, "{forms:?}");
+        assert!(pieces > 300 && broken > 20, "{pieces} {broken}");
     }
 
     #[test]
