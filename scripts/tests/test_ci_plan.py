@@ -303,7 +303,7 @@ class QuickLaneTests(unittest.TestCase):
                                   nsh_agent_check=(path == "nsh/tests/agent.rs"))
 
     def test_installer_and_packaging_run_only_the_script_tests(self):
-        for path in ("packaging/windows/nsh.wxs", "assets/windows/x.png", "scripts/package_msix.ps1",
+        for path in ("packaging/windows/nsh.wxs", "assets/windows/x.png", "scripts/package_msix.ps1", "scripts/smoke_windows_release.ps1",
                      "packaging/linux/build-packages.sh", "assets/macos/x.png", "entitlements.plist",
                      ".github/workflows/release.yml", "scripts/setup-linux.sh", "scripts/tests/test_ci_plan.py"):
             with self.subTest(path=path):

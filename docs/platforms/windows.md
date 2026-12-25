@@ -64,6 +64,11 @@ there, but nobody has run it on that platform.
   Store signs it). A run with `WINDOWS_CERTIFICATE_PFX` puts the certificate's subject in as publisher, which makes a
   sideload package that the Store refuses. The package carries `ebirforms-store-package` beside the executable, so the
   app in it never asks GitHub for a newer version (`nsh/src/desktop.rs` `store_managed`).
+- Every run, a release's too, installs and starts its finished files before it uploads them
+  (`scripts/smoke_windows_release.ps1`): `Setup.exe` and the `.msi` are installed, started and removed, the updater
+  ZIP is started, and a copy of the `.msix` signed with a throwaway certificate goes through `smoke_msix.ps1`. A
+  window must come and answer 10 seconds later. The check does not look at the pages, at an update from an earlier
+  version, or at Windows 10.
 - The CI MSIX smoke verifies registration, packaged VC runtime files, and an
   isolated unpacked-layout launch with a visible window and 10-second process
   persistence. On GitHub's `windows-latest` runner (UAC enabled) all three
