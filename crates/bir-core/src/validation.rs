@@ -199,14 +199,14 @@ pub fn sentence_and_reason(message: &str) -> (&str, &str) {
 
 /// What a form's Check says of a text it does not take: `sentence`, the form's
 /// own words, and in brackets, of a text longer than `most` characters, how
-/// long it may be and how long it is. `None` for a text it takes.
+/// long it is and how long it may be. `None` for a text it takes.
 pub fn text_refusal(text: &str, most: usize, sentence: &str) -> Option<String> {
     let long = text.trim().chars().count();
     if long == 0 {
         return Some(sentence.to_string());
     }
     (long > most).then(|| {
-        format!("{sentence}{LENGTH_REASON}holds at most {most} characters; this one has {long}.)")
+        format!("{sentence}{LENGTH_REASON}has {long} characters; this box takes at most {most}.)")
     })
 }
 
@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(
             text_refusal(&"Ñ".repeat(51), 50, ask).as_deref(),
             Some(
-                "Please enter a valid Taxpayer Name on Item 8. (The text holds at most 50 characters; this one has 51.)"
+                "Please enter a valid Taxpayer Name on Item 8. (The text has 51 characters; this box takes at most 50.)"
             )
         );
     }

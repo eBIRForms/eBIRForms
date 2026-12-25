@@ -351,7 +351,24 @@ fn check_names_the_length_of_a_name_or_address_too_long_on_every_form() {
             } else {
                 taken
             };
-            if !said.iter().all(|one| one.contains(&length.to_string())) {
+            let added = format!(
+                "{}has {refused} characters; this box takes at most {taken}.)",
+                bir_core::validation::LENGTH_REASON
+            );
+            // The forms with words of their own for a long text name the length in one of two ways.
+            let own = [
+                format!("at most {length} characters"),
+                format!("{length}-character"),
+            ];
+            let right = |one: &String| {
+                let (sentence, reason) = bir_core::validation::sentence_and_reason(one);
+                if reason.is_empty() {
+                    own.iter().any(|words| sentence.contains(words))
+                } else {
+                    reason == added
+                }
+            };
+            if !said.iter().all(right) {
                 faults.push(format!("{code} {field} takes {taken} letters: {said:?}"));
             }
             let empty = said_of(kind, &draft, field, 0);
