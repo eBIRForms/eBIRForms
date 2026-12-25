@@ -24,6 +24,9 @@ use super::*;
 /// page sets.
 const LONG: usize = 120;
 
+/// 1707's paper has the filer's name only in the header of page 2, on one line: the letters typed there.
+const ONE_LINE: (&str, usize) = ("frm1707:ProfileName", 60);
+
 /// What the page says of a box that takes no text from the filer, whatever the
 /// other boxes hold: the app works its value out, or it takes a date or a row
 /// past the last one.
@@ -187,7 +190,12 @@ impl TextBox<'_> {
     }
 
     fn longest(&self) -> VecDeque<String> {
-        self.texts(self.field["m"].as_u64().map_or(LONG, |most| most as usize))
+        let long = if self.key == ONE_LINE.0 {
+            ONE_LINE.1
+        } else {
+            LONG
+        };
+        self.texts(self.field["m"].as_u64().map_or(long, |most| most as usize))
     }
 }
 

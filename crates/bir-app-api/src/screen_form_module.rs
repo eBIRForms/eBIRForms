@@ -23075,8 +23075,13 @@ mod tests {
             let slug = crate::bir_module::print_slug_for(code).unwrap();
             let opened = open(code, page_period_of(code));
             for key in *keys {
-                let length = field_length(code, key).map_or(90, |m| m as usize).min(150);
-                let text = if key.to_ascii_lowercase().contains("mail") {
+                let mail = key.to_ascii_lowercase().contains("mail");
+                // The app's own paper is tested with longer ones (`whole_texts_on_paper`).
+                let long = if mail { 60 } else { 90 };
+                let length = field_length(code, key)
+                    .map_or(long, |m| m as usize)
+                    .min(150);
+                let text = if mail {
                     format!("{}@example.com", "q".repeat(length.saturating_sub(12)))
                 } else {
                     address_of(length).replace("UNIT", "ZQXJ")
