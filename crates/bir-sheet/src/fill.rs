@@ -282,10 +282,19 @@ pub(crate) fn word_floor(data: &SheetData) -> f64 {
     a4_min_text_pt_for_sheet(data) * WORD_MIN_PT / PLAIN_TEXT_MIN_PT
 }
 
+/// The boxes in a later page's header that print what no box of page 1 does,
+/// by form and key: page 1 of 1707 names the seller and the buyer, and page 2
+/// the filer. A long name there prints whole, on as many lines as it takes.
+const NAMED_IN_HEADER: [(&str, &str); 1] = [("1707-2021", "frm1707:txtPg2RegisteredName")];
+
 /// The boxes in the headers of the form's pages after the first: the TIN and
 /// name there repeat page 1's, which has them whole. A long name takes one
-/// line there, cut short under 7 pt.
+/// line there, cut short under 7 pt. [`NAMED_IN_HEADER`] is not one of them.
 pub(crate) fn later_header_cells(data: &SheetData) -> BTreeSet<&str> {
+    let repeats = |cell: &&CellData| {
+        let named = |(slug, key): &(&str, &str)| data.slug == *slug && cell.writer_key == *key;
+        !NAMED_IN_HEADER.iter().any(named)
+    };
     data.papers
         .iter()
         .flat_map(|paper| &paper.pages)
@@ -295,6 +304,7 @@ pub(crate) fn later_header_cells(data: &SheetData) -> BTreeSet<&str> {
             let bottom = crate::grow::page_header_bottom(page, content);
             page.cells.iter().filter(move |cell| cell.y < bottom)
         })
+        .filter(repeats)
         .map(|cell| cell.id.as_str())
         .collect()
 }

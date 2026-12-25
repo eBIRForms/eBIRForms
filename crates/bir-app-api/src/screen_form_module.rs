@@ -3300,12 +3300,13 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
                     keys = rows_annual_corporate::popup_row_keys(kind, field, message, on_screen);
                 }
                 // The printed item numbers where BIR's message names its
-                // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
+                // program's own (decision D6; PR 9's, PR 10's and PR 11's forms, and the monthly ones).
                 // An email's reason and a long text's length stand after that message.
                 let (message, reason) = bir_core::validation::sentence_and_reason(message);
                 let message = rows_as_needed::printed_message(kind, message)
                     .or_else(|| rows_donor_estate::printed_message(kind, message))
                     .or_else(|| rows_excise::printed_message(kind, message))
+                    .or_else(|| rows_monthly::printed_message(kind, message))
                     .unwrap_or(message);
                 let message = &format!("{message}{reason}");
                 // The annual individual returns draw a message under the
