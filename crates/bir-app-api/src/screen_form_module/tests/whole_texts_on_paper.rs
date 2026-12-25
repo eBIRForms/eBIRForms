@@ -116,7 +116,7 @@ const WITH_LINE_OF_BUSINESS: &[&str] = &["0605", "2200S", "2550M", "2553"];
 
 /// Letters that only the box `number` of a form gets: words of four to nine
 /// letters, so a line can end between them, `length` with the spaces.
-fn words(number: usize, length: usize) -> String {
+pub(super) fn words(number: usize, length: usize) -> String {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(number as u64 + 1);
     let mut next = || {
         state ^= state << 13;
@@ -248,6 +248,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn draft(&self) -> &Value {
+        &self.draft
+    }
+
     pub(super) fn of(kind: AgentFormKind, draft: &Value) -> Self {
         Self {
             kind,
@@ -278,7 +282,7 @@ impl Page {
         ))
     }
 
-    fn shows(&self, key: &str) -> String {
+    pub(super) fn shows(&self, key: &str) -> String {
         let whole = &combs::pool_texts(self.kind, &self.draft)[key];
         [whole, &self.values[key]]
             .into_iter()
@@ -309,7 +313,7 @@ impl Page {
     }
 
     /// The texts of the printed return, a box each, in the order they are printed.
-    fn paper(&self) -> Vec<String> {
+    pub(super) fn paper(&self) -> Vec<String> {
         texts(&self.printed())
     }
 }
@@ -412,7 +416,7 @@ pub(super) fn type_into<'a>(
 
 /// How a text stands on the paper.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum OnPaper {
+pub(super) enum OnPaper {
     Whole,
     /// These letters of it, a dot for each of the others.
     Cut(String),
@@ -420,7 +424,7 @@ enum OnPaper {
 }
 
 /// Looks for `text` in one box or, a piece to a box, over several.
-fn on_paper(text: &str, texts: &[String]) -> OnPaper {
+pub(super) fn on_paper(text: &str, texts: &[String]) -> OnPaper {
     let wanted = squeezed(text);
     if texts.iter().any(|text| text.contains(&wanted)) {
         return OnPaper::Whole;
