@@ -997,7 +997,8 @@ play-bundle *args:
     GMAIL=()
     if [ "${STORE_GMAIL:-}" = 1 ]; then GMAIL=(--gmail); else unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; fi
     # nsh builds libnsh.so in its generated workspace, which has no [profile.release]: this repository's own profile never
-    # applies there, and Cargo's defaults make a 116 MB library. These make it 84 MB (24 MB to download) on arm64.
+    # applies there, and Cargo's defaults make a library of about 212 MB. These make it 177 MB on arm64, 99 MB of it the
+    # print sheets, which compress to 4 MB.
     # Not opt-level z and not panic=abort until such a build has been used on a real phone (docs/platforms/android.md).
     export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=s
     # Early refusals, before half an hour of build (the proof is the bundle check at the end): the environment where the

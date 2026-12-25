@@ -168,6 +168,16 @@ jobs:
           just play-bundle "$BUILD"
           df -h / | tail -1
 
+      # A bundle the check refuses is kept too, to look at. Its name says so, and nothing signs it.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: refused-bundle
+          path: /home/runner/buwiz-forms/target/release-artifacts/*-refused.aab
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: ignore
+
       # The guards the Apple store uploads run, applied to this bundle: no Google client in any file (store_gmail.py, the
       # switch off), and no test driver (agent_upload_guard.py's marker, linked only by the `agent` feature).
       - name: No Google client, no test driver
@@ -262,6 +272,23 @@ jobs:
           mv "$out/universal.apk" "$apk"
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
           ls -l "$apk"
+
+      # What a phone downloads from Google Play, the number Play holds against its limit: bundletool's own measure of the
+      # split APKs it makes from this bundle, compressed. Signed with a key made here and thrown away.
+      - name: Download size
+        env:
+          AAB: ${{ steps.sign.outputs.signed || steps.found.outputs.aab }}
+        run: |
+          umask 077
+          bt="$RUNNER_TEMP/bundletool.jar"; dir="$RUNNER_TEMP/size"; rm -rf "$dir"; mkdir -p "$dir"
+          openssl rand -hex 24 > "$dir/pass"
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$dir/k.jks" -storetype PKCS12 -alias size -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=size" -storepass:file "$dir/pass" -keypass:file "$dir/pass" >/dev/null 2>&1
+          java -jar "$bt" build-apks --bundle="$AAB" --output="$dir/s.apks" --ks="$dir/k.jks" --ks-key-alias=size \
+            --ks-pass="file:$dir/pass" --key-pass="file:$dir/pass"
+          java -jar "$bt" get-size total --apks="$dir/s.apks" --dimensions=ABI,SDK | tee -a "$GITHUB_STEP_SUMMARY"
+          unzip -lv "$AAB" "base/lib/*"
+          rm -rf "$dir"
 
       - name: Collect the artifact
         id: collect

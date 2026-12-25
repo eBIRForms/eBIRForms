@@ -56,10 +56,12 @@ DEBUG_MARKERS = (
     DEV_LIST_SENTINEL,                   # the development list compiled in (nsh/src/dev_env.rs)
     b"unsafe precondition(s) violated",  # the standard library's checks under debug assertions
 )
-# The release profile makes libnsh.so about 88 MB on arm64-v8a and 76 MB on armeabi-v7a (2026-11-28); Cargo's defaults,
-# when the profile does not reach the build, about 123 MB and 99 MB. Raise a ceiling when the app grows, with a build
-# that shows the profile did reach it.
-LIBRARY_CEILING = {"arm64-v8a": 100_000_000, "armeabi-v7a": 88_000_000}
+# The release profile makes libnsh.so 177,047,640 bytes on arm64-v8a and 159,015,872 on armeabi-v7a (1.0.3, 2026-12-25):
+# 98,944,163 of them are the 44 print sheets (sheets/*.json), the rest about 78 MB and 60 MB. With Cargo's defaults, when
+# the profile does not reach the build, that rest is about 113 MB and 83 MB (worked out from the sizes of 2026-11-28), so
+# the library is about 212 MB and 182 MB. Raise a ceiling when the app grows, with a build that shows the profile did
+# reach it.
+LIBRARY_CEILING = {"arm64-v8a": 190_000_000, "armeabi-v7a": 170_000_000}
 LIBRARY = "libnsh.so"
 # A Google OAuth client id (GOOGLE_CLIENT_ID, compiled in by option_env! for Gmail Connect) ends so; no source names it.
 # Store builds ship without Gmail Connect unless the owner turns it on (STORE_GMAIL=1, `check --gmail`).
