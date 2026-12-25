@@ -365,7 +365,7 @@ export function screen_form_print_sample(form_code: string, draft: object, edits
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
 export function screen_form_queue_check(form_code: string, draft: object): { blocks: ScreenFormError[]; warns: string[] };
-/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile.") and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
+/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile."), an empty box too ("Email is empty on this return, so the tax profile keeps what it has."), and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
 export function screen_form_save_to_profile(form_code: string, year: number, period: number, draft: object, keys: string[]): { draft: object; values: Record<string, string>; pools: Record<string, string>; saved: string[]; notes: string[] };
 /** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks each field once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
 export function screen_form_profile_asked(tin: string, year: number, field: string, answer: "save" | "only"): null;
@@ -9278,9 +9278,10 @@ fn screen_form_profile_asked(arguments: &HostArguments) -> HostResult {
 /// shows a fact (B9) goes the same way: the birth date through
 /// `update_taxpayer`; the start date, the EOPT tier, the income type, the
 /// withholding category and the usual ATC through `set_year_facts`, each as
-/// the profile takes the box's answer ([`fact_asks::answer`]). A box with
-/// no safe write path, or an answer with no profile meaning, is refused,
-/// and nothing is written.
+/// the profile takes the box's answer ([`fact_asks::answer`]). What is
+/// written is what the box itself shows ([`combs::box_text`]). A box with
+/// no safe write path, an empty one, or an answer with no profile meaning is
+/// refused, and nothing is written.
 fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
     use bir_core::tax_profile::{BranchUpdate, FieldSetting, TaxpayerUpdate, YearFactsPatch};
     use fact_asks::ProfileField;
@@ -9327,29 +9328,20 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
             fields.push((key.clone(), field));
         }
     }
-    let text = |path: &str| {
-        draft
-            .pointer(path)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_string()
-    };
-    let address = ProfileField::Branch(bir_core::tax_profile::BranchField::RegisteredAddress);
-    let writes: Vec<(ProfileField, String)> = fields
-        .iter()
-        .filter(|(_, field)| !matches!(field, ProfileField::Fact(_)))
-        .map(|(_, field)| {
-            let first = text(field.path());
-            let second = text("/registered_address_2");
-            let value = if *field == address && !second.is_empty() {
-                format!("{first} {second}").trim().to_string()
-            } else {
-                first
-            };
-            (*field, value)
-        })
-        .collect();
+    let mut writes: Vec<(ProfileField, String)> = Vec::new();
+    for (key, field) in &fields {
+        if matches!(field, ProfileField::Fact(_)) {
+            continue;
+        }
+        let value = combs::box_text(kind, key, &draft);
+        if value.is_empty() {
+            return Err(host_error(format!(
+                "{} is empty on this return, so the tax profile keeps what it has.",
+                field.label()
+            )));
+        }
+        writes.push((*field, value));
+    }
     let tin = identity.tin.clone();
     let saved = with_database(|db| {
         let mut branch = BTreeMap::new();
@@ -9488,7 +9480,7 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
         let mut paths: BTreeSet<&str> = fields
             .iter()
             .filter(|(_, field)| !matches!(field, ProfileField::Fact(_)))
-            .map(|(_, field)| field.path())
+            .flat_map(|(key, _)| bound_paths(def, key))
             .collect();
         if paths.contains("/registered_address") {
             paths.insert("/registered_address_2");

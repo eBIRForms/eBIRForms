@@ -930,20 +930,6 @@ impl ProfileField {
             Self::Fact(Fact::IncomeTaxElection) => "Income-tax rate",
         }
     }
-
-    /// The draft field the box writes (a fact's: the first it may fill).
-    pub fn path(self) -> &'static str {
-        match self {
-            Self::Name => "/taxpayer_name",
-            Self::Branch(BranchField::RdoCode) => "/rdo_code",
-            Self::Branch(BranchField::RegisteredAddress) => "/registered_address",
-            Self::Branch(BranchField::ZipCode) => "/zip_code",
-            Self::Branch(BranchField::Phone) => "/contact_number",
-            Self::Branch(BranchField::Email) => "/email",
-            Self::LineOfBusiness => "/line_of_business",
-            Self::Fact(fact) => fills(fact).first().copied().unwrap_or_default(),
-        }
-    }
 }
 
 /// The facts a form box saves to the tax profile from the return (B9), the
