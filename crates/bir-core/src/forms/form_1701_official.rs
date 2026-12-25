@@ -832,11 +832,12 @@ impl Form1701Draft {
         if rdo.is_empty() || rdo == "000" || !crate::validation::rdo_code_is_official_option(rdo) {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
-        if self.taxpayer_name.trim().is_empty() || self.taxpayer_name.chars().count() > 50 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            &self.taxpayer_name,
+            50,
+            "Please enter a valid Taxpayer Name on Item 8.",
+        ) {
+            err("taxpayer_name", &why);
         }
 
         // validate()

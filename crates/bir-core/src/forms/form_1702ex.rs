@@ -1478,18 +1478,18 @@ impl Form1702ExDraft {
             );
         }
         let name = self.registered_name.trim();
-        if name.is_empty() || name.chars().count() > 180 {
-            err(
-                "registered_name",
-                "Please enter a valid name on Page 1 Item 8",
-            );
+        if let Some(why) =
+            crate::validation::text_refusal(name, 180, "Please enter a valid name on Page 1 Item 8")
+        {
+            err("registered_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 240 {
-            err(
-                "registered_address",
-                "Please enter a valid Registered Address on Page 1 Item 9.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            240,
+            "Please enter a valid Registered Address on Page 1 Item 9.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || !zip.bytes().all(|b| b.is_ascii_digit()) {

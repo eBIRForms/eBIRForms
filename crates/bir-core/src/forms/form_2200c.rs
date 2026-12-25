@@ -634,11 +634,16 @@ impl FormValidator for Form2200CDraft {
             err("taxpayer_name", "Name field on Page 1 Item 7 is required.");
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 160 {
-            err(
-                "registered_address",
-                "Registered Address field on Page 1 Item 8 is required.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            160,
+            if address.is_empty() {
+                "Registered Address field on Page 1 Item 8 is required."
+            } else {
+                "Please shorten the Registered Address on Page 1 Item 8."
+            },
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {

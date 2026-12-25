@@ -1342,18 +1342,20 @@ impl Form1702qDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 7.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 100 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            100,
+            "Please enter a valid Taxpayer Name on Item 8.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 130 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 9.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            130,
+            "Please enter Taxpayer's Registered Address on Item 9.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !zip.bytes().all(|b| b.is_ascii_digit()) {

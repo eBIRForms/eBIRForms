@@ -291,3 +291,88 @@ fn check_takes_a_whole_email_address_and_names_any_other_on_every_form() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
     assert_eq!(forms, 43);
 }
+
+/// Check's sentences on a return whose `field` holds `length` letters.
+fn said_of(kind: AgentFormKind, draft: &Value, field: &str, length: usize) -> Vec<String> {
+    let mut draft = draft.clone();
+    draft[field] = json!("A".repeat(length));
+    let errors = evaluate_here(kind, &mut draft, &BTreeSet::new())
+        .expect("a checked return")
+        .1;
+    (errors.as_array().into_iter().flatten())
+        .map(|error| error["message"].as_str().expect("a sentence").to_string())
+        .collect()
+}
+
+#[test]
+fn check_names_the_length_of_a_name_or_address_too_long_on_every_form() {
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    setup();
+    let (mut faults, mut forms) = (Vec::new(), BTreeSet::new());
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let draft = if code == "2307" {
+            print_key_sources::sample_drafts(code)[0].clone()
+        } else {
+            open(code, page_period_of(code))["draft"].clone()
+        };
+        let fields = draft.as_object().expect("a draft").iter();
+        let fields = fields.filter(|(field, value)| {
+            let text = field.contains("name") || field.contains("address");
+            text && !field.contains("mail") && value.is_string()
+        });
+        for (field, _) in fields {
+            let short = said_of(kind, &draft, field, 20);
+            let new = |length: usize| {
+                let mut said = said_of(kind, &draft, field, length);
+                said.retain(|sentence| !short.contains(sentence));
+                said
+            };
+            if new(400).is_empty() {
+                continue;
+            }
+            let (mut taken, mut refused) = (20, 400);
+            while refused - taken > 1 {
+                let middle = usize::midpoint(taken, refused);
+                if new(middle).is_empty() {
+                    taken = middle;
+                } else {
+                    refused = middle;
+                }
+            }
+            forms.insert(code);
+            let said = new(refused);
+            eprintln!("{code}\t{field}\t{taken}\t{said:?}");
+            // 1601C files an address in two boxes and names the length of the one that overflows.
+            let length = if (code, field.as_str()) == ("1601C", "registered_address") {
+                50
+            } else {
+                taken
+            };
+            if !said.iter().all(|one| one.contains(&length.to_string())) {
+                faults.push(format!("{code} {field} takes {taken} letters: {said:?}"));
+            }
+            let empty = said_of(kind, &draft, field, 0);
+            if (empty.iter()).any(|one| one.contains(bir_core::validation::LENGTH_REASON)) {
+                faults.push(format!("{code} {field} empty: {empty:?}"));
+            }
+            // The length stands after the sentence of the empty box, with the same item number.
+            // 2200C says of an empty box that it is required, so it has words of its own.
+            for one in &said {
+                let (sentence, length) = bir_core::validation::sentence_and_reason(one);
+                if !length.is_empty() && code != "2200C" && !empty.iter().any(|e| e == sentence) {
+                    faults.push(format!("{code} {field}: {one:?}, empty: {empty:?}"));
+                }
+            }
+        }
+    }
+    assert!(
+        faults.is_empty(),
+        "{} faults\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+    assert!(forms.len() >= 27, "{forms:?}");
+}
