@@ -959,7 +959,7 @@ impl FormValidator for Form1600PtDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 11 is required.");
-        } else if email.len() > 112 || !email.contains('@') || email.contains(char::is_whitespace) {
+        } else if email.len() > 112 || !crate::validation::validate_email(email) {
             err(
                 "email",
                 "Please enter a valid e-mail address on page 1 item 10",

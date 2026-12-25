@@ -16,7 +16,7 @@ use super::{FilingPeriod, FilingStatus, FormValidator};
 use crate::filing_queue::QueueAuthSource;
 use crate::form_rules::validate_form_2550q_raw_bindings;
 use crate::profile::{EoptTier, TaxpayerProfile};
-use crate::validation::{validate_email, validate_ph_phone, validate_zip};
+use crate::validation::{email_refusal, validate_ph_phone, validate_zip};
 
 pub const FORM_CODE: &str = "2550Q";
 pub const FORM_REVISION: &str = "2024";
@@ -2372,8 +2372,10 @@ fn validate_identity(draft: &Form2550QDraft, errors: &mut Vec<(String, String)>)
             "Contact number must be a valid Philippine mobile or landline number".to_string(),
         ));
     }
-    if !draft.email.trim().is_empty() && !validate_email(&draft.email) {
-        errors.push(("email".to_string(), "Email address is invalid".to_string()));
+    if !draft.email.trim().is_empty()
+        && let Some(why) = email_refusal(&draft.email, "Email address is invalid")
+    {
+        errors.push(("email".to_string(), why));
     }
 }
 

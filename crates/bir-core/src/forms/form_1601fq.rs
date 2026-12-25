@@ -1421,11 +1421,7 @@ impl Form1601FqDraft {
             err("zip_code", "Please enter Taxpayer's Zip Code on Item 9A.");
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-        {
+        if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
             err("email", "Please enter Email Address on Item 12.");
         }
         if self.category.is_none() {

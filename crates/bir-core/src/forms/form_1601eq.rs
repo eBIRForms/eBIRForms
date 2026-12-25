@@ -1331,8 +1331,10 @@ impl Form1601EqDraft {
             err("zip_code", "Please enter Taxpayer's Zip Code on Item 9A.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err("email", "Please enter valid Email Address on Item 12.");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter valid Email Address on Item 12.")
+        {
+            err("email", &why);
         }
         if self.line_of_business.trim().chars().count() > 150 {
             err(

@@ -996,8 +996,7 @@ impl Form1707Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if !email.contains('@')
-            || email.contains(char::is_whitespace)
+        } else if !crate::validation::validate_email(email)
             || email.contains('#')
             || email.chars().count() > 50
         {

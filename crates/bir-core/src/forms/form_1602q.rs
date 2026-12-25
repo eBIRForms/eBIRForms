@@ -870,11 +870,11 @@ impl Form1602QDraft {
 
         // Limits the page enforces while typing, and what the submission needs.
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Enter the email address BIR sends the filing confirmation to.",
+        ) {
+            err("email", &why);
         }
         if self.number_of_attached_sheets > 99 {
             err(

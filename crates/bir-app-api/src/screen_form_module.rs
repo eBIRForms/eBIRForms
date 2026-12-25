@@ -3271,10 +3271,14 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
                 }
                 // The printed item numbers where BIR's message names its
                 // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
+                // An email's reason stands after that message.
+                let end = message.find(bir_core::validation::EMAIL_REASON);
+                let (message, reason) = message.split_at(end.unwrap_or(message.len()));
                 let message = rows_as_needed::printed_message(kind, message)
                     .or_else(|| rows_donor_estate::printed_message(kind, message))
                     .or_else(|| rows_excise::printed_message(kind, message))
                     .unwrap_or(message);
+                let message = &format!("{message}{reason}");
                 // The annual individual returns draw a message under the
                 // item it cites (PR 7, rows_annual_individual.rs).
                 rows_annual_individual::cited_keys(kind, message, &mut keys);

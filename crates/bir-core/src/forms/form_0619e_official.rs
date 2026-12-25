@@ -233,8 +233,10 @@ impl Form0619EDraft {
             err("zip_code", "Item 10A holds at most 12 digits.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err("email", "Please enter valid Email Address on Item 13.");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter valid Email Address on Item 13.")
+        {
+            err("email", &why);
         }
         if self.line_of_business.chars().count() > 150 {
             err(

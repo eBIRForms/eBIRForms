@@ -1275,11 +1275,11 @@ impl Form1701Draft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Enter the email address BIR sends the filing confirmation to.",
+        ) {
+            err("email", &why);
         }
         for (index, row) in self.employers.iter().enumerate() {
             if row.owner.is_some() && !self.employer_row_allowed(row.owner.unwrap()) {

@@ -562,11 +562,7 @@ impl Form1603QDraft {
 
         // Limits the page enforces while typing, and what the submission needs.
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-        {
+        if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
             err(
                 "email",
                 "Enter the email address BIR sends the filing confirmation to.",

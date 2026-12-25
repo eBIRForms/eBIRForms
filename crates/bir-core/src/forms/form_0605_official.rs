@@ -828,11 +828,11 @@ impl Form0605Draft {
             }
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Enter the email address BIR sends the filing confirmation to.",
+        ) {
+            err("email", &why);
         }
         if self.month == 0 {
             err("month", "Open-ended persistence slot must be at least 1");

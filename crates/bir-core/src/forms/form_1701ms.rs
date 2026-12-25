@@ -1729,7 +1729,7 @@ impl Form1701MsDraft {
                 );
             }
             let email = info.email.trim();
-            if email.is_empty() || email.len() > 60 || !email.contains('@') {
+            if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
                 err(
                     "spouse_info.email",
                     "Please enter a valid Email Address for Spouse on Item 9",
@@ -1878,11 +1878,7 @@ impl Form1701MsDraft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-        {
+        if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
             err("email", "Please enter a valid Email Address on Item 9");
         }
         let phone = self.contact_number.trim();

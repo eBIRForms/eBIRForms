@@ -1394,8 +1394,7 @@ impl Form2200ADraft {
         // and for the submission filename.
         let email = self.email.trim();
         if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
+            || !crate::validation::validate_email(email)
             || email.chars().count() > 60
         {
             err(

@@ -652,10 +652,15 @@ impl FormValidator for Form2200CDraft {
             );
         }
         let email = self.email.trim();
-        // validateAll only checks presence (checkMandatory); the page never
-        // calls validateEmail, so there is no format alert to raise here.
+        // validateAll only checks presence (checkMandatory); the shape is the one
+        // BIR's profile page asks for, where the page takes the address from.
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 10 is required.");
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if self.place.region.is_empty() {
             err(

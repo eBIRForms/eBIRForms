@@ -1327,8 +1327,7 @@ impl FormValidator for Form1706Draft {
 
         let email = self.email.trim();
         if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
+            || !crate::validation::validate_email(email)
             || email.contains('#')
             || email.chars().count() > 60
         {

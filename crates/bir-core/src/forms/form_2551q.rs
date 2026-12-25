@@ -1695,7 +1695,7 @@ impl From<&Form2551QDraft> for FilingCalculationSnapshot {
 use super::FormValidator;
 use crate::validation::{
     OFFICIAL_INVALID_RDO_MESSAGE, OFFICIAL_MIN_FORM_YEAR, OFFICIAL_OLD_VERSION_MESSAGE,
-    fits_official_maxlength, rdo_code_is_official_option, validate_email, validate_ph_phone,
+    email_refusal, fits_official_maxlength, rdo_code_is_official_option, validate_ph_phone,
     validate_zip,
 };
 
@@ -2161,11 +2161,10 @@ impl FormValidator for Form2551QDraft {
             ));
         }
 
-        if !self.email.trim().is_empty() && !validate_email(&self.email) {
-            errors.push((
-                "email".to_string(),
-                "Email Address must be a valid email".to_string(),
-            ));
+        if !self.email.trim().is_empty()
+            && let Some(why) = email_refusal(&self.email, "Email Address must be a valid email")
+        {
+            errors.push(("email".to_string(), why));
         }
 
         // Official input caps (maxlength on the official form). The submitted

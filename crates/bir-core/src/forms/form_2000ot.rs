@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::form_2000::{
-    RowGroup, amount_in_official_range, cents, digits_only, email_is_plausible, fixed_cents,
-    layout_with_rows, split_tin, tin_error,
+    RowGroup, amount_in_official_range, cents, digits_only, fixed_cents, layout_with_rows,
+    split_tin, tin_error,
 };
 use super::official_inputs::has_cent_precision;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
@@ -870,11 +870,11 @@ impl FormValidator for Form2000OTDraft {
                 "Item 17 tax due is zero; check Schedules 1 and 2.",
             );
         }
-        if !email_is_plausible(&self.email) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            &self.email,
+            "Enter the email address BIR sends the filing confirmation to.",
+        ) {
+            err("email", &why);
         }
         let mut expected = self.clone();
         expected.recompute();

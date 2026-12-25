@@ -25,7 +25,7 @@ use crate::penalties::{ComputedPenalties, PenaltyComponent, PenaltyProfile, Taxp
 use crate::profile::TaxpayerProfile;
 use crate::validation::{
     OFFICIAL_INVALID_RDO_MESSAGE, OFFICIAL_MIN_FORM_YEAR, OFFICIAL_OLD_VERSION_MESSAGE,
-    fits_official_maxlength, official_tax_relief_code, rdo_code_is_official_option, validate_email,
+    email_refusal, fits_official_maxlength, official_tax_relief_code, rdo_code_is_official_option,
     validate_ph_phone, validate_zip,
 };
 use chrono::{Datelike, NaiveDate};
@@ -1172,11 +1172,8 @@ impl FormValidator for Form1601CDraft {
                 "email_address".to_string(),
                 "Email address is required for the reviewed IAF filename".to_string(),
             ));
-        } else if !validate_email(&self.email_address) {
-            errors.push((
-                "email_address".to_string(),
-                "Email address is invalid".to_string(),
-            ));
+        } else if let Some(why) = email_refusal(&self.email_address, "Email address is invalid") {
+            errors.push(("email_address".to_string(), why));
         }
 
         if self.rdo_code.trim().is_empty() {
