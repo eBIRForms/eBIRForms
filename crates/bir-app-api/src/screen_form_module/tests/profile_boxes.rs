@@ -270,12 +270,16 @@ fn check_takes_a_whole_email_address_and_names_any_other_on_every_form() {
                 .strip_prefix("Item ")
                 .and_then(|rest| rest.split_once(':'))
                 .map(|(item, _)| item);
-            let wrong = |key: &&&str| {
-                let item = item_of(code, key).unwrap_or_default();
-                !key.to_lowercase().contains("mail")
-                    || named.is_some_and(|named| named != item.trim_start_matches('0'))
+            let right = if boxes.is_empty() {
+                sentence.contains("in the tax profile")
+            } else {
+                boxes.iter().all(|key| key.to_lowercase().contains("mail"))
+                    && named.is_none_or(|named| {
+                        let items = boxes.iter().filter_map(|key| item_of(code, key));
+                        items.into_iter().any(|item| item == named)
+                    })
             };
-            if boxes.is_empty() || boxes.iter().any(|key| wrong(&key)) {
+            if !right {
                 faults.push(format!("{code}: {sentence:?} stands under {boxes:?}"));
             }
         }

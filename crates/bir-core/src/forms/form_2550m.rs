@@ -1704,7 +1704,16 @@ impl Form2550MDraft {
         // App rule, not an official alert: BIR-Form2550M.hta has no email
         // check, but the confirmation email needs a usable address.
         let email = self.email.trim();
-        if let Some(why) = crate::validation::email_asked(email, None) {
+        if email.is_empty() {
+            err(
+                "email",
+                "Enter the email address BIR sends the filing confirmation to.",
+            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            // The form's page has no box for it.
+            "Enter the whole email address in the tax profile, such as name@example.com.",
+        ) {
             err("email", &why);
         }
 
