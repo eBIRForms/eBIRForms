@@ -6,7 +6,9 @@
 //! own way, from the page into the return and from the return to the sheet,
 //! and every letter of it must stand there: in one box, or one after the other
 //! over the lines of one item. So must the texts of the tax profile, which has
-//! no such limits.
+//! no such limits. Letters are compared without the spaces between them; where
+//! two boxes are the lines of one item, the words are compared as well, with the
+//! space between the lines.
 //!
 //! The boxes get their texts all on one return, a row of a table once the row
 //! over it has some, and the others once the page has the answers that open
@@ -697,6 +699,88 @@ fn every_typed_text_is_whole_on_the_paper() {
         .map(|(form, start, _)| (*form, *start))
         .collect();
     assert_eq!(left_out, named, "a box that is left out for nothing");
+}
+
+/// The boxes of a form's page that are two lines of one item on its paper, the
+/// first line and the second.
+fn lines_of_one_item(code: &str, shown: &BTreeMap<String, Value>) -> Vec<[String; 2]> {
+    let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
+    let sheet = bir_sheet::embedded_sheet(slug).expect("a sheet");
+    let named: BTreeMap<String, String> = (sheet.writer_cells.joins.iter())
+        .filter(|join| shown.contains_key(&join.writer_key))
+        .filter_map(|join| {
+            Some((
+                join.printed.as_ref()?.to_lowercase(),
+                join.writer_key.clone(),
+            ))
+        })
+        .collect();
+    let mut items = Vec::new();
+    for (name, second) in &named {
+        for (one, two) in [
+            (" (line 1)", " (line 2)"),
+            (" (first line)", " (second line)"),
+            (", line 1", ", line 2"),
+            (", first line", ", second line"),
+        ] {
+            let Some(item) = name.strip_suffix(two) else {
+                continue;
+            };
+            let first = named.get(item).or(named.get(&format!("{item}{one}")));
+            items.extend(first.map(|first| [first.clone(), second.clone()]));
+        }
+    }
+    items
+}
+
+/// Where a filer types an item in two boxes, a line each, the words of both
+/// stand on the paper one after the other, with a space between the lines.
+#[test]
+fn two_lines_typed_one_by_one_have_a_space_between_them_on_the_paper() {
+    const FIRST: &str = "DEPARTMENT OF EDUCATION SCHOOLS DIVISION OFFICE";
+    const SECOND: &str = "CITY OF SAN JOSE DEL MONTE";
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    setup();
+    let name: Vec<&str> = (FIRST.split(' ')).chain(SECOND.split(' ')).collect();
+    let mut typed = Vec::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let shown = print_key_sources::shown_fields(schema_entry(code).expect("schema"));
+        let items = lines_of_one_item(code, &shown);
+        if items.is_empty() {
+            continue;
+        }
+        let edits = (items.iter())
+            .flat_map(|[first, second]| [(first, FIRST), (second, SECOND)])
+            .map(|(key, text)| (key.clone(), json!(text)))
+            .collect();
+        let draft = self::open(code, page_period_of(code))["draft"].clone();
+        let (page, refused) = Page::of(kind, &draft)
+            .with(&edits, &shown.keys().cloned().collect())
+            .expect("the page");
+        assert!(refused.is_empty(), "{code}: {refused:?}");
+        let printed = page.printed();
+        let cells = (printed.papers.iter())
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells);
+        // A line longer than its boxes prints as one text, not a letter to a box.
+        let words: Vec<&str> = cells
+            .flat_map(|cell| &cell.runs)
+            .filter(|run| run.slot_index.is_none())
+            .flat_map(|run| run.text.text.split_whitespace())
+            .collect();
+        let times = words.windows(name.len()).filter(|words| *words == name);
+        assert_eq!(times.count(), items.len(), "{code}: {words:?}");
+        typed.extend(
+            items
+                .into_iter()
+                .map(|[first, _]| format!("{code} {first}")),
+        );
+    }
+    let employer = |row| format!("1700 frm1700:txtPg2I{row}PartVIEmployerName1");
+    assert_eq!(typed, [1, 2, 3, 4].map(employer));
 }
 
 /// The name, the address and the other lines of a tax profile, longer than any
