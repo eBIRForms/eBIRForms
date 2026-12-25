@@ -5873,7 +5873,7 @@ pub(crate) fn fill_standing(
 }
 
 #[cfg(feature = "agent")]
-fn accept_device_filing(
+pub(crate) fn accept_device_filing(
     db: &bir_core::db::Database,
     filing: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {

@@ -871,6 +871,17 @@ impl Session {
         let profile = load_profile(&db, &tin, year)?;
         let draft =
             crate::screen_form_module::load_draft(&db, kind, &profile, year, period, false, None)?;
+        // The return as the window's save leaves it when nothing was typed:
+        // it works penalties out again, and such a box is not the filer's.
+        let mut untouched = open.draft.clone();
+        if !open.awaiting && agent::identity(kind, &untouched)?.status == FilingStatus::Draft {
+            // Without a resolved penalty the return stays as it was held.
+            let settled = crate::screen_form_module::settle_as_the_page(&db, kind, &mut untouched)
+                .and_then(|()| agent::compute(kind, &mut untouched));
+            if settled.is_err() {
+                untouched = open.draft.clone();
+            }
+        }
         drop(db);
         if let Some(open) = self.open.as_mut() {
             if open.awaiting_before.as_ref() == Some(&draft)
@@ -887,11 +898,15 @@ impl Session {
             );
             if !open.awaiting {
                 let was = agent::field_map(kind, &open.draft)?;
+                let settled = agent::field_map(kind, &untouched)?;
                 let now = agent::field_map(kind, &draft)?;
                 let def = kind.definition();
                 for entry in def.fillable() {
                     let shown = def.box_value(&entry.key, &now);
-                    if !shown.trim().is_empty() && shown != def.box_value(&entry.key, &was) {
+                    if !shown.trim().is_empty()
+                        && shown != def.box_value(&entry.key, &was)
+                        && shown != def.box_value(&entry.key, &settled)
+                    {
                         open.sources.insert(entry.key.clone(), "user".into());
                     }
                 }
@@ -8311,6 +8326,122 @@ mod tests {
             sources.get("frm1701q:txtSheets").map(String::as_str),
             Some("document")
         );
+    }
+
+    /// The window saves its whole copy after an assistant's fill. Such a save,
+    /// by the page's own code and with nothing typed, makes no box the
+    /// filer's: an amount a document gave stays the document's.
+    #[test]
+    fn a_window_save_without_typing_leaves_an_assistants_boxes_its_own() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        store_1701q(&mut session, 1, &graduated_1701q());
+        let open = json!({"code": "1701Q", "year": 2026, "period": 1, "tin": TIN});
+        call(&mut session, "form.open", open).unwrap();
+        let key = "frm1701q:txtSheets";
+        let fill = |session: &mut Session, sheets: &str| {
+            call(
+                session,
+                "form.fill",
+                json!({"fields": {key: sheets}, "source": "document"}),
+            )
+            .unwrap()
+        };
+        fill(&mut session, "3");
+        window_saves_unchanged(&session);
+        call(&mut session, "form.fields", json!({})).unwrap();
+        let sources = &session.open.as_ref().unwrap().sources;
+        assert_eq!(sources.get(key).map(String::as_str), Some("document"));
+        let filled = fill(&mut session, "4");
+        assert_eq!(filled["kept_user_boxes"], json!([]), "{filled}");
+        assert_eq!(filled["filled"], json!([key]), "{filled}");
+    }
+
+    /// The window opens the open form's stored return and saves it as it is.
+    fn window_saves_unchanged(session: &Session) {
+        let open = session.open.as_ref().unwrap();
+        let db = session.lock_db().unwrap();
+        let profile = load_profile(&db, &open.tin, open.year).unwrap();
+        let shown = crate::screen_form_module::load_draft(
+            &db,
+            open.kind,
+            &profile,
+            open.year,
+            open.period,
+            false,
+            None,
+        )
+        .unwrap();
+        crate::screen_form_module::saved_by_the_page(&db, open.kind, &shown);
+    }
+
+    /// Every form, past its due date (its penalties are worked out at the
+    /// save): the window's save with nothing typed makes no box the filer's.
+    #[test]
+    fn no_form_takes_a_window_save_without_typing_for_the_filers() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            let period = crate::screen_form_module::page_period(code, 1).unwrap();
+            let open = json!({"code": code, "year": 2025, "period": period, "tin": TIN});
+            call(&mut session, "form.open", open).unwrap_or_else(|why| panic!("{code}: {why}"));
+            window_saves_unchanged(&session);
+            call(&mut session, "form.fields", json!({})).unwrap();
+            let sources = &session.open.as_ref().unwrap().sources;
+            if !sources.is_empty() {
+                wrong.push(format!("{code}: {sources:?}"));
+            }
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// A filing sent to this device names the month or quarter its form
+    /// needs, or nothing is stored or queued. An annual and an as-needed one
+    /// name none and reach the send, which this test build does not have.
+    #[test]
+    fn a_device_filing_without_a_period_is_taken_by_the_pages_rule() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::FilingFrequency;
+        let mut session = session();
+        save_complete(&mut session);
+        let db = session.lock_db().unwrap();
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            db.grant_send(TIN, code).unwrap();
+            let filing = json!({"form_code": code, "tin": TIN, "tax_year": 2025});
+            let answer = crate::bir_module::accept_device_filing(&db, &filing);
+            let frequency = &bir_core::forms::find_form(code).unwrap().frequency;
+            let right = match (frequency, &answer) {
+                (FilingFrequency::Monthly | FilingFrequency::Quarterly, Ok(answer)) => {
+                    answer["status"] == "invalid"
+                        && answer["queued"] == false
+                        && answer["message"]
+                            .as_str()
+                            .is_some_and(|why| why.contains("period must be"))
+                }
+                (FilingFrequency::Annual | FilingFrequency::OpenEnded, Err(why)) => {
+                    why.contains("no agent control")
+                }
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{code}: {answer:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        assert!(db.list_draft_summaries_all_years(TIN).unwrap().is_empty());
     }
 
     #[test]
