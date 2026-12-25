@@ -122,6 +122,14 @@ test("P1b: 'Save to profile' writes the profile, shows the saved line, and is re
   s.dispose();
 });
 
+test("P1b: a value equal to the profile's never asks", async () => {
+  // 2026's birth date was saved to the profile above; typing it again is not a change.
+  const s = await opened(at("1701", 2026, 0));
+  await askBirth(s, "08/17/1988");
+  expect(s.overlay()).toBe(null);
+  s.dispose();
+});
+
 test("P1b: a box changed again after 'Save to profile' is asked about again, and its saved line goes", async () => {
   const s = await opened(at("1701", 2020, 0));
   const line = () => s.row(s.itemIdForKey(BIRTH)!)().profileAsk;
@@ -152,14 +160,6 @@ test("P1b: a box changed again after 'Save to profile' is asked about again, and
   await askBirth(again, "05/08/1972");
   expect(again.overlay()?.kind).toBe("profile-ask");
   again.dispose();
-});
-
-test("P1b: a value equal to the profile's never asks", async () => {
-  // 2026's birth date was saved to the profile above; typing it again is not a change.
-  const s = await opened(at("1701", 2026, 0));
-  await askBirth(s, "08/17/1988");
-  expect(s.overlay()).toBe(null);
-  s.dispose();
 });
 
 test("Q1a: a different tax year asks again even after an answer", async () => {
