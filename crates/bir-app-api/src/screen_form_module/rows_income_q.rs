@@ -952,34 +952,41 @@ pub(super) fn removes(
             items.push(item);
         }
     }
-    let shown = if items.len() > 4 {
-        format!("{} and {} more", items[..3].join(", "), items.len() - 3)
-    } else if items.len() > 1 {
-        format!(
-            "{} and {}",
-            items[..items.len() - 1].join(", "),
-            items[items.len() - 1]
-        )
-    } else {
-        items[0].clone()
-    };
-    // Page 1's items are numbers ("items 36A and 37A"); 1702Q's schedule
-    // items carry their schedule ("Schedule 2 item 6").
-    let numbered = items
-        .iter()
-        .all(|item| item.starts_with(|c: char| c.is_ascii_digit()));
-    let what = if !numbered {
-        shown
-    } else if items.len() == 1 {
-        format!("item {shown}")
-    } else {
-        format!("items {shown}")
-    };
+    let what = listed(&items);
     Some(json!({
         "message": format!("This answer {verb} what you typed in {what}. Continue?"),
         "done": done,
         "rows": n,
     }))
+}
+
+/// The items a question names. Page 1's are numbers ("items 36A and 37A");
+/// 1702Q's schedule items carry their schedule, and a number beside one is
+/// named as an item too ("Schedule 3 item 5 and item 2").
+fn listed(items: &[String]) -> String {
+    let number = |item: &String| item.starts_with(|c: char| c.is_ascii_digit());
+    let numbered = items.iter().all(number);
+    let items: Vec<String> = items
+        .iter()
+        .map(|item| {
+            if !numbered && number(item) {
+                format!("item {item}")
+            } else {
+                item.clone()
+            }
+        })
+        .collect();
+    let shown = match items.as_slice() {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] if items.len() <= 4 => format!("{} and {last}", first.join(", ")),
+        _ => format!("{} and {} more", items[..3].join(", "), items.len() - 3),
+    };
+    match (numbered, items.len()) {
+        (false, _) => shown,
+        (true, 1) => format!("item {shown}"),
+        (true, _) => format!("items {shown}"),
+    }
 }
 
 #[cfg(test)]
@@ -1002,6 +1009,25 @@ mod tests {
         assert_eq!(cell(q, "frm1701q:txt36A"), None);
         let other = AgentFormKind::from_code("1700").unwrap();
         assert_eq!(cell(other, "frm1701q:txt36B"), None);
+    }
+
+    #[test]
+    fn a_question_names_every_item_as_an_item() {
+        let listed = |items: &[&str]| {
+            let items: Vec<String> = items.iter().map(|item| item.to_string()).collect();
+            listed(&items)
+        };
+        assert_eq!(listed(&["36A"]), "item 36A");
+        assert_eq!(listed(&["36A", "37A"]), "items 36A and 37A");
+        assert_eq!(listed(&["Schedule 3 item 5"]), "Schedule 3 item 5");
+        assert_eq!(
+            listed(&["Schedule 3 item 5", "2"]),
+            "Schedule 3 item 5 and item 2"
+        );
+        assert_eq!(
+            listed(&["1", "2", "3", "4", "5"]),
+            "items 1, 2, 3 and 2 more"
+        );
     }
 
     #[test]
