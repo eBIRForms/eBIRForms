@@ -39,6 +39,7 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use base64::Engine;
+use bir_app_api::native_print::form_revision_for_slug;
 #[cfg(any(test, feature = "print-oracle"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_print::pdf_output::PdfExpectation;
@@ -223,12 +224,12 @@ fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
         .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
-    let first = filled
+    let (width, height) = filled
         .papers
         .first()
-        .and_then(|paper| paper.pages.first())
+        .and_then(bir_sheet::FilledPaper::first_page_size)
         .ok_or_else(|| "The committed sheet has no pages.".to_owned())?;
-    let zoom = bir_sheet::fit_scale(first.width, first.height)
+    let zoom = bir_sheet::fit_scale(width, height)
         .map_err(|error| format!("The committed sheet did not fit its paper: {error}"))?;
     let paper_width = pages
         .first()
@@ -237,7 +238,7 @@ fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
     Ok(PageInfo {
         paper: size_name(PAPER_WIDTH_PT, PAPER_HEIGHT_PT).to_owned(),
         paper_width: (paper_width * 100.0).round() / 100.0,
-        sheet: size_name(first.width as f32, first.height as f32).to_owned(),
+        sheet: size_name(width as f32, height as f32).to_owned(),
         zoom,
         pages: pages.len() as u32,
     })
@@ -1521,19 +1522,6 @@ fn native_windows_pdf(input: &PrintState, form: &str) -> Result<Vec<u8>, String>
     let (bytes, _, _, pages) = native_pdf_for(input, form)?;
     check_a4(&bytes, pages as u32)?;
     Ok(bytes)
-}
-
-/// The form revision encoded as the print slug's last component (`2551q-2018` -> `2018`).
-/// `PrintState::revision` is transport ordering, not the form revision evidence key.
-fn form_revision_for_slug(slug: &str) -> Result<&str, String> {
-    slug.rsplit_once('-')
-        .map(|(_, revision)| revision)
-        .filter(|revision| {
-            !revision.is_empty()
-                && revision.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                && revision.bytes().any(|byte| byte.is_ascii_digit())
-        })
-        .ok_or_else(|| format!("The print slug {slug} does not carry a form revision."))
 }
 
 /// The PDF expectation of already laid-out committed-sheet pages, with their input envelope as
@@ -6970,6 +6958,120 @@ mod print_state_tests {
             clipped.is_empty(),
             "every value of a sample prints on the form's own pages: {clipped:?}"
         );
+    }
+
+    /// A letter's or a receipt's facts, its body `lines` numbered lines long.
+    fn mail_of(lines: usize) -> bir_sheet::ReceiptPage {
+        bir_sheet::ReceiptPage {
+            subject: "Tax Return Receipt Confirmation".to_owned(),
+            from: "sender@example.test".to_owned(),
+            to: "filer@example.test".to_owned(),
+            received_at: "18 December 2026, 10:30 AM".to_owned(),
+            body_text: (1..=lines)
+                .map(|line| format!("Letter line {line}."))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            ..bir_sheet::ReceiptPage::default()
+        }
+    }
+
+    /// A BIR letter opened by itself, as Filings, a filed original and Mail ask for it.
+    fn letter(lines: usize) -> PrintState {
+        PrintState::new(
+            bir_sheet::CONFIRMATION_SLUG,
+            1,
+            BTreeMap::new(),
+            Some(mail_of(lines)),
+            false,
+        )
+        .expect("a letter")
+    }
+
+    #[test]
+    fn a_letter_by_itself_has_its_page_info_and_its_page() {
+        let info = page_info_for_state(&letter(3)).expect("page info");
+        assert_eq!((info.pages, info.paper.as_str()), (1, "A4"));
+        assert_eq!(info.sheet, "A4", "the letter is as large as its paper");
+        assert!((info.paper_width - 595.28).abs() < 0.01);
+        assert!(info.zoom > 0.9 && info.zoom < 1.0, "{}", info.zoom);
+    }
+
+    /// Every kind of print the app asks for: what the window says, what it draws and what Print and
+    /// Save as PDF make have the same pages, and the last line of its mail stands on the last one.
+    #[test]
+    fn every_kind_of_print_opens_and_makes_the_same_pages() {
+        let form = |receipt, test_send| {
+            PrintState::new("2551q-2018", 1, BTreeMap::new(), receipt, test_send).expect("a form")
+        };
+        let own = native_pages_for(&form(None, false)).expect("a form").len();
+        let kinds = [
+            ("a form", "2551Q", form(None, false), own, None),
+            (
+                "a form with its receipt",
+                "2551Q",
+                form(Some(mail_of(3)), false),
+                own + 1,
+                Some(3),
+            ),
+            (
+                "a form with a long receipt",
+                "2551Q",
+                form(Some(mail_of(90)), false),
+                own + 2,
+                Some(90),
+            ),
+            ("a test send", "2551Q", form(None, true), own, None),
+            ("a letter", "confirmation", letter(3), 1, Some(3)),
+            (
+                "a letter of two pages",
+                "confirmation",
+                letter(90),
+                2,
+                Some(90),
+            ),
+            ("a letter with no text", "confirmation", letter(0), 1, None),
+        ];
+        for (name, code, input, pages, last_line) in kinds {
+            let info =
+                page_info_for_state(&input).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(
+                info.pages as usize, pages,
+                "{name}: the pages the window says"
+            );
+            let drawn = sheet_ops_document_for(&input, code)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(
+                drawn.pages.len(),
+                pages,
+                "{name}: the pages the window draws"
+            );
+            let (pdf, width, height, printed) =
+                native_pdf_for(&input, code).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(printed, pages, "{name}: the pages that print");
+            assert!(
+                (width - 595.28).abs() < 0.01 && (height - 841.89).abs() < 0.01,
+                "{name}"
+            );
+            let saved = lopdf::Document::load_mem(&pdf).expect("the PDF opens");
+            assert_eq!(
+                saved.get_pages().len(),
+                pages,
+                "{name}: the pages of the PDF"
+            );
+            if let Some(line) = last_line {
+                let line = format!("Letter line {line}.");
+                let last = drawn.pages.last().expect("a page");
+                assert!(last.ops.iter().any(|op| op.text == line), "{name}: {line}");
+            }
+
+            let folder = tempfile::tempdir().expect("temp folder");
+            let mut state = State::new(folder.path().to_path_buf());
+            let events = state.request("key", name.to_owned(), input, code);
+            let events = events.unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(events.len(), 1, "{name}");
+            assert_eq!(events[0].kind, PrintEventKind::Open, "{name}");
+            assert_eq!(events[0].pages as usize, pages, "{name}");
+        }
     }
 
     #[test]
