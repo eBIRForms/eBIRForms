@@ -139,7 +139,6 @@
                   "t": "text",
                   "k": "frm1604c:registeredName",
                   "r": 1,
-                  "m": 70,
                   "a": 1,
                   "slots": 40
                 }
@@ -156,7 +155,6 @@
                   "t": "text",
                   "k": "frm1604c:registeredAddress",
                   "r": 1,
-                  "m": 150,
                   "a": 1
                 }
               ],
@@ -235,7 +233,6 @@
                   "t": "phone",
                   "k": "frm1604c:telephoneNumber",
                   "r": 1,
-                  "m": 20,
                   "a": 1,
                   "slots": 11
                 }
@@ -425,7 +422,8 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Adjustment",
@@ -433,7 +431,8 @@
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -615,7 +614,16 @@
         "items": 40,
         "paper_labels": 14
       },
-      "q": 0.94
+      "q": 0.94,
+      "print_keys": {
+        "derived:line:address1": "frm1604c:registeredAddress",
+        "derived:line:address2": "frm1604c:registeredAddress",
+        "derived:overremittance": "frm1604c:txt12",
+        "derived:refund_dd": "frm1604c:txtRefDate",
+        "derived:refund_mm": "frm1604c:txtRefMonth",
+        "derived:refund_yyyy": "frm1604c:txtRefYear",
+        "derived:crediting_month": "frm1604c:select13"
+      }
     },
     "locks": {
       "frm1604c:txtYear": "picks which return this is; reopen the form for another TIN or period",
@@ -1351,7 +1359,6 @@
                   "t": "text",
                   "k": "frm1604f:registeredName",
                   "r": 1,
-                  "m": 70,
                   "a": 1,
                   "slots": 40
                 }
@@ -1368,7 +1375,6 @@
                   "t": "text",
                   "k": "frm1604f:RegisteredAddress",
                   "r": 1,
-                  "m": 25,
                   "a": 1
                 }
               ],
@@ -1446,7 +1452,6 @@
                   "t": "phone",
                   "k": "frm1604f:telephoneNumber",
                   "r": 1,
-                  "m": 20,
                   "a": 1,
                   "slots": 11
                 }
@@ -1462,7 +1467,6 @@
                   "l": "Taxpayer email address",
                   "t": "email",
                   "k": "frm1604f:email",
-                  "m": 25,
                   "a": 1
                 }
               ],
@@ -1525,11 +1529,13 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -1624,11 +1630,13 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -1723,11 +1731,13 @@
                 },
                 {
                   "l": "Taxes Withheld",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Penalties",
-                  "t": "money"
+                  "t": "money",
+                  "n": true
                 },
                 {
                   "l": "Total Amount Remitted",
@@ -1820,8 +1830,7 @@
                 {
                   "l": "Line of Business",
                   "t": "text",
-                  "k": "frm1604f:txtLineBus",
-                  "m": 30
+                  "k": "frm1604f:txtLineBus"
                 }
               ],
               "cols": null
@@ -1840,7 +1849,6 @@
                   "l": "Profile/online email address",
                   "t": "hidden",
                   "k": "txtEmail",
-                  "m": 60,
                   "a": 1
                 }
               ],
@@ -1896,8 +1904,7 @@
                 {
                   "l": "Taxpayer name",
                   "t": "hidden",
-                  "k": "frm1604f:txtPg2TaxpayerName",
-                  "m": 50
+                  "k": "frm1604f:txtPg2TaxpayerName"
                 }
               ],
               "cols": null
@@ -1909,7 +1916,13 @@
         "items": 31,
         "paper_labels": 14
       },
-      "q": 0.83
+      "q": 0.83,
+      "print_keys": {
+        "derived:address1": "frm1604f:RegisteredAddress",
+        "derived:address2_zip": "frm1604f:zipCode",
+        "derived:tin_digits": "frm1604f:tinA",
+        "frm1604f:txtPg2TaxpayerName": "frm1604f:registeredName"
+      }
     },
     "locks": {
       "frm1604f:txtYear": "picks which return this is; reopen the form for another TIN or period",

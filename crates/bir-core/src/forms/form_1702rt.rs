@@ -32,19 +32,21 @@ pub const REVIEWED_EDITABLE_XML_SHA256: &str =
 pub const REVIEWED_ENCRYPTED_XML_SHA256: &str =
     "e45db05bb89c2513054e7f075e41a09e9ec35c9590982619dcfb1dfb57602501";
 
-/// Alternate Item 5 ATC evidence reviewed from the companion editable save and
-/// the captured January 2018 application UI. Other dropdown entries remain
-/// unsupported until their exact code/description pair is independently
-/// reviewed; printing an unreviewed description would be an unsafe inference.
-pub const REVIEWED_ALTERNATE_ATC_IC010_DESCRIPTION: &str =
-    "CORPORATION IN GENERAL - JAN 1, 2009 (2009)";
-
-pub fn reviewed_alternate_atc_description(code: &str) -> Option<&'static str> {
-    match code.trim() {
-        "IC010" => Some(REVIEWED_ALTERNATE_ATC_IC010_DESCRIPTION),
-        _ => None,
-    }
-}
+/// Item 5's other tax codes, each with the name BIR's page lists it by and
+/// prints beside it (`frm1702RT:drpPg1I5AtcOther`).
+pub const FORM_1702RT_ATC_NAMES: &[(&str, &str)] = &[
+    ("IC010", "CORPORATION IN GENERAL - JAN 1, 2009"),
+    ("IC020", "TAXABLE PARTNERSHIP - JAN 1, 2009"),
+    ("IC040", "GOVERNMENT ENTITY - JAN 1, 2009"),
+    ("IC041", "NATIONAL GOV'T.& LGU's - JAN 1, 2009"),
+    (
+        "IC070",
+        "RESIDENT FOREIGN CORPORATION IN GENERAL - JAN 1, 2009",
+    ),
+    ("IC101_25%", "REGIONAL OPERATING HEADQUARTERS - 25%"),
+    ("IC190_25%", "OFFSHORE BANKING UNITS (OBUs) - 25%"),
+    ("IC191_25%", "FOREIGN CURRENCY DEPOSIT UNITS (FCDU’s) - 25%"),
+];
 
 /// A signed, whole-peso amount. This deliberately cannot represent centavos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -544,11 +546,18 @@ impl Form1702RTMoreRows {
         }
     }
 
-    /// The rows `saveModalTable` keeps: those with a description.
+    /// The rows that hold an entry. `saveModalTable` keeps those with a
+    /// description and asks for a missing one; the draft's checks ask too, so
+    /// a filed return has one on each. Until then an amount typed before its
+    /// description counts in the item's total.
     pub fn saved(&self, modal: Form1702RTModal) -> Vec<&Form1702RTSpecialDeductionRow> {
         self.rows(modal)
             .iter()
-            .filter(|row| !row.description.trim().is_empty())
+            .filter(|row| {
+                !row.description.trim().is_empty()
+                    || !row.legal_basis.trim().is_empty()
+                    || row.amount.0 != 0
+            })
             .collect()
     }
 
@@ -654,25 +663,26 @@ impl Form1702RTDraft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
-    /// - `derived:tin_digits`: the nine TIN digits of the page 2-4 header
-    ///   combs (the sheet preprints the branch 00000 after them).
+    /// - `derived:tin_digits`: the TIN and branch of the page 2-4 header
+    ///   combs.
     /// - `derived:year_end_mm1` / `_mm2` / `_yy1` / `_yy2`: Item 2 Year
     ///   Ended (MM/20YY) over its four digit boxes.
+    /// - `derived:atc_description`: the name of Item 5's other code.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1702RT:txtPg2TIN1",
-                "frm1702RT:txtPg2TIN2",
-                "frm1702RT:txtPg2TIN3",
-            ],
-        );
-        fields.insert("derived:tin_digits".to_string(), tin_digits);
         fields.insert(
-            "frm1702RT:drpPg1I5AtcOther".to_string(),
-            self.atc.elected_other_code(),
+            "derived:tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
         );
+        let code = self.atc.elected_other_code();
+        let name = FORM_1702RT_ATC_NAMES
+            .iter()
+            .find_map(|(listed, name)| (*listed == code).then_some(*name));
+        fields.insert(
+            "derived:atc_description".to_string(),
+            name.unwrap_or_default().to_string(),
+        );
+        fields.insert("frm1702RT:drpPg1I5AtcOther".to_string(), code);
         for (key, name) in [
             ("frm1702RT:ddlPg1I2Month", "mm"),
             ("frm1702RT:txtPg1I2Year", "yy"),
@@ -685,8 +695,26 @@ impl Form1702RTDraft {
                 fields.insert(format!("derived:year_end_{name}{}", at + 1), digit.clone());
             }
         }
+        // Each "(Add more...)" item's rows, which print under it.
+        for modal in FORM_1702RT_MODALS {
+            fields.extend(self.modal_controls(modal));
+        }
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1702rt-v2018c", &mut fields, Some(&official));
+        // The paper lays each whole text over its three lines itself.
+        for (stem, lines) in [
+            ("I8Name", &self.registered_name_lines),
+            ("I9Address", &self.registered_address_lines),
+        ] {
+            if lines[1..].iter().all(|line| line.trim().is_empty()) {
+                let keys = [1, 2, 3].map(|n| format!("frm1702RT:txtPg1Pt1{stem}{n}"));
+                let whole: String = keys
+                    .iter()
+                    .filter_map(|key| fields.insert(key.clone(), String::new()))
+                    .collect();
+                fields.insert(keys[0].clone(), whole);
+            }
+        }
         fields
     }
 
@@ -718,7 +746,7 @@ impl Form1702RTDraft {
             zip_code: profile.zip_code.clone(),
             incorporation_date,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             number_of_attachments: "000".to_string(),
             xml_final_flag: "1".to_string(),
             ..Self::default()
@@ -731,9 +759,52 @@ impl Form1702RTDraft {
         self.lifecycle.is_editable()
     }
 
+    /// Items 8 and 9 are one name and one address, whole on their first line:
+    /// a Draft keeps nothing else under the tax profile's, and a text typed
+    /// over the lines is one on the first.
+    fn keep_profile_lines(&mut self) {
+        // With no baseline the page joins the lines (`profile_lines::one_text`).
+        if !self.is_editable() || self.lifecycle.profile_baseline.is_empty() {
+            return;
+        }
+        let [name, later @ ..] = &mut self.registered_name_lines;
+        if super::profile_lines::is_the_profiles(
+            &self.lifecycle.profile_baseline,
+            &self.lifecycle.profile_edits,
+            super::profile_lines::NAME_1702RT,
+            "/registered_name_lines/0",
+            name,
+        ) {
+            super::profile_lines::clear(later);
+        } else {
+            let typed = super::profile_lines::typed(
+                &self.lifecycle.profile_edits,
+                super::profile_lines::NAME_1702RT,
+            );
+            super::profile_lines::keep_one(name, typed, later);
+        }
+        let [address, later @ ..] = &mut self.registered_address_lines;
+        if super::profile_lines::is_the_profiles(
+            &self.lifecycle.profile_baseline,
+            &self.lifecycle.profile_edits,
+            super::profile_lines::ADDRESS_1702RT,
+            "/registered_address_lines/0",
+            address,
+        ) {
+            super::profile_lines::clear(later);
+        } else {
+            let typed = super::profile_lines::typed(
+                &self.lifecycle.profile_edits,
+                super::profile_lines::ADDRESS_1702RT,
+            );
+            super::profile_lines::keep_one(address, typed, later);
+        }
+    }
+
     /// The official compute chain (see `form_1702rt_official`).
     pub fn recompute(&mut self) {
         self.calculation_issues.clear();
+        self.keep_profile_lines();
         self.official_recompute();
     }
 }
@@ -796,13 +867,25 @@ mod tests {
     }
 
     #[test]
-    fn reviewed_ic010_description_and_legacy_signatory_title_aliases_are_exact() {
-        assert_eq!(
-            reviewed_alternate_atc_description("IC010"),
-            Some(REVIEWED_ALTERNATE_ATC_IC010_DESCRIPTION)
-        );
-        assert_eq!(reviewed_alternate_atc_description("IC020"), None);
+    fn the_print_names_item_5s_other_code() {
+        let mut draft = Form1702RTDraft::default();
+        draft.atc.other_code = "IC101_25%".to_string();
+        assert_eq!(draft.to_print_field_map()["derived:atc_description"], "");
+        for (code, name) in FORM_1702RT_ATC_NAMES {
+            draft.atc.other_selected = true;
+            draft.atc.other_code = (*code).to_string();
+            let printed = draft.to_print_field_map();
+            assert_eq!(
+                draft.to_official_field_map()["frm1702RT:drpPg1I5AtcOther"],
+                *code
+            );
+            assert_eq!(printed["frm1702RT:drpPg1I5AtcOther"], *code);
+            assert_eq!(printed["derived:atc_description"], *name);
+        }
+    }
 
+    #[test]
+    fn legacy_signatory_title_aliases_are_exact() {
         let restored: Form1702RTDraft = serde_json::from_str(
             r#"{"president_signatory_name":"PRESIDENT","treasurer_signatory_name":"TREASURER","status":"Draft","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z"}"#,
         )

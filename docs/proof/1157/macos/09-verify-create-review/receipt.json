@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-create-review",
+  "fingerprint": "fnv1a64:bb2eff1bdfd01fbb",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "all-wait",
+      "ok": true,
+      "elapsed_ms": 163,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/09-verify-create-review/001-all-wait.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "create",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1714
+    },
+    {
+      "id": "add-year",
+      "ok": true,
+      "elapsed_ms": 134,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/09-verify-create-review/003-add-year.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "profile-tab",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 489
+    },
+    {
+      "id": "review",
+      "ok": true,
+      "elapsed_ms": 148,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/09-verify-create-review/005-review.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/09-verify-create-review/001-all-wait.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/09-verify-create-review/003-add-year.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/09-verify-create-review/005-review.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2650
+}

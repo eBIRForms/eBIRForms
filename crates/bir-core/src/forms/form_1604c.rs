@@ -232,23 +232,6 @@ fn date_problem(value: &str, today: chrono::NaiveDate) -> Option<&'static str> {
     }
 }
 
-/// Item 7 over the sheet's two comb lines (40 + 31 slots). Up to 71
-/// characters fill the boxes; a longer address (the input allows 150) is
-/// split in the same 40:31 proportion and each `derived:line:` value prints
-/// whole across its comb, so no character is dropped from the print.
-fn print_address_lines(address: &str) -> (String, String) {
-    let chars: Vec<char> = address.trim().chars().collect();
-    let first = if chars.len() <= 71 {
-        40.min(chars.len())
-    } else {
-        (chars.len() * 40).div_ceil(71)
-    };
-    (
-        chars[..first].iter().collect(),
-        chars[first..].iter().collect(),
-    )
-}
-
 impl Form1604cDraft {
     pub const FORM_CODE: &'static str = "1604C";
 
@@ -266,7 +249,7 @@ impl Form1604cDraft {
             agent_category: Form1604cAgentCategory::Unspecified,
             top_withholding_agent: false,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             refunds_released: false,
             refund_date: String::new(),
             overremittance: 0.0,
@@ -417,7 +400,7 @@ impl Form1604cDraft {
 
     /// The field map plus print-only values the frozen 2018 sheet needs
     /// (`derived:` keys, never submitted): Item 7 over its two comb lines
-    /// (40 + 31 slots; a longer address prints whole, shrunk across both), and Items 11A-13, which print blank unless Item 11
+    /// (40 + 31 slots, broken between words; the second line holds all the rest), and Items 11A-13, which print blank unless Item 11
     /// is "Yes" (the submitted controls hold `00` / `0.00` then).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
@@ -432,7 +415,7 @@ impl Form1604cDraft {
         } else {
             fields.insert("frm1604c:txtYear".to_string(), String::new());
         }
-        let (line1, line2) = print_address_lines(&self.registered_address);
+        let (line1, line2) = super::print_map::split_print_line(self.registered_address.trim(), 40);
         fields.insert("derived:line:address1".to_string(), line1);
         fields.insert("derived:line:address2".to_string(), line2);
         let (month, day, year) = self.refund_parts();
@@ -662,11 +645,8 @@ impl FormValidator for Form1604cDraft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -742,6 +722,9 @@ impl QueueableForm for Form1604cDraft {
     fn submission_email(&self) -> &str {
         self.email.trim()
     }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
+    }
     fn compute(&mut self) {
         self.recompute();
     }
@@ -778,13 +761,14 @@ mod tests {
 
     #[test]
     fn long_address_prints_every_character() {
-        let short: String = "A".repeat(60);
-        let (l1, l2) = print_address_lines(&short);
-        assert_eq!((l1.len(), l2.len()), (40, 20));
-        let long: String = ('a'..='z').cycle().take(150).collect();
-        let (l1, l2) = print_address_lines(&long);
-        assert_eq!(format!("{l1}{l2}"), long);
-        assert_eq!(l1.len(), 85);
+        let mut draft = sample();
+        draft.registered_address = "UNIT 1204 SAMPLE TOWER, 123 SAMPLE STREET, BARANGAY EXAMPLE, \
+                                    QUEZON CITY, METRO MANILA, PHILIPPINES"
+            .to_string();
+        let map = draft.to_print_field_map();
+        let (line1, line2) = (&map["derived:line:address1"], &map["derived:line:address2"]);
+        assert_eq!(line1, "UNIT 1204 SAMPLE TOWER, 123 SAMPLE");
+        assert_eq!(format!("{line1} {line2}"), draft.registered_address);
     }
 
     pub(crate) fn sample() -> Form1604cDraft {

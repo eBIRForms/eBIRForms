@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "name": "android-native-print-replace",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open-second",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1701Q-2025Q2",
+    "key": "android-native-print-replace"
+   }
+  }
+ ]
+}

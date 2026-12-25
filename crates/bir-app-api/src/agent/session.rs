@@ -24,6 +24,7 @@ use gpui_agent::{AgentHost, DispatchResult, PROTOCOL_VERSION};
 use serde_json::{Map, Value, json};
 
 use super::{APP, database_kind, tree_from_debug};
+use crate::screen_form_module::added_rows;
 
 /// Commands waiting for `bir.agent_take`.
 #[derive(Clone)]
@@ -117,6 +118,8 @@ struct OpenForm {
     /// (Cancel, or leaving the question), the next settle forgets exactly
     /// those reports; they described a clearing that never happened.
     awaiting_before: Option<Value>,
+    /// The boxes the held fill writes: an entry it changed is still that one.
+    awaiting_fields: Map<String, Value>,
     awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
 }
 
@@ -351,6 +354,58 @@ impl Session {
                 })))
             }
         }
+    }
+
+    /// Test support for the cross-device proof recipes: wipe every local
+    /// taxpayer record, its year facts, the details memory and outbox, and
+    /// the sync and deletion markers, so the sign-in that follows reads the
+    /// account exactly as a fresh device would. Only in a test environment,
+    /// in the guarded test-support build, and never anything outside the open room.
+    #[cfg(any(test, feature = "test-support"))]
+    fn device_fresh(&mut self) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("device.fresh is a test-environment fixture only".to_string());
+        }
+        let db = self.lock_db()?;
+        let conn = db.connection();
+        // taxpayers holds the type and the birth date the profiles table
+        // never does; leaving it would keep both alive across the wipe. Its
+        // PIN hash and authenticator secret are not the taxpayer's record but
+        // the device's own lock, keyed where the shell always kept it: those
+        // two columns survive, or the install could never unlock again. Every
+        // other byte keyed by the root goes with the profiles it names.
+        let _ = conn.execute("DROP TABLE IF EXISTS device_lock_keep", []);
+        conn.execute(
+            "CREATE TEMP TABLE device_lock_keep AS
+             SELECT tin_root, pin_hash, totp_secret FROM taxpayers
+             WHERE pin_hash IS NOT NULL OR totp_secret IS NOT NULL",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        for table in [
+            "details_outbox",
+            "details_sync",
+            "year_facts",
+            "profiles",
+            "taxpayers",
+        ] {
+            conn.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|error| error.to_string())?;
+        }
+        conn.execute(
+            "INSERT INTO taxpayers (tin_root, pin_hash, totp_secret)
+             SELECT tin_root, pin_hash, totp_secret FROM device_lock_keep",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        conn.execute("DROP TABLE device_lock_keep", [])
+            .map_err(|error| error.to_string())?;
+        conn.execute(
+            "DELETE FROM settings WHERE key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(DispatchResult::json(json!({"status": "ok"})))
     }
 
     fn profile_save(&mut self, args: &Value) -> Result<DispatchResult, String> {
@@ -699,6 +754,7 @@ impl Session {
             dirty: false,
             awaiting: false,
             awaiting_before: None,
+            awaiting_fields: Map::new(),
             awaiting_clearances: None,
         });
         self.commands
@@ -727,9 +783,17 @@ impl Session {
             .as_ref()
             .ok_or("open a form first (bir_form_open)")?;
         let def = open.kind.definition();
-        let map = agent::field_map(open.kind, &open.draft)?;
+        let mut map = agent::field_map(open.kind, &open.draft)?;
+        added_rows::values(open.kind, &open.draft, &mut map);
+        // The computed boxes that take typing as the return stands.
+        let typed_over = agent::draft_locks::dst_pt_vat::open_dst_tax_due(open.kind, &open.draft);
         let mut boxes: Vec<Value> = def
             .fillable()
+            .chain(
+                def.boxes
+                    .iter()
+                    .filter(|entry| typed_over.contains(&entry.key)),
+            )
             .map(|entry| {
                 card_json(
                     &CardBox::new(def, entry, &map),
@@ -789,6 +853,13 @@ impl Session {
             {
                 crate::screen_form_module::forget_inline_clearances(Some(id), generation, &gates);
             }
+            added_rows::carry_sources(
+                kind,
+                &open.draft,
+                &draft,
+                &std::mem::take(&mut open.awaiting_fields),
+                &mut open.sources,
+            );
             open.draft = draft;
         }
         Ok(())
@@ -813,6 +884,10 @@ impl Session {
         let no_key_written = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
             .is_some_and(|spec| fields.contains_key(spec.no_key));
         let source = fill_source(args, &fields, kind, &draft)?;
+        // An item's line and its added rows' row 1 are one entry, written once.
+        let asked = fields;
+        let joined = added_rows::joined(kind, &draft, &asked);
+        let fields = joined.fields.clone();
         let db = self.lock_db()?;
         let profile = load_profile(&db, &tin, year)?;
         let from_profile = profile_context(&db, kind, &profile, year, period)?;
@@ -821,13 +896,21 @@ impl Session {
         let mut refused = Map::new();
         let (forgot, kept_answers) = forget_unanswered(kind, &mut draft, args, &fields)?;
         refused.extend(kept_answers);
+        refused.extend(joined.refused.clone());
         let mut chosen = BTreeMap::new();
         let mut pending: Vec<(String, Value)> = Vec::new();
-        for (key, value) in &fields {
-            if sources
+        // What the filer typed on the line is theirs in row 1 too.
+        let typed_by_the_filer = |key: &String| {
+            sources
                 .get(key)
                 .is_some_and(|kept_source| kept_source == "user")
-                && source != "user"
+        };
+        for (key, value) in &fields {
+            if source != "user"
+                && (typed_by_the_filer(key)
+                    || added_rows::same_entry_boxes(kind, &draft, key)
+                        .iter()
+                        .any(typed_by_the_filer))
             {
                 kept.push(key.clone());
                 continue;
@@ -838,9 +921,18 @@ impl Session {
         // boxes. The 1701MS source/rate/deduction choices reset Part V Item 6 in
         // the official runtime, so apply those reset choices before any dependent
         // amounts; the stable sort keeps unrelated input order unchanged.
+        pending.sort_by_key(|(key, value)| !agent::not_chosen(kind, key, value));
         if kind.form_code() == "1701MS" {
-            pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
+            pending.sort_by_key(|(key, value)| agent::ms_part_reset_order(key, value));
         }
+        pending.sort_by_key(|(key, _)| agent::batch_order(kind, key));
+        // Rows join an item's line as they do on the page (added_rows.rs).
+        let written: Vec<String> = pending.iter().map(|(key, _)| key.clone()).collect();
+        added_rows::before_writes(kind, &mut draft, written.iter());
+        let mut last: Vec<(String, Value)>;
+        (last, pending) = pending
+            .into_iter()
+            .partition(|(key, _)| agent::batch_order(kind, key) == agent::WRITTEN_LAST);
         // Enforce the form page's gates (`screen_form_module::page_gate_refusal`)
         // using the same reviewed reason a person sees. Defer gated keys until
         // earlier/sibling answers in the same call have been applied and computed
@@ -864,14 +956,15 @@ impl Session {
                 filled.push(key);
                 progressed = true;
             }
-            if deferred.is_empty() {
-                break;
-            }
-            if !progressed {
+            if deferred.is_empty() || !progressed {
                 for (key, _, reason) in deferred {
                     refused.insert(key, Value::String(reason));
                 }
-                break;
+                if last.is_empty() {
+                    break;
+                }
+                pending = std::mem::take(&mut last);
+                continue;
             }
             if bir_core::forms::agent::draft_locks::previous_payment::spec(kind).is_some() {
                 let closes_previous_payment =
@@ -901,9 +994,11 @@ impl Session {
                 closes_previous_payment,
             );
         }
+        added_rows::after_writes(kind, &before, &mut draft);
         agent::compute(kind, &mut draft)?;
-        let map = agent::field_map(kind, &draft)?;
-        let not_shown = not_shown(def, &fields, &filled, &chosen, &map);
+        let mut map = agent::field_map(kind, &draft)?;
+        added_rows::values(kind, &draft, &mut map);
+        let not_shown = not_shown(kind, &fields, &filled, &chosen, &map);
         let mut edits = Map::new();
         // A fill that removes what the filer typed is the filer's to approve:
         // the window asks (its own fill of the same edits finds the same
@@ -960,7 +1055,17 @@ impl Session {
                 if not_shown.iter().any(|hidden| hidden == key) {
                     continue;
                 }
-                edits.insert(key.clone(), Value::String(def.box_value(key, &map)));
+                // A box whose list has values of its own takes one of them.
+                if let Some(listed) = crate::screen_form_module::listed_choice(kind, key, &draft) {
+                    edits.insert(key.clone(), json!(listed));
+                    continue;
+                }
+                // Words as the call gave them, not in the upload's capitals:
+                // the window stores what it is sent.
+                let shown = def.box_value(key, &map);
+                let given = fields.get(key).and_then(Value::as_str).map(str::trim);
+                let words = given.filter(|given| given.to_uppercase() == shown);
+                edits.insert(key.clone(), json!(words.unwrap_or(&shown)));
             }
         }
         drop(db);
@@ -968,16 +1073,22 @@ impl Session {
             if asks.is_some() {
                 open.awaiting = true;
                 open.awaiting_before = Some(before.clone());
+                open.awaiting_fields = fields.clone();
                 open.awaiting_clearances = awaiting_clearances.clone();
             } else {
                 open.awaiting = false;
                 open.awaiting_before = None;
+                open.awaiting_fields = Map::new();
                 open.awaiting_clearances = None;
-                open.draft = draft;
-                open.dirty |= !filled.is_empty() || !forgot.is_empty();
+                added_rows::carry_sources(kind, &before, &draft, &fields, &mut open.sources);
                 for key in &filled {
+                    for shown in added_rows::same_entry_boxes(kind, &draft, key) {
+                        open.sources.insert(shown, source.clone());
+                    }
                     open.sources.insert(key.clone(), source.clone());
                 }
+                open.draft = draft;
+                open.dirty |= !filled.is_empty() || !forgot.is_empty();
             }
         }
         // The window holds its own copy of the return and saves all of it: the
@@ -999,6 +1110,13 @@ impl Session {
                 "approval required: {message} Nothing was stored; the window asks the filer. Continue stores the fill, Cancel keeps the return. Read the return again with form.fields."
             ));
         }
+        // The answer names the boxes the call named.
+        let (filled, kept, not_shown) = (
+            joined.applied(&asked, &filled),
+            joined.named(&asked, &kept),
+            joined.named(&asked, &not_shown),
+        );
+        let refused = joined.named_reasons(&asked, refused);
         let mut result = json!({
             "form": kind.form_code(),
             "source": source,
@@ -1035,6 +1153,7 @@ impl Session {
     /// Test-driver fixture for the receipt-authenticity screens: store one unverified
     /// receipt beside an already Submitted return. This is deliberately unavailable
     /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
             return Err(
@@ -1105,7 +1224,7 @@ impl Session {
         let kind = open.kind;
         let mut draft = open.draft.clone();
         let sources = open.sources.clone();
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         let map = agent::field_map(kind, &draft)?;
         let needs = agent::needs_you(kind, &map, &errors);
         if let Some(open) = self.open.as_mut() {
@@ -1126,17 +1245,22 @@ impl Session {
             .ok_or("open a form first (bir_form_open)")?;
         let kind = open.kind;
         let mut draft = open.draft.clone();
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
+        let question = queue_question(kind, &*self.lock_db()?, &draft)?;
         let code = kind.form_code();
         if let Some(open) = self.open.as_mut() {
             open.draft = draft;
         }
-        Ok(DispatchResult::json(json!({
+        let mut out = json!({
             "ok": errors.is_empty(),
             "errors": errors.len(),
             "field_errors": field_errors(&errors),
             "form": code,
-        })))
+        });
+        if let Some(question) = question {
+            out["question"] = json!(question);
+        }
+        Ok(DispatchResult::json(out))
     }
 
     fn form_schema(&self, args: &Value) -> Result<DispatchResult, String> {
@@ -1212,10 +1336,17 @@ impl Session {
         refused.extend(kept_answers);
         let def = kind.definition();
         let mut chosen = BTreeMap::new();
+        let asked = fields;
+        let joined = added_rows::joined(kind, &draft, &asked);
+        let fields = joined.fields.clone();
+        refused.extend(joined.refused.clone());
         let mut ordered: Vec<(&String, &Value)> = fields.iter().collect();
+        ordered.sort_by_key(|(key, value)| !agent::not_chosen(kind, key, value));
         if kind.form_code() == "1701MS" {
-            ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
+            ordered.sort_by_key(|(key, value)| agent::ms_part_reset_order(key, value));
         }
+        ordered.sort_by_key(|(key, _)| agent::batch_order(kind, key));
+        added_rows::before_writes(kind, &mut draft, fields.keys());
         for (key, value) in ordered {
             match agent::fill(kind, &mut draft, key, value, Some(&from_profile)) {
                 Ok(()) => {
@@ -1238,9 +1369,12 @@ impl Session {
                 closes_previous_payment,
             );
         }
+        added_rows::after_writes(kind, &before, &mut draft);
         agent::compute(kind, &mut draft)?;
-        let errors = agent::validate(kind, &mut draft)?;
-        let map = agent::field_map(kind, &draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
+        let question = queue_question(kind, &*self.lock_db()?, &draft)?;
+        let mut map = agent::field_map(kind, &draft)?;
+        added_rows::values(kind, &draft, &mut map);
         let computed: Map<String, Value> = def
             .boxes
             .iter()
@@ -1250,7 +1384,13 @@ impl Session {
                 (!agent::carry::is_blank_value(&value)).then(|| (entry.key.clone(), json!(value)))
             })
             .collect();
-        let discarded = discarded(def, &fields, &applied, &chosen, &map);
+        let discarded = discarded(kind, &fields, &applied, &chosen, &map);
+        // The answer names the boxes the call named.
+        let (applied, discarded) = (
+            joined.applied(&asked, &applied),
+            joined.named(&asked, &discarded),
+        );
+        let refused = joined.named_reasons(&asked, refused);
         let ok = errors.is_empty() && refused.is_empty() && discarded.is_empty();
         if strict && !ok {
             let mut problems: Vec<String> = refused
@@ -1270,7 +1410,7 @@ impl Session {
                 problems.join("; ")
             ));
         }
-        Ok(DispatchResult::json(json!({
+        let mut out = json!({
             "form": kind.form_code(),
             "year": year,
             "period": period,
@@ -1283,7 +1423,11 @@ impl Session {
             "errors": errors.len(),
             "field_errors": field_errors(&errors),
             "computed": computed,
-        })))
+        });
+        if let Some(question) = question {
+            out["question"] = json!(question);
+        }
+        Ok(DispatchResult::json(out))
     }
 
     fn template_list(&self, args: &Value) -> Result<DispatchResult, String> {
@@ -1583,7 +1727,7 @@ impl Session {
         if agent::identity(kind, &draft)?.status != FilingStatus::Draft {
             return Err("this return is no longer a draft; there is nothing to hand over".into());
         }
-        let errors = agent::validate(kind, &mut draft)?;
+        let errors = agent::validate_stored(kind, &*self.lock_db()?, &mut draft)?;
         if !errors.is_empty() {
             if let Some(open) = self.open.as_mut() {
                 open.draft = draft;
@@ -1647,9 +1791,262 @@ impl Session {
         Ok(DispatchResult::json(outcome))
     }
 
+    /// Test-only feed fixture: make the open 2551Q a valid queued row, then finish it as a
+    /// non-dry-run relay send through the same claim and compare-and-swap paths the worker uses.
+    /// The filename carries the return TIN root at buwiz.com, so the row is feed-path. Refused
+    /// outside the test environment; no network send happens.
+    #[cfg(any(test, feature = "test-support"))]
+    fn test_stage_sent_return(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("test.stage_sent_return exists only in the test environment".into());
+        }
+        let was_paused = bir_core::background_cron::submission_paused();
+        bir_core::background_cron::set_submission_paused(true);
+        struct PauseRestore(bool);
+        impl Drop for PauseRestore {
+            fn drop(&mut self) {
+                if !self.0 {
+                    bir_core::background_cron::set_submission_paused(false);
+                }
+            }
+        }
+        let _pause_restore = PauseRestore(was_paused);
+        let text_arg = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let number_arg = |key: &str| {
+            args.get(key)
+                .and_then(|value| {
+                    value.as_i64().or_else(|| {
+                        value
+                            .as_str()
+                            .and_then(|text| text.trim().parse::<i64>().ok())
+                    })
+                })
+                .ok_or_else(|| format!("test.stage_sent_return requires numeric args.{key}"))
+        };
+        let ticket = text_arg("ticket").ok_or("test.stage_sent_return requires args.ticket")?;
+        let tin = text_arg("tin").ok_or("test.stage_sent_return requires args.tin")?;
+        let year = u16::try_from(number_arg("year")?)
+            .map_err(|_| "test.stage_sent_return requires a valid args.year".to_owned())?;
+        let period = u8::try_from(number_arg("quarter")?)
+            .map_err(|_| "test.stage_sent_return requires a valid args.quarter".to_owned())?;
+        // The person filled the form through the window. The data plane did not open that form
+        // itself, so the fixture names the saved return explicitly and reads what SQLite has.
+        let mut typed: Form2551QDraft = {
+            let db = self.lock_db()?;
+            db.get_2551q_draft(&tin, year, period)
+                .map_err(|error| error.to_string())?
+                .ok_or("the named 2551Q is not saved in the database")?
+        };
+        let digits: String = typed.tin.chars().filter(|ch| ch.is_ascii_digit()).collect();
+        if digits.len() != 12 && digits.len() != 14 {
+            return Err("the named return's TIN is not a submission-filename TIN".into());
+        }
+        let root = &digits[..9];
+        // A5 is still on another branch in this proof. The fixture puts the same Buwiz
+        // confirmation address into the return before queueing it; everything after that is the
+        // real queue, claim, finish, feed-read and match path.
+        typed.email = format!("{root}@buwiz.com");
+        if matches!(typed.status, FilingStatus::Draft) {
+            if matches!(
+                typed.item_13_election,
+                bir_core::forms::form_2551q::Item13Election::Unanswered
+            ) {
+                typed.item_13_election = bir_core::forms::form_2551q::Item13Election::EightPercent;
+            }
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+        }
+        if !matches!(typed.status, FilingStatus::Queued) {
+            return Err(format!(
+                "this return is {:?}, not a Draft or Queued",
+                typed.status
+            ));
+        }
+        let id = {
+            let db = self.lock_db()?;
+            db.save_queued_2551q_draft_and_election(&typed)
+                .map_err(|error| error.to_string())?
+        };
+        typed.id = Some(id);
+        let filename = typed.default_submission_filename();
+        if !bir_core::confirmations::feed_path_submission_filename(&filename) {
+            return Err("the fixture filename is not feed-path".into());
+        }
+        let payload = data_encoding::BASE64URL_NOPAD.encode(
+            json!({"jti": ticket, "iat": chrono::Utc::now().timestamp()})
+                .to_string()
+                .as_bytes(),
+        );
+        let header = data_encoding::BASE64URL_NOPAD.encode(br#"{"alg":"EdDSA","typ":"JWT"}"#);
+        let receipt = format!("{header}.{payload}.c2ln");
+        let staged = {
+            let db = self.lock_db()?;
+            bir_core::test_fixtures::stage_submitted_2551q_for_test(
+                &db,
+                &typed.tin,
+                typed.taxable_year,
+                typed.quarter,
+                filename.clone(),
+                receipt,
+                ticket.clone(),
+            )
+            .map_err(|error| error.to_string())?
+        };
+        if let Some(open) = self.open.as_mut() {
+            open.draft = serde_json::to_value(&staged).map_err(|error| error.to_string())?;
+        }
+        Ok(DispatchResult::json(json!({
+            "ok": true,
+            "id": id,
+            "status": staged.status,
+            "filename": filename,
+            "ticket": ticket,
+        })))
+    }
+
+    /// Test-only mock fixture: insert one already-received confirmation through the loopback mock's
+    /// lab endpoint. The real app path under test begins after this: feed read, exact-ticket match,
+    /// confirmation and the raw-mail open. Refused outside the test environment and for any
+    /// non-loopback server.
+    #[cfg(any(test, feature = "test-support"))]
+    fn test_insert_account_confirmation(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.insert_account_confirmation exists only in the test environment".into(),
+            );
+        }
+        let server_url = bir_core::config::var("BUWIZ_SERVER_URL")
+            .map_err(|_| "test.insert_account_confirmation needs BUWIZ_SERVER_URL".to_owned())?;
+        let loopback = server_url.starts_with("http://127.0.0.1:")
+            || server_url.starts_with("http://localhost:")
+            || server_url == "http://127.0.0.1"
+            || server_url == "http://localhost";
+        if !loopback {
+            return Err(
+                "test.insert_account_confirmation may write only to a loopback mock".into(),
+            );
+        }
+        let text = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let account_email = text("account_email")
+            .ok_or("test.insert_account_confirmation requires args.account_email")?;
+        let tin = text("tin").ok_or("test.insert_account_confirmation requires args.tin")?;
+        let raw_text = text("raw_text").unwrap_or_else(|| {
+            concat!(
+                "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
+                "To: 123456788@buwiz.com\r\n",
+                "Subject: Tax Return Receipt Confirmation\r\n",
+                "Date: Fri, 18 Dec 2026 10:30:00 +0800\r\n",
+                "Content-Type: text/plain; charset=utf-8\r\n",
+                "\r\n",
+                "This confirms receipt of the test return.\r\n"
+            )
+            .to_owned()
+        });
+        let mut body = json!({
+            "account_email": account_email,
+            "tin": tin,
+            "raw_base64": data_encoding::BASE64.encode(raw_text.as_bytes()),
+        });
+        for key in [
+            "id",
+            "registered_name",
+            "file_name",
+            "form_type",
+            "period",
+            "ticket",
+            "ticket_account_email",
+        ] {
+            if let Some(value) = text(key) {
+                body[key] = json!(value);
+            }
+        }
+        for key in [
+            "bir_received_at",
+            "received_at",
+            "stored_at",
+            "stored_at_micros",
+        ] {
+            if let Some(value) = args.get(key).and_then(Value::as_i64) {
+                body[key] = json!(value);
+            }
+        }
+        if body.get("bir_received_at").is_none() && body.get("ticket").is_some() {
+            body["bir_received_at"] = json!(chrono::Utc::now().timestamp());
+        }
+        let answer = reqwest::blocking::Client::new()
+            .post(format!("{server_url}/lab/bir-confirmations"))
+            .json(&body)
+            .send()
+            .map_err(|error| format!("the mock confirmation could not be inserted: {error}"))?;
+        let status = answer.status();
+        let value: Value = answer
+            .json()
+            .map_err(|error| format!("the mock confirmation answer could not be read: {error}"))?;
+        if !status.is_success() {
+            return Err(format!(
+                "the mock refused the confirmation: HTTP {} {}",
+                status.as_u16(),
+                value
+            ));
+        }
+        // The lab can have put the TIN row on the account after sign-in. The next confirmation
+        // sync must ask for the account list rather than use the list cached before the fixture.
+        if let Ok(submitter) = bir_core::relay::account_submitter() {
+            submitter.invalidate_account_tins();
+        }
+        Ok(DispatchResult::json(value))
+    }
+
+    /// Test-only trigger for the production manual account-confirmation sync. Recipes use it because
+    /// the scheduled backoff would make the proof wait; every network read, match and database write is
+    /// the real path. Refused outside the test environment.
+    #[cfg(any(test, feature = "test-support"))]
+    fn test_sync_account_confirmations(&mut self) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.sync_account_confirmations exists only in the test environment".into(),
+            );
+        }
+        let db = self
+            .db
+            .as_ref()
+            .ok_or("agent host has no database")?
+            .clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())?;
+        let outcome = runtime.block_on(bir_core::confirmation_sync::sync_account_confirmations(
+            db,
+            bir_core::confirmation_sync::AccountConfirmationSyncCause::Manual,
+        ));
+        self.commands.push(json!({"op": "refresh"}));
+        Ok(DispatchResult::json(json!({
+            "outcome": format!("{outcome:?}"),
+        })))
+    }
+
     /// Test-only evidence fixture: make the open 2551Q a queued row, optionally with the
     /// restore-held relay evidence a whole-database restore preserves. The invoke is refused
     /// outside the test environment and never wakes the submission worker.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_restore_hold(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err("test.restore_hold exists only in the test environment".into());
@@ -1887,6 +2284,96 @@ fn not_allow_listed(name: &str) -> Result<DispatchResult, String> {
     ))
 }
 
+fn test_print_state_args(args: &Value) -> Result<(bir_sheet::PrintState, String, String), String> {
+    if args.get("revision").is_some() {
+        return Err(
+            "args.revision is never accepted: the production print counter orders test states"
+                .into(),
+        );
+    }
+    let fixture = args
+        .get("fixture")
+        .and_then(Value::as_str)
+        .filter(|value| !value.trim().is_empty());
+    if let Some(fixture) = fixture
+        && !fixture
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+    {
+        return Err("args.fixture may contain only ASCII letters, digits and hyphens".into());
+    }
+    let fixture_json = fixture
+        .map(|fixture| {
+            let text = match fixture {
+                "1701Q-2025Q2" => {
+                    include_str!("../../tests/v2-print-input/1701Q-2025Q2.print-input.json")
+                }
+                "1702RT-122025-more" => {
+                    include_str!("../../tests/v2-print-input/1702RT-122025-more.print-input.json")
+                }
+                "0619E-062025" => {
+                    include_str!("../../tests/v2-print-input/0619E-062025.print-input.json")
+                }
+                "1702Q-2025Q2" => {
+                    include_str!("../../tests/v2-print-input/1702Q-2025Q2.print-input.json")
+                }
+                _ => return Err(format!("unknown print fixture `{fixture}`")),
+            };
+            serde_json::from_str::<Value>(text)
+                .map_err(|error| format!("the print fixture is not JSON: {error}"))
+        })
+        .transpose()?;
+    let from_fixture = fixture_json.as_ref();
+    let string_arg = |name: &str| {
+        args.get(name)
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                from_fixture
+                    .and_then(|fixture| fixture.get(name))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+    };
+    let slug =
+        string_arg("slug").ok_or("this print test invoke requires args.slug or args.fixture")?;
+    let form_code = string_arg("form_code")
+        .ok_or("this print test invoke requires args.form_code or args.fixture")?;
+    let key = string_arg("key").unwrap_or_else(|| form_code.clone());
+    // Test opens use the same process-wide ordering counter as production;
+    // a fixture never gets to choose or reset transport ordering.
+    let revision = crate::bir_module::next_print_revision();
+    let print_map = args
+        .get("print_map")
+        .and_then(Value::as_object)
+        .or_else(|| {
+            from_fixture
+                .and_then(|fixture| fixture.get("print_map_fields"))
+                .and_then(Value::as_object)
+        })
+        .ok_or("this print test invoke requires args.print_map as an object or args.fixture")?;
+    let mut fields = BTreeMap::new();
+    for (key, value) in print_map {
+        let value = value
+            .as_str()
+            .ok_or_else(|| format!("args.print_map.{key} must be a string"))?;
+        fields.insert(key.clone(), value.to_owned());
+    }
+    let test_send = args
+        .get("test_send")
+        .and_then(Value::as_bool)
+        .or_else(|| {
+            from_fixture
+                .and_then(|fixture| fixture.get("test_send"))
+                .and_then(Value::as_bool)
+        })
+        .unwrap_or(false);
+    let state = bir_sheet::PrintState::new(slug, revision, fields, None, test_send)
+        .map_err(|error| format!("the test print state is invalid: {error}"))?;
+    Ok((state, key, form_code))
+}
+
 /// Every invoke the session answers: [`Session::invoke`] dispatches from this
 /// list, and a test holds `agent-recipes/bir.schema.json` to it. An invoke
 /// added here is offered to recipes only once that file lists it too; the
@@ -1904,6 +2391,8 @@ const INVOKES: &[Invoke] = &[
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("device.fresh", |session, _| session.device_fresh()),
     invoke("profile.forms_set", |session, args| {
         session.profile_forms_set(args)
     }),
@@ -1930,6 +2419,249 @@ const INVOKES: &[Invoke] = &[
         session.form_review_in_app()
     }),
     invoke("form.send", |session, _| session.form_send()),
+    invoke("verification.test_paper", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("verification.test_paper exists only in the test environment".into());
+        }
+        let kind = args
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or("verification.test_paper requires args.kind")?;
+        if !matches!(
+            kind,
+            "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority"
+        ) {
+            return Err("verification.test_paper kind is not a verification paper".into());
+        }
+        let data_base64 = args
+            .get("data_base64")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("verification.test_paper requires args.data_base64")?;
+        if data_base64.len() > 14 * 1024 * 1024 {
+            return Err("verification.test_paper takes at most 10 MB before base64".into());
+        }
+        let filename = args
+            .get("filename")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or("paper.jpg");
+        let content_type = args
+            .get("content_type")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or("image/jpeg");
+        session.commands.push(json!({
+            "op": "verification_paper",
+            "kind": kind,
+            "filename": filename,
+            "content_type": content_type,
+            "data_base64": data_base64,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("verification.test_phone_paper", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("verification.test_phone_paper exists only in the test environment".into());
+        }
+        let kind = args
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or("verification.test_phone_paper requires args.kind")?;
+        if !matches!(
+            kind,
+            "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority"
+        ) {
+            return Err("verification.test_phone_paper kind is not a verification paper".into());
+        }
+        let data_base64 = args
+            .get("data_base64")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("verification.test_phone_paper requires args.data_base64")?;
+        if data_base64.len() > 14 * 1024 * 1024 {
+            return Err("verification.test_phone_paper takes at most 10 MB before base64".into());
+        }
+        let content_type = args
+            .get("content_type")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or("image/jpeg");
+        session.commands.push(json!({
+            "op": "verification_phone_paper",
+            "kind": kind,
+            "content_type": content_type,
+            "data_base64": data_base64,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("verification.test_state", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("verification.test_state exists only in the test environment".into());
+        }
+        let profile_id = args
+            .get("profile_id")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("verification.test_state requires args.profile_id")?;
+        let state = args
+            .get("state")
+            .and_then(Value::as_str)
+            .filter(|text| matches!(*text, "unverified" | "pending" | "needs_fix" | "approved"))
+            .ok_or("verification.test_state requires args.state")?;
+        let message = args.get("message").and_then(Value::as_str).unwrap_or("");
+        session.commands.push(json!({
+            "op": "verification_state",
+            "profile_id": profile_id,
+            "state": state,
+            "message": message,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("sharing.test_state", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("sharing.test_state exists only in the test environment".into());
+        }
+        let tin = args
+            .get("tin")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("sharing.test_state requires args.tin")?;
+        let state = args
+            .get("state")
+            .and_then(Value::as_str)
+            .filter(|text| {
+                matches!(
+                    *text,
+                    "none" | "asked" | "declined" | "view" | "full" | "held" | "ended" | "limited"
+                )
+            })
+            .ok_or("sharing.test_state requires args.state")?;
+        session.commands.push(json!({
+            "op": "sharing_state",
+            "tin": tin,
+            "state": state,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("sharing.test_ask", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("sharing.test_ask exists only in the test environment".into());
+        }
+        let tin = args
+            .get("tin")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("sharing.test_ask requires args.tin")?;
+        let email = args
+            .get("email")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("sharing.test_ask requires args.email")?;
+        session.commands.push(json!({
+            "op": "sharing_ask",
+            "tin": tin,
+            "email": email,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("test.cancel_print_panel", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.cancel_print_panel exists only in the test environment".into());
+        }
+        let cancelled = crate::print_control::cancel_print_panel();
+        Ok(DispatchResult::json(json!({"cancelled": cancelled})))
+    }),
+    invoke("test.assert_print_panel", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.assert_print_panel exists only in the test environment".into());
+        }
+        let expected = args
+            .get("shown")
+            .and_then(Value::as_bool)
+            .ok_or("test.assert_print_panel requires args.shown as a boolean")?;
+        let window = args
+            .get("window")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned);
+        let probe = || match window.as_deref() {
+            Some(window) => crate::print_control::print_panel_shown_on(window.to_owned()),
+            None => crate::print_control::print_panel_shown(),
+        };
+        let mut shown = probe();
+        for _ in 0..50 {
+            if shown == expected {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            shown = probe();
+        }
+        if shown != expected {
+            let whereabouts = window
+                .as_deref()
+                .map(|window| format!(" on {window}"))
+                .unwrap_or_default();
+            return Err(format!(
+                "the system print panel shown state{whereabouts} is {shown}, expected {expected}"
+            ));
+        }
+        Ok(DispatchResult::json(json!({"shown": shown})))
+    }),
+    invoke("test.open_print_state", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.open_print_state exists only in the test environment".into());
+        }
+        let (state, key, form_code) = test_print_state_args(args)?;
+        let render_key = state.render_key();
+        let revision = state.revision();
+        let title = format!("BIR Form {form_code}");
+        crate::hooks::hooks().print_preview_request(state, title, key.clone(), &form_code);
+        Ok(DispatchResult::json(json!({
+            "key": key,
+            "render_key": render_key,
+            "revision": revision,
+        })))
+    }),
+    invoke("test.assert_print_pdf", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.assert_print_pdf exists only in the test environment".into());
+        }
+        let key = args
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_print_pdf requires args.key")?;
+        let path = args
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_print_pdf requires args.path")?;
+        let (bytes, sha256) =
+            crate::print_control::assert_print_pdf(key.to_owned(), path.to_owned())?;
+        Ok(DispatchResult::json(json!({
+            "bytes": bytes,
+            "sha256": sha256,
+        })))
+    }),
+    invoke("test.assert_native_print_handoff", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.assert_native_print_handoff exists only in the test environment".into(),
+            );
+        }
+        let key = args
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_native_print_handoff requires args.key")?;
+        let (bytes, sha256) = crate::print_control::assert_native_print_handoff(key.to_owned())?;
+        Ok(DispatchResult::json(json!({
+            "bytes": bytes,
+            "sha256": sha256,
+        })))
+    }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -1937,9 +2669,23 @@ const INVOKES: &[Invoke] = &[
         bir_core::background_cron::set_submission_paused(true);
         Ok(DispatchResult::json(json!({"paused": true})))
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.restore_hold", |session, args| {
         session.test_restore_hold(args)
     }),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("test.stage_sent_return", |session, args| {
+        session.test_stage_sent_return(args)
+    }),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("test.insert_account_confirmation", |session, args| {
+        session.test_insert_account_confirmation(args)
+    }),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("test.sync_account_confirmations", |session, _| {
+        session.test_sync_account_confirmations()
+    }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.store_unverified_receipt", |session, args| {
         session.test_store_unverified_receipt(args)
     }),
@@ -2067,10 +2813,12 @@ fn view_from_page(page: &str) -> Result<&'static str, String> {
         "library" => Ok("library"),
         "calendar" => Ok("calendar"),
         "filings" => Ok("filings"),
+        // Home stands in for it while the account's server has Mail switched off.
+        "mail" => Ok("mail"),
         "profile" | "profile-manager" => Ok("profile"),
         "settings" => Ok("settings"),
         other => Err(format!(
-            "unknown page `{other}` (expected home, library, calendar, filings, profile, or settings)"
+            "unknown page `{other}` (expected home, library, calendar, filings, mail, profile, or settings)"
         )),
     }
 }
@@ -2329,16 +3077,27 @@ fn note_choice(
     }
 }
 
+/// True for a box that holds an amount: one bound to a money field, and
+/// 2000's Schedule 1 tax due, which has its own writer and no binding.
+fn holds_amount(kind: AgentFormKind, key: &str) -> bool {
+    let bound = kind.definition().bindings.get(key);
+    matches!(
+        bound.map(|bound| &bound.binding),
+        Some(Binding::Amount { .. })
+    ) || agent::draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some()
+}
+
 /// The filled boxes the return does not show as filled. `chosen` holds the
 /// option each filled radio item selected ([`note_choice`]): an item whose
 /// selection the computation replaced is not shown.
 fn not_shown(
-    def: &agent::AgentFormDef,
+    kind: AgentFormKind,
     fields: &Map<String, Value>,
     filled: &[String],
     chosen: &BTreeMap<String, String>,
     map: &BTreeMap<String, String>,
 ) -> Vec<String> {
+    let def = kind.definition();
     let text = |value: &Value| match value {
         Value::String(text) => text.trim().to_string(),
         other => other.to_string(),
@@ -2357,13 +3116,13 @@ fn not_shown(
             if def.box_def(key).is_some_and(|entry| entry.radio_group) {
                 return shown.is_empty() || chosen.get(*key).is_some_and(|option| *option != shown);
             }
+            if holds_amount(kind, key) {
+                return match (agent::parse_amount(&wanted), agent::parse_amount(&shown)) {
+                    (Some(wanted), Some(shown)) => (wanted - shown).abs() >= 0.5,
+                    _ => !wanted.is_empty(),
+                };
+            }
             match def.bindings.get(*key).map(|bound| &bound.binding) {
-                Some(Binding::Amount { .. }) => {
-                    match (agent::parse_amount(&wanted), agent::parse_amount(&shown)) {
-                        (Some(wanted), Some(shown)) => (wanted - shown).abs() >= 0.5,
-                        _ => !wanted.is_empty(),
-                    }
-                }
                 Some(Binding::Whole { .. }) => {
                     wanted.parse::<i64>().ok() != shown.trim().parse::<i64>().ok()
                 }
@@ -2371,7 +3130,7 @@ fn not_shown(
                     !shown.to_uppercase().contains(&wanted.to_uppercase())
                 }
                 Some(Binding::Text { .. }) => shown.is_empty(),
-                Some(Binding::Choice { .. }) | None => {
+                Some(Binding::Amount { .. } | Binding::Choice { .. }) | None => {
                     !wanted.eq_ignore_ascii_case(&shown) && shown != "true"
                 }
             }
@@ -2384,13 +3143,13 @@ fn not_shown(
 /// answers switch off, or a value the computation replaced. A blank input,
 /// and a zero for an amount or a count, ask for nothing and are never listed.
 fn discarded(
-    def: &agent::AgentFormDef,
+    kind: AgentFormKind,
     fields: &Map<String, Value>,
     applied: &[String],
     chosen: &BTreeMap<String, String>,
     map: &BTreeMap<String, String>,
 ) -> Vec<String> {
-    not_shown(def, fields, applied, chosen, map)
+    not_shown(kind, fields, applied, chosen, map)
         .into_iter()
         .filter(|key| {
             let wanted = match fields.get(key) {
@@ -2401,10 +3160,15 @@ fn discarded(
             if wanted.is_empty() {
                 return false;
             }
-            match def.bindings.get(key).map(|bound| &bound.binding) {
-                Some(Binding::Amount { .. }) => {
-                    agent::parse_amount(&wanted).is_none_or(|amount| amount.abs() >= 0.005)
-                }
+            if holds_amount(kind, key) {
+                return agent::parse_amount(&wanted).is_none_or(|amount| amount.abs() >= 0.005);
+            }
+            match kind
+                .definition()
+                .bindings
+                .get(key)
+                .map(|bound| &bound.binding)
+            {
                 Some(Binding::Whole { .. }) => wanted.parse::<i64>().ok() != Some(0),
                 _ => true,
             }
@@ -2432,9 +3196,28 @@ fn filing_bounds(
     None
 }
 
+/// What the app asks the filer at Queue about a return that validates.
+fn queue_question(
+    kind: AgentFormKind,
+    db: &Database,
+    draft: &Value,
+) -> Result<Option<String>, String> {
+    if agent::identity(kind, draft)?.status != FilingStatus::Draft {
+        return Ok(None);
+    }
+    let same = agent::same_sale(kind, db, draft)?;
+    Ok(same.filter(|same| !same.certain).map(|same| same.message))
+}
+
 /// Queue `draft` after the page's Validate has already passed.
 fn queue_validated(kind: AgentFormKind, db: &Database, draft: &mut Value) -> Result<i64, String> {
     let code = kind.form_code();
+    // A certificate (2307) is never filed: refuse before anything else, the
+    // same visible reason the shell queue paths answer. The typed draft's own
+    // queue() refuses too; this check keeps the agent's message clean.
+    if bir_core::forms::never_filed(code) {
+        return Err(bir_core::forms::form_2307::NEVER_FILED_REASON.to_string());
+    }
     if !bir_core::forms::can_queue_for_submission(code) {
         return Err(format!("{code} cannot be queued for submission yet"));
     }
@@ -2516,7 +3299,7 @@ pub fn send_draft(db: &Database, kind: AgentFormKind, draft: &mut Value) -> Resu
         let _ = typed.reconcile_with_effective_profile(&profile);
         *draft = serde_json::to_value(&typed).map_err(|error| error.to_string())?;
     }
-    let errors = agent::validate(kind, draft)?;
+    let errors = agent::validate_stored(kind, db, draft)?;
     if !errors.is_empty() {
         if agent::identity(kind, draft)?.status == FilingStatus::Draft {
             let _ = agent::save_draft(kind, db, draft);
@@ -2529,6 +3312,20 @@ pub fn send_draft(db: &Database, kind: AgentFormKind, draft: &mut Value) -> Resu
             "form": code,
             "field_errors": field_errors(&errors),
             "message": "Validation failed. Nothing was queued.",
+        }));
+    }
+    // Nobody is there to answer: the filer does, at Queue in the app.
+    if let Some(same) = agent::same_sale(kind, db, draft)? {
+        agent::save_draft(kind, db, draft)?;
+        return Ok(json!({
+            "ok": false,
+            "status": "invalid",
+            "queued": false,
+            "filed": false,
+            "form": code,
+            "field_errors": field_errors(&[(same.field.to_string(), same.message.clone())]),
+            "question": same.message,
+            "message": "This return needs an answer: press Queue in the app. Nothing was queued.",
         }));
     }
     let id = queue_validated(kind, db, draft)?;
@@ -2633,7 +3430,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -2692,7 +3489,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
         crate::agent::install_queue(UiQueue::new());
@@ -2733,6 +3530,55 @@ mod tests {
     }
 
     #[test]
+    fn the_print_state_fixture_builds_a_structured_real_print_input() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let (state, key, form) = test_print_state_args(&json!({
+            "fixture": "1701Q-2025Q2",
+            "key": "ios-proof"
+        }))
+        .expect("fixture print state");
+        assert_eq!(key, "ios-proof");
+        assert_eq!(form, "1701Q");
+        assert!(state.slug().starts_with("1701q-"));
+        assert!(state.revision() > 0);
+        assert!(
+            !state.print_map().is_empty(),
+            "the fixture carries the independent print-input fields"
+        );
+        for (fixture, form_code) in [
+            ("1702RT-122025-more", "1702RT"),
+            ("0619E-062025", "0619E"),
+            ("1702Q-2025Q2", "1702Q"),
+        ] {
+            let (state, _, form) = test_print_state_args(&json!({ "fixture": fixture }))
+                .unwrap_or_else(|error| panic!("{fixture}: {error}"));
+            assert_eq!(form, form_code, "{fixture}");
+            assert!(
+                !state.print_map().is_empty(),
+                "{fixture}: print-input fields"
+            );
+        }
+    }
+
+    #[test]
+    fn the_print_state_fixture_rejects_uploaded_revision_ordering() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let error = test_print_state_args(&json!({
+            "fixture": "1701Q-2025Q2",
+            "revision": 99
+        }))
+        .expect_err("revision is not accepted");
+        assert!(
+            error.contains("unknown argument") || error.contains("revision"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rebuild_clears_commands_queued_against_the_old_room() {
         if crate::test_isolation::isolate() {
             return;
@@ -2758,6 +3604,7 @@ mod tests {
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
+        ("device.fresh", &[]),
         ("profile.forms_set", FORMS_SET_ARGS),
         ("profile.forms_set.set", FORMS_SET_ARGS),
         ("dues.list", &["filter", "scope"]),
@@ -2793,8 +3640,67 @@ mod tests {
         ),
         ("form.review_in_app", &[]),
         ("form.send", &[]),
+        (
+            "verification.test_paper",
+            &["kind", "filename", "content_type", "data_base64"],
+        ),
+        (
+            "verification.test_phone_paper",
+            &["kind", "content_type", "data_base64"],
+        ),
+        (
+            "verification.test_state",
+            &["profile_id", "state", "message"],
+        ),
+        ("sharing.test_state", &["tin", "state"]),
+        ("sharing.test_ask", &["tin", "email"]),
+        ("test.cancel_print_panel", &[]),
+        ("test.assert_print_panel", &["shown", "window"]),
+        (
+            "test.open_print_state",
+            &[
+                "fixture",
+                "slug",
+                "form_code",
+                "key",
+                "print_map",
+                "test_send",
+            ],
+        ),
+        ("test.assert_print_pdf", &["key", "path"]),
+        ("test.assert_native_print_handoff", &["key"]),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.pause_submission", &[]),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.restore_hold", &["hold", "claimed", "started"]),
+        #[cfg(any(test, feature = "test-support"))]
+        (
+            "test.stage_sent_return",
+            &["ticket", "tin", "year", "quarter"],
+        ),
+        #[cfg(any(test, feature = "test-support"))]
+        (
+            "test.insert_account_confirmation",
+            &[
+                "account_email",
+                "tin",
+                "raw_text",
+                "id",
+                "registered_name",
+                "file_name",
+                "form_type",
+                "period",
+                "ticket",
+                "ticket_account_email",
+                "bir_received_at",
+                "received_at",
+                "stored_at",
+                "stored_at_micros",
+            ],
+        ),
+        #[cfg(any(test, feature = "test-support"))]
+        ("test.sync_account_confirmations", &[]),
+        #[cfg(any(test, feature = "test-support"))]
         (
             "test.store_unverified_receipt",
             &["code", "year", "period", "tin"],
@@ -2885,6 +3791,10 @@ mod tests {
         (
             "profile.forms_set",
             "writes only with args.confirm, after a person confirmed",
+        ),
+        (
+            "device.fresh",
+            "destructive cross-device fixture; only the guarded e2e runner's bir-test.schema.json offers it",
         ),
     ];
 
@@ -3003,6 +3913,41 @@ mod tests {
                 "ARGS_NOT_IN_THE_RECIPE_SCHEMA names `{name}`.`{arg}`, which the handler does not read"
             );
         }
+    }
+
+    /// The general schema never offers the destructive fixture. The guarded
+    /// e2e runner validates against a test schema that is exactly that schema
+    /// plus `device.fresh`, so the difference is deliberate and cannot drift.
+    #[test]
+    fn the_test_recipe_schema_is_the_general_schema_plus_device_fresh() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let load = |name: &str| {
+            let path =
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent-recipes/").to_owned() + name;
+            serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let base = load("bir.schema.json");
+        let mut test = load("bir-test.schema.json");
+        let base_rows = base["schemas"].as_array().unwrap();
+        assert!(
+            !base_rows.iter().any(|row| row["name"] == "device.fresh"),
+            "the general recipe schema must not offer the destructive device.fresh fixture"
+        );
+        let rows = test["schemas"].as_array_mut().unwrap();
+        let position = rows
+            .iter()
+            .position(|row| row["name"] == "device.fresh")
+            .expect("the guarded e2e schema offers device.fresh");
+        let fixture = rows.remove(position);
+        assert_eq!(fixture["kind"], "invoke");
+        assert_eq!(fixture["required"], json!([]));
+        assert_eq!(fixture["args"], json!({}));
+        assert_eq!(
+            base, test,
+            "the guarded e2e schema must be the general schema plus only device.fresh"
+        );
     }
 
     fn save_scratch(session: &mut Session) -> Value {
@@ -4038,6 +4983,52 @@ mod tests {
 
     /// The generated recipe itself runs an 8% return with Item 16A left
     /// out: the runner drops the argument from both the check and the fill.
+    /// The next quarter's 1702Q recipe offers the regular rate the filer
+    /// typed, and none where the form sets it from the ATC.
+    #[test]
+    fn a_1702q_recipe_offers_the_rate_the_filer_typed() {
+        const RATE: &str = "frm1702q:Sched2:txtTax10";
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        for (period, atc, typed) in [(1, "IC010_25%", None), (2, "IC200_5%", Some("25"))] {
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": "1702Q", "year": 2026, "period": period, "tin": TIN}),
+            )
+            .unwrap();
+            let mut fields = json!({"frm1702q:cbATC_2": atc});
+            if let Some(rate) = typed {
+                fields[RATE] = json!(rate);
+            }
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("refused").is_none(), "{filled}");
+            call(&mut session, "form.save_draft", json!({})).unwrap();
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            let made = call(
+                &mut session,
+                "recipe.generate",
+                json!({"code": "1702Q", "year": 2026, "period": period + 1}),
+            )
+            .unwrap();
+            let offered = made["input_schema"]["properties"]
+                .as_object()
+                .unwrap()
+                .values()
+                .find(|property| property["x-box"] == RATE);
+            match typed {
+                Some(rate) => assert_eq!(offered.unwrap()["default"], rate, "{made}"),
+                None => {
+                    assert_eq!(offered, None, "{made}");
+                    assert_eq!(made["left_out"][RATE], "blank in every earlier return");
+                }
+            }
+        }
+    }
+
     #[test]
     fn generated_recipe_runs_an_eight_percent_return_without_the_deduction_method() {
         if crate::test_isolation::isolate() {
@@ -4482,6 +5473,253 @@ mod tests {
         assert!(filled.get("awaiting_approval").is_none(), "{filled}");
     }
 
+    /// The assistant's rows join an item's line as the page's do: one row is
+    /// the line, a second makes the line their total, and a line the filer
+    /// typed is not the assistant's to change through row 1.
+    #[test]
+    fn an_assistants_added_rows_are_one_list_with_the_items_line() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1702RT", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        let key = |name: &str| format!("frm1702RT:txtPg2Pt4I54{name}");
+        let filled = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C1"): "Rent", key(".1C2"): "900"}}),
+        )
+        .unwrap();
+        assert!(filled.get("not_shown").is_none(), "{filled}");
+        let rows = |session: &Session| {
+            session.open.as_ref().unwrap().draft["more_rows"]["item_54"]
+                .as_array()
+                .map_or(0, Vec::len)
+        };
+        assert_eq!(rows(&session), 0);
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        for name in ["C1", ".1C1"] {
+            assert_eq!(read(&fields, &key(name)).to_uppercase(), "RENT", "{name}");
+        }
+        session
+            .open
+            .as_mut()
+            .unwrap()
+            .sources
+            .insert(key("C2"), "user".to_string());
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C2"): "950"}}),
+        )
+        .unwrap();
+        assert_eq!(kept["kept_user_boxes"], json!([key(".1C2")]));
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".2C1"): "Freight", key(".2C2"): "100"}}),
+        )
+        .unwrap();
+        assert_eq!(rows(&session), 2);
+        // The line's amount is the filer's still, now in row 1.
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {key(".1C2"): "950"}}),
+        )
+        .unwrap();
+        assert_eq!(kept["kept_user_boxes"], json!([key(".1C2")]));
+        let sources = &session.open.as_ref().unwrap().sources;
+        assert_eq!(sources.get(&key("C2")), None, "the line reads its rows");
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, &key("C1")), "OTHERS");
+        assert_eq!(
+            agent::parse_amount(&read(&fields, &key("C2"))),
+            Some(1000.0)
+        );
+    }
+
+    /// 1702RT's item 54 open for a fill, nothing in it, and its box keys.
+    fn item_54() -> (Session, impl Fn(&str) -> String) {
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1702RT", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        while session.commands.pop().is_some() {}
+        (session, |name: &str| {
+            format!("frm1702RT:txtPg2Pt4I54{name}")
+        })
+    }
+
+    /// One entry written on the line and in row 1 by one call, in whatever
+    /// capitals or with a cell only in one of them, is there once.
+    #[test]
+    fn an_entry_written_on_the_line_and_in_row_1_counts_once() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for (line, row_1) in [
+            (
+                vec![("C1", "RENT"), ("C2", "900")],
+                vec![(".1C1", "Rent"), (".1C2", "900")],
+            ),
+            (vec![("C1", "Rent")], vec![(".1C2", "900")]),
+            (
+                vec![("C1", "Rent"), ("C2", "")],
+                vec![(".1C1", ""), (".1C2", "900")],
+            ),
+        ] {
+            let (mut session, key) = item_54();
+            let fields: Map<String, Value> = line
+                .iter()
+                .chain(&row_1)
+                .map(|(name, value)| (key(name), json!(value)))
+                .collect();
+            // A standing send writes the boxes the same way.
+            let kind = session.open.as_ref().unwrap().kind;
+            let mut standing = session.open.as_ref().unwrap().draft.clone();
+            let refused = crate::bir_module::fill_standing(kind, &mut standing, &fields);
+            assert!(refused.is_empty(), "{refused:?}");
+            agent::compute(kind, &mut standing).unwrap();
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("refused").is_none(), "{filled}");
+            assert!(filled.get("not_shown").is_none(), "{filled}");
+            assert_eq!(
+                filled["applied"].as_array().unwrap().len(),
+                fields.len(),
+                "{filled}"
+            );
+            let draft = &session.open.as_ref().unwrap().draft;
+            assert_eq!(draft["more_rows"]["item_54"], json!([]), "{fields:?}");
+            assert_eq!(standing["part_iv"], draft["part_iv"], "{fields:?}");
+            assert_eq!(standing["more_rows"], draft["more_rows"], "{fields:?}");
+            let shown = call(&mut session, "form.fields", json!({})).unwrap();
+            assert_eq!(read(&shown, &key("C1")).to_uppercase(), "RENT");
+            assert_eq!(
+                agent::parse_amount(&read(&shown, &key("C2"))),
+                Some(900.0),
+                "{fields:?}"
+            );
+        }
+        // Two different entries: row 1 stays, the line is refused by name.
+        let (mut session, key) = item_54();
+        let filled = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {
+                key("C1"): "Rent", key("C2"): "900",
+                key(".1C1"): "Freight", key(".1C2"): "100",
+            }}),
+        )
+        .unwrap();
+        assert!(filled["refused"].get(key("C1")).is_some(), "{filled}");
+        assert!(filled["refused"].get(key("C2")).is_some(), "{filled}");
+        let shown = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(agent::parse_amount(&read(&shown, &key("C2"))), Some(100.0));
+        // Row 1 with its words only: the line's amount never joins it, and a
+        // plain fill, the check and a standing send refuse the same boxes.
+        let (mut session, key) = item_54();
+        let kind = session.open.as_ref().unwrap().kind;
+        let fields = json!({key("C1"): "Rent", key("C2"): "900", key(".1C1"): "Freight"});
+        let mut standing = session.open.as_ref().unwrap().draft.clone();
+        let stopped =
+            crate::bir_module::fill_standing(kind, &mut standing, fields.as_object().unwrap());
+        assert_eq!(stopped.len(), 2, "{stopped:?}");
+        let ask = |strict: bool| {
+            json!({
+                "code": "1702RT", "year": 2026, "period": 0, "tin": TIN,
+                "fields": fields, "strict": strict,
+            })
+        };
+        let checked = call(&mut session, "form.check", ask(false)).unwrap();
+        let why = call(&mut session, "form.check", ask(true)).unwrap_err();
+        assert!(why.contains(&key("C2")), "{why}");
+        let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+        for answer in [&checked, &filled] {
+            assert_eq!(answer["applied"], json!([key(".1C1")]), "{answer}");
+            let refused: Vec<&String> = answer["refused"].as_object().unwrap().keys().collect();
+            assert_eq!(refused, [&key("C1"), &key("C2")], "{answer}");
+        }
+        let shown = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&shown, &key("C1")), "FREIGHT");
+        assert_eq!(
+            agent::parse_amount(&read(&shown, &key("C2"))).unwrap_or_default(),
+            0.0
+        );
+    }
+
+    /// The line and further rows in one call: the line's entry is row 1, and
+    /// the open window, which saves its own copy of the return whole, gets
+    /// every value the call wrote.
+    #[test]
+    fn a_line_and_rows_filled_together_reach_the_open_window() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for more in [2, 3] {
+            let (mut session, key) = item_54();
+            let before = session.open.as_ref().unwrap().draft.clone();
+            let mut fields =
+                Map::from_iter([(key("C1"), json!("Rent")), (key("C2"), json!("900"))]);
+            for n in 2..=more {
+                fields.insert(key(&format!(".{n}C1")), json!(format!("Freight {n}")));
+                fields.insert(key(&format!(".{n}C2")), json!("100"));
+            }
+            let filled = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(filled.get("not_shown").is_none(), "{filled}");
+            assert_eq!(filled["applied"].as_array().unwrap().len(), fields.len());
+            let choose = session.commands.pop().expect("the window is told");
+            assert_eq!(choose["edits"][key(".1C1")], "Rent", "{choose}");
+            let window = crate::screen_form_module::filled_by_the_page(
+                "1702RT",
+                &before,
+                choose["edits"].clone(),
+            );
+            let stored = &session.open.as_ref().unwrap().draft;
+            assert_eq!(window["rejected"], json!({}));
+            assert_eq!(window["draft"]["more_rows"], stored["more_rows"]);
+            assert_eq!(window["draft"]["part_iv"], stored["part_iv"]);
+            let rows = stored["more_rows"]["item_54"].as_array().unwrap();
+            assert_eq!(rows.len(), more);
+            assert_eq!(rows[0]["description"], "Rent");
+        }
+    }
+
+    /// form.check keeps a single added row, which is the item's line.
+    #[test]
+    fn a_check_keeps_a_single_added_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let (mut session, key) = item_54();
+        let ask = |fields: Value, strict: bool| {
+            json!({
+                "code": "1702RT", "year": 2026, "period": 0, "tin": TIN,
+                "fields": fields, "strict": strict,
+            })
+        };
+        let row = json!({key(".1C1"): "Rent", key(".1C2"): "900"});
+        let checked = call(&mut session, "form.check", ask(row.clone(), false)).unwrap();
+        assert_eq!(checked["discarded"], json!([]), "{checked}");
+        assert_eq!(checked["refused"], json!({}), "{checked}");
+        assert_eq!(checked["applied"].as_array().unwrap().len(), 2);
+        // Strict fails on what else a blank return misses, never on the row.
+        match call(&mut session, "form.check", ask(row, true)) {
+            Ok(checked) => assert_eq!(checked["ok"], json!(true)),
+            Err(why) => assert!(!why.contains("txtPg2Pt4I54"), "{why}"),
+        }
+    }
+
     /// A fill that only leaves a stored choice unanswered (`fields` empty,
     /// the box in `ask`) is taken, and the window is told which answer was
     /// dropped: it saves its own copy of the return whole.
@@ -4737,6 +5975,130 @@ mod tests {
         }
     }
 
+    /// 1606 and 1706: a sale with the day, title number and other party of
+    /// another saved return is an error for the assistant too, in the check
+    /// and in the open form. With another party it is a question.
+    #[test]
+    fn a_second_sale_of_one_day_and_title_is_told_or_asked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for (code, name_box, tin_path) in [
+            ("1606", "SellerName", "seller_tin"),
+            ("1706", "BuyerName", "buyer_tin"),
+        ] {
+            let mut session = session();
+            save_scratch(&mut session);
+            let name = |part: &str| format!("frm{code}:txt{part}");
+            let told = |answer: &Value| {
+                let errors = answer["field_errors"].to_string();
+                errors.contains("has title number")
+            };
+            let asked = |answer: &Value| {
+                let question = answer["question"].as_str();
+                question.is_some_and(|question| question.contains("has title number"))
+            };
+            // The other party's TIN is typed on the page, never by a fill.
+            let open = |session: &mut Session, period: u32, title: &str, tin: &str| {
+                let form = json!({"code": code, "year": 2026, "period": period, "tin": TIN});
+                call(session, "form.open", form).unwrap();
+                let fields = json!({name("DateMonth"): "09", name("DateDay"): "18",
+                                    name("DateYear"): "2026", name("TCT"): title,
+                                    name(name_box): "Ana Reyes"});
+                let args = json!({"fields": fields, "source": "ai"});
+                let filled = call(session, "form.fill", args).unwrap();
+                assert!(filled["refused"].is_null(), "{code}: {filled}");
+                session.open.as_mut().unwrap().draft[tin_path] = json!(tin);
+                let validated = call(session, "form.validate", json!({})).unwrap();
+                call(session, "form.save_draft", json!({})).unwrap();
+                call(session, "form.dismiss", json!({})).unwrap();
+                validated
+            };
+            let alone = open(&mut session, 1, "T-12345", "11122233300000");
+            assert!(!told(&alone) && !asked(&alone), "{code}: {alone}");
+            for (title, tin, refused, question) in [
+                ("t 12345", "11122233300000", true, false),
+                ("T-12345", "44422233300000", false, true),
+                ("T-67890", "11122233300000", false, false),
+            ] {
+                let validated = open(&mut session, 2, title, tin);
+                let args = json!({"code": code, "year": 2026, "period": 2, "tin": TIN,
+                                  "stored": true});
+                let checked = call(&mut session, "form.check", args).unwrap();
+                for answer in [validated, checked] {
+                    assert_eq!(told(&answer), refused, "{code} {title} {tin}: {answer}");
+                    assert_eq!(asked(&answer), question, "{code} {title} {tin}: {answer}");
+                }
+            }
+        }
+    }
+
+    /// A standing send has nobody to ask: the return waits as a Draft for its
+    /// answer at Queue in the app, and goes once nothing is asked.
+    #[test]
+    fn a_standing_send_leaves_the_question_to_the_filer() {
+        use bir_core::forms::form_1706::{
+            Form1706Draft, Form1706SellerType, Form1706TaxableBase, Form1706TransactionType,
+        };
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_scratch(&mut session);
+        session.lock_db().unwrap().grant_send(TIN, "1706").unwrap();
+        let kind = AgentFormKind::from_code("1706").unwrap();
+        let mut sale = |entry: u32, title: &str, buyer: &str| {
+            let form = json!({"code": "1706", "year": 2026, "period": entry, "tin": TIN});
+            call(&mut session, "form.open", form).unwrap();
+            let open = session.open.as_ref().unwrap().draft.clone();
+            let mut draft: Form1706Draft = serde_json::from_value(open).unwrap();
+            draft.transaction_month = 9;
+            draft.transaction_day = 18;
+            draft.transaction_year = 2026;
+            draft.buyer_tin = "111-222-333".into();
+            draft.buyer_branch_code = "00000".into();
+            draft.buyer_rdo_code = "040".into();
+            draft.buyer_name = buyer.into();
+            draft.buyer_address = "2 Buyer St".into();
+            draft.seller_name = "Sample Seller".into();
+            draft.seller_address = "1 Seller St".into();
+            draft.property_location = "Lot 3 Sample".into();
+            draft.property_rdo_code = "040".into();
+            draft.property_class =
+                Some(bir_core::forms::form_1706::Form1706PropertyClass::Residential);
+            draft.tct_number = title.into();
+            draft.covers_multiple_properties = Some(false);
+            draft.email = "sample.taxpayer@example.com".into();
+            draft.set_seller_type(Form1706SellerType::Individual);
+            draft.set_individual_answers(Some(false), Some(false));
+            draft.set_transaction_type(Form1706TransactionType::CashSale);
+            draft.fmv_land_tax_declaration = Some(1_000_000.0);
+            draft.fmv_land_zonal = Some(1_200_000.0);
+            draft.fmv_improvements_tax_declaration = Some(500_000.0);
+            draft.fmv_improvements_bir = Some(400_000.0);
+            draft.taxable_base_option = Some(Form1706TaxableBase::GrossSellingPrice);
+            draft.gross_selling_price = Some(1_500_000.0);
+            let mut draft = serde_json::to_value(draft).unwrap();
+            let db = session.lock_db().unwrap();
+            let sent = send_draft(&db, kind, &mut draft).unwrap();
+            drop(db);
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            sent
+        };
+        let first = sale(1, "T-12345", "Ana Reyes");
+        assert_eq!(first["queued"], true, "{first}");
+        let same = sale(2, "T-12345", "Ana Reyes");
+        assert_eq!(same["status"], "invalid", "{same}");
+        assert!(same["question"].is_null(), "{same}");
+        let shared = sale(2, "T-12345", "Ben Cruz");
+        assert_eq!(shared["queued"], false, "{shared}");
+        assert_eq!(shared["status"], "invalid", "{shared}");
+        let question = shared["question"].as_str().unwrap();
+        assert!(question.contains("Continue if this is another sale"));
+        let own = sale(2, "T-67890", "Ben Cruz");
+        assert_eq!(own["queued"], true, "{own}");
+    }
+
     #[test]
     fn form_check_validates_without_writing() {
         if crate::test_isolation::isolate() {
@@ -4923,6 +6285,22 @@ mod tests {
         let still = session.lock_db().unwrap();
         let draft = still.get_2551q_draft(TIN, 2026, 1).unwrap().expect("saved");
         assert!(matches!(draft.status, FilingStatus::Draft));
+    }
+
+    /// The agent's queue path refuses a certificate with the same visible
+    /// reason the shell paths answer, before validation or a grant matter.
+    #[test]
+    fn the_agents_queue_path_refuses_2307_with_the_certificate_reason() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let session = session();
+        let db = session.db.as_ref().expect("scratch db").clone();
+        let kind = AgentFormKind::from_code("2307").expect("2307 is an agent form");
+        let mut draft = json!({});
+        let error = queue_validated(kind, &db.lock().unwrap(), &mut draft)
+            .expect_err("a certificate never queues");
+        assert_eq!(error, bir_core::forms::form_2307::NEVER_FILED_REASON);
     }
 
     fn session_with_a_valid_2551q() -> Session {
@@ -5796,6 +7174,89 @@ mod tests {
         }
     }
 
+    /// The assistant types the boxes the page lets the filer type, in one
+    /// call and in whatever order it names them: 1706's own fair market value
+    /// after Schedule 1's, 2550M Schedule 4 with item 13A, 1702EX item 49
+    /// with item 48, and the tax already paid with the amended answer.
+    #[test]
+    fn form_fill_types_the_boxes_that_wait_for_another() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        for (code, year, period, fields, kept) in [
+            (
+                "1706",
+                2026,
+                1,
+                json!({
+                    "frm1706:txtFMVLI": "1700000",
+                    "frm1706:txtFMVLand": "1000000",
+                    "frm1706:txtFMVZonal": "1500000",
+                }),
+                vec![
+                    ("/fair_market_value", 1_700_000.0),
+                    ("/fmv_land_zonal", 1_500_000.0),
+                ],
+            ),
+            (
+                "2550Q",
+                2026,
+                1,
+                json!({
+                    "frm2550qv2024:lessOutputVat": "2000",
+                    "frm2550qv2024:addOutputVat": "500",
+                    "frm2550qv2024:vatableSales": "100000",
+                }),
+                vec![("/part_iv/item_37b_adjusted_output_tax_due", 10_500.0)],
+            ),
+            (
+                "2550M",
+                2020,
+                11,
+                json!({
+                    "txtinputtaxSched4": "4000",
+                    "txtInputTaxnotDirectSched4": "1200",
+                    "frm2550m:txtTax13A": "100000",
+                }),
+                vec![("/schedule_4_total", 5_200.0)],
+            ),
+            (
+                "1702EX",
+                2026,
+                0,
+                json!({
+                    "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtAmt": "700",
+                    "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtDesc": "Credit B",
+                    "frm1702EX:txtPg2Pt4I48OtherTaxCrPmtAmt": "1500",
+                    "frm1702EX:txtPg2Pt4I48OtherTaxCrPmtDesc": "Credit A",
+                    "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled": "300",
+                    "frm1702EX:rdoPg1I3AmendedYes": "true",
+                }),
+                vec![("/total_credits", 2_500.0)],
+            ),
+        ] {
+            let mut session = session();
+            session.commands = UiQueue::discarding();
+            save_scratch(&mut session);
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": year, "period": period, "tin": TIN}),
+            )
+            .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+            let filled = call(&mut session, "form.fill", json!({ "fields": fields })).unwrap();
+            assert!(filled.get("refused").is_none(), "{code}: {filled}");
+            let draft = &session.open.as_ref().unwrap().draft;
+            for (path, amount) in kept {
+                assert_eq!(
+                    draft.pointer(path).and_then(Value::as_f64),
+                    Some(amount),
+                    "{code} {path}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn form_check_previous_payment_clearing_agrees_with_fill() {
         if crate::test_isolation::isolate() {
@@ -6013,6 +7474,591 @@ mod tests {
         .unwrap();
         let sent = call(&mut session, "form.send", json!({})).unwrap();
         assert_eq!(sent["queued"], true, "{sent}");
+    }
+
+    /// The assistant types over 2000's worked-out tax due where the filer
+    /// may: the box is among the return's boxes while its row's ATC leaves
+    /// it open, and the amount is for the row as the whole call leaves it,
+    /// whatever order the call names its boxes in.
+    #[test]
+    fn form_fill_types_over_a_worked_out_tax_due_of_2000() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::form_2000::{
+            FORM_2000_ATC_OPTIONS, Form2000AffixtureMode, Form2000Draft,
+        };
+
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "birth_date": "1990-01-15",
+                   "address": "1 TEST STREET", "zip": "1100", "phone": "09170000000",
+                   "email": "test@example.com"}),
+        )
+        .unwrap();
+        {
+            let db = session.lock_db().unwrap();
+            let profile = db.get_profile_for_year(TIN, 2026).unwrap().unwrap();
+            let mut draft = Form2000Draft::new_from_profile(&profile, 2026, 6);
+            draft.affixture_mode = Form2000AffixtureMode::Constructive;
+            for (row, code) in ["DS103", "DS102"].into_iter().enumerate() {
+                let option = FORM_2000_ATC_OPTIONS
+                    .iter()
+                    .find(|option| option.code == code)
+                    .unwrap();
+                draft.set_atc(row, option).unwrap();
+                draft.schedule1[row].tax_base = 1_000.0;
+            }
+            draft.recompute();
+            db.save_queueable_draft(&draft).unwrap();
+        }
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "2000", "year": 2026, "period": 6, "tin": TIN}),
+        )
+        .unwrap();
+        let [atc, base, due, shut] = [
+            "drpATCCode0",
+            "frm2000:sched1:txtTaxBase0",
+            "frm2000:sched1:txtTaxDue0",
+            "frm2000:sched1:txtTaxDue1",
+        ];
+        let listed = |fields: &Value, key: &str| {
+            fields["boxes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["key"] == key)
+        };
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, due), "750.00", "worked out");
+        assert!(!listed(&fields, shut), "DS102's is the form's alone");
+
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "2000", "year": 2026, "period": 6, "tin": TIN, "stored": true,
+                   "fields": {due: "15", base: "2000"}}),
+        )
+        .unwrap();
+        assert_eq!(checked["refused"], json!({}), "{checked}");
+        assert_eq!(checked["discarded"], json!([]), "{checked}");
+        assert_eq!(checked["computed"][due], "15.00");
+
+        // The open window, which saves its own copy of the return whole, gets
+        // what each fill wrote.
+        let fill = |session: &mut Session, fields: Value| -> Value {
+            while session.commands.pop().is_some() {}
+            let kind = session.open.as_ref().unwrap().kind;
+            let before = session.open.as_ref().unwrap().draft.clone();
+            let mut standing = before.clone();
+            let refused =
+                crate::bir_module::fill_standing(kind, &mut standing, fields.as_object().unwrap());
+            assert!(refused.is_empty(), "{refused:?}");
+            agent::compute(kind, &mut standing).unwrap();
+            let done = call(session, "form.fill", json!({"fields": fields})).unwrap();
+            assert!(done.get("refused").is_none(), "{done}");
+            assert!(done.get("not_shown").is_none(), "{done}");
+            let told = session.commands.pop().expect("the window is told");
+            let window = crate::screen_form_module::filled_by_the_page(
+                "2000",
+                &before,
+                told["edits"].clone(),
+            );
+            assert_eq!(window["rejected"], json!({}), "{told}");
+            // Its ATC list takes a value of its own only.
+            if let Some(chosen) = told["edits"].get(atc) {
+                let listed = window["options"][atc].as_array().unwrap();
+                let option = listed.iter().find(|option| option["value"] == *chosen);
+                assert_eq!(option.map(|option| &option["selected"]), Some(&json!(true)));
+            }
+            let stored = session.open.as_ref().unwrap().draft.clone();
+            for row in 0..2 {
+                for held in [
+                    "atc_code",
+                    "description",
+                    "tax_base",
+                    "tax_due",
+                    "typed_tax_due",
+                ] {
+                    // As the page reads them: 2000.0 is 2000 there.
+                    let of = |draft: &Value| {
+                        let held = draft["schedule1"][row].get(held).cloned();
+                        held.map(|held| crate::bir_module::to_json(&crate::bir_module::json(held)))
+                    };
+                    assert_eq!(of(&window["draft"]), of(&stored), "{held}: {told}");
+                    // A filing picked up from the account writes the same.
+                    assert_eq!(of(&standing), of(&stored), "{held}: {fields}");
+                }
+            }
+            stored
+        };
+        let stored = fill(&mut session, json!({due: "15", base: "2000"}));
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, due), "15.00");
+        assert_eq!(stored["schedule1"][0]["tax_due"], 15.0);
+        // 15.00 and DS102's 7.50.
+        assert_eq!(stored["tax_due"], 22.5);
+        // The tax due alone.
+        let stored = fill(&mut session, json!({due: "20"}));
+        assert_eq!(stored["schedule1"][0]["tax_due"], 20.0);
+
+        let done = call(&mut session, "form.fill", json!({"fields": {shut: "15"}})).unwrap();
+        assert_eq!(
+            done["refused"][shut],
+            "The form computes the tax due of DS102 from the row's tax base."
+        );
+        let stored = fill(&mut session, json!({due: ""}));
+        assert_eq!(stored["schedule1"][0].get("typed_tax_due"), None);
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, due), "1,500.00", "the form's own again");
+
+        // An ATC given by its code is the list's entry, and Check takes it.
+        let stored = fill(&mut session, json!({due: "30", base: "3000", atc: "DS124"}));
+        assert_eq!(stored["schedule1"][0]["tax_due"], 30.0);
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "2000", "year": 2026, "period": 6, "tin": TIN, "stored": true,
+                   "fields": {base: "3000"}}),
+        )
+        .unwrap();
+        assert_eq!(checked["computed"][due], "30.00", "{checked}");
+        let errors = checked["field_errors"].to_string();
+        assert!(!errors.contains("is not an ATC"), "{errors}");
+    }
+
+    /// A filing picked up from the account means its final answers, whatever
+    /// order its boxes come in: a rate typed on the 1702Q stands beside its
+    /// ATC, and 2000's typed tax due beside its row's ATC and tax base.
+    #[test]
+    fn a_filing_from_the_account_means_its_final_answers() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        for (code, period, typed, shown, others) in [
+            (
+                "1702Q",
+                1,
+                ("frm1702q:Sched2:txtTax10", "25"),
+                25.0,
+                vec![("frm1702q:cbATC_2", "IC200_5%")],
+            ),
+            (
+                "2000",
+                6,
+                ("frm2000:sched1:txtTaxDue0", "15"),
+                15.0,
+                vec![
+                    ("frm2000:sched1:txtTaxBase0", "2000"),
+                    ("drpATCCode0", "DS103"),
+                ],
+            ),
+        ] {
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "period": period, "tin": TIN}),
+            )
+            .unwrap();
+            let open = session.open.as_ref().unwrap();
+            let (kind, mut standing) = (open.kind, open.draft.clone());
+            let fields: Map<String, Value> = [typed]
+                .into_iter()
+                .chain(others)
+                .map(|(key, value)| (key.to_string(), json!(value)))
+                .collect();
+            let refused = crate::bir_module::fill_standing(kind, &mut standing, &fields);
+            assert!(refused.is_empty(), "{code}: {refused:?}");
+            agent::compute(kind, &mut standing).unwrap();
+            let map = agent::field_map(kind, &standing).unwrap();
+            assert_eq!(agent::parse_amount(&map[typed.0]), Some(shown), "{code}");
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+        }
+    }
+
+    /// A question sent with all its options, one of them chosen, means that one
+    /// alone: every question of every form whose options are boxes of their own
+    /// (1701's nine ATCs, 1601EQ's over-remittance), the chosen one sent first
+    /// or last, in the assistant's fill, in its check and in a filing from the
+    /// account.
+    #[test]
+    fn a_question_with_all_its_options_sent_means_the_chosen_one() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        let mut asked = [0; 3];
+        let mut lost = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            let form = json!({"code": code, "year": 2026, "period": 1, "tin": TIN});
+            call(&mut session, "form.open", form.clone())
+                .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+            let new = session.open.as_ref().unwrap().draft.clone();
+            // The boxes whose tick writes one field, by that field.
+            let mut questions: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (key, bound) in &kind.definition().bindings {
+                let Binding::Choice { options } = &bound.binding else {
+                    continue;
+                };
+                for tick in options.iter().filter(|option| option.value == "true") {
+                    for path in tick.set.keys() {
+                        questions.entry(path.clone()).or_default().push(key.clone());
+                    }
+                }
+            }
+            questions.retain(|_, boxes| boxes.len() > 1);
+            for (path, boxes) in &questions {
+                for chosen in boxes {
+                    // The chosen one alone, or before or after the others.
+                    let sent = |all: bool, last: bool| -> Map<String, Value> {
+                        let mut keys: Vec<&String> =
+                            boxes.iter().filter(|key| all || *key == chosen).collect();
+                        keys.sort_by_key(|key| (*key == chosen) == last);
+                        keys.into_iter()
+                            .map(|key| (key.clone(), json!((key == chosen).to_string())))
+                            .collect()
+                    };
+                    for (way, name) in ["form.fill", "form.check", "a filing"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        // What a new return then holds; `None` when it does not take the answer.
+                        let mut held = |fields: Map<String, Value>| -> Option<Value> {
+                            match name {
+                                "form.fill" => {
+                                    session.open.as_mut().unwrap().draft = new.clone();
+                                    let done = call(&mut session, name, json!({"fields": fields}))
+                                        .unwrap_or_else(|error| panic!("{code} {chosen}: {error}"));
+                                    let taken = done["refused"].get(chosen).is_none();
+                                    let draft = &session.open.as_ref().unwrap().draft;
+                                    draft.pointer(path).filter(|_| taken).cloned()
+                                }
+                                "form.check" => {
+                                    let mut args = form.clone();
+                                    args["fields"] = Value::Object(fields);
+                                    let done = call(&mut session, name, args)
+                                        .unwrap_or_else(|error| panic!("{code} {chosen}: {error}"));
+                                    let discarded = done["discarded"].as_array().unwrap();
+                                    let taken = done["refused"].get(chosen).is_none()
+                                        && !discarded.contains(&json!(chosen));
+                                    taken.then(|| json!("kept"))
+                                }
+                                _ => {
+                                    let mut draft = new.clone();
+                                    let refused =
+                                        crate::bir_module::fill_standing(kind, &mut draft, &fields);
+                                    let taken = !refused
+                                        .iter()
+                                        .any(|entry| entry["field"] == json!(chosen));
+                                    draft.pointer(path).filter(|_| taken).cloned()
+                                }
+                            }
+                        };
+                        let Some(alone) = held(sent(false, false)) else {
+                            continue;
+                        };
+                        asked[way] += 1;
+                        for last in [false, true] {
+                            let all = held(sent(true, last));
+                            if all.as_ref() != Some(&alone) {
+                                let place = if last { "last" } else { "first" };
+                                lost.push(format!(
+                                    "{code} {name}, {chosen} sent {place}: {path} is {all:?}, not {alone}"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
+        assert!(asked.iter().all(|options| *options > 100), "{asked:?}");
+    }
+
+    /// The other options of 1701MS's item 11, sent as "false" beside the
+    /// chosen one, never take its place: from the assistant, for its check,
+    /// and in a filing from the account, in any order.
+    #[test]
+    fn the_chosen_source_of_1701ms_stands_beside_the_others() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_scratch(&mut session);
+        let options = [("a", "business"), ("b", "mixed"), ("c", "profession")];
+        let box_of = |option: &str| format!("frm1701MS:txtTaxpayerNo11{option}");
+        for (chosen, source) in options {
+            for chosen_first in [true, false] {
+                let mut sent = options.map(|(option, _)| option);
+                sent.sort_by_key(|option| (*option == chosen) != chosen_first);
+                let fields: Map<String, Value> = sent
+                    .into_iter()
+                    .map(|option| (box_of(option), json!((option == chosen).to_string())))
+                    .collect();
+                call(
+                    &mut session,
+                    "form.open",
+                    json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN}),
+                )
+                .unwrap();
+                let open = session.open.as_ref().unwrap();
+                let (kind, mut standing) = (open.kind, open.draft.clone());
+                let refused = crate::bir_module::fill_standing(kind, &mut standing, &fields);
+                assert!(refused.is_empty(), "{refused:?}");
+                assert_eq!(standing["taxpayer"]["source"], source, "{fields:?}");
+
+                let checked = call(
+                    &mut session,
+                    "form.check",
+                    json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN,
+                           "stored": true, "fields": fields}),
+                )
+                .unwrap();
+                let discarded = checked["discarded"].as_array().unwrap();
+                assert!(!discarded.contains(&json!(box_of(chosen))), "{checked}");
+
+                let done = call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+                let draft = &session.open.as_ref().unwrap().draft;
+                assert_eq!(draft["taxpayer"]["source"], source, "{done}");
+                call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+            }
+        }
+    }
+
+    /// The tax code a column of 1701MS shows already changes nothing, in a
+    /// call of its own and in a filing from the account: an assistant that
+    /// answers one question after the other sends it last, and an exempt or
+    /// special rate stays, with items 13 to 16. Another source's code still
+    /// writes its source and rate.
+    #[test]
+    fn a_tax_code_1701ms_shows_already_changes_nothing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        let item = |no: &str| format!("frm1701MS:txtTaxpayerNo{no}");
+        for (column, letter, code_box) in [
+            ("taxpayer", "a", "taxCodeDropdown"),
+            ("spouse", "b", "taxCodeDropdownSpouse"),
+        ] {
+            let relief = [
+                ("legal_basis", item(&format!("13{letter}")), "RA 9178"),
+                ("promotion_agency", item(&format!("14{letter}")), "DTI"),
+                ("registered_activity", item(&format!("15{letter}")), "STORE"),
+                (
+                    "effectivity_from",
+                    item(&format!("16{letter}")),
+                    "01/01/2025",
+                ),
+                (
+                    "effectivity_to",
+                    item(&format!("16{letter}1")),
+                    "12/31/2026",
+                ),
+            ];
+            for (option, rate, code, sales, sales_box) in [
+                ("b", "graduated", "II012", "sales", "SalesRevenueNo5"),
+                (
+                    "c",
+                    "eight_percent",
+                    "II015",
+                    "eight_sales",
+                    "SalesRevenuesFeesANo19",
+                ),
+                ("d", "exempt", "II012", "sales", "SalesRevenueNo5"),
+                ("e", "special", "II012", "sales", "SalesRevenueNo5"),
+            ] {
+                let relieved = option == "d" || option == "e";
+                let spouses = format!("{option}1");
+                let mut answers = match column {
+                    // Column A's graduated rates are a question of their own.
+                    "taxpayer" if option == "b" => {
+                        vec![(item("11group"), "a"), (item("12b"), "true")]
+                    }
+                    "taxpayer" => vec![
+                        (item("11group"), "a"),
+                        (item("12b"), "false"),
+                        (item("12"), option),
+                    ],
+                    _ => vec![
+                        ("frm1701MS:civilStatus".to_string(), "Married"),
+                        ("frm1701MS:txtIfMarriedJointlyNo5".to_string(), "true"),
+                        (item("11"), "a1"),
+                        (item("12"), spouses.as_str()),
+                    ],
+                };
+                if relieved {
+                    answers.extend(relief.iter().map(|(_, key, text)| (key.clone(), *text)));
+                }
+                answers.push((format!("frm1701MS:txt{sales_box}{letter}"), "900000"));
+                answers.push((code_box.to_string(), code));
+                answers.push((code_box.to_string(), code));
+
+                let form = json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN});
+                call(&mut session, "form.open", form).unwrap();
+                for (key, text) in &answers {
+                    let one = json!({"fields": {key.as_str(): text}});
+                    let done = call(&mut session, "form.fill", one).unwrap();
+                    assert!(done.get("refused").is_none(), "{column} {rate}: {done}");
+                }
+                let open = session.open.as_ref().unwrap();
+                let (kind, mut standing) = (open.kind, open.draft.clone());
+                let send = |draft: &mut Value, code: &str| {
+                    let fields = Map::from_iter([(code_box.to_string(), json!(code))]);
+                    let refused = crate::bir_module::fill_standing(kind, draft, &fields);
+                    assert!(refused.is_empty(), "{column} {rate}: {refused:?}");
+                    agent::compute(kind, draft).unwrap();
+                };
+                send(&mut standing, code);
+                for (way, draft) in [("form.fill", &open.draft), ("a filing", &standing)] {
+                    let held = &draft[column];
+                    let said = format!("{way}, {column} {rate}: {held}");
+                    assert_eq!(held["tax_option"], rate, "{said}");
+                    assert_eq!(held["source"], "business", "{said}");
+                    assert_eq!(held[sales], 900_000.0, "{said}");
+                    for (field, _, text) in &relief {
+                        let text = if relieved { *text } else { "" };
+                        assert_eq!(held[*field], text, "{said}");
+                    }
+                }
+
+                send(&mut standing, "II014");
+                let held = &standing[column];
+                assert_eq!(held["source"], "profession", "{column} {rate}: {held}");
+                assert_eq!(held["tax_option"], "graduated", "{column} {rate}: {held}");
+                call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+            }
+        }
+    }
+
+    /// 1701MS's tax codes II012 to II014 are those of graduated, exempt and
+    /// special rates alike, so beside one of them item 12 says which. Its
+    /// answer stands in either column, with items 13 to 16 and the column's
+    /// sales, sent as boxes or as the whole question and in any order: from
+    /// the assistant, for its check, and in a filing from the account.
+    #[test]
+    fn the_rate_of_1701ms_stands_beside_its_tax_code() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        let form = json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN});
+        let options = ["b", "c", "d", "e"];
+        for (column, end, letter, code_box) in [
+            ("taxpayer", "", "a", "taxCodeDropdown"),
+            ("spouse", "1", "b", "taxCodeDropdownSpouse"),
+        ] {
+            let item = |no: &str| format!("frm1701MS:txtTaxpayerNo{no}");
+            let relief = [
+                ("legal_basis", item(&format!("13{letter}")), "RA 9178"),
+                ("promotion_agency", item(&format!("14{letter}")), "DTI"),
+                ("registered_activity", item(&format!("15{letter}")), "STORE"),
+                (
+                    "effectivity_from",
+                    item(&format!("16{letter}")),
+                    "01/01/2025",
+                ),
+                (
+                    "effectivity_to",
+                    item(&format!("16{letter}1")),
+                    "12/31/2026",
+                ),
+            ];
+            for (option, rate, code, sales, sales_box) in [
+                ("b", "graduated", "II012", "sales", "SalesRevenueNo5"),
+                (
+                    "c",
+                    "eight_percent",
+                    "II015",
+                    "eight_sales",
+                    "SalesRevenuesFeesANo19",
+                ),
+                ("d", "exempt", "II012", "sales", "SalesRevenueNo5"),
+                ("e", "special", "II012", "sales", "SalesRevenueNo5"),
+            ] {
+                let relieved = option == "d" || option == "e";
+                for whole in [false, true] {
+                    let answer = format!("{option}{end}");
+                    let mut sent = Vec::new();
+                    if column == "spouse" {
+                        sent.push(("frm1701MS:civilStatus".to_string(), "Married"));
+                        sent.push(("frm1701MS:txtIfMarriedJointlyNo5".to_string(), "true"));
+                    }
+                    sent.push((code_box.to_string(), code));
+                    sent.push((item(&format!("11a{end}")), "true"));
+                    // Column A's graduated rates are a box of their own.
+                    if whole && answer != "b" {
+                        sent.push((item("12"), answer.as_str()));
+                        if column == "taxpayer" {
+                            sent.push((item("12b"), "false"));
+                        }
+                    } else {
+                        for each in options {
+                            let on = if each == option { "true" } else { "false" };
+                            sent.push((item(&format!("12{each}{end}")), on));
+                        }
+                    }
+                    if relieved {
+                        sent.extend(relief.iter().map(|(_, key, text)| (key.clone(), *text)));
+                    }
+                    sent.push((format!("frm1701MS:txt{sales_box}{letter}"), "900000"));
+                    for backwards in [false, true] {
+                        if backwards {
+                            sent.reverse();
+                        }
+                        let fields: Map<String, Value> = sent
+                            .iter()
+                            .map(|(key, value)| (key.clone(), json!(value)))
+                            .collect();
+                        let stands = |draft: &Value, way: &str| {
+                            let held = &draft[column];
+                            let said = format!("{way}, {fields:?}: {held}");
+                            assert_eq!(held["tax_option"], rate, "{said}");
+                            assert_eq!(held["source"], "business", "{said}");
+                            assert_eq!(held[sales], 900_000.0, "{said}");
+                            for (field, _, text) in &relief {
+                                let text = if relieved { *text } else { "" };
+                                assert_eq!(held[*field], text, "{said}");
+                            }
+                        };
+                        call(&mut session, "form.open", form.clone()).unwrap();
+                        let open = session.open.as_ref().unwrap();
+                        let (kind, mut standing) = (open.kind, open.draft.clone());
+                        let refused =
+                            crate::bir_module::fill_standing(kind, &mut standing, &fields);
+                        assert!(refused.is_empty(), "{fields:?}: {refused:?}");
+                        agent::compute(kind, &mut standing).unwrap();
+                        stands(&standing, "a filing");
+
+                        let mut args = form.clone();
+                        args["fields"] = json!(fields);
+                        let checked = call(&mut session, "form.check", args).unwrap();
+                        assert_eq!(checked["refused"], json!({}), "{fields:?}");
+                        assert_eq!(checked["discarded"], json!([]), "{fields:?}");
+
+                        let done =
+                            call(&mut session, "form.fill", json!({"fields": fields})).unwrap();
+                        assert!(done.get("refused").is_none(), "{fields:?}: {done}");
+                        stands(&session.open.as_ref().unwrap().draft, "form.fill");
+                        call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -6619,8 +8665,8 @@ mod tests {
     /// runtime-control-inventory-v796.json`): Schedule 1 Item 17i and Schedule
     /// 2 Item 4 (including Legal Basis) are popup/attached-schedule-owned
     /// controls that BIR's program keeps shut. `form.fill` must refuse all
-    /// five boxes and name the attached schedule rather than accepting Legal
-    /// Basis or saying only "computed by BIR's own formulas".
+    /// five boxes and name the rows to fill instead, rather than accepting
+    /// Legal Basis or saying only "computed by BIR's own formulas".
     #[test]
     fn form_fill_1702ex_refuses_popup_owned_schedule_1_and_2_boxes_by_name() {
         if crate::test_isolation::isolate() {
@@ -6653,32 +8699,19 @@ mod tests {
             json!([]),
             "all five 1702EX popup-owned boxes must be refused: {reply}"
         );
-        for (key, expected_schedule) in [
-            (
-                "frm1702EX:txtPg3Pt6I17OthersIDesc",
-                "Schedule 1 Item 17i (more...) attached schedule",
-            ),
-            (
-                "frm1702EX:txtPg3Pt6I17OthersIAmt",
-                "Schedule 1 Item 17i (more...) attached schedule",
-            ),
-            (
-                "frm1702EX:txtPg3Pt6S2I4Description",
-                "Schedule 2 Item 4 (more...) attached schedule",
-            ),
-            (
-                "frm1702EX:txtPg3Pt6S2I4LegalBasis",
-                "Schedule 2 Item 4 (more...) attached schedule",
-            ),
-            (
-                "frm1702EX:txtPg3Pt6S2I4Amount",
-                "Schedule 2 Item 4 (more...) attached schedule",
-            ),
+        let item_17 = "enter it in the Schedule 1 item 17 (more...) rows, which item 17i shows";
+        let schedule_2 = "enter it in the Schedule 2 (more...) rows, which item 4 shows";
+        for (key, rows) in [
+            ("frm1702EX:txtPg3Pt6I17OthersIDesc", item_17),
+            ("frm1702EX:txtPg3Pt6I17OthersIAmt", item_17),
+            ("frm1702EX:txtPg3Pt6S2I4Description", schedule_2),
+            ("frm1702EX:txtPg3Pt6S2I4LegalBasis", schedule_2),
+            ("frm1702EX:txtPg3Pt6S2I4Amount", schedule_2),
         ] {
             let reason = reply["refused"][key].as_str().unwrap_or("");
             assert!(
-                reason.contains(expected_schedule),
-                "expected `{key}` refusal to name `{expected_schedule}`, got `{reason}` ({reply})"
+                reason.contains(rows),
+                "expected `{key}` refusal to say `{rows}`, got `{reason}` ({reply})"
             );
         }
     }

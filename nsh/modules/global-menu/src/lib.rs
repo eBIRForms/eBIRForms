@@ -26,7 +26,7 @@
 //! - `application_menu()` is the application's one menu, so a multi-window
 //!   app exports one shared menu for whichever window is presenting. The
 //!   fork's per-surface ownership cannot be rebuilt on public API;
-//!   single-window apps (eBIRForms) are unaffected.
+//!   single-window apps (Buwiz Forms) are unaffected.
 //! - The reactive following starts with `GlobalMenu.follow()` — call it
 //!   once at app start (`GlobalMenu.onChange` implies it).
 

@@ -6,15 +6,18 @@ members = [
     "crates/bir-core",
     "crates/bir-host-shim",
     "crates/bir-mcp",
+    "crates/bir-pdf-compare",
     "crates/bir-print",
     "crates/bir-rules",
     "crates/bir-rules-codegen",
     "crates/bir-rules-platform",
+    "crates/bir-sheet",
+    "crates/bir-sheet-test-fixtures",
     "crates/bir-submit",
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.3"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/eBIRForms/eBIRForms"
@@ -86,6 +89,11 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 opt-level = 1
+
+# The bir-sheet test suites check every page of every form and print sample
+# many times over; optimised, they run in minutes instead of most of an hour.
+[profile.dev.package.bir-sheet]
+opt-level = 2
 
 [profile.release]
 lto = true

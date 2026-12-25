@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "A filled 1702Q (Q2 2025) opens its print preview on the native canvas: the sheet loads, both pages of the form show, no third page follows and the error bar stays empty. A made-up taxpayer is saved and the 1702Q return opened first, so the app's frame is up (no preview opens behind first-run setup or a lock). Every system: `just e2e <target> preview-clip-suite` under the four safety variables; no sign-in (the test environment's account bypass).",
+ "recipes": [
+  {
+   "name": "setup-1702q_2025q2",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "form-1702q_2025q2",
+   "file": "preview-clip-form-ready.json",
+   "required": true
+  },
+  {
+   "name": "open-1702q_2025q2",
+   "file": "preview-clip-open-1702q_2025q2.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "pages-1702q_2025q2",
+   "file": "preview-clip-pages-1702q_2025q2.json",
+   "required": true
+  }
+ ],
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 2,
+  "code": "1702Q"
+ }
+}

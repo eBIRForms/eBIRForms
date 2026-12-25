@@ -8,16 +8,25 @@
 //             `Test: open the 2551Q` and `Test: open the Q2 return` open the two returns the frame shows
 // Under the frame (a line the window shows, so a test reads what the preview did):
 //   `preview ${code}: revision N`  while a preview of that form code is open
+//   `move N`                       the route's move: a new one makes the page again
 //   test-only buttons in the corner: `Test: switch to the second taxpayer` (Sample Trading Corp, added on first use), `Test: go Home` (the window's own layout can change once a second window opens: headless, the
 //   frame reads a 0 x 0 surface then), `Test: save PDF` saves the open preview's PDF to savePath (the toolbar's own button
-//   opens a panel a test cannot press), `Test: read PDF` reads that file back (pages, bytes, drawing, text).
+//   opens a panel a test cannot press), `Test: read PDF` reads that file back (pages, bytes, drawing, text),
+//   `Test: open the 2551Q again` opens the same return by another route (its first part asked open: a new move, so the
+//   page is made again while its preview stays), `Test: Form guide` asks the form page what the open preview's canvases
+//   ask on a hover and a click of the TIN's first box (screens/print/focusBridge), and says which press and which move's
+//   page answered (`guide 2 at move 3: hover 1:1, click true`, or `... no page answers`).
+import { Buffer } from "buffer";
 import { host, mount, signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import "./theme/fonts";
+import "./theme/sheet-fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, warmForms } from "./bir/testing";
+import { focusPreviewTarget, resolvePreviewCell } from "./screens/print/focusBridge";
 import { Print, REAL_ACTIONS, testing } from "./screens/print/native";
 import { previews } from "./screens/print/store";
+import { compareRasterParity, decodeBase64Png, renderOpsPagePng } from "./shots/rendered-parity";
 import "./screens/print/host";
 import { app, go, store } from "./shell";
 import { Shell } from "./shell/Shell";
@@ -37,6 +46,10 @@ const OTHER_ROOT = "000111225";
 
 const saved = signal("no pdf yet");
 const read = signal("pdf not read");
+const parity = signal("rendered parity not asked");
+const guide = signal("guide: not asked");
+/** How many times `Test: Form guide` was pressed: its line says which press it answers. */
+let guideAsked = 0;
 
 function seed(pin: boolean) {
   const taxpayer = createDemoTaxpayer();
@@ -49,6 +62,42 @@ function seed(pin: boolean) {
     const year = new Date().getFullYear();
     bir.add_tax_year(head.tin, year, false);
     bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
+  }
+}
+
+async function measureRenderedParity(key: string, pdfPath: string): Promise<void> {
+  try {
+    const rasterPdfForTest = (
+      Print as unknown as {
+        rasterPdfForTest?: (path: string, page: number, dpi: number) => Promise<string>;
+      }
+    ).rasterPdfForTest;
+    if (typeof rasterPdfForTest !== "function") {
+      parity.set("rendered parity: skipped on this system");
+      return;
+    }
+    const ops = await Print.sheetOps(key);
+    let canvasCoverage = 1;
+    let pdfCoverage = 1;
+    let darknessLow = Infinity;
+    let darknessHigh = 0;
+    let box = 0;
+    for (const [index, page] of ops.pages.entries()) {
+      const rendered = await renderOpsPagePng(page);
+      const pdfBase64 = await rasterPdfForTest(pdfPath, index + 1, 96);
+      const pdfRaster = decodeBase64Png(pdfBase64);
+      const result = compareRasterParity(rendered.raster, pdfRaster);
+      canvasCoverage = Math.min(canvasCoverage, result.canvasCoverage);
+      pdfCoverage = Math.min(pdfCoverage, result.pdfCoverage);
+      darknessLow = Math.min(darknessLow, result.darknessRatio);
+      darknessHigh = Math.max(darknessHigh, result.darknessRatio);
+      box = Math.max(box, result.maxBoxDelta);
+    }
+    parity.set(
+      `rendered parity: ${ops.pages.length} pages, canvas ${canvasCoverage.toFixed(4)}, pdf ${pdfCoverage.toFixed(4)}, darkness ${darknessLow.toFixed(4)}..${darknessHigh.toFixed(4)}, box ${box}`,
+    );
+  } catch (error) {
+    parity.set(`rendered parity failed: ${String((error as Error).message ?? error)}`);
   }
 }
 
@@ -75,6 +124,7 @@ function Demo() {
         <Text testID="px-key">{`key: ${current()?.key ?? "none"}`}</Text>
         <Text testID="px-saved">{saved()}</Text>
         <Text testID="px-read">{read()}</Text>
+        <Text testID="px-rendered-parity-line">{parity()}</Text>
         <View class="flex-row gap-2">
           <Button testID="px-home" onPress={() => go("home")}>
             <Text>Test: go Home</Text>
@@ -120,6 +170,32 @@ function Demo() {
           >
             <Text>Test: read PDF</Text>
           </Button>
+          <Button
+            testID="px-rendered-parity"
+            onPress={() => {
+              void measureRenderedParity(current()?.key ?? "2551Q", p.savePath ?? "");
+            }}
+          >
+            <Text>Test: rendered parity</Text>
+          </Button>
+        </View>
+        <View class="flex-row items-center gap-2">
+          <Button testID="px-reopen" onPress={() => app.openReturn({ tin: DEMO.tin, code: "2551Q", year: 2026, period: 3, openParts: [0] })}>
+            <Text>Test: open the 2551Q again</Text>
+          </Button>
+          <Button
+            testID="px-guide"
+            onPress={() => {
+              const key = current()?.key;
+              const target = key ? resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1") : null;
+              const clicked = key && target ? focusPreviewTarget(key, target) : false;
+              guide.set(`guide ${++guideAsked} at move ${app.route().seq}: ${target ? `hover ${target.rowId}, click ${clicked}` : "no page answers"}`);
+            }}
+          >
+            <Text>Test: Form guide</Text>
+          </Button>
+          <Text testID="px-move">{`move ${app.route().seq}`}</Text>
+          <Text testID="px-guide-line">{guide()}</Text>
         </View>
       </View>
     </View>

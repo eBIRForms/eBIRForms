@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "description": "Linux print proof: one filled 2551Q print preview and Save as PDF on Linux. Run with `just e2e linux print-linux` in the runner's dry-run test environment.",
+ "launch_env": {
+  "BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"
+ },
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 3,
+  "code": "2551Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2551q",
+   "file": "print-apple-fill.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-linux-save",
+   "linux": "print-linux-save.json",
+   "required": true
+  }
+ ]
+}

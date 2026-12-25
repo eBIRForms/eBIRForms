@@ -342,23 +342,6 @@ fn split_tin(tin: &str) -> (String, String, String, String) {
     (part(0..3), part(3..6), part(6..9), format!("{branch:0>5}"))
 }
 
-/// `text` over a first comb of `width` slots and the next one, broken at
-/// the last space that fits (or hard at `width` when none does).
-fn split_print_line(text: &str, width: usize) -> (String, String) {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= width {
-        return (text.to_string(), String::new());
-    }
-    let cut = chars[..=width]
-        .iter()
-        .rposition(|ch| *ch == ' ')
-        .filter(|at| *at > 0)
-        .unwrap_or(width);
-    let first: String = chars[..cut].iter().collect();
-    let rest: String = chars[cut..].iter().collect();
-    (first.trim_end().to_string(), rest.trim_start().to_string())
-}
-
 /// `computeTxt46`: the graduated table for the taxable year.
 pub fn form_1701a_graduated_tax(year: u16, income: f64) -> f64 {
     let x = income;
@@ -545,7 +528,7 @@ impl Form1701ADraft {
                 .birth_date
                 .map(|d| d.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             citizenship: String::new(),
             foreign_tax_credits: false,
             foreign_tax_number: String::new(),
@@ -1298,8 +1281,8 @@ impl Form1701ADraft {
     ///   Item 61B, and the sheet's Item 30 includes the spouse result.
     /// - `derived:address_line1/2`: the address over the 40- and 31-slot
     ///   combs, split at a word break.
-    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2, nine
-    ///   digits),
+    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's TIN
+    ///   and branch),
     ///   `derived:attachments_tens/units`, `derived:spouse_rdo` (joint only).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         const AMOUNT_SLOTS: usize = 8;
@@ -1328,9 +1311,26 @@ impl Form1701ADraft {
         if let Some(printed) = fields.get("frm1701A:txt30").and_then(|text| whole(text)) {
             derived.insert("amount_30".to_string(), printed);
         }
+        // Each "(add more...)" row's amounts, printed under Item 42 or 51
+        // as those items print theirs (`txtmodalPartIV<A|B>_<n>C2`/`C3`).
+        for (key, value) in &fields {
+            let Some(control) = key.strip_prefix("frm1701A:") else {
+                continue;
+            };
+            let row = control
+                .strip_prefix("txtmodalPartIVA_")
+                .or_else(|| control.strip_prefix("txtmodalPartIVB_"));
+            let is_row_amount = row.is_some_and(|row| {
+                let number = row.strip_suffix("C2").or_else(|| row.strip_suffix("C3"));
+                number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            });
+            if let Some(printed) = whole(value).filter(|_| is_row_amount) {
+                derived.insert(format!("amount:{control}"), printed);
+            }
+        }
 
         let address = self.registered_address.trim().to_uppercase();
-        let (line1, line2) = split_print_line(&address, 40);
+        let (line1, line2) = super::print_map::split_print_line(&address, 40);
         derived.insert("address_line1".to_string(), line1);
         derived.insert("address_line2".to_string(), line2);
 
@@ -1344,9 +1344,10 @@ impl Form1701ADraft {
             derived.insert("birth_yyyy".to_string(), yyyy.to_string());
         }
 
-        // Page 2's TIN comb takes nine digits; its branch slots are preprinted.
-        let (tin1, tin2, tin3, _) = split_tin(&self.tin);
-        derived.insert("tin_digits".to_string(), format!("{tin1}{tin2}{tin3}"));
+        derived.insert(
+            "tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
+        );
         let attachments = self.number_of_attachments;
         derived.insert(
             "attachments_tens".to_string(),
@@ -1533,11 +1534,8 @@ impl Form1701ADraft {
             err("filing_status", "Please select an option for Item 18.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("11")) {
+            err("email", &why);
         }
         for (field, column) in [
             ("taxpayer", &self.taxpayer),
@@ -1812,6 +1810,9 @@ impl QueueableForm for Form1701ADraft {
     fn submission_email(&self) -> &str {
         self.email.trim()
     }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
+    }
     fn compute(&mut self) {
         self.recompute();
     }
@@ -1926,6 +1927,32 @@ mod tests {
             .into_iter()
             .map(|(_, message)| message)
             .collect()
+    }
+
+    /// Each saved "(add more...)" row prints its own amounts under Item 42,
+    /// in the item's comb; a zero amount stays blank.
+    #[test]
+    fn popup_rows_print_their_amounts_under_their_item() {
+        let mut d = sample();
+        d.other_income_more = vec![
+            Form1701AMoreRow {
+                description: "Royalty".to_string(),
+                taxpayer: 12_000.0,
+                spouse: 0.0,
+            },
+            Form1701AMoreRow {
+                description: "Rent".to_string(),
+                taxpayer: 3_500.0,
+                spouse: 0.0,
+            },
+        ];
+        d.recompute();
+        let print = d.to_print_field_map();
+        assert_eq!(print["frm1701A:txtmodalPartIVADesc_2C1"], "RENT");
+        let rent = &print["derived:amount:txtmodalPartIVA_2C2"];
+        assert_eq!((rent.len(), rent.trim()), (8, "3500"));
+        assert!(!print.contains_key("derived:amount:txtmodalPartIVA_2C3"));
+        assert!(!print.contains_key("derived:amount:txtmodalPartIVA_C2"));
     }
 
     #[test]
@@ -2243,7 +2270,7 @@ mod tests {
             !p.contains_key("derived:amount_20B"),
             "column B only when joint"
         );
-        assert_eq!(p["derived:tin_digits"], "123456788");
+        assert_eq!(p["derived:tin_digits"], "12345678800000");
         assert_eq!(p["derived:birth_mm"], "01");
         assert_eq!(p["derived:birth_dd"], "15");
         assert_eq!(p["derived:birth_yyyy"], "1980");
@@ -2298,22 +2325,6 @@ mod tests {
         assert_eq!(p["derived:spouse_rdo"], "039");
         assert_eq!(p["derived:attachments_tens"], "1");
         assert_eq!(p["derived:attachments_units"], "2");
-    }
-
-    #[test]
-    fn print_lines_break_at_a_word() {
-        assert_eq!(
-            split_print_line("SHORT", 40),
-            ("SHORT".into(), String::new())
-        );
-        assert_eq!(
-            split_print_line("ABCDEFGHIJ", 4),
-            ("ABCD".into(), "EFGHIJ".into())
-        );
-        assert_eq!(
-            split_print_line("AB CD EF", 5),
-            ("AB CD".into(), "EF".into())
-        );
     }
 
     #[test]

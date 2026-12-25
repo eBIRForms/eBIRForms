@@ -191,7 +191,9 @@ gh workflow run nsh.yml --repo eBIRForms/eBIRForms --ref feat/x \
 gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref feat/x -f systems=all -f suites=validation
 ```
 
-- `systems`: `all`, or a comma list of `linux`, `windows`, `macos`. The default is `linux,windows`.
+- `systems`: `all`, or a comma list of `linux`, `windows`, `macos`. On a branch the default is
+  `linux,windows`; macOS is opt-in there. On `main` the run always uses every system, so `all` is the effective
+  default there.
 - `suites`: `all`, or a comma list of these:
   - `rust`: the workspace Rust tests (`ci.yml` `check`), the app crate's Rust tests and the plain-SQLite core
     tests.
@@ -207,7 +209,7 @@ gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref feat/x -f systems=all -f
   measured times in `scripts/nsh_screen_test_times.json`, so the four shards together run every file exactly once.
   Unknown files use the table's deterministic fallback time.
 
-A manual run on `main` always runs every suite on one runner per system, whatever the inputs say (see Caches).
+A manual run on `main` always runs every suite on every system and every shard, whatever the inputs say (see Caches).
 
 ## The merge rule
 
@@ -301,17 +303,17 @@ start on a pull request just because the range is unknown. A `test/**` push comp
 the pull request's whole change. A `ci:suite*` label event compares the same range and uses the same choosing code.
 
 Most of `docs/` is read by people only. The exceptions are inputs to Python scripts or their tests:
-`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, and
-the local findings files under `docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them).
+`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`,
+`docs/stores/apple/privacy-answers.md`, and the local findings files under `docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them).
 `scripts/ci_plan.py` holds the one list;
 `scripts/tests/test_ci_plan.py` scans the scripts and tests so another docs input cannot be added without joining it.
 
 | Changed files | Pull request | `test/**` push |
 | --- | --- | --- |
 | Docs, except the script inputs above: `docs/`, top-level `*.md`, `crates/<crate>/docs/`, `.github/*.md`, Markdown under `nsh/`, `assets/brand/`, `assets/badges/`, `assets/readme/` (the README's pictures) | `changes` (including the two legacy scans), then `ci-ok` only | nothing |
-| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, `docs/form-findings/` | Python script tests | nothing |
-| Screen tests only: `nsh/**/*.test.ts`, `nsh/**/*.test.tsx` | NSH type check | screen tests |
-| Other `nsh/` files, except `nsh/src/` and `nsh/Cargo.*` | NSH type check | app build, app Rust tests, screen tests |
+| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, `docs/stores/apple/privacy-answers.md`, `docs/form-findings/` | Python script tests | nothing |
+| Screen tests only: `nsh/**/*.test.ts`, `nsh/**/*.test.tsx` | Python script tests, NSH type check | screen tests |
+| Other `nsh/` files, except `nsh/src/` and `nsh/Cargo.*` | Python script tests (some read the screens' sources), NSH type check | app build, app Rust tests, screen tests |
 | `nsh/src/`, `nsh/Cargo.toml`, `nsh/Cargo.lock` | quick checks, NSH type check | workspace tests, app build, app Rust tests, screen tests |
 | The crates the app is built on (`crates/bir-app-api`, `bir-core`, `bir-host-shim`, `bir-print`, `bir-rules`), `forms/`, `Cargo.toml`, `Cargo.lock`, `justfile`, `rust-toolchain.toml`, `scripts/ci_plan.py`, `scripts/nsh_screen_tests.sh`, `scripts/nsh_screen_shards.py`, `scripts/nsh_screen_test_times.json` | quick checks, NSH type check | everything above, plus the plain-SQLite core tests (Linux) |
 | Windows installer: `assets/windows/`, `packaging/windows/`, `scripts/{audit_final_setup,package_msix,package_nsh_windows,smoke_msix}.ps1`, `scripts/audit_installer_sources.py`, `release-windows.yml` | Python script tests | installer build and audit (Windows only) |
@@ -332,7 +334,7 @@ production-boundary check is a different thing: it stays in the quick checks of 
   cancels the nightly run. Before this, four merges in three minutes cancelled each other and left `main` with no
   complete run. On a branch or a pull request, a newer push cancels the older run. A pull request's group is keyed
   on its number, so closing or merging it cancels its runs too.
-- The nightly run tests everything on all three systems, with one runner per system for the screen tests.
+- The nightly run tests everything on all three systems, with the screen tests split over the same four shards as a test lane.
 - After a batch of merges, `just ci-main` starts the same complete run straight away (`gh workflow run` on
   `main` for both workflows).
 - A failed push or nightly run on `main` opens or updates the "CI failed on main" issue.
@@ -340,9 +342,10 @@ production-boundary check is a different thing: it stays in the quick checks of 
 Only `main`'s runs save caches that other branches can read. A cache saved on any other ref can be read by that
 ref alone. Branches and pull requests therefore only restore caches, and every save step checks for
 `refs/heads/main`. On `main`, only complete runs save: the workspace Rust cache is written by the test lane's
-`check`, and the NSH dependency builds by the `nsh.yml` jobs. The first save of a key defines that key for good, so
-a partial save would leave the entry incomplete for every later run. That is also why a manual run on `main` is
-always complete, and why the NSH type check on a merge runs without the dependency cache instead of saving one.
+`check`, and the NSH dependency builds by the `nsh.yml` lead shard of each system. The first save of a key defines
+that key for good, so a partial save would leave the entry incomplete for every later run. That is also why a manual
+run on `main` is always complete, and why the NSH type check on a merge runs without the dependency cache instead of
+saving one.
 
 Pushes to `main` no longer build, so caches are refreshed only by the nightly run and by `just ci-main`. After a
 merge that changes `Cargo.lock`, `nsh/Cargo.lock`, the toolchain or the NSH pin, branches restore the older cache
@@ -350,6 +353,6 @@ merge that changes `Cargo.lock`, `nsh/Cargo.lock`, the toolchain or the NSH pin,
 after merging such a change.
 
 Since `release-macos.yml` and `release-linux.yml` lost their pull-request trigger, they no longer save a cache per
-pull request (about 1.7 GB each for macOS). Their tag and manual runs cache as before. `release-linux.yml` saves its
-dependency builds (`buwiz-nsh-release-linux`, x64 and arm64) whenever it runs on `main`, so the nightly call adds
-those entries to `main`'s caches as well.
+pull request (about 1.7 GB each for macOS). The release-package jobs still restore cargo dependency caches, but do
+not save theirs: those release-only entries are the repository's largest caches and crowd out the CI caches the
+nightly run needs.

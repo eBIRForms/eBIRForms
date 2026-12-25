@@ -1,0 +1,159 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-desktop-partial",
+  "fingerprint": "fnv1a64:530c8c284446c8eb",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "received-proof",
+      "ok": true,
+      "elapsed_ms": 2265,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/001-received-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "handoff-close",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 573
+    },
+    {
+      "id": "tin-filled",
+      "ok": true,
+      "elapsed_ms": 152,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/003-tin-filled.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "desktop-partial",
+      "ok": true,
+      "elapsed_ms": 112,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/004-desktop-partial.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "desktop-disabled-area",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 451
+    },
+    {
+      "id": "desktop-remove-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 590
+    },
+    {
+      "id": "desktop-remove-proof",
+      "ok": true,
+      "elapsed_ms": 135,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/007-desktop-remove-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "desktop-remove-cancel",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 612
+    },
+    {
+      "id": "desktop-remove-kept",
+      "ok": true,
+      "elapsed_ms": 48
+    },
+    {
+      "id": "desktop-switch-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 596
+    },
+    {
+      "id": "desktop-switch-proof",
+      "ok": true,
+      "elapsed_ms": 133,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/011-desktop-switch-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "desktop-switch-cancel",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 584
+    },
+    {
+      "id": "desktop-switch-kept",
+      "ok": true,
+      "elapsed_ms": 50
+    },
+    {
+      "id": "desktop-switch-reopen",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 595
+    },
+    {
+      "id": "desktop-switch-confirm",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 591
+    },
+    {
+      "id": "desktop-switch-business",
+      "ok": true,
+      "elapsed_ms": 143,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/016-desktop-switch-business.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "desktop-switch-back",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 526
+    },
+    {
+      "id": "desktop-switch-personal",
+      "ok": true,
+      "elapsed_ms": 43
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/001-received-proof.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/003-tin-filled.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/004-desktop-partial.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/007-desktop-remove-proof.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/011-desktop-switch-proof.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261211-121241/06-verify-partial/016-desktop-switch-business.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8209
+}

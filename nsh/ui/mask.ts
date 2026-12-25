@@ -22,6 +22,8 @@ export interface Masked {
   caret: number;
   /** The edit was refused: text and caret are as they were before it. */
   rejected?: boolean;
+  /** Where the selection a refused key was typed over ends: it starts at `caret` and is selected again. */
+  end?: number;
   /** The mask shortened an otherwise acceptable edit at its length limit. */
   overLimit?: boolean;
 }
@@ -129,6 +131,16 @@ function findEdit(prev: string, next: string, caret?: number, before?: TextSelec
   return { at: p, removed: prev.length - p - s, ins: next.slice(p, next.length - s), dir: "back" };
 }
 
+/** What an edit put into the text: typed characters or a paste; "" for a deletion. */
+export function insertedText(prev: string, next: string, before?: TextSelection): string {
+  return findEdit(String(prev ?? ""), String(next ?? ""), undefined, before).ins;
+}
+
+/** The box as it was before a refused edit; a key refused over a selection leaves it selected, as the official page does. */
+function refusedEdit(prev: string, e: Edit, typed: boolean): Masked {
+  return { text: prev, caret: e.at, rejected: true, ...(typed && e.removed > 0 ? { end: e.at + e.removed } : {}) };
+}
+
 /** `next` is `prev` with the selection `from` replaced by what was typed (nothing else differs). */
 function editFits(prev: string, next: string, from: TextSelection): boolean {
   const a = Math.min(from.start, from.end);
@@ -194,7 +206,7 @@ export function reconcile(
   let ins = e.ins;
   if (ins !== "" && mask.insert) {
     const taken = mask.insert(ins, typed);
-    if (taken === null) return { text: prev, caret: e.at, rejected: true };
+    if (taken === null) return refusedEdit(prev, e, typed);
     if (taken !== ins) {
       next = next.slice(0, e.at) + taken + next.slice(e.at + ins.length);
       ins = taken;
@@ -228,6 +240,20 @@ export function reconcile(
   for (let i = 0; i < count && i < out.keep.length; i++) if (out.keep[i]) kept++;
   const overLimit = mask.overLimit?.(sig) === true;
   return { text: out.text, caret: caretAfter(out.text, kept, mask), ...(overLimit ? { overLimit: true } : {}) };
+}
+
+/**
+ * The edit from `prev` to `next` with only its inserted text put through `mask.insert` (a typed key or a paste), nothing
+ * reformatted: for a box whose focused text stays as typed. A refused insertion leaves `prev` (`rejected`).
+ */
+export function insertOnly(prev: string, next: string, mask: Mask, typed: boolean, before?: TextSelection): Masked {
+  prev = String(prev ?? "");
+  next = String(next ?? "");
+  const e = findEdit(prev, next, undefined, before);
+  if (e.ins === "" || !mask.insert) return { text: next, caret: e.at + e.ins.length };
+  const taken = mask.insert(e.ins, typed);
+  if (taken === null) return refusedEdit(prev, e, typed);
+  return { text: next.slice(0, e.at) + taken + next.slice(e.at + e.ins.length), caret: e.at + taken.length };
 }
 
 /** A whole text through a mask, as a paste into an empty field: the caret at the end. Never refused (see Mask.insert). */
@@ -314,6 +340,29 @@ export function sameAmount(a: string, b: string): boolean {
 export interface MoneyMaskOptions {
   /** A minus may be typed or pasted (amounts that may go below zero). Default false. A negative amount is shown either way. */
   negative?: boolean;
+  /** The official box takes no minus (see refuseMinus): nothing puts one in, while a negative that is there stays and can be edited. */
+  noMinus?: boolean;
+}
+
+/** What makes an amount negative: a minus (also typed as a dash) and the accounting parentheses. */
+const MINUS_SIGNS = "-−–—";
+
+/** Whether a pasted text is a negative: a minus anywhere in it, or an amount in parentheses. */
+function pastedNegative(text: string): boolean {
+  const t = plainWidth(text);
+  return [...t].some((ch) => MINUS_SIGNS.includes(ch)) || /\([^()]*\d[^()]*\)/.test(t);
+}
+
+/**
+ * The insert rule of a box whose official one takes no minus, over the box's own rule `base`: a typed minus or parenthesis does
+ * nothing (null when nothing else was typed, so a selection it was typed over stays), and a pasted negative is refused whole.
+ */
+function refuseMinus(base: (inserted: string, typed: boolean) => string | null): (inserted: string, typed: boolean) => string | null {
+  return (inserted, typed) => {
+    if (!typed) return pastedNegative(inserted) ? null : base(inserted, false);
+    const kept = [...inserted].filter((ch) => !`${MINUS_SIGNS}()`.includes(plainWidth(ch))).join("");
+    return kept === "" && inserted !== "" ? null : base(kept, true);
+  };
 }
 
 /**
@@ -541,7 +590,7 @@ export function moneyEntryMask(o?: MoneyMaskOptions): Mask {
   return {
     // Commas are separators already in a filled amount (or typed as one); the digits and one decimal point are the number.
     significant: (ch) => base.significant(ch) || ch === ",",
-    insert: base.insert,
+    insert: o?.noMinus ? refuseMinus((inserted) => inserted) : base.insert,
     format(sig) {
       const keep: boolean[] = new Array(sig.length).fill(false);
       let neg = false;
@@ -569,6 +618,81 @@ export function moneyEntryMask(o?: MoneyMaskOptions): Mask {
       return { keep, text: out };
     },
   };
+}
+
+/**
+ * What the official page does with a point in a whole box: its keys take digits only, or leaving the box rounds the amount to
+ * whole pesos or cuts its centavos off.
+ */
+export type WholeEntry = "digits" | "round" | "cut";
+
+/** Full-width digits, points, commas, minuses and parentheses as the plain ones. */
+function plainWidth(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    out += (code >= 0xff10 && code <= 0xff19) || (code >= 0xff0c && code <= 0xff0e) || code === 0xff08 || code === 0xff09 ? String.fromCharCode(code - 0xfee0) : ch;
+  }
+  return out;
+}
+
+/**
+ * The insert rule of a box that takes digits only, over the box's own rule `base`. A typed point or comma does nothing, as on
+ * the official page: null when nothing else was typed, so a selection it was typed over stays. A pasted number with a
+ * fraction ("1,234.50", "1234,50") is refused, and a fraction of zeros is dropped.
+ */
+function wholeInsert(base: (inserted: string, typed: boolean) => string | null): (inserted: string, typed: boolean) => string | null {
+  return (inserted, typed) => {
+    const t = plainWidth(inserted);
+    if (typed) return base(t.replace(/[.,]/g, ""), true) || null;
+    if (/^[\s.,]*$/.test(t)) return null;
+    // One comma with one or two digits after it is a decimal comma, not a thousands one.
+    const comma = t.includes(".") ? null : /^([^,]*),(\d{1,2})(?!\d)[^,]*$/.exec(t);
+    if (comma) return /[1-9]/.test(comma[2]) ? null : base(comma[1], false);
+    return wholeOnly(base(t, false));
+  };
+}
+
+/** A pasted number with its ".00" dropped; null when anything but zeros follows the point (or it was refused already). */
+function wholeOnly(t: string | null): string | null {
+  if (t === null) return null;
+  const point = t.lastIndexOf(".");
+  if (point < 0) return t;
+  return /^[0\s]*(?:₱|PHP|%)?\s*$/i.test(t.slice(point + 1)) ? t.slice(0, point) : null;
+}
+
+/**
+ * The entry mask of a box whose official keys take digits only (`wholenumber`): digits, and a leading minus where the box takes
+ * negatives (see wholeInsert). A point already in the box (a value saved with centavos) stays, so editing never changes the
+ * saved centavos behind the filer's back.
+ */
+export function wholeEntryMask(o?: MoneyMaskOptions): Mask {
+  const base = moneyEntryMask(o);
+  const insert = wholeInsert(amountInsert(!!o?.negative));
+  return { significant: base.significant, format: base.format, insert: o?.noMinus ? refuseMinus(insert) : insert };
+}
+
+/**
+ * The line under a digits-only box for what an edit put in (insertedText): a point was typed (it did nothing, and the digits
+ * after it go on the number), or a paste was refused (its first 30 characters are named). Null when there is nothing to say.
+ */
+export function wholeEntryNote(inserted: string, mask: Mask, typed: boolean, unit: "pesos" | "numbers"): string | null {
+  if (inserted.trim() === "") return null;
+  if (typed) return plainWidth(inserted).includes(".") ? `Whole ${unit} only.` : null;
+  if (!mask.insert || mask.insert(inserted, false) !== null) return null;
+  return `This box takes whole ${unit}. ${pastedName(inserted)} was not pasted.`;
+}
+
+/** A refused paste as a line names it: on one line, its first 30 characters. */
+function pastedName(inserted: string): string {
+  const said = [...inserted.trim().replace(/\s+/g, " ")];
+  return said.length > 30 ? `${said.slice(0, 30).join("")}…` : said.join("");
+}
+
+/** The line under a box that takes no minus for a refused negative paste; null when there is nothing to say (a typed minus does nothing). */
+export function minusEntryNote(inserted: string, typed: boolean, unit: "amount" | "number"): string | null {
+  if (typed || !pastedNegative(inserted)) return null;
+  return `This box takes no negative ${unit}. ${pastedName(inserted)} was not pasted.`;
 }
 
 /** The digits of `int`.`frac` rounded to `places` decimals, half up, on the digits themselves. */
@@ -610,12 +734,37 @@ export function formatMoney(text: string, whole = false, round = true): string {
 }
 
 /**
+ * The whole pesos of an amount, on the digits themselves, as the official page makes them when the box is left. "round": JavaScript's
+ * Math.round, half up toward the larger number ("1234.50" is 1235, "-1234.50" is -1234). "cut": the amount at centavos without
+ * them ("1234.50" is 1234). Text that is not an amount stays as it is.
+ */
+function wholePesos(text: string, how: "round" | "cut"): string {
+  const a = amountParts(text);
+  if (!a) return text;
+  const half = a.neg && /^50*$/.test(a.frac);
+  const [int] = how === "cut" ? roundDecimals(a.int, a.frac, 2) : roundDecimals(a.int, half ? "" : a.frac, 0);
+  return `${a.neg && /[1-9]/.test(int) ? "-" : ""}${int || "0"}`;
+}
+
+/**
+ * What a whole box settles on when the filer leaves it after an edit, made the way its official box makes it. "digits": only a
+ * value saved with centavos has a fraction, and it keeps them, at two decimals. Unset: a fraction stays as typed, for the box's
+ * own message.
+ */
+export function settleWhole(text: string, entry?: WholeEntry): string {
+  if (entry === "round" || entry === "cut") return formatMoney(wholePesos(text, entry), true);
+  const a = entry === "digits" ? amountParts(text) : null;
+  if (!a || a.frac.length <= 2) return formatMoney(text, true);
+  return formatMoney(`${a.neg ? "-" : ""}${roundDecimals(a.int, a.frac, 2).join(".")}`, true);
+}
+
+/**
  * What a money box shows for a value, never another number than the value: grouped by formatMoney (two decimals at least,
- * none rounded away); anything else (a stored "1e21", text) exactly as it is.
+ * none rounded away; `whole`: none unless the value holds centavos); anything else (a stored "1e21", text) exactly as it is.
  */
 export function shownMoney(value: string, whole = false): string {
   if (!isPlainAmount(value)) return String(value ?? "");
-  return formatMoney(value, whole, false);
+  return formatMoney(value, whole && !/[1-9]/.test(amountParts(value)?.frac ?? ""), false);
 }
 
 // ---------------------------------------------------------------- percent and integers
@@ -656,6 +805,13 @@ export function intMask(max?: number): Mask {
     },
   };
 }
+
+/** A whole percent (the official page's `wholenumber` filter on a rate box): see wholeInsert. */
+export const WHOLE_PERCENT_MASK: Mask = {
+  significant: PERCENT_MASK.significant,
+  format: PERCENT_MASK.format,
+  insert: wholeInsert((inserted, typed) => (typed ? inserted.replace(/[-−]/g, "") : PERCENT_MASK.insert!(inserted, false))),
+};
 
 // ---------------------------------------------------------------- dates
 

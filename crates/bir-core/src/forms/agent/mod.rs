@@ -35,6 +35,7 @@ use serde_json::{Map, Value, json};
 
 use super::form_1601c::Form1601CDraft;
 use super::form_2551q::Form2551QDraft;
+use super::payment_cells;
 use super::queueable::{QueueableForm, QueueableKind};
 use super::{FilingPeriod, FilingStatus, FormValidator};
 
@@ -48,7 +49,7 @@ pub enum AgentFormKind {
 }
 
 impl AgentFormKind {
-    /// All 43 forms.
+    /// All 44 forms.
     pub fn all() -> Vec<Self> {
         [Self::Form1601C, Self::Form2551Q]
             .into_iter()
@@ -170,6 +171,7 @@ pub const PACKAGES: &[(&str, &str)] = packages![
     "2200p-v2020",
     "2200s-v2018",
     "2200t-v2020",
+    "2307-v2018",
     "2550m-v2007",
     "2550q-v2024",
     "2551q-v2018",
@@ -407,6 +409,76 @@ pub fn prepare_for_writes(kind: AgentFormKind, draft: &mut Value) -> Result<(), 
 /// checks. Errors are `(field, message)` exactly as the page shows them.
 pub fn validate(kind: AgentFormKind, draft: &mut Value) -> Result<Vec<(String, String)>, String> {
     with_agent_kind!(kind, F => validate_as::<F>(kind, draft))
+}
+
+/// The page's Validate for a return on this device: [`validate`], and that no
+/// other stored return is for the sale of a Draft ([`same_sale`], when certain).
+pub fn validate_stored(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &mut Value,
+) -> Result<Vec<(String, String)>, String> {
+    let mut errors = validate(kind, draft)?;
+    if identity(kind, draft)?.status == FilingStatus::Draft {
+        errors.extend(
+            same_sale(kind, db, draft)?
+                .filter(|same| same.certain)
+                .map(|same| (same.field.to_string(), same.message)),
+        );
+    }
+    Ok(errors)
+}
+
+/// The BIR mails that fit `draft` and another Submitted return alike
+/// ([`crate::db::Database::receipt_questions`]). 1601C and 2551Q have one
+/// return a period, so none.
+pub fn receipt_questions(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &Value,
+) -> Result<Vec<crate::db::ReceiptQuestion>, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(Vec::new());
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        let typed: F = parse(kind, draft)?;
+        db.receipt_questions(&typed).map_err(|error| error.to_string())
+    })
+}
+
+/// Confirm the return the filer named for a BIR mail; false when the mail no
+/// longer fits it.
+pub fn confirm_return_the_filer_named(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    receipt_id: i64,
+    draft_id: i64,
+) -> Result<bool, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(false);
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        db.confirm_return_the_filer_named::<F>(receipt_id, draft_id)
+            .map(|outcome| outcome == crate::db::ReceiptConfirmationOutcome::Confirmed)
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// [`Database::same_sale`] for a draft as the page holds it.
+///
+/// [`Database::same_sale`]: crate::db::Database::same_sale
+pub fn same_sale(
+    kind: AgentFormKind,
+    db: &crate::db::Database,
+    draft: &Value,
+) -> Result<Option<crate::db::SameSale>, String> {
+    let AgentFormKind::Queueable(queueable) = kind else {
+        return Ok(None);
+    };
+    crate::with_queueable_kind!(queueable, F => {
+        let typed: F = parse(kind, draft)?;
+        db.same_sale(&typed).map_err(|error| error.to_string())
+    })
 }
 
 /// Official control id -> value for `draft` as it stands.
@@ -884,7 +956,9 @@ impl AgentFormDef {
                 .options
                 .iter()
                 .zip(&entry.members)
-                .find(|(_, member)| map.get(*member).is_some_and(|value| value == "true"))
+                // Only 1702-Q Item 5 can have both of its ticks: the answer is
+                // then IC055 MCIT, for the list beside it says the other ATC.
+                .rfind(|(_, member)| map.get(*member).is_some_and(|value| value == "true"))
                 .map(|(option, _)| option.value.clone())
                 .unwrap_or_default(),
             _ => map.get(key).cloned().unwrap_or_default(),
@@ -1354,6 +1428,8 @@ pub fn profile_edit_keys(kind: AgentFormKind, from_profile: &FromProfile) -> Vec
 /// penalty group (the assistant has no Edit penalties; once the group holds
 /// a typed amount it is open), 2000's 15B and 15C, 2553's classification
 /// and quarter boxes, 1702RT's shut item 42, and the rest of that layer.
+/// One computed box that layer opens: 2000's Schedule 1 tax due, while its
+/// row's ATC leaves it to the filer (`Form2000Draft::set_tax_due`).
 ///
 /// `from_profile` is the draft the profile alone makes for this return's
 /// period and its field map ([`FromProfile`], as [`locks`] reads): a
@@ -1641,6 +1717,12 @@ fn fill_box(
     if let Some(error) = dynamic_schedule_write_refusal(kind, draft, key, value) {
         return Err(error);
     }
+    // The form computes 2000's Schedule 1 tax due, and some ATCs leave it to
+    // the filer: the row's own ATC says which, for the page and for the
+    // assistant alike, so the box has one writer and no fixed gate.
+    if let Some(row) = draft_locks::dst_pt_vat::dst_tax_due_row(kind, key) {
+        return write_2000_tax_due(kind, draft, row, value);
+    }
     let verdict = gate(def, key, from_profile);
     // The assistant (as_host = false) is refused what the page's
     // draft-dependent layer locks on the draft as it stands. A page writer
@@ -1826,12 +1908,82 @@ fn ms_part_reset(key: &str, value: &Value) -> Option<MsPartReset> {
     Some(party)
 }
 
-/// True for a 1701MS source/rate/deduction write whose official click resets
-/// Part II through Part VI (including Part V Item 6). Session batch writers
-/// put these choices before dependent amounts so the batch's final answers,
-/// not JSON object order, decide the result.
-pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
-    ms_part_reset(key, value).is_some()
+/// Whether `value` leaves option `key` of a question unchosen. A batch writes
+/// these first: "false" writes another option of the question on many boxes,
+/// and the chosen option's own box then takes its place.
+pub fn not_chosen(kind: AgentFormKind, key: &str, value: &Value) -> bool {
+    chosen_option(kind, key, value).as_deref() == Some("false")
+}
+
+/// Where a batch writes a 1701MS box, so that its final answers decide the
+/// result and not the order its boxes come in. Items 4 and 5 come first: they
+/// open the spouse's boxes. The official click on a source, rate or deduction
+/// option resets Part II through Part VI (Part V Item 6 included), so the
+/// chosen options come before the other boxes. An option sent as "false"
+/// writes another option's answer, so it comes before the chosen one. So does
+/// Item 18's tax code: II012 to II014 write graduated rates, and are the codes
+/// of an exempt or special rate too.
+pub fn ms_part_reset_order(key: &str, value: &Value) -> usize {
+    if key == "frm1701MS:civilStatus" || key.starts_with("frm1701MS:txtIfMarried") {
+        0
+    } else if ms_part_reset(key, value).is_some() {
+        2
+    } else if matches!(key, "taxCodeDropdown" | "taxCodeDropdownSpouse")
+        || ms_part_reset(key, &Value::Bool(true)).is_some()
+    {
+        1
+    } else {
+        3
+    }
+}
+
+/// The [`batch_order`] of a box typed for the return as the rest of the batch
+/// leaves it, a box that waits for another answer included.
+pub const WRITTEN_LAST: usize = usize::MAX;
+
+/// Where a batch writes a box that others of the batch set too, so its own
+/// answer stands; 0 for every other box. 1702Q's item 5: ticking "other ATC"
+/// writes the usual code, 25%, so the list with the filer's code comes after
+/// it, and choosing an ATC sets the rate, so a typed rate comes after that.
+/// Last come 1706's Schedule 4 item 1B, which each value of Schedule 1 works
+/// out again, 2000's Schedule 1 tax due, which stands only until the row's
+/// ATC, tax base or DS106 term changes, and 1702MX's items 15B, which stands
+/// until the form's own figure changes, and 18C, which waits for IC 055.
+/// The input taxes of 2550Q's Schedule 2 and of 2550M's Schedules 4 and 5 come
+/// after the item whose sales open them.
+pub fn batch_order(kind: AgentFormKind, key: &str) -> usize {
+    if key == "frm1706:txtFMVLI"
+        || matches!(key, MX_SPECIAL_TAX | MX_MCIT)
+        || draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some()
+    {
+        WRITTEN_LAST
+    } else if (kind.form_code() == "1702Q" && key == "frm1702q:cbATC_2")
+        || gated_rows::SalesInputTax::of_box(kind.form_code(), key).is_some()
+    {
+        1
+    } else if draft_locks::income_q::Rate::of(kind, key).is_some() {
+        2
+    } else {
+        0
+    }
+}
+
+/// 1702MX's Schedule 2 Item 15B, typed over the form's own figure, which an
+/// amount or the rate written after it would bring back.
+const MX_SPECIAL_TAX: &str = "frm1702MX:txtPg2Sc2It15B";
+/// 1702MX's Schedule 2 Item 18C, open once the incorporation date brings
+/// IC 055.
+const MX_MCIT: &str = "frm1702MX:txtPg2Sc2It18C";
+
+/// The year and month a 1702Q's year ends in; a calendar year's is December,
+/// whatever month the draft still holds until its recompute.
+fn year_end_1702q(draft: &Value) -> (Option<f64>, Option<f64>) {
+    let month = if draft["tax_period_basis"] == "calendar" {
+        Some(12.0)
+    } else {
+        draft["year_end_month"].as_f64()
+    };
+    (draft["taxable_year"].as_f64(), month)
 }
 
 fn write_bound_box(
@@ -1841,6 +1993,30 @@ fn write_bound_box(
     key: &str,
     value: &Value,
 ) -> Result<(), String> {
+    // A code that names one entry of 2000's ATC list picks that entry.
+    if let Some(row) = draft_locks::dst_pt_vat::dst_atc_row(kind, key)
+        && let Some(option) =
+            crate::forms::form_2000::form_2000_only_entry(value_text(value).trim())
+    {
+        let mut typed = parse::<crate::forms::form_2000::Form2000Draft>(kind, draft)?;
+        typed.place_atc(row, option);
+        *draft = to_json(&typed)?;
+        return Ok(());
+    }
+    // The tax code a column of 1701MS shows already changes nothing: II012 to
+    // II014 write graduated rates, and are the codes of an exempt or special
+    // rate too.
+    if kind.form_code() == "1701MS" && key.starts_with("taxCodeDropdown") {
+        let typed = parse::<crate::forms::form_1701ms::Form1701MsDraft>(kind, draft)?;
+        let column = match key {
+            "taxCodeDropdown" => &typed.taxpayer,
+            _ => &typed.spouse,
+        };
+        let code = chosen_option(kind, key, value);
+        if code.is_some() && code.as_deref() == column.atc() {
+            return Ok(());
+        }
+    }
     let employer_row = (kind.form_code() == "1701")
         .then(|| {
             if key.contains("chkPg2IShed1a_1") {
@@ -1861,7 +2037,34 @@ fn write_bound_box(
     let before_1601fq =
         (kind == AgentFormKind::Queueable(QueueableKind::Form1601FQ)).then(|| draft.clone());
     let was_ms_amended = kind.form_code() == "1701MS" && draft["is_amended"] == true;
+    let before_1702q =
+        (kind.form_code() == "1702Q").then(|| (draft["atc"].clone(), year_end_1702q(draft)));
+    let shared_out = gated_rows::SalesInputTax::of_sales(kind.form_code(), key)
+        .filter(|schedule| schedule.has_sales(draft));
     write_bound_box_here(kind, def, draft, key, value)?;
+    // The input tax a schedule shares out by this item's sales is for them: it
+    // goes when the filer empties the item.
+    if let Some(schedule) = shared_out
+        && !schedule.has_sales(draft)
+    {
+        for input_tax in schedule.boxes {
+            write_bound_box_here(kind, def, draft, input_tax, &json!("0.00"))?;
+        }
+    }
+    // Every ATC sets Schedule 2 Item 10 again (cbATC_2 runs
+    // `Sched2Item10TaxRate`), so a rate typed for another ATC goes. Every year
+    // end sets it and Schedule 3 Item 5 again (rbYrEndMonth and txtYrEndYear
+    // run `Sched3Item5TaxRate` too), so a rate of another year end goes; the
+    // recompute writes the form's own for the new one.
+    if let Some((atc, year_end)) = before_1702q {
+        let other_year_end = year_end != year_end_1702q(draft);
+        if other_year_end || atc != draft["atc"] {
+            draft["regular_rate_text"] = json!("0.00");
+        }
+        if other_year_end {
+            draft["mcit_rate_text"] = json!("0.00");
+        }
+    }
     if let Some(before) = before_1601fq {
         use crate::forms::form_1601fq::Form1601FqDraft;
 
@@ -2061,6 +2264,41 @@ fn write_bound_box_here(
             _ => {}
         }
     }
+    // 1702MX's two taxes the filer types: an emptied one is not a zero. 15B
+    // shows the form's own figure again, 18C is asked for.
+    if matches!(key, MX_SPECIAL_TAX | MX_MCIT) {
+        let amount = match text.trim() {
+            "" => None,
+            typed => Some(
+                typed
+                    .parse::<i64>()
+                    .map_err(|_| format!("`{key}` must be a whole number (got `{text}`)"))?,
+            ),
+        }
+        .map(crate::forms::form_1702mx::WholePeso);
+        let mut typed = parse::<crate::forms::form_1702mx::Form1702MXDraft>(kind, draft)?;
+        if key == MX_MCIT {
+            typed.set_item_18_mcit(amount);
+        } else {
+            typed.set_item_15_special(amount);
+        }
+        *draft = to_json(&typed)?;
+        return Ok(());
+    }
+    // 1706's Item 30C is worked out from Item 29 and can be typed over: the
+    // one typed last stands, as on the official page (`computeFMVLI`).
+    if kind == AgentFormKind::Queueable(QueueableKind::Form1706)
+        && matches!(
+            key,
+            "frm1706:txtFMVLand"
+                | "frm1706:txtFMVZonal"
+                | "frm1706:txtFMVImprovements"
+                | "frm1706:txtFMVBIR"
+                | "frm1706:txtFMVLI"
+        )
+    {
+        return write_1706_fair_market_value(kind, draft, key, &text);
+    }
     // 2550M's Item 13A and Item 18 base boxes run blur handlers in the
     // official HTA (`compute13B`, `changedTxtTax13A`, `compute18TransactionbyRow`)
     // that fill the paired 12% tax box (and 7% Schedule 4 standard input tax
@@ -2098,8 +2336,37 @@ fn write_bound_box_here(
                     d.set_purchase(Purchase::Others, v);
                 });
             }
+            "txtinputtaxSched4" => {
+                return write_2550m_schedule_4(kind, draft, key, &text, |s, v| {
+                    s.direct_input_tax = v;
+                });
+            }
+            "txtInputTaxnotDirectSched4" => {
+                return write_2550m_schedule_4(kind, draft, key, &text, |s, v| {
+                    s.not_direct_input_tax = v;
+                });
+            }
+            "txtinputtaxSched5" => {
+                return write_2550m_schedule_5(kind, draft, key, &text, |s, v| {
+                    s.direct_input_tax = v;
+                });
+            }
+            "txtAmountInputnotDirectSched5" => {
+                return write_2550m_schedule_5(kind, draft, key, &text, |s, v| {
+                    s.not_direct_input_tax = v;
+                });
+            }
             _ => {}
         }
+    }
+    // Details of Payment keeps its amounts as typed, so only an amount goes in.
+    if let Binding::Text { path, .. } = &bound.binding
+        && payment_cells::is_amount(path)
+        && !payment_cells::takes_amount(&text)
+    {
+        return Err(format!(
+            "`{key}` must be an amount such as 1234.50 (got `{text}`)"
+        ));
     }
     match &bound.binding {
         Binding::Text {
@@ -2216,15 +2483,20 @@ fn write_bound_box_here(
         }
     }?;
     // A page that keeps the raw text of a box (2550Q) shows that text over
-    // the typed value when it reopens: keep the two in step.
-    let raw = format!(
-        "/raw_editor_state/singleton_fields/{}",
-        key.replace('~', "~0").replace('/', "~1")
-    );
-    if let Some(Value::Object(slot)) = draft.pointer_mut(&raw)
-        && slot.get("state").and_then(Value::as_str) == Some("text")
-    {
-        slot.insert("text".to_string(), Value::String(text.trim().to_string()));
+    // the typed value when it reopens: keep the two in step, and the box that
+    // shows this one again.
+    let copy =
+        gated_rows::SalesInputTax::of_sales(kind.form_code(), key).map(|schedule| schedule.copy);
+    for shown in std::iter::once(key).chain(copy) {
+        let raw = format!(
+            "/raw_editor_state/singleton_fields/{}",
+            shown.replace('~', "~0").replace('/', "~1")
+        );
+        if let Some(Value::Object(slot)) = draft.pointer_mut(&raw)
+            && slot.get("state").and_then(Value::as_str) == Some("text")
+        {
+            slot.insert("text".to_string(), Value::String(text.trim().to_string()));
+        }
     }
     // Typed values must still make a draft (an integer field refuses 1.5).
     with_agent_kind!(kind, F => parse::<F>(kind, draft).map(|_| ()))
@@ -2291,6 +2563,94 @@ fn write_2550m_base_amount(
     };
     let mut typed = parse::<crate::forms::form_2550m::Form2550MDraft>(kind, draft)?;
     set(&mut typed, amount);
+    *draft = to_json(&typed)?;
+    Ok(())
+}
+
+/// One of 1706's four Item 29 boxes, or its Item 30C. Nothing is recomputed
+/// here: the other answers of the same batch are still to come.
+fn write_1706_fair_market_value(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    key: &str,
+    text: &str,
+) -> Result<(), String> {
+    let amount =
+        if text.trim().is_empty() {
+            None
+        } else {
+            Some(parse_amount(text).ok_or_else(|| {
+                format!("`{key}` must be an amount such as 1234.50 (got `{text}`)")
+            })?)
+        };
+    let mut typed = parse::<crate::forms::form_1706::Form1706Draft>(kind, draft)?;
+    let item_29 = match key {
+        "frm1706:txtFMVLand" => Some(&mut typed.fmv_land_tax_declaration),
+        "frm1706:txtFMVZonal" => Some(&mut typed.fmv_land_zonal),
+        "frm1706:txtFMVImprovements" => Some(&mut typed.fmv_improvements_tax_declaration),
+        "frm1706:txtFMVBIR" => Some(&mut typed.fmv_improvements_bir),
+        _ => None,
+    };
+    let own = match item_29 {
+        Some(value) => {
+            *value = amount;
+            None
+        }
+        None => amount,
+    };
+    typed.type_fair_market_value(own);
+    *draft = to_json(&typed)?;
+    Ok(())
+}
+
+/// One of 2550M's two typed Schedule 4 amounts, through the typed draft: the
+/// path writer cannot create the schedule's record, which a return has only
+/// once one of them is typed.
+fn write_2550m_schedule_4(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    key: &str,
+    text: &str,
+    set: impl FnOnce(&mut crate::forms::form_2550m::Form2550MAllocation, f64),
+) -> Result<(), String> {
+    let mut written = Ok(());
+    write_2550m_base_amount(kind, draft, key, text, |typed, amount| {
+        written = typed.set_schedule_4(amount, set);
+    })?;
+    written
+}
+
+/// One of its two typed Schedule 5 amounts, in the same way.
+fn write_2550m_schedule_5(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    key: &str,
+    text: &str,
+    set: impl FnOnce(&mut crate::forms::form_2550m::Form2550MAllocation, f64),
+) -> Result<(), String> {
+    write_2550m_base_amount(kind, draft, key, text, |typed, amount| {
+        typed.set_schedule_5(amount, set);
+    })
+}
+
+/// A 2000 Schedule 1 row's tax due, through the typed draft
+/// (`Form2000Draft::set_tax_due`): blank empties the box.
+fn write_2000_tax_due(
+    kind: AgentFormKind,
+    draft: &mut Value,
+    row: usize,
+    value: &Value,
+) -> Result<(), String> {
+    let entered = match value_text(value).trim() {
+        "" => None,
+        text => Some(
+            parse_amount(text)
+                .filter(|amount| *amount >= 0.0)
+                .ok_or_else(|| format!("`{text}` is not an amount."))?,
+        ),
+    };
+    let mut typed = parse::<crate::forms::form_2000::Form2000Draft>(kind, draft)?;
+    guarded("write", || typed.set_tax_due(row, entered))??;
     *draft = to_json(&typed)?;
     Ok(())
 }
@@ -2899,6 +3259,64 @@ mod tests {
         }
     }
 
+    /// 1702Q's two rates are those of its year end: a return that had June
+    /// 2024's 2.00, or a rate typed for it, starts at 0.00 in a year from 2021
+    /// to 2023, whose rate the filer types.
+    #[test]
+    fn a_1702q_of_another_year_starts_at_that_years_rates() {
+        use crate::forms::form_1702q::Form1702qDraft;
+        let kind = AgentFormKind::from_code("1702Q").unwrap();
+        let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "Example Store",
+            "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+            "rdo_code": "040",
+            "line_of_business": "Retail",
+            "registered_address": "1 Example Street",
+            "zip_code": "1600",
+            "phone": "0280000000",
+            "email": "store@example.test",
+            "default_form_type": "1702Qv2018C"
+        }))
+        .unwrap();
+        let mut june =
+            serde_json::to_value(Form1702qDraft::new_from_profile(&profile, 2024, 1)).unwrap();
+        for (path, value) in [
+            ("tax_period_basis", json!("fiscal")),
+            ("year_end_month", json!(6)),
+            ("atc_mcit", json!(true)),
+            ("atc", json!("IC200_5%")),
+            ("mcit_gross_income_q1", json!(1_000_000.0)),
+        ] {
+            june[path] = value;
+        }
+        compute(kind, &mut june).unwrap();
+        assert_eq!(june["mcit_rate_text"], "2.00");
+        assert_eq!(june["mcit"], 20_000.0);
+        let mut typed = june.clone();
+        typed["mcit_rate_text"] = json!("1.5");
+        typed["regular_rate_text"] = json!("25");
+        compute(kind, &mut typed).unwrap();
+        assert_eq!(typed["mcit"], 15_000.0);
+
+        for draft in [&june, &typed] {
+            for year in 2021..=2023 {
+                let mut next = draft.clone();
+                write_period_box(kind, &mut next, "frm1702q:txtYrEndYear", &json!(year)).unwrap();
+                compute(kind, &mut next).unwrap();
+                assert_eq!(next["taxable_year"], year);
+                assert_eq!(next["mcit_rate_text"], "0.00", "{year}");
+                assert_eq!(next["regular_rate_text"], "0.00", "{year}");
+                assert_eq!(next["mcit"], 0.0);
+                let errors = validate(kind, &mut next).unwrap();
+                assert!(
+                    errors.iter().any(|(field, _)| field == "mcit_rate_text"),
+                    "{year}: {errors:?}"
+                );
+            }
+        }
+    }
+
     /// A choice the return cannot hold unanswered is refused, and the
     /// refusal leaves the draft as it was: the page goes on with that draft.
     #[test]
@@ -3234,11 +3652,11 @@ mod tests {
     #[test]
     fn every_form_has_pinned_data_for_its_package() {
         let kinds = AgentFormKind::all();
-        assert_eq!(kinds.len(), 43);
+        assert_eq!(kinds.len(), 44);
         let mut packages: Vec<&str> = kinds.iter().map(|kind| kind.package()).collect();
         packages.sort_unstable();
         packages.dedup();
-        assert_eq!(packages.len(), 43, "{packages:?}");
+        assert_eq!(packages.len(), 44, "{packages:?}");
         for kind in kinds {
             let def = kind.definition();
             assert_eq!(def.package, kind.package());

@@ -2385,6 +2385,24 @@ mod tests {
         assert_eq!(output, source);
     }
 
+    /// The official page shuts Schedule 2's two input taxes once Item 33 has no
+    /// amount and keeps what they hold: such a return reads and files the same.
+    #[test]
+    fn input_taxes_of_schedule_2_stay_in_a_return_without_exempt_sales() {
+        let mut draft = reviewed_sample_draft();
+        draft.part_iv.item_33a_exempt_sales = Some(0.0);
+        draft
+            .schedule_2
+            .input_tax_directly_attributable_to_exempt_sales = Some(5.0);
+        draft.schedule_2.input_tax_not_directly_attributable = Some(1_111.0);
+        draft.recompute();
+        let source = draft.to_bir_field_map();
+        assert_eq!(source["frm2550qv2024:sched2AmountInputTax"], "1,111.00");
+        assert_eq!(source["frm2550qv2024:sched2TotalAttr"], "5.00");
+        let read = Form2550QDraft::from_bir_field_map(&source).expect("source imports");
+        assert_eq!(read.to_bir_field_map(), source);
+    }
+
     #[test]
     fn raw_state_and_stable_ids_do_not_change_reviewed_xml_keys_or_order() {
         let mut draft = reviewed_sample_draft();
@@ -2999,7 +3017,7 @@ pub(crate) struct Form2550QModalSchedule {
     pub rows: Vec<Vec<String>>,
 }
 
-fn money_text(value: Option<f64>) -> String {
+pub(super) fn money_text(value: Option<f64>) -> String {
     value.map(format_money).unwrap_or_default()
 }
 

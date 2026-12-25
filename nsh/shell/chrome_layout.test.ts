@@ -80,9 +80,9 @@ test("real phones and the web: no menu at all", () => {
   expect(menuPlace({ os: "windows", desktop: true, globalMenu: true })).toBe("window");
 });
 
-test("Alt+letter: each title its first free letter, eBIRForms takes B", () => {
+test("Alt+letter: each title its first free letter, Buwiz Forms takes B", () => {
   const taken: string[] = [];
-  const keys = ["eBIRForms", "File", "Edit", "View", "Window", "Help", "Profiles"].map((t) => {
+  const keys = ["Buwiz Forms", "File", "Edit", "View", "Window", "Help", "Profiles"].map((t) => {
     const k = menuKey(t, taken);
     if (k) taken.push(k);
     return k;

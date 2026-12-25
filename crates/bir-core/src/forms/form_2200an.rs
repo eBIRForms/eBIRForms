@@ -383,7 +383,7 @@ impl Form2200ANDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             place_of_production: ExcisePlace::default(),
             place_of_removal: ExcisePlace::default(),
             tax_relief: None,
@@ -816,11 +816,8 @@ impl FormValidator for Form2200ANDraft {
             err("manner_other", "Item 15 takes up to 50 characters.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("9")) {
+            err("email", &why);
         }
         let mut expected = self.clone();
         expected.recompute();
@@ -931,6 +928,9 @@ impl QueueableForm for Form2200ANDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

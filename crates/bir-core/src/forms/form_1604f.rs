@@ -229,7 +229,7 @@ impl Form1604fDraft {
             agent_category: Form1604fAgentCategory::Unspecified,
             top_withholding_agent: false,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             tax_relief: false,
             tax_relief_details: String::new(),
@@ -354,14 +354,18 @@ impl Form1604fDraft {
 
     /// The field map plus print-only values the frozen 2018 sheet needs
     /// (`derived:` keys, never submitted): Item 7 over its two comb lines
-    /// (40 slots, then 31 fillable slots followed by the 4-slot 7A ZIP Code) and the
+    /// (40 slots, then 31 fillable slots followed by the 4-slot 7A ZIP Code; a longer
+    /// address stands on the first line but for its last words) and the
     /// whole 14-digit TIN for the page-2 header.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
-        let address: Vec<char> = self.registered_address.trim().chars().collect();
-        let first: String = address.iter().take(40).collect();
-        let rest: String = address.iter().skip(40).take(31).collect();
-        let zip: String = self.zip_code.trim().chars().take(4).collect();
+        let (first, rest) = super::print_map::split_print_ends(&self.registered_address, 40, 31);
+        let mut zip = self.zip_code.trim();
+        if zip.chars().count() > 4 {
+            // Whole over its four boxes, after the box that says "7A ZIP Code".
+            let over = "derived:address2_zip@32-35";
+            fields.insert(over.to_string(), std::mem::take(&mut zip).to_string());
+        }
         fields.insert("derived:address1".to_string(), first);
         fields.insert(
             "derived:address2_zip".to_string(),
@@ -567,11 +571,8 @@ impl FormValidator for Form1604fDraft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -643,6 +644,9 @@ impl QueueableForm for Form1604fDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
@@ -908,6 +912,19 @@ mod tests {
         draft.tax_relief = false;
         draft.recompute();
         assert!(draft.tax_relief_details.is_empty());
+    }
+
+    #[test]
+    fn a_long_zip_code_prints_whole_over_its_four_boxes() {
+        let over = "derived:address2_zip@32-35";
+        let mut draft = sample();
+        let print = draft.to_print_field_map();
+        assert_eq!(print["derived:address2_zip"], format!("{:31}1100", ""));
+        assert!(!print.contains_key(over));
+        draft.zip_code = "1100-A".into();
+        let print = draft.to_print_field_map();
+        assert_eq!(print["derived:address2_zip"].trim(), "");
+        assert_eq!(print[over], "1100-A");
     }
 
     #[test]

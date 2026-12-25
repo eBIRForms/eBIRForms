@@ -5,6 +5,7 @@
 // dev environment (nsh run, every test and shots recipe) they wait for BIR_SHELL_POLL=1.
 import { mount, View } from "nsh";
 import "./theme/fonts";
+import "./theme/sheet-fonts";
 import { doorStatus } from "./bir";
 import { DesktopHost } from "./shell/desktop";
 import { Shell } from "./shell/Shell";
@@ -20,8 +21,9 @@ function Root() {
     <View class="flex-1">
       <Shell start={process.env.BIR_SHELL_START} polling={polling} watchQueued warm firstRun agent />
       <DesktopHost />
-      <If when={status.testEnvironment && nativePrintPreviewShown()}>
+      <If when={status.testEnvironment && nativePrintPreviewShown() !== null}>
         <View testID="print-native-preview" class="absolute w-px h-px" style={{ pointerEvents: "none" }} />
+        <View testID={`print-native-preview-${nativePrintPreviewShown()}`} class="absolute w-px h-px" style={{ pointerEvents: "none" }} />
       </If>
     </View>
   );

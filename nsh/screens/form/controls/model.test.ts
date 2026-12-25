@@ -1,7 +1,7 @@
 // The controls' pure rules (model.ts): options, the shown choice, the TIN tell, word search, dates, row titles.
 import { expect, test } from "nsh/test";
 import type { ChoiceOption } from "../contract";
-import { drawerGroups, drawerTin, headFits, isOn, listedOptions, matchWords, mdy, optionOf, pickLabel, readText, resolveTyped, rowHead, rowTitleOf, searchKeyboardType, selectModel, splitLabel, tinKind } from "./model";
+import { drawerGroups, drawerTin, headFits, isOn, listedOptions, matchWords, mdy, optionOf, pickLabel, readText, resolveTyped, rowHead, rowTitleOf, searchKeyboardType, selectModel, shownPesos, splitLabel, tinKind } from "./model";
 
 const box = (value: string, options: ChoiceOption[] = [], zeroWhenBlank = false) =>
   ({ value: () => value, options: () => options, zeroWhenBlank }) as never;
@@ -47,6 +47,7 @@ test("tinKind: whole 14-digit boxes and the 3-3-3-5 boxes are TINs, other boxes 
   expect(tinKind({ k: "frm1701:txtPg3BranchCode", l: "Branch code", t: "text", m: 5 })).toBe("part");
   expect(tinKind({ k: "frm1601EQ:txtTIN1", l: "Taxpayer Identification Number", t: "int", m: 3 })).toBe("part");
   expect(tinKind({ k: "frm1702EX:txtPg1Pt2TINofSignatory", l: "TI nof signatory", t: "text", m: 14 })).toBe("full");
+  expect(tinKind({ k: "frm1701MS:authorizeRepresentative", l: "TIN of Authorized Representative", t: "text", m: 14 })).toBe("full");
   // No length, no TIN: the box stays a text box.
   expect(tinKind({ k: "frm1600PT:txtPg1TIN1", l: "TIN1", t: "text" })).toBeNull();
   expect(tinKind({ k: "frm1:txtInterest", l: "Interest", t: "text", m: 14 })).toBeNull();
@@ -62,12 +63,30 @@ test("mdy: a text that reads as a date is MM/DD/YYYY, anything else stays", () =
   expect(mdy("")).toBe("");
 });
 
+test("shownPesos: one shape on a form, whole or two decimals; centavos that are there always show, grouped", () => {
+  for (const f of [{}, { w: 1 }] as const) {
+    expect(shownPesos("1234567", f)).toBe("1,234,567.00");
+    expect(shownPesos("1234567.89", f)).toBe("1,234,567.89");
+    expect(shownPesos("-5000", f)).toBe("-5,000.00");
+    expect(shownPesos("0", f)).toBe("0.00");
+    expect(shownPesos("", f)).toBe("");
+  }
+  for (const f of [{ wp: 1 }, { w: 1, wp: 1 }] as const) {
+    expect(shownPesos("1234567", f)).toBe("1,234,567");
+    expect(shownPesos("1234567.00", f)).toBe("1,234,567");
+    expect(shownPesos("1234567.5", f)).toBe("1,234,567.50");
+    expect(shownPesos("0", f)).toBe("0");
+    expect(shownPesos("", f)).toBe("");
+  }
+});
+
 test("readText: a read-only box shows an amount grouped (0.00 when blank and computed), a date long, a choice by its label", () => {
   const money = { t: "money", k: "a", l: "A" } as never;
   expect(readText({ field: money, box: box("1250000.5") })).toBe("1,250,000.50");
   expect(readText({ field: money, box: box("", [], true) })).toBe("0.00");
   expect(readText({ field: money, box: box("") })).toBe("");
-  expect(readText({ field: { t: "money", w: 1, k: "a", l: "A" } as never, box: box("48000") })).toBe("48,000");
+  expect(readText({ field: { t: "money", w: 1, k: "a", l: "A" } as never, box: box("48000") })).toBe("48,000.00");
+  expect(readText({ field: { t: "money", w: 1, wp: 1, k: "a", l: "A" } as never, box: box("48000") })).toBe("48,000");
   expect(readText({ field: { t: "date", k: "d", l: "D" } as never, box: box("12/01/2020") })).toBe("December 1, 2020");
   const sel = { t: "sel", k: "s", l: "S", o: ["01 - January"] } as never;
   expect(readText({ field: sel, box: box("01") })).toBe("01 - January");
@@ -107,6 +126,7 @@ test("matchWords: an accent does not have to be typed, and typing it still match
 test("rowTitleOf: the row's printed number, with its caption after a dot", () => {
   expect(rowTitleOf({}, 0)).toBe("Row 1");
   expect(rowTitleOf({ start: 5 }, 2)).toBe("Row 7");
+  expect(rowTitleOf({ start: 4, row_numbers: ["D.1", "D.2"] }, 1)).toBe("Row D.2");
   expect(rowTitleOf({ row_labels: { caption: "Recipient", rows: ["Rent", "Fees"] } }, 1)).toBe("Row 2 · Fees");
 });
 

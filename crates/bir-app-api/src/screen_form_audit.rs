@@ -549,7 +549,7 @@ fn audit_all_screen_forms() {
         .iter()
         .map(|row| row["c"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(codes.len(), 43);
+    assert_eq!(codes.len(), 44);
 
     let mut forms_out = Vec::new();
     let mut totals = Totals::default();
@@ -1776,9 +1776,9 @@ fn census_markdown(census: &Value) -> String {
 }
 
 #[test]
-fn effective_census_classifies_every_control_of_all_43_forms() {
+fn effective_census_classifies_every_control_of_all_44_forms() {
     let census = effective_census();
-    assert_eq!(census["forms_audited"], 43);
+    assert_eq!(census["forms_audited"], 44);
     let mut total = 0;
     for form in census["forms"].as_array().unwrap() {
         let code = form["code"].as_str().unwrap();
@@ -1833,11 +1833,11 @@ fn effective_census_classifies_every_control_of_all_43_forms() {
     // (PR 11: their second RDO select, rdoPg1Pt1I6RDO, repeats the item's
     // RDO box and is not drawn); plus 2 for 0605's Items 6 and 8
     // (form-fields PR 1, B2: the ATC and tax type picks from the official
-    // lists):
-    // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2. Table cells are counted apart (the 36 2550M
-    // Schedule 1 ATC lists, N03; catalog_lists_have_unique_values_across_the_schema
+    // lists); plus 6 for 2200T's region, province and city of Items 10 and 11:
+    // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2 + 6. Table cells are counted apart (the 36
+    // 2550M Schedule 1 ATC lists, N03; catalog_lists_have_unique_values_across_the_schema
     // checks every one).
-    assert_eq!(supplied, 72, "catalog lists, dependent ones included");
+    assert_eq!(supplied, 78, "catalog lists, dependent ones included");
     // The six 2551Q Schedule 1 ATC lists left the field count because they
     // are table cells now: each is a census control with no field dropdown,
     // sits in the schema's Schedule 1 table under a dropdown column, and
@@ -2703,6 +2703,9 @@ fn every_listed_dropdown_choice_is_accepted_by_the_host() {
         };
         let locks = opened["locks"].as_object().cloned().unwrap_or_default();
         let kind = AgentFormKind::from_code(code).expect("schema form is an agent form");
+        let own_year = bir_core::forms::agent::identity(kind, &opened["draft"])
+            .expect("a draft names its period")
+            .taxable_year;
         // A select inside a registered one-date (PR 2's `one_dates`) is not
         // an ordinary dropdown: the page's date control sends all three
         // parts and the host judges them as one date, so each listed choice
@@ -2766,9 +2769,19 @@ fn every_listed_dropdown_choice_is_accepted_by_the_host() {
                                 value.clone()
                             } else {
                                 // A real date beside the choice: January
-                                // first, year 2023 (positions month, day,
-                                // year as `one_dates` lists them).
-                                ["01", "01", "2023"][at].to_string()
+                                // first (positions month, day, year as
+                                // `one_dates` lists them), of 2023 or, for
+                                // the return's own date, of its year.
+                                let own = with_database(|db| {
+                                    Ok(super::start_date::open_item_1(db, kind, &opened["draft"]))
+                                })
+                                .unwrap();
+                                let year = if own.iter().any(|own| own == key) {
+                                    own_year
+                                } else {
+                                    2023
+                                };
+                                ["01".to_string(), "01".to_string(), year.to_string()][at].clone()
                             };
                             whole.insert(part.clone(), json!(part_value));
                         }
@@ -3035,7 +3048,7 @@ fn p1_1801_schedules_are_tables_of_bound_rows() {
     );
 }
 
-/// D08: 2000's Schedule 1 ATC rows are its concrete rows 0-2 (the `{index}`
+/// D08: 2000's Schedule 1 ATC rows are numbered boxes (the `{index}`
 /// template is not shown). Both DS112 variants in two rows stay independent
 /// and ordered, keep their own tax due, reopen and print as chosen, and no
 /// UI token or template key reaches the saved draft.
@@ -3354,10 +3367,18 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
     seed_fictional_profile();
     let index = call("screen_forms_index", vec![]).expect("form index");
     let codes = index.as_array().expect("form index array");
-    assert_eq!(codes.len(), 43);
+    assert_eq!(codes.len(), 44);
 
     for row in codes {
         let code = row["c"].as_str().expect("form code");
+        // A form with no sheet to join is only ever one the reviewed table
+        // names, with its reason; anything else missing a sheet fails here.
+        if crate::screen_form_module::PRINT_SHEET_REVIEWED_ABSENT
+            .iter()
+            .any(|(reviewed, _)| *reviewed == code)
+        {
+            continue;
+        }
         let kind = AgentFormKind::from_code(code).expect("agent form");
         let opened =
             open(code, page_period_for(code)).unwrap_or_else(|error| panic!("{code}: {error}"));
@@ -3403,9 +3424,15 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
                 .unwrap_or_else(|| panic!("{code}: print slug missing"));
             let fields = print_map_of(kind, draft)
                 .unwrap_or_else(|error| panic!("{code}: print map: {error}"));
+            // A table's added rows print in the boxes the native sheet grows.
+            let sheet = bir_sheet::embedded_sheet(slug)
+                .unwrap_or_else(|error| panic!("{code} ({slug}): {error:?}"));
+            let unprinted = bir_sheet::fill::unprinted_keys(&sheet, &fields)
+                .unwrap_or_else(|error| panic!("{code} ({slug}): {error:?}"));
             let missing = bir_print::frozen_html::unprinted_keys(slug, &fields)
                 .unwrap_or_else(|error| panic!("{code} ({slug}): {error}"))
                 .into_iter()
+                .filter(|key| unprinted.contains(key))
                 .filter(|key| !bir_print::continuation::continuation_covers_key(slug, key))
                 .collect::<Vec<_>>();
             assert!(

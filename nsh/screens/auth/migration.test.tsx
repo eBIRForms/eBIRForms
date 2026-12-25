@@ -62,7 +62,7 @@ test("device store: plain support page without a path, phone", async () => {
 test("the offer: all three answers, desktop", async () => {
   const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: { page: "offered" } } });
   await app.waitFor("id:migration-offer");
-  expect(app.texts()).toContain("Tax profiles from an older version of eBIRForms were found on this device.");
+  expect(app.texts()).toContain("Tax profiles from an older version of Buwiz Forms were found on this device.");
   expect(app.texts()).toContain("Choose No only if this isn't yours. The older data stays untouched and won't be offered to this account again; there is no undo.");
   await app.waitFor("id:migration-offer-add");
   await app.waitFor("id:migration-offer-no");
@@ -89,6 +89,14 @@ test("computer login calls the legacy unlock verb once and finishes the page", a
   expect(app.texts()).toContain("legacy calls: none; migration page: legacy_unlock");
   await app.press("id:legacy-unlock-computer");
   await app.waitFor("text:legacy calls: computer_login:; migration page: none", { timeout: 5000 });
+  expect(app.shows("id:legacy-unlock")).toBe(false);
+}, 30_000);
+
+test("Not now on the legacy unlock calls the dismissal verb and finishes the page", async () => {
+  const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: { page: "unlock", computer: true } } });
+  await app.waitFor("id:legacy-unlock-not-now");
+  await app.press("id:legacy-unlock-not-now");
+  await app.waitFor("text:legacy calls: not_now; migration page: none", { timeout: 5000 });
   expect(app.shows("id:legacy-unlock")).toBe(false);
 }, 30_000);
 

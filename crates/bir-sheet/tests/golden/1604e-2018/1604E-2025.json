@@ -1,0 +1,614 @@
+{
+  "schema_version": 1,
+  "slug": "1604e-2018",
+  "sample": "1604E-2025",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c100": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c105": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c106": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c107": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c112": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c113": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c114": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c119": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c12": {
+      "text": "123",
+      "font_size_pt": 7.56,
+      "slots": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    "p1c120": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c121": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c123": {
+      "text": "07/10/2025",
+      "font_size_pt": 7.56
+    },
+    "p1c124": {
+      "text": "BANKJUN",
+      "font_size_pt": 7.56
+    },
+    "p1c125": {
+      "text": "TRA06",
+      "font_size_pt": 7.56
+    },
+    "p1c126": {
+      "text": "2,500.13",
+      "font_size_pt": 7.56
+    },
+    "p1c127": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c128": {
+      "text": "2,500.13",
+      "font_size_pt": 7.56
+    },
+    "p1c133": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c134": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c135": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c14": {
+      "text": "456",
+      "font_size_pt": 7.56,
+      "slots": [
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    "p1c140": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c141": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c142": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c147": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c148": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c149": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c154": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c155": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c156": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c16": {
+      "text": "788",
+      "font_size_pt": 7.56,
+      "slots": [
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "p1c161": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c162": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c163": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c165": {
+      "text": "01/15/2026",
+      "font_size_pt": 7.56
+    },
+    "p1c166": {
+      "text": "BANKDEC",
+      "font_size_pt": 7.56
+    },
+    "p1c167": {
+      "text": "TRA12",
+      "font_size_pt": 7.56
+    },
+    "p1c168": {
+      "text": "333.33",
+      "font_size_pt": 7.56
+    },
+    "p1c169": {
+      "text": "12.00",
+      "font_size_pt": 7.56
+    },
+    "p1c170": {
+      "text": "345.33",
+      "font_size_pt": 7.56
+    },
+    "p1c172": {
+      "text": "3,833.96",
+      "font_size_pt": 7.56
+    },
+    "p1c173": {
+      "text": "12.50",
+      "font_size_pt": 7.56
+    },
+    "p1c174": {
+      "text": "3,846.46",
+      "font_size_pt": 7.56
+    },
+    "p1c18": {
+      "text": "00000",
+      "font_size_pt": 7.56,
+      "slots": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c20": {
+      "text": "039",
+      "font_size_pt": 7.56,
+      "slots": [
+        "0",
+        "3",
+        "9"
+      ]
+    },
+    "p1c22": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 7.56,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c24": {
+      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+      "font_size_pt": 7.56,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        " ",
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "S",
+        "T",
+        "R",
+        "E",
+        "E",
+        "T",
+        ",",
+        " ",
+        "B",
+        "A",
+        "R",
+        "A",
+        "N",
+        "G",
+        "A",
+        "Y",
+        " ",
+        "E",
+        "X",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        ",",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c25": {
+      "text": "QUEZON CITY",
+      "font_size_pt": 7.56,
+      "slots": [
+        "Q",
+        "U",
+        "E",
+        "Z",
+        "O",
+        "N",
+        " ",
+        "C",
+        "I",
+        "T",
+        "Y",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c27": {
+      "text": "1100",
+      "font_size_pt": 7.56,
+      "slots": [
+        "1",
+        "1",
+        "0",
+        "0"
+      ]
+    },
+    "p1c30": {
+      "text": "X",
+      "font_size_pt": 7.56
+    },
+    "p1c33": {
+      "text": "X",
+      "font_size_pt": 7.56
+    },
+    "p1c36": {
+      "text": "09170000000",
+      "font_size_pt": 7.56,
+      "slots": [
+        "0",
+        "9",
+        "1",
+        "7",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c37": {
+      "text": "sample.taxpayer@example.com",
+      "font_size_pt": 7.56,
+      "slots": [
+        "s",
+        "a",
+        "m",
+        "p",
+        "l",
+        "e",
+        ".",
+        "t",
+        "a",
+        "x",
+        "p",
+        "a",
+        "y",
+        "e",
+        "r",
+        "@",
+        "e",
+        "x",
+        "a",
+        "m",
+        "p",
+        "l",
+        "e",
+        ".",
+        "c",
+        "o",
+        "m",
+        "",
+        ""
+      ]
+    },
+    "p1c4": {
+      "text": "25",
+      "font_size_pt": 7.56,
+      "slots": [
+        "2",
+        "5"
+      ]
+    },
+    "p1c48": {
+      "text": "04/30/2025",
+      "font_size_pt": 7.56
+    },
+    "p1c49": {
+      "text": "SAMPLEBANK01",
+      "font_size_pt": 7.56
+    },
+    "p1c50": {
+      "text": "TRAQ1",
+      "font_size_pt": 7.56
+    },
+    "p1c51": {
+      "text": "12,345.68",
+      "font_size_pt": 7.56
+    },
+    "p1c52": {
+      "text": "100.01",
+      "font_size_pt": 7.56
+    },
+    "p1c53": {
+      "text": "12,445.69",
+      "font_size_pt": 7.56
+    },
+    "p1c55": {
+      "text": "07/31/2025",
+      "font_size_pt": 7.56
+    },
+    "p1c56": {
+      "text": "AGENCY2",
+      "font_size_pt": 7.56
+    },
+    "p1c57": {
+      "text": "EROR2",
+      "font_size_pt": 7.56
+    },
+    "p1c58": {
+      "text": "1,000.00",
+      "font_size_pt": 7.56
+    },
+    "p1c59": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c60": {
+      "text": "1,000.00",
+      "font_size_pt": 7.56
+    },
+    "p1c65": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c66": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c67": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c69": {
+      "text": "01/30/2026",
+      "font_size_pt": 7.56
+    },
+    "p1c7": {
+      "text": "00",
+      "font_size_pt": 7.56,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c70": {
+      "text": "BANK4",
+      "font_size_pt": 7.56
+    },
+    "p1c71": {
+      "text": "EAR4",
+      "font_size_pt": 7.56
+    },
+    "p1c72": {
+      "text": "250,000.00",
+      "font_size_pt": 7.56
+    },
+    "p1c73": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c74": {
+      "text": "250,000.00",
+      "font_size_pt": 7.56
+    },
+    "p1c76": {
+      "text": "263,345.68",
+      "font_size_pt": 7.56
+    },
+    "p1c77": {
+      "text": "100.01",
+      "font_size_pt": 7.56
+    },
+    "p1c78": {
+      "text": "263,445.69",
+      "font_size_pt": 7.56
+    },
+    "p1c88": {
+      "text": "02/10/2025",
+      "font_size_pt": 7.56
+    },
+    "p1c89": {
+      "text": "BANKJAN",
+      "font_size_pt": 7.56
+    },
+    "p1c9": {
+      "text": "X",
+      "font_size_pt": 7.56
+    },
+    "p1c90": {
+      "text": "TRA0101",
+      "font_size_pt": 7.56
+    },
+    "p1c91": {
+      "text": "1,000.50",
+      "font_size_pt": 7.56
+    },
+    "p1c92": {
+      "text": "0.50",
+      "font_size_pt": 7.56
+    },
+    "p1c93": {
+      "text": "1,001.00",
+      "font_size_pt": 7.56
+    },
+    "p1c98": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p1c99": {
+      "text": "0.00",
+      "font_size_pt": 7.56
+    },
+    "p2c5": {
+      "text": "12345678800000",
+      "font_size_pt": 7.56,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 7.56,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    }
+  }
+}

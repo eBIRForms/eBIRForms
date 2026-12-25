@@ -28,9 +28,17 @@ class Tool:
     def archive_name(self, target: str, version: str) -> str:
         if self.name == "gpui-agent-cli":
             return f"gpui-agent-cli-{target}-v{version}.tgz"
+        if self.name == "just":
+            suffix = "zip" if target.endswith("-pc-windows-msvc") else "tar.gz"
+            return f"just-{version}-{target}.{suffix}"
         if target.endswith("-pc-windows-msvc"):
             return f"impeccable-{target}-v{version}.zip"
         return f"impeccable-{target}-v{version}.tar.gz"
+
+    def release_tag(self, version: str) -> str:
+        if self.name == "just":
+            return version
+        return f"v{version}"
 
 
 TOOLS = {
@@ -59,6 +67,16 @@ TOOLS = {
             "aarch64-pc-windows-msvc",
         ),
     ),
+    "just": Tool(
+        name="just",
+        repo="casey/just",
+        prefix="JUST",
+        targets=(
+            "aarch64-apple-darwin",
+            "x86_64-unknown-linux-musl",
+            "x86_64-pc-windows-msvc",
+        ),
+    ),
 }
 
 
@@ -71,7 +89,7 @@ def digest_pin_key(tool: Tool, target: str) -> str:
 
 
 def fetch_release(tool: Tool, version: str) -> dict:
-    endpoint = f"repos/{tool.repo}/releases/tags/v{version}"
+    endpoint = f"repos/{tool.repo}/releases/tags/{tool.release_tag(version)}"
     try:
         result = subprocess.run(
             ["gh", "api", endpoint],

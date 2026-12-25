@@ -366,7 +366,7 @@ impl Form1602QDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             availing_tax_relief: None,
             tax_relief: Form1602QTaxRelief::Unspecified,
             schedule1_amount: [0.0; FORM_1602Q_SCHEDULE1_ROWS],
@@ -870,11 +870,8 @@ impl Form1602QDraft {
 
         // Limits the page enforces while typing, and what the submission needs.
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("12")) {
+            err("email", &why);
         }
         if self.number_of_attached_sheets > 99 {
             err(
@@ -885,7 +882,7 @@ impl Form1602QDraft {
         if self.schedule1_amount[14] != 0.0 {
             err(
                 "schedule1_amount[14]",
-                "Schedule 1 item 15 (WI165) is not computed by the official form; file this amount through eBIRForms directly.",
+                "Schedule 1 item 15 (WI165) is not computed by the official form; file this amount with the BIR directly.",
             );
         }
         if self.any_tax_withheld == Some(false)
@@ -1090,6 +1087,9 @@ impl QueueableForm for Form1602QDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

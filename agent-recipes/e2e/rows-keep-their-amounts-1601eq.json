@@ -1,0 +1,778 @@
+{
+ "v": 1,
+ "name": "e2e-rows-keep-their-amounts-1601eq",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "withheld",
+   "op": "click",
+   "target": "fp-frm1601EQ:optWithheld:Y",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "withheld"
+   ]
+  },
+  {
+   "id": "wait-cat",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:optCategory:P",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "category",
+   "op": "click",
+   "target": "fp-frm1601EQ:optCategory:P",
+   "needs": [
+    "wait-cat"
+   ]
+  },
+  {
+   "id": "r1-nav",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "category"
+   ]
+  },
+  {
+   "id": "r1-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-add",
+   "needs": [
+    "r1-nav"
+   ]
+  },
+  {
+   "id": "r1-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r1-add"
+   ]
+  },
+  {
+   "id": "r1-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd1-search",
+   "value": "WI01",
+   "needs": [
+    "r1-drawer"
+   ]
+  },
+  {
+   "id": "r1-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd1-opt-WI010",
+   "timeout_ms": 5000,
+   "needs": [
+    "r1-search"
+   ]
+  },
+  {
+   "id": "r1-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd1-opt-WI010",
+   "needs": [
+    "r1-wait-opt"
+   ]
+  },
+  {
+   "id": "r1-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase1",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r1-code"
+   ]
+  },
+  {
+   "id": "r1-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase1",
+   "value": "10000",
+   "needs": [
+    "r1-wait-base"
+   ]
+  },
+  {
+   "id": "r1-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase1",
+   "key": "Enter",
+   "needs": [
+    "r1-base"
+   ]
+  },
+  {
+   "id": "r1-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r1-enter"
+   ]
+  },
+  {
+   "id": "r2-nav",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "r1-done"
+   ]
+  },
+  {
+   "id": "r2-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-add",
+   "needs": [
+    "r2-nav"
+   ]
+  },
+  {
+   "id": "r2-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r2-add"
+   ]
+  },
+  {
+   "id": "r2-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd2-search",
+   "value": "WI01",
+   "needs": [
+    "r2-drawer"
+   ]
+  },
+  {
+   "id": "r2-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd2-opt-WI011",
+   "timeout_ms": 5000,
+   "needs": [
+    "r2-search"
+   ]
+  },
+  {
+   "id": "r2-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd2-opt-WI011",
+   "needs": [
+    "r2-wait-opt"
+   ]
+  },
+  {
+   "id": "r2-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase2",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r2-code"
+   ]
+  },
+  {
+   "id": "r2-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase2",
+   "value": "20000",
+   "needs": [
+    "r2-wait-base"
+   ]
+  },
+  {
+   "id": "r2-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase2",
+   "key": "Enter",
+   "needs": [
+    "r2-base"
+   ]
+  },
+  {
+   "id": "r2-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r2-enter"
+   ]
+  },
+  {
+   "id": "r3-nav",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "r2-done"
+   ]
+  },
+  {
+   "id": "r3-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-add",
+   "needs": [
+    "r3-nav"
+   ]
+  },
+  {
+   "id": "r3-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r3-add"
+   ]
+  },
+  {
+   "id": "r3-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd3-search",
+   "value": "WI02",
+   "needs": [
+    "r3-drawer"
+   ]
+  },
+  {
+   "id": "r3-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd3-opt-WI020",
+   "timeout_ms": 5000,
+   "needs": [
+    "r3-search"
+   ]
+  },
+  {
+   "id": "r3-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd3-opt-WI020",
+   "needs": [
+    "r3-wait-opt"
+   ]
+  },
+  {
+   "id": "r3-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase3",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r3-code"
+   ]
+  },
+  {
+   "id": "r3-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase3",
+   "value": "30000",
+   "needs": [
+    "r3-wait-base"
+   ]
+  },
+  {
+   "id": "r3-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase3",
+   "key": "Enter",
+   "needs": [
+    "r3-base"
+   ]
+  },
+  {
+   "id": "r3-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r3-enter"
+   ]
+  },
+  {
+   "id": "r4-nav",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "r3-done"
+   ]
+  },
+  {
+   "id": "r4-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-add",
+   "needs": [
+    "r4-nav"
+   ]
+  },
+  {
+   "id": "r4-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r4-add"
+   ]
+  },
+  {
+   "id": "r4-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd4-search",
+   "value": "WI03",
+   "needs": [
+    "r4-drawer"
+   ]
+  },
+  {
+   "id": "r4-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd4-opt-WI030",
+   "timeout_ms": 5000,
+   "needs": [
+    "r4-search"
+   ]
+  },
+  {
+   "id": "r4-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd4-opt-WI030",
+   "needs": [
+    "r4-wait-opt"
+   ]
+  },
+  {
+   "id": "r4-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase4",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r4-code"
+   ]
+  },
+  {
+   "id": "r4-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase4",
+   "value": "40000",
+   "needs": [
+    "r4-wait-base"
+   ]
+  },
+  {
+   "id": "r4-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase4",
+   "key": "Enter",
+   "needs": [
+    "r4-base"
+   ]
+  },
+  {
+   "id": "r4-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r4-enter"
+   ]
+  },
+  {
+   "id": "r5-nav",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "r4-done"
+   ]
+  },
+  {
+   "id": "r5-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-add",
+   "needs": [
+    "r5-nav"
+   ]
+  },
+  {
+   "id": "r5-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r5-add"
+   ]
+  },
+  {
+   "id": "r5-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd5-search",
+   "value": "WI05",
+   "needs": [
+    "r5-drawer"
+   ]
+  },
+  {
+   "id": "r5-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd5-opt-WI050",
+   "timeout_ms": 5000,
+   "needs": [
+    "r5-search"
+   ]
+  },
+  {
+   "id": "r5-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd5-opt-WI050",
+   "needs": [
+    "r5-wait-opt"
+   ]
+  },
+  {
+   "id": "r5-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r5-code"
+   ]
+  },
+  {
+   "id": "r5-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "value": "50000",
+   "needs": [
+    "r5-wait-base"
+   ]
+  },
+  {
+   "id": "r5-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "key": "Enter",
+   "needs": [
+    "r5-base"
+   ]
+  },
+  {
+   "id": "r5-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r5-enter"
+   ]
+  },
+  {
+   "id": "r6-nav",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "r5-done"
+   ]
+  },
+  {
+   "id": "r6-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-add",
+   "needs": [
+    "r6-nav"
+   ]
+  },
+  {
+   "id": "r6-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r6-add"
+   ]
+  },
+  {
+   "id": "r6-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd6-search",
+   "value": "WI06",
+   "needs": [
+    "r6-drawer"
+   ]
+  },
+  {
+   "id": "r6-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd6-opt-WI060",
+   "timeout_ms": 5000,
+   "needs": [
+    "r6-search"
+   ]
+  },
+  {
+   "id": "r6-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd6-opt-WI060",
+   "needs": [
+    "r6-wait-opt"
+   ]
+  },
+  {
+   "id": "r6-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase6",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r6-code"
+   ]
+  },
+  {
+   "id": "r6-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase6",
+   "value": "60000",
+   "needs": [
+    "r6-wait-base"
+   ]
+  },
+  {
+   "id": "r6-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase6",
+   "key": "Enter",
+   "needs": [
+    "r6-base"
+   ]
+  },
+  {
+   "id": "r6-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r6-enter"
+   ]
+  },
+  {
+   "id": "r7-nav",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "r6-done"
+   ]
+  },
+  {
+   "id": "r7-add",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd7-add",
+   "needs": [
+    "r7-nav"
+   ]
+  },
+  {
+   "id": "r7-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm1601EQ:txtAtcCd7-drawer",
+   "timeout_ms": 5000,
+   "needs": [
+    "r7-add"
+   ]
+  },
+  {
+   "id": "r7-search",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtAtcCd7-search",
+   "value": "WI04",
+   "needs": [
+    "r7-drawer"
+   ]
+  },
+  {
+   "id": "r7-wait-opt",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtAtcCd7-opt-WI040",
+   "timeout_ms": 5000,
+   "needs": [
+    "r7-search"
+   ]
+  },
+  {
+   "id": "r7-code",
+   "op": "click",
+   "target": "fp-frm1601EQ:txtAtcCd7-opt-WI040",
+   "needs": [
+    "r7-wait-opt"
+   ]
+  },
+  {
+   "id": "r7-wait-base",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "r7-code"
+   ]
+  },
+  {
+   "id": "r7-base",
+   "op": "set_value",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "value": "70000",
+   "needs": [
+    "r7-wait-base"
+   ]
+  },
+  {
+   "id": "r7-enter",
+   "op": "key",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "key": "Enter",
+   "needs": [
+    "r7-base"
+   ]
+  },
+  {
+   "id": "r7-done",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "r7-enter"
+   ]
+  },
+  {
+   "id": "nav-p2-check",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "r7-done"
+   ]
+  },
+  {
+   "id": "open-5",
+   "op": "click",
+   "target": "fp-row-frm1601EQ:txtAtcCd1-4",
+   "needs": [
+    "nav-p2-check"
+   ]
+  },
+  {
+   "id": "wait-5",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "open-5"
+   ]
+  },
+  {
+   "id": "base-5",
+   "op": "assert",
+   "target": "fp-frm1601EQ:txtTaxBase5",
+   "value": "70,000.00",
+   "screenshot": true,
+   "needs": [
+    "wait-5"
+   ]
+  },
+  {
+   "id": "close-5",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "base-5"
+   ]
+  },
+  {
+   "id": "open-6",
+   "op": "click",
+   "target": "fp-row-frm1601EQ:txtAtcCd1-5",
+   "needs": [
+    "close-5"
+   ]
+  },
+  {
+   "id": "wait-6",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase6",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "open-6"
+   ]
+  },
+  {
+   "id": "base-6",
+   "op": "assert",
+   "target": "fp-frm1601EQ:txtTaxBase6",
+   "value": "50,000.00",
+   "screenshot": true,
+   "needs": [
+    "wait-6"
+   ]
+  },
+  {
+   "id": "close-6",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd1-done",
+   "needs": [
+    "base-6"
+   ]
+  },
+  {
+   "id": "nav-p3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "close-6"
+   ]
+  },
+  {
+   "id": "open-7",
+   "op": "click",
+   "target": "fp-row-frm1601EQ:txtAtcCd7-0",
+   "needs": [
+    "nav-p3"
+   ]
+  },
+  {
+   "id": "wait-7",
+   "op": "wait_until",
+   "target": "fp-frm1601EQ:txtTaxBase7",
+   "timeout_ms": 5000,
+   "visible": true,
+   "needs": [
+    "open-7"
+   ]
+  },
+  {
+   "id": "base-7",
+   "op": "assert",
+   "target": "fp-frm1601EQ:txtTaxBase7",
+   "value": "60,000.00",
+   "screenshot": true,
+   "needs": [
+    "wait-7"
+   ]
+  },
+  {
+   "id": "close-7",
+   "op": "click",
+   "target": "fp-table-frm1601EQ:txtAtcCd7-done",
+   "needs": [
+    "base-7"
+   ]
+  }
+ ]
+}

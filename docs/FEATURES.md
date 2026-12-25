@@ -24,13 +24,14 @@ there, but nobody has run it on that platform.
 | Export profile (Settings → Transfer) and Save as PDF (print preview) | ✓ | untested | partial |
 | PIN or authenticator app lock | ✓ | ✓ | ✓ |
 | In-app notifications drawer and toasts | ✓ | ✓ | ✓ |
+| Mail: the BIR's letters for a verified TIN as plain text (shown only while the account server has it on) | untested | untested | untested |
 | Background refresh when the database changes | ✓ | ✓ | ✓ |
 | Gmail Connect is not included in 1.0.0; receipt tracking uses a mail-provider app password. | n/a | n/a | n/a |
 | Keyboard shortcuts | ✓ | ✓ | ✓ |
 | Store builds never self-update (Mac App Store, Microsoft Store) | ✓ | ✓ | n/a |
 | Packaging | ✓ | untested | ✓ |
-| Agent control (gpui-agent) | ✓ | partial | ✓ |
-| Agent screenshots | ✓ | ✗ | ✗ |
+| Development builds only: agent control (gpui-agent) | ✓ | partial | ✓ |
+| Development builds only: agent screenshots | ✓ | ✗ | ✗ |
 
 ## Reading this table
 

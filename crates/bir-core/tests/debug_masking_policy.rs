@@ -82,7 +82,7 @@ fn taxpayer_pii_types_never_derive_debug() {
         "BranchUpdate",
         "BranchSettings",
     ];
-    let operational_exemptions: [(&str, &str); 27] = [
+    let operational_exemptions: [(&str, &str); 29] = [
         ("crates/bir-core/src/schema.rs", "FormField"),
         ("crates/bir-core/src/reference.rs", "Region"),
         ("crates/bir-core/src/reference.rs", "Province"),
@@ -112,13 +112,17 @@ fn taxpayer_pii_types_never_derive_debug() {
             "Form2200ANOtherGood",
         ),
         ("crates/bir-submit/src/client.rs", "SubmitConfig"),
-        ("crates/bir-print/src/html_output.rs", "HtmlOutputError"),
+        ("crates/bir-print/src/pdf_output.rs", "HtmlOutputError"),
         ("crates/bir-core/src/profile.rs", "CorDocumentRef"),
         (
             "crates/bir-core/src/calendar_rules.rs",
             "ResolvedTaxDeadline",
         ),
         ("crates/bir-core/src/forms/kept_text.rs", "Draft"),
+        // Blank-sheet geometry and input keys describe where a value would go;
+        // they never carry the taxpayer value itself.
+        ("crates/bir-sheet/src/model.rs", "CellData"),
+        ("crates/bir-sheet/src/model.rs", "InputData"),
     ];
 
     let mut offenders = Vec::new();

@@ -18,7 +18,8 @@
 //!   lexeme the official field map writes, so a typed rate files as the
 //!   official program would file it.
 //! - 1702RT item 42 MCIT Due takes an amount only while MCIT applies (the
-//!   form's own `subject_to_mcit`); otherwise recompute clears it, so the
+//!   form's own `subject_to_mcit`), after a net loss too, when it is the tax
+//!   due (item 43); otherwise recompute clears it, so the
 //!   host refuses it with why. Before 2020 the form computes it, 2% of item
 //!   33 (maintainer decision: pre-2020 MCIT is 2% of gross), and it stays
 //!   locked with that reason. Its (Add more...) items read OTHERS and the
@@ -42,26 +43,21 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 // The locks themselves — item 42, items 40 and 57 before 2020, a folded
-// (Add more...) item, the derived boxes said to be computed and 1702EX's
-// shut rows — are bir-core's (`agent::draft_locks::annual_corporate`,
+// (Add more...) item, the derived boxes said to be computed, 1702EX's rows
+// entered elsewhere and its item 49 — are bir-core's (`agent::draft_locks::annual_corporate`,
 // decision P4-19), so the page and the assistant lock alike. This module
 // reads their keys and reasons from there.
-#[cfg(test)]
-pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::mx_attached_lock;
 use bir_core::forms::agent::draft_locks::annual_corporate::{
-    A, EX, EX_ATTACHED_ROWS, EX_FOLDED_LINES, MX, RT, RT_ITEM_57, RT_MCIT_DUE, RT_RATE,
+    A, EX, EX_ATTACHED_ROWS, EX_FOLDED_LINES, MX, RT, RT_ITEM_57, RT_MCIT_DUE, RT_RATE, live_locks,
     rt_before_2020_lock, rt_folded_item, rt_item_42_lock, rt_more_rows,
 };
 pub(super) use bir_core::forms::agent::draft_locks::annual_corporate::{
-    EX_ATTACHED_LOCK_ITEM_49, EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_LOCK_SCHED_2,
-    MX_ATTACHED_LOCK_SCHED_5, MX_ATTACHED_LOCK_SCHED_6, RT_57_BEFORE_2020, RT_FOLDED_LOCK,
-    RT_MCIT_BEFORE_2020, RT_MCIT_NO_NET, RT_MCIT_REFUSAL, RT_RATE_BEFORE_2020, ex_attached_keys,
-    ex_attached_lock,
+    EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_LOCK_SCHED_2, EX_ITEM_49, EX_ITEM_49_WAITS,
+    MX_MCIT_REFUSAL, RT_57_BEFORE_2020, RT_FOLDED_LOCK, RT_MCIT_BEFORE_2020, RT_MCIT_REFUSAL,
+    RT_RATE_BEFORE_2020, ex_attached_keys, ex_attached_lock, ex_item_49_lock,
 };
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
-use bir_core::forms::form_1702rt::{
-    FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft, Form1702RTModal,
-};
+use bir_core::forms::form_1702rt::{FORM_1702RT_MODALS, Form1702RTDate, Form1702RTDraft};
 use serde_json::{Map, Value, json};
 
 use super::{schema_entry, schema_keys, set_draft_path};
@@ -87,16 +83,14 @@ const MX_RATES: [(&str, &str, usize); 3] = [
     ("txtPg2Sc2It14C", "/schedule_2/item_14_regular_rate", 2),
 ];
 
-/// What a 1702MX rate box says when it is not a rate it files as typed
-/// (`decimals` is the official field map's).
-pub(super) fn mx_rate_refusal(decimals: usize) -> String {
-    let places = if decimals == 1 {
-        "one decimal"
-    } else {
-        "two decimals"
-    };
-    format!("Enter the rate as a percent below 100, with at most {places}.")
-}
+/// The decimals a 1702MX rate box takes: the paper form prints every rate
+/// as a whole part, the printed point and one tenths box, so a second
+/// decimal would print as a different rate.
+const MX_RATE_TYPED_DECIMALS: usize = 1;
+
+/// What a 1702MX rate box says when it is not a rate it can print and file
+/// as typed.
+pub(super) const MX_RATE_REFUSAL: &str = "Enter the rate as a percent below 100, with at most one decimal: the form has one box after the point.";
 
 /// 1707A Item 12's radios: Yes and No.
 const TAX_RELIEF_YES: &str = "frm1707Av2021:rdoI11TaxTreatyYes";
@@ -119,10 +113,10 @@ fn rt_date_path(key: &str) -> Option<&'static str> {
 }
 
 /// What an [`EX_ATTACHED_ROWS`] box's note says (maintainer decision
-/// (1702EX shut rows locked like 1702MX): the rows the official page keeps
-/// shut at load are refused here with [`EX_ATTACHED_LOCK`], and a draft
+/// (1702EX shut rows locked like 1702MX): a further entry goes in the
+/// schedule's (more...) rows, so these rows are refused here, and a draft
 /// stored with values there says to check them, [`notices`]).
-pub(super) const EX_ATTACHED_NOTE: &str = "Filled from the attached schedule.";
+pub(super) const EX_MORE_ROWS_NOTE: &str = "Enter it in the (more...) rows below.";
 
 /// An [`EX_ATTACHED_ROWS`] amount box: it always shows an amount (0.00
 /// blank), so its note is drawn whatever it shows (`notes_always`); its
@@ -157,12 +151,53 @@ pub(super) fn fill(
             refuse_1702rt(draft, key, value).map(Err)
         }
         "1702MX" => {
-            mx_rate(key).map(|(path, decimals)| fill_1702mx_rate(draft, path, decimals, value))
+            if let Some((path, decimals)) = mx_rate(key) {
+                return Some(fill_1702mx_rate(draft, path, decimals, value));
+            }
+            refuse_1702mx(kind, draft, key, value).map(Err)
         }
         "1707A" if host_writes(kind, key) => Some(fill_1707a_tax_relief(draft, key, value)),
-        "1702EX" => ex_attached_lock(key).map(|lock| Err(format!("`{key}` is {lock}"))),
+        "1702EX" => ex_attached_lock(key)
+            .map(|lock| Err(format!("`{key}` is {lock}")))
+            .or_else(|| Some(Err(item_49_refusal(kind, draft, key, value)?.to_string()))),
         _ => None,
     }
+}
+
+/// A 1702MX box the form keeps right now: Schedule 2 item 18C while MCIT does
+/// not apply, and Schedule 6 item 4 while its table is folded. A blank 18C is
+/// taken: it only clears the box.
+fn refuse_1702mx(kind: AgentFormKind, draft: &Value, key: &str, value: &Value) -> Option<String> {
+    let lock = live_locks(kind, draft).get(key)?.as_str()?.to_string();
+    if lock != MX_MCIT_REFUSAL {
+        return Some(format!("`{key}` is {lock}"));
+    }
+    let text = text_of(value);
+    (!text.is_empty() && agent::parse_amount(&text) != Some(0.0)).then_some(lock)
+}
+
+/// Why 1702EX item 49 takes no entry yet, if `key` is one of its boxes (see
+/// [`ex_item_49_lock`]). A blank or a zero only clears it.
+pub(super) fn item_49_refusal(
+    kind: AgentFormKind,
+    draft: &Value,
+    key: &str,
+    value: &Value,
+) -> Option<&'static str> {
+    if kind.form_code() != "1702EX" || !EX_ITEM_49.contains(&key) {
+        return None;
+    }
+    let text = text_of(value);
+    if text.is_empty() || agent::parse_amount(&text) == Some(0.0) {
+        return None;
+    }
+    ex_item_49_lock(draft)
+}
+
+/// Where an edit goes in its batch: 1702EX item 49 after item 48, which
+/// opens it. `None` for the other forms.
+pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
+    (kind.form_code() == "1702EX").then(|| usize::from(EX_ITEM_49.contains(&key)))
 }
 
 /// A 1702RT box the form keeps right now: item 42 while it is shut (see
@@ -187,9 +222,9 @@ fn refuse_1702rt(draft: &Value, key: &str, value: &Value) -> Option<String> {
         .then(|| format!("`{key}` is {RT_FOLDED_LOCK}"))
 }
 
-/// A 1702MX rate: blank clears it, a percent below 100 with no more
-/// decimals than the official field map writes keeps it (with that
-/// lexeme), anything else is refused.
+/// A 1702MX rate: blank clears it, a percent below 100 with at most one
+/// decimal keeps it (with the lexeme the official field map writes, `decimals`
+/// places), anything else is refused.
 #[inline(never)]
 fn fill_1702mx_rate(
     draft: &mut Value,
@@ -204,8 +239,12 @@ fn fill_1702mx_rate(
     } else {
         let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
         let digits = |s: &str| s.chars().all(|c| c.is_ascii_digit());
-        if whole.is_empty() || !digits(whole) || !digits(fraction) || fraction.len() > decimals {
-            return Err(mx_rate_refusal(decimals));
+        if whole.is_empty()
+            || !digits(whole)
+            || !digits(fraction)
+            || fraction.len() > MX_RATE_TYPED_DECIMALS
+        {
+            return Err(MX_RATE_REFUSAL.to_string());
         }
         // Checked: a long number is refused, never wrapped into a small rate.
         let fraction: i32 = format!("{fraction:0<2}").parse().unwrap_or(0);
@@ -215,7 +254,7 @@ fn fill_1702mx_rate(
             .and_then(|whole| whole.checked_mul(100))
             .and_then(|whole| whole.checked_add(fraction))
             .filter(|hundredths| (0..10_000).contains(hundredths))
-            .ok_or_else(|| mx_rate_refusal(decimals))?;
+            .ok_or_else(|| MX_RATE_REFUSAL.to_string())?;
         let raw = format!("{:.*}", decimals, f64::from(hundredths) / 100.0);
         json!({"hundredths": hundredths, "raw": raw})
     };
@@ -336,6 +375,33 @@ pub(super) fn mark_whole_pesos(form: &mut Value, code: &str) {
     }
 }
 
+/// The forms that file whole pesos. Every other form files two decimals in
+/// every peso box, a whole-peso one's as `.00`.
+const FILES_WHOLE_PESOS: [&str; 3] = ["1701MS", "1702MX", "1702RT"];
+
+/// How the page writes the form's peso amounts (`wp`: without centavos): one
+/// shape on the whole form, the one it files. What a box takes (`w`, `e`)
+/// stays its own.
+pub(super) fn mark_shown_pesos(form: &mut Value, code: &str) {
+    if !FILES_WHOLE_PESOS.contains(&code) {
+        return;
+    }
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for item in items {
+        for list in ["f", "cols"] {
+            for shown in item[list].as_array_mut().into_iter().flatten() {
+                if shown["t"] == "money" {
+                    shown["wp"] = Value::Bool(true);
+                }
+            }
+        }
+    }
+}
+
 /// What a 1702EX pop-up's last fixed line waits for while it is blank.
 pub(super) const EX_FOLDED_WAITS: &str =
     "Shows the first (more...) row below, or OTHERS once they hold two or more.";
@@ -417,8 +483,9 @@ pub(super) fn shown(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Strin
 /// amount (0 while MCIT does not apply, 2% of item 33 before 2020), so its
 /// note says why (maintainer decision (pre-2020 MCIT is 2% of gross)).
 ///
-/// 1702EX's [`EX_ATTACHED_ROWS`] say what fills them over their 0.00 too
-/// (maintainer decision (1702EX shut rows locked like 1702MX)).
+/// 1702EX's [`EX_ATTACHED_ROWS`] say where to enter them over their 0.00 too
+/// (maintainer decision (1702EX shut rows locked like 1702MX)), and item 49's
+/// amount says what opens it.
 pub(super) fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     match kind.form_code() {
         "1702RT" => [RT_MCIT_DUE, RT_RATE, RT_ITEM_57]
@@ -432,8 +499,14 @@ pub(super) fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
             })
             .map(str::to_string)
             .collect(),
+        "1702MX" => live_locks(kind, draft)
+            .into_iter()
+            .filter(|(_, lock)| *lock == MX_MCIT_REFUSAL)
+            .map(|(key, _)| key)
+            .collect(),
         "1702EX" => ex_attached_keys()
             .filter(|key| ex_attached_amount(key))
+            .chain(ex_item_49_lock(draft).map(|_| EX_ITEM_49[1].to_string()))
             .collect(),
         _ => Vec::new(),
     }
@@ -445,12 +518,10 @@ pub(super) fn live_lock_note(reason: &str) -> Option<&'static str> {
     [
         (RT_MCIT_BEFORE_2020, RT_MCIT_BEFORE_2020_NOTE),
         (RT_MCIT_REFUSAL, RT_MCIT_NOT_YET_NOTE),
-        (RT_MCIT_NO_NET, RT_MCIT_NO_NET_NOTE),
-        (EX_ATTACHED_LOCK_ITEM_49, EX_ATTACHED_NOTE),
-        (EX_ATTACHED_LOCK_SCHED_1, EX_ATTACHED_NOTE),
-        (EX_ATTACHED_LOCK_SCHED_2, EX_ATTACHED_NOTE),
-        (MX_ATTACHED_LOCK_SCHED_5, EX_ATTACHED_NOTE),
-        (MX_ATTACHED_LOCK_SCHED_6, EX_ATTACHED_NOTE),
+        (EX_ITEM_49_WAITS, EX_ITEM_49_WAITS),
+        (EX_ATTACHED_LOCK_SCHED_1, EX_MORE_ROWS_NOTE),
+        (EX_ATTACHED_LOCK_SCHED_2, EX_MORE_ROWS_NOTE),
+        (MX_MCIT_REFUSAL, RT_MCIT_NOT_YET_NOTE),
         (RT_RATE_BEFORE_2020, RT_RATE_BEFORE_2020_NOTE),
         (RT_57_BEFORE_2020, RT_57_BEFORE_2020_NOTE),
     ]
@@ -468,12 +539,9 @@ pub(super) const RT_57_BEFORE_2020_NOTE: &str =
     "Computed for this year: item 57 before 2020 is item 35 times 30%.";
 pub(super) const RT_MCIT_NOT_YET_NOTE: &str =
     "Shut until MCIT applies, from the fourth year after incorporation.";
-pub(super) const RT_MCIT_NO_NET_NOTE: &str =
-    "Shut while net taxable income is zero or less: MCIT is then zero.";
 
 /// What 1707A's printed row 4 waits for while it is blank.
-pub(super) const A_ROW4_WAITS: &str =
-    "Shows row 4 of the continuation below, or OTHERS once that has more rows.";
+pub(super) const A_ROW4_WAITS: &str = "Shows row 4.1 below, or OTHERS once there are more rows.";
 /// What 1702RT's Schedule IIIA item 4 year waits for.
 pub(super) const RT_NOLCO_YEAR_WAITS: &str =
     "Shows this year once Schedule III item 3 is a net operating loss.";
@@ -498,13 +566,13 @@ pub(super) fn waits(kind: AgentFormKind) -> Map<String, Value> {
                 out.insert(format!("{EX}{description}"), json!(EX_FOLDED_WAITS));
             }
             // maintainer decision (1702EX shut rows locked like 1702MX): a shut
-            // row's text boxes say what fills them.
+            // row's text boxes say where to enter them.
             for key in ex_attached_keys().filter(|key| !ex_attached_amount(key)) {
-                out.insert(key, json!(EX_ATTACHED_NOTE));
+                out.insert(key, json!(EX_MORE_ROWS_NOTE));
             }
             out.insert(
                 format!("{EX}txtPg3Pt6S2I4LegalBasis"),
-                json!(EX_ATTACHED_NOTE),
+                json!(EX_MORE_ROWS_NOTE),
             );
         }
         "1702MX" => {
@@ -571,8 +639,8 @@ pub(super) fn removes(
 /// item 27; MCIT no longer applying clears Schedule 9; an overpayment gone
 /// clears item 21's choice) and 1702EX (OSD clears every Schedule 1 item,
 /// the other-deduction rows 17d to 17i and their pop-up, and the Schedule 2
-/// special rows), in form_1702rt_official.rs, form_1702mx_official.rs and
-/// form_1702ex.rs recompute.
+/// special rows; Amended No zeroes item 47), in form_1702rt_official.rs,
+/// form_1702mx_official.rs and form_1702ex.rs recompute.
 const ASKS_FIRST: [&str; 3] = ["1702RT", "1702MX", "1702EX"];
 
 /// The draft fields a binding writes.
@@ -648,9 +716,107 @@ fn short_part(part: &str) -> &str {
     part.split(" · ").next().unwrap_or(part)
 }
 
+/// The item an (Add more...) table's heading starts with, and the schedule
+/// it names: "Item 54 — Other tax credits" is item 54, "Schedule I Item 17i
+/// — Other deductions" item 17i of Schedule I.
+fn heading_item(heading: &str) -> Option<(&str, &str)> {
+    let (schedule, rest) = heading.split_once("Item ")?;
+    let schedule = schedule.trim();
+    let no = rest.split_whitespace().next()?;
+    ((schedule.is_empty() || schedule.starts_with("Schedule "))
+        && no.starts_with(|c: char| c.is_ascii_digit()))
+    .then_some((schedule, no))
+}
+
+/// The heading of the block a key is drawn in.
+fn heading_of(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"]
+        .as_array()?
+        .iter()
+        .flat_map(|part| part["items"].as_array().into_iter().flatten())
+        .find(|item| {
+            item["f"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|f| f["k"] == key)
+                || item["keys"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.as_array().into_iter().flatten())
+                    .any(|k| k == key)
+        })
+        .and_then(|item| item["l"].as_str().map(str::to_string))
+}
+
+/// Where a question says a box is: its schedule or part, and its item's
+/// number. An added row is its item's; a box with neither has its heading.
+fn asked_place(code: &str, key: &str) -> Option<(String, String)> {
+    let (part, no) = placement(code, key)?;
+    let part = short_part(&part).to_string();
+    if !no.is_empty() {
+        return Some((part, no));
+    }
+    let heading = heading_of(code, key).unwrap_or_default();
+    match heading_item(&heading) {
+        Some(("", no)) => Some((part, no.to_string())),
+        Some((schedule, no)) => Some((schedule.to_string(), no.to_string())),
+        None if heading.is_empty() || heading.contains("(more...)") => {
+            Some((part, item_above(code, key).unwrap_or_default()))
+        }
+        None => Some((part, String::new())),
+    }
+}
+
+/// The number of the item a "(more...)" table whose heading has none goes
+/// on from: the one drawn above it (1702EX's added rows).
+fn item_above(code: &str, key: &str) -> Option<String> {
+    let form = schema_entry(code)?;
+    form["parts"].as_array()?.iter().find_map(|part| {
+        let items = part["items"].as_array()?;
+        let at = items.iter().position(|item| {
+            item["keys"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|row| row.as_array().into_iter().flatten())
+                .any(|k| k == key)
+        })?;
+        items[..at]
+            .iter()
+            .rev()
+            .filter_map(|item| item["no"].as_str())
+            .find(|no| !no.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// Items as a question names them: "item 54", "items 1 and 2 of Schedule
+/// IV", "12 items of Schedule I" past four, the part alone for boxes the
+/// form gives no item.
+fn named_items(part: &str, items: &[String]) -> String {
+    let of = if part.starts_with("Schedule") {
+        format!(" of {part}")
+    } else {
+        String::new()
+    };
+    match items {
+        [] => part.to_string(),
+        [one] => format!("item {one}{of}"),
+        [first @ .., last] if items.len() <= 4 => {
+            format!("items {} and {last}{of}", first.join(", "))
+        }
+        _ => format!("{} items of {part}", items.len()),
+    }
+}
+
 /// Every entry box (bound, on the page, not one of this edit's) whose
 /// draft field held something before this edit and holds something else
-/// after it: cleared or replaced by the form's own recompute.
+/// after it: cleared or replaced by the form's own recompute. A row that
+/// only moved, and an item the form fills from its added rows, lost nothing
+/// ([`super::added_rows::moved`], [`super::added_rows::refilled`]).
 #[inline(never)]
 fn cleared_entries(
     kind: AgentFormKind,
@@ -701,29 +867,45 @@ fn cleared_entries(
             }
         }
     }
+    if !lost.is_empty() {
+        let moved = super::added_rows::moved(kind, before, after, edits);
+        let refilled = super::added_rows::refilled(kind, before, after);
+        lost.retain(|key| !moved.contains(key) && !refilled.contains(key));
+    }
     if lost.is_empty() {
         return None;
     }
-    let mut parts: Vec<String> = Vec::new();
+    let mut parts: Vec<(String, Vec<String>)> = Vec::new();
     for key in &lost {
-        if let Some((part, _)) = placement(code, key) {
-            let part = short_part(&part).to_string();
-            if !parts.contains(&part) {
-                parts.push(part);
-            }
+        let Some((part, no)) = asked_place(code, key) else {
+            continue;
+        };
+        let at = parts.iter().position(|(named, _)| *named == part);
+        let at = at.unwrap_or_else(|| {
+            parts.push((part, Vec::new()));
+            parts.len() - 1
+        });
+        let items = &mut parts[at].1;
+        if !no.is_empty() && !items.contains(&no) {
+            items.push(no);
         }
     }
+    let parts: Vec<String> = parts
+        .iter()
+        .map(|(part, items)| named_items(part, items))
+        .collect();
     let trigger = edits
         .keys()
-        .find_map(|key| placement(code, key))
+        .find_map(|key| asked_place(code, key))
         .map(|(part, no)| {
-            if no.is_empty() {
-                short_part(&part).to_string()
-            } else if part.starts_with("Schedule") {
-                format!("item {no} of {}", short_part(&part))
-            } else {
-                format!("item {no}")
-            }
+            named_items(
+                &part,
+                if no.is_empty() {
+                    &[]
+                } else {
+                    std::slice::from_ref(&no)
+                },
+            )
         })
         .unwrap_or_else(|| "this answer".to_string());
     let n = lost.len();
@@ -751,14 +933,16 @@ fn cleared_entries(
 /// - 1702RT: Part III's payment rows are items 23 to 26 (the official
 ///   labels run three ahead, form_1702rt_official.rs validate), Schedule I's
 ///   sixth OTHERS row is 17h (the official alert reuses 17g), and the date
-///   of incorporation is item 10. Its (Add more...) alerts ("Item 54.2",
-///   "Item i.2") read the printed item and the row ([`rt_popup_row`]).
+///   of incorporation is item 10.
 /// - 1702MX: the registered name is item 8 and the registered address item
 ///   9 (the date of incorporation is item 10).
-/// - 1702EX: its "(more...)" pop-up alerts name rows the sheet does not
-///   print ("item 17.2"); they read the printed item and the row
-///   ([`ex_popup_row`]). Its other messages name their printed item.
-const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 11] = [
+/// - 1700: the fourth employer on prints as 4.1, 4.2, … (the official alerts
+///   say 4_1).
+///
+/// 1702EX's and 1702RT's alerts on added rows ("item 17.2", "Item 54.2",
+/// "Item i.2") name them as the paper and the page do.
+const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 12] = [
+    ("1700", "employers[", "Item 4_", "Item 4."),
     ("1707A", "year_end", "on Item 1", "on Item 2"),
     (
         "1707A",
@@ -822,68 +1006,71 @@ const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 11] = [
     ),
 ];
 
-/// 1702EX's "(more...)" pop-ups: the official alerts number their rows
-/// "17.1", "17.2", ..., which the printed sheet does not print; the sheet
-/// prints the item the pop-up belongs to (Schedule 1 item 17i, Schedule 2
-/// item 4, Schedule 3 items 3, 6 and 8; html-frozen/1702ex-2018/index.html)
-/// and the page lists the pop-up's rows under it. `(field prefix, official
-/// number, printed item)`, from form_1702ex.rs POPUP_*.
-const EX_POPUP_ITEMS: [(&str, &str, &str); 5] = [
-    ("other_deductions[", "17.", "17i"),
-    ("special_rows[", "4.", "4"),
-    ("non_deductible[", "3.", "3"),
-    ("non_taxable_income[", "6.", "6"),
-    ("special_deductions_s3[", "8.", "8"),
-];
-
-/// A 1702EX pop-up alert ("... on item 17.2") read with the printed item
-/// and the pop-up row: "... on item 17i (row 2)".
-fn ex_popup_row(field: &str, message: &str) -> Option<String> {
-    let (_, official, printed) = EX_POPUP_ITEMS
-        .iter()
-        .find(|(prefix, _, _)| field.starts_with(prefix))?;
-    let marker = format!("on item {official}");
-    let at = message.rfind(&marker)?;
-    let row = &message[at + marker.len()..];
-    if row.is_empty() || !row.chars().all(|c| c.is_ascii_digit()) {
-        return None;
+/// The boxes a 1702RT (Add more...) alert is about: the named box of the row
+/// it reads ("Page 4 Item 8.2 Amount ..."), else the item's own line. Page 4
+/// prints an item 8 in two schedules, so the number alone never places it.
+pub(super) fn popup_row_keys(
+    kind: AgentFormKind,
+    field: &str,
+    message: &str,
+    on_screen: &BTreeSet<String>,
+) -> Vec<String> {
+    let Some(modal) = field.strip_prefix("more_rows.").and_then(|row_name| {
+        FORM_1702RT_MODALS
+            .into_iter()
+            .find(|modal| kind.form_code() == "1702RT" && modal.row_name() == row_name)
+    }) else {
+        return Vec::new();
+    };
+    let amount = if modal.has_legal_basis() { 3 } else { 2 };
+    let numbered = format!("Page {} Item {}.", modal.page(), modal.item());
+    let row = message.strip_prefix(&numbered).and_then(|rest| {
+        let (n, what) = rest.split_once(' ')?;
+        let column = match what {
+            what if what.starts_with("Description") => 1,
+            what if what.starts_with("Legal Basis") => 2,
+            _ => amount,
+        };
+        Some(format!("frm1702RT:{}.{n}C{column}", modal.row_name()))
+    });
+    if let Some(key) = row.filter(|key| on_screen.contains(key)) {
+        return vec![key];
     }
-    Some(format!("{}on item {printed} (row {row})", &message[..at]))
+    (1..=amount)
+        .map(|column| format!("frm1702RT:{}C{column}", modal.row_name()))
+        .filter(|key| on_screen.contains(key))
+        .collect()
 }
 
-/// The printed item of a 1702RT (Add more...) table: Part IV item 54,
-/// Schedule I item 17i, Schedule II item 4 and Schedule V items 3, 6 and 8
-/// (html-frozen/1702rt-2018c/index.html). The official alerts number the
-/// table's rows from the item's own number ("Item 54.2"), and Schedule I's
-/// from its letter alone ("Item i.2").
-fn rt_printed_item(modal: Form1702RTModal) -> &'static str {
-    match modal {
-        Form1702RTModal::Schedule1Item17i => "17i",
-        other => other.item(),
-    }
+/// A 1702MX alert about one row of Schedule 6's "(Add more...)" list, which
+/// says "Description and Legal Basis and Amount" without the row, with the
+/// row's number on the page and the paper before it: "Schedule 6 Item 4.2:".
+fn special_deductions_added_row(field: &str, message: &str) -> Option<String> {
+    let index = field
+        .strip_prefix("schedule_6.more_rows[")?
+        .strip_suffix(']')?;
+    let rows = bir_sheet::added_rows::added_rows("1702MX").next()?;
+    let number = rows.number(index.parse::<usize>().ok()? + 1);
+    let said = message
+        .strip_prefix("Schedule 6 Item 4 (Add more...) ")
+        .unwrap_or(message);
+    Some(format!("Schedule 6 Item {number}: {said}"))
 }
 
-/// A 1702RT (Add more...) alert ("Page 2 Item 54.2 Description should not
-/// be blank.", form_1702rt_official.rs validate, field
-/// `more_rows.<row name>`) read with the printed item and the table row:
-/// "Page 2 Item 54 (row 2) Description should not be blank.".
-fn rt_popup_row(field: &str, message: &str) -> Option<String> {
-    let row_name = field.strip_prefix("more_rows.")?;
-    let modal = FORM_1702RT_MODALS
-        .into_iter()
-        .find(|modal| modal.row_name() == row_name)?;
-    let marker = format!("Page {} Item {}.", modal.page(), modal.item());
-    let rest = message.strip_prefix(&marker)?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "Page {} Item {} (row {digits}){}",
-        modal.page(),
-        rt_printed_item(modal),
-        &rest[digits.len()..]
-    ))
+/// A 1707A alert about a row of the "(add more...)" pop-up, which counts the
+/// rows from 1 ("on row 2 Schedule 1 Additional Items"), with the row's
+/// number on the page and the paper: "on row 4.2 Schedule 1". The schedule's
+/// printed rows keep theirs; only the pop-up's alerts say "Additional Items".
+fn capital_gains_added_row(field: &str, message: &str) -> Option<String> {
+    let (schedule, index) = field.strip_suffix(']')?.split_once('[')?;
+    let rows = bir_sheet::added_rows::added_rows("1707A").find(|rows| rows.rows == schedule)?;
+    let n = (index.parse::<usize>().ok()? + 2).checked_sub(rows.printed_rows)?;
+    let said = message.replace(" Additional Items", "");
+    (n > 0 && said != message).then(|| {
+        let number = rows.number(n);
+        said.replace(&format!("row {n}"), &format!("row {number}"))
+            .replace(&format!("Row {n}"), &format!("Row {number}"))
+    })
 }
 
 /// Each message the form's validation gives, with an item number the
@@ -891,13 +1078,13 @@ fn rt_popup_row(field: &str, message: &str) -> Option<String> {
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
     let code = kind.form_code();
     for (field, message) in errors.iter_mut() {
-        let popup = match code {
-            "1702EX" => ex_popup_row(field, message),
-            "1702RT" => rt_popup_row(field, message),
+        let named = match code {
+            "1702MX" => special_deductions_added_row(field, message),
+            "1707A" => capital_gains_added_row(field, message),
             _ => None,
         };
-        if let Some(reworded) = popup {
-            *message = reworded;
+        if let Some(named) = named {
+            *message = named;
             continue;
         }
         if let Some((_, _, official, printed)) =
@@ -1103,8 +1290,7 @@ fn whole_pesos(amount: i64) -> String {
 /// holding a description or an amount still files it as stored, and says
 /// so beside the form's own messages, so the filer checks it.
 fn ex_attached_notices(draft: &Value) -> Vec<Value> {
-    let rows: [(&str, &str); 7] = [
-        ("Item 49", "/other_credits/1"),
+    let rows: [(&str, &str); 6] = [
         ("Schedule 1 item 17e", "/other_deductions/1"),
         ("Schedule 1 item 17f", "/other_deductions/2"),
         ("Schedule 1 item 17g", "/other_deductions/3"),
@@ -1133,7 +1319,7 @@ fn ex_attached_notices(draft: &Value) -> Vec<Value> {
 /// The maintainer decision (1702EX shut rows locked like 1702MX) notice's words for `item`.
 pub(super) fn ex_attached_notice(item: &str) -> String {
     format!(
-        "{item} holds an entry BIR's program keeps shut (it is filled from the attached schedule). It still files as stored; check it before you file."
+        "{item} holds an entry that can't be changed on this page. It still files as stored; check it before you file."
     )
 }
 
@@ -1177,4 +1363,89 @@ pub(super) fn notices(kind: AgentFormKind, draft: &Value) -> Vec<Value> {
         }));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_names_the_item_of_an_added_row() {
+        for (code, key, says) in [
+            ("1702RT", "frm1702RT:txtPg2Pt4I54.2C1", "item 54"),
+            (
+                "1702RT",
+                "frm1702RT:txtPg3Sc1I17i.{index}C1",
+                "item 17i of Schedule I",
+            ),
+            (
+                "1702MX",
+                "frm1702MX:txtPg6Sc6_2Col1",
+                "item 4 of Schedule 6",
+            ),
+        ] {
+            let key = key.replace("{index}", "2");
+            let (part, no) = asked_place(code, &key).expect(&key);
+            assert_eq!(named_items(&part, &[no]), says, "{code} {key}");
+        }
+    }
+
+    #[test]
+    fn a_question_counts_the_items_of_a_part_past_four() {
+        let items = |n: usize| (1..=n).map(|no| no.to_string()).collect::<Vec<_>>();
+        assert_eq!(named_items("Part IV", &items(2)), "items 1 and 2");
+        assert_eq!(
+            named_items("Schedule IV", &items(4)),
+            "items 1, 2, 3 and 4 of Schedule IV"
+        );
+        assert_eq!(named_items("Part IV", &items(5)), "5 items of Part IV");
+        assert_eq!(named_items("Part II", &[]), "Part II");
+    }
+
+    /// Boxes the forms print outside their items: a page's own copy of the
+    /// name (item 8 of Part I), the signatories, the line of business, and
+    /// 1702MX's instructions A and B above Schedule 2.
+    const OUTSIDE_THE_ITEMS: &[&str] = &[
+        "1702EX frm1702EX:txtLOB",
+        "1702EX frm1702EX:txtPg2RegisteredName",
+        "1702EX frm1702EX:txtPg3RegisteredName",
+        "1702MX frm1702MX:InstAPg2Part4",
+        "1702MX frm1702MX:InstBPg2Part4",
+        "1702MX frm1702MX:txtPg2RegisteredName",
+        "1702MX frm1702MX:txtPg3RegisteredName",
+        "1702MX frm1702MX:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtPg1Pt2Signatory1",
+        "1702RT frm1702RT:txtPg1Pt2Signatory2",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin1",
+        "1702RT frm1702RT:txtPg1Pt2SignatoryTin2",
+        "1702RT frm1702RT:txtPg2RegisteredName",
+        "1702RT frm1702RT:txtPg3RegisteredName",
+        "1702RT frm1702RT:txtPg4RegisteredName",
+        "1702RT frm1702RT:txtSignaturePresident",
+        "1702RT frm1702RT:txtSignatureTreasurer",
+    ];
+
+    /// Every entry box of the forms that ask this way has an item to name,
+    /// but those the forms print outside their items.
+    #[test]
+    fn every_entry_box_these_forms_ask_about_names_its_item() {
+        assert_eq!(
+            asked_place("1702EX", "frm1702EX:txtPg3Pt6S2I4_1Col1"),
+            Some(("Schedule 2".to_string(), "4".to_string()))
+        );
+        let mut unnamed: Vec<String> = Vec::new();
+        for code in ASKS_FIRST {
+            let kind = AgentFormKind::from_code(code).expect(code);
+            let on_page = schema_keys(code);
+            for key in kind.definition().bindings.keys() {
+                if on_page.contains(key)
+                    && asked_place(code, key).is_none_or(|(_, no)| no.is_empty())
+                {
+                    unnamed.push(format!("{code} {key}"));
+                }
+            }
+        }
+        unnamed.sort();
+        assert_eq!(unnamed, OUTSIDE_THE_ITEMS);
+    }
 }

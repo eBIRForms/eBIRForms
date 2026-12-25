@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "name": "verify-data-phone-tin",
+ "app": "bir-shell",
+ "params": [
+  "paper_png"
+ ],
+ "steps": [
+  {
+   "id": "phone-tin",
+   "op": "invoke",
+   "name": "verification.test_phone_paper",
+   "args": {
+    "kind": "tin_id",
+    "content_type": "image/png",
+    "data_base64": "$paper_png"
+   }
+  }
+ ]
+}

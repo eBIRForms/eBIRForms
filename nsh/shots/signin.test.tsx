@@ -1,8 +1,8 @@
 // Real-window screenshots of every page of the Buwiz sign-in (screens/auth/signInFlow.ts): on the account gate the first page, the
 // email page (empty,
 // a bad address, Continue busy, a refusal, not available, no connection) and the code page (just opened, typing, checking, a wrong
-// code with the tries left, expired with Resend unlocked, too many tries, restored after a relaunch, back on it after Change
-// email and the same address); Settings > Account's Buwiz account (signed in, its Sign out question, signed out). Light and dark,
+// code with the tries left, expired with Resend unlocked, too many tries, restored after a relaunch (and half a minute without a
+// mail), back on it after Change email and the same address), and the email page opened after the code ran out; Settings > Account's Buwiz account (signed in, its Sign out question, signed out). Light and dark,
 // wide and narrow (the narrow looks are the macOS build at phone width: `nsh test --target` draws no phone without a Simulator).
 // `just nsh-shots signin` saves ~/BuwizNsh/evidence/signin/*.png. Headless (plain nsh test) it takes no pictures and passes.
 import { type App, open, test } from "nsh/test";
@@ -105,6 +105,10 @@ for (const look of AUTH_LOOKS) {
     await kept.waitFor("id:gate-code-page");
     await kept.wait(400);
     await shoot(kept, name("code-restored"));
+    const late = await gate({ pending: 0 });
+    await late.waitFor("text:Your code has expired. Continue to get a new one.");
+    await late.wait(400);
+    await shoot(late, name("email-code-ran-out"));
   }, 180_000);
 
   test(`settings > account: the Buwiz account signed in, its Sign out question, signed out, ${look.name}`, async () => {

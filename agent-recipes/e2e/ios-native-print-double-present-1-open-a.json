@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "name": "ios-native-print-double-present-1-open-a",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open-a",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1701Q-2025Q2",
+    "key": "ios-native-print-double-a"
+   }
+  }
+ ]
+}

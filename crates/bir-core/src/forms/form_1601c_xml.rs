@@ -68,16 +68,14 @@ impl Form1601CDraft {
             "frm1601c:txtTaxpayerName",
             self.taxpayer_name.to_uppercase(),
         );
-        insert(
-            &mut fields,
-            "frm1601c:txtAddress",
-            self.registered_address.to_uppercase(),
-        );
+        let [address, address_2] =
+            super::profile_lines::filed([&self.registered_address, &self.registered_address_2]);
+        insert(&mut fields, "frm1601c:txtAddress", address.to_uppercase());
         // The upload writes the Address 2 control even when it is blank.
         insert(
             &mut fields,
             "frm1601c:txtAddress2",
-            self.registered_address_2.to_uppercase(),
+            address_2.to_uppercase(),
         );
         insert(&mut fields, "frm1601c:txtZipCode", self.zip_code.clone());
         insert(
@@ -556,7 +554,10 @@ impl Form1601CDraft {
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,
@@ -828,6 +829,8 @@ mod tests {
 
     fn test_profile() -> TaxpayerProfile {
         TaxpayerProfile {
+            confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Test Corp".into(),
             tin: Tin {

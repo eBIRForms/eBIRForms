@@ -1,16 +1,16 @@
 // The form page's rows: one item (number chip, label and marks, its controls from ./controls, the reserved 18-point
 // message line, fact cards, Item 13's card), and a part's "From tax profile" fold. Each row reads its own RowInfo
 // signal and its boxes' signals only, so an edit re-runs the rows it changed and nothing else.
-import type { Accessor, JSX, Signal, ViewRef } from "nsh";
-import { effect, signal, untracked, View } from "nsh";
+import type { Accessor, AnimatedValue, JSX, Signal, ViewRef } from "nsh";
+import { createAnimatedValue, Easing, effect, signal, token, untracked, View } from "nsh";
 import { probing, registerMeasure, reportBoxFrame } from "./layoutProbe";
 import { AppButton, CalendarButton, Chip, Code, DateField, DateTouchField, Dropdown, Icon, type IconName, ListRow, Segmented, Switch, Text, TextField, Tooltip } from "../../ui";
 import type { FieldControlProps, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "./contract";
 import { FieldControl, RadioGroupControl, ScheduleControl } from "./controls";
-import { choiceLabel, controlWidth, dateParts, dateRanges, emptyCell, isTinItem, needsText, oneDates, onePeriods, radioGroups, tinWeights, type DateRange, type OneDate } from "./schema";
-import { rowHead, tinSegment } from "./controls/model";
+import { choiceLabel, controlGroups, controlWidth, dateParts, dateRanges, emptyCell, isTinItem, needsText, oneDates, onePeriods, radioGroups, tinWeights, tinWidths, type ControlGroup, type DateRange, type OneDate } from "./schema";
+import { rowHead, rowNumber, tinSegment } from "./controls/model";
 import { PeriodField, RangeField } from "./periodField";
-import type { AskCard, ElectionCard, FormSession, RowInfo } from "./session";
+import type { AskCard, ElectionCard, FormSession, RowFill, RowInfo } from "./session";
 import { dateRange, periodDay, splitDay } from "./dateRules";
 export { dateRange, splitDay } from "./dateRules";
 
@@ -38,10 +38,12 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
     onEdit: (text) => s.edit(f.k, text),
     onEditedChange: (edited) => s.setBoxEdited(f.k, edited),
     onFocus: () => s.focus(f.k),
+    onPicked: () => s.picked(f.k),
     onBlur: () => s.blur(f.k),
     focusRef: (focus) => s.registerFocus(f.k, focus),
     blurRef: (blur) => s.registerBlur(f.k, blur),
     leaveRef: (leave) => s.registerLeave(f.k, leave),
+    readRef: (read) => s.registerRead(f.k, read),
     onLeftUnreadable: (typed, kept) => s.leftUnreadable(f.k, typed, kept),
     onCommaRead: (typed, shown) => s.commaRead(f.k, typed, shown),
     onOutsideKept: (typed, shown) => s.outsideKept(f.k, typed, shown),
@@ -93,7 +95,7 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
   const cols = it.cols || [];
   const columns = cols.map((col, index) => ({ index, col })).filter((c) => c.col.t !== "hidden");
   const numbered = !it.row_labels || it.numbered !== false;
-  const rowName = (r: number) => (numbered ? String((it.start ?? 1) + r) : it.row_labels?.rows[r] || String((it.start ?? 1) + r));
+  const rowName = (r: number) => (numbered ? rowNumber(it, r) : it.row_labels?.rows[r] || rowNumber(it, r));
   const openRow = signal<number | null>(null);
   // A close that forced the open row's amount box to leave waits for the write's answer; a way out asked while it waits
   // is the close the answer judges (otherwise the first close's own target would swallow it).
@@ -113,6 +115,46 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       s.drawerOpened(k!);
     });
   });
+  // A return that keeps its rows in a code's order (1601EQ's ATCs in popup order) re-sorts them when a row's code is written; the
+  // boxes are bound by row number, so the open drawer follows its row to its new number (in this table, or the schedule's other
+  // table, which opens it) and the next box typed lands on the same row, as the official page rebuilds its rows by code. When the
+  // fill cannot say which row it wrote but the rows changed order, or the open row's code changed under the drawer without the
+  // drawer writing it, the drawer closes: the filer opens the row again by its code, and no box is typed onto another code.
+  // A refused box the row held was never stored; it is dropped with a note as the drawer closes, since the row it was typed
+  // on is no longer the row at that number.
+  const codeCol = cols.findIndex((col) => col.t === "sel");
+  const refusedAt = (r: number) => columns.some((c) => Boolean(s.refusalOf(keys[r][c.index])));
+  let seenFill = untracked(() => s.rowFill()?.seq ?? 0);
+  const take = (fill: RowFill) => {
+    const cur = openRow();
+    if (cur === null || !keys[cur]) return;
+    const to = keys[cur].map((k) => fill.moved[k]).find(Boolean);
+    if (to) {
+      const r = keys.findIndex((row) => row.includes(to));
+      if (r >= 0) openRow.set(r);
+      else {
+        openRow.set(null);
+        s.followRow(to);
+      }
+      return;
+    }
+    const codeKey = codeCol >= 0 ? keys[cur][codeCol] : undefined;
+    const wroteHere = fill.written.some((k) => keys.some((row) => row.includes(k)));
+    const codeChangedUnder = codeKey !== undefined && !fill.written.includes(codeKey) && fill.changed.includes(codeKey);
+    if ((fill.resorted && wroteHere) || codeChangedUnder) {
+      if (refusedAt(cur)) s.dropRefusedRow(keys[cur], rowName(cur));
+      s.touch(id);
+      openRow.set(null);
+    }
+  };
+  effect(() => {
+    const latest = s.rowFill();
+    if (!latest) return;
+    untracked(() => {
+      for (const fill of s.rowFillsAfter(seenFill)) take(fill);
+      seenFill = latest.seq;
+    });
+  });
   const filled = (r: number) =>
     columns.some((c) => !s.box(keys[r][c.index]).refusal?.() && !emptyCell(s.box(keys[r][c.index]).value(), c.col.t));
   return {
@@ -121,6 +163,11 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
     narrow,
     columns,
     rowName,
+    highlightedRow: () => {
+      const h = s.scheduleHighlight();
+      return h && h.rowId === id ? { row: h.row, seq: h.seq } : null;
+    },
+    addRowRef: (ref) => s.registerFocus(`add-row:${id}`, () => ref.focus()),
     summary: (r) => () =>
       columns
         .map((c) => {
@@ -154,9 +201,16 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       // A table's radio column (1700 Schedule 1's Taxpayer / Spouse) is a tick box in the row's drawer; ticking one
       // unticks the row's other radio columns, as a radio does.
       const radio = col.t === "radio";
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, o: col.o };
+      const f: SchemaField = {
+        k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, w: col.w, wp: col.wp, e: col.e, n: col.n, o: col.o,
+        // One row's amount can be worked out where another's is typed: it reads as a result only while it is.
+        get c() { return col.c ?? (col.t === "money" && s.worksOut(k) ? 1 : undefined); },
+      };
       const base = fieldProps(s, f, narrow, `${col.l}, row ${rowName(r)}`, controlWidth(f, 320));
-      if (!radio) return { ...base, amountStored: () => filled(r) };
+      if (!radio) {
+        const box = col.c || col.t !== "money" ? base.box : { ...base.box, get zeroWhenBlank() { return s.worksOut(k); } };
+        return { ...base, box, amountStored: () => filled(r) };
+      }
       return {
         ...base,
         onEdit: (text) => {
@@ -255,6 +309,7 @@ function OneDateBox(props: { s: FormSession; date: OneDate; label: string; narro
                 onChange={(text) => s.edit(key, text)}
                 commitOnBlur
                 onFocus={() => s.focus(key)}
+                onPicked={() => s.picked(key)}
                 onBlur={() => s.blur(key)}
                 onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
                 inputRef={(ref) => s.registerFocus(key, () => ref.focus())}
@@ -285,10 +340,43 @@ function OneDateBox(props: { s: FormSession; date: OneDate; label: string; narro
   );
 }
 
-function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: Accessor<boolean>; info: Accessor<RowInfo>; describedBy: (date: OneDate) => ViewRef | null; errorDescription: (date: OneDate) => string }) {
+function Controls(props: {
+  s: FormSession;
+  id: string;
+  it: SchemaItem;
+  narrow: Accessor<boolean>;
+  info: Accessor<RowInfo>;
+  describedBy: (date: OneDate) => ViewRef | null;
+  errorDescription: (date: OneDate) => string;
+  /** The preview-click pulse's shared opacity (the fade one effect in ItemRow drives), and the control group
+   *  the click named, or null while the pulse is the whole row's (or there is none). */
+  pulseOpacity: AnimatedValue;
+  pulsedGroup: Accessor<ControlGroup | null>;
+}) {
   const s = props.s;
   const it = props.it;
   const fs = it.f || [];
+  // A control's own fading border, mounted only while the pulse names its group: it hugs just the one control
+  // of a multi-field row (Item 9's ZIP beside its address). `key` is any one key of the control's group.
+  const pulseOverlay = (key: string) => (
+    <If when={props.pulsedGroup()?.keys.includes(key) ?? false}>
+      <View
+        testID={`fp-fieldhighlight-${key}`}
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          borderWidth: 2,
+          borderColor: token("accent-blue"),
+          borderRadius: 8,
+          opacity: props.pulseOpacity,
+          pointerEvents: "none",
+        }}
+      />
+    </If>
+  );
   // G1: a box another answer keeps shut is not drawn (RowInfo.hiddenBoxes); a schedule's cells always draw.
   const hid = () => props.info().hiddenBoxes;
   const shut = (keys: string[]) => keys.length > 0 && keys.every((k) => hid().includes(k));
@@ -312,6 +400,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
   ] as string[]);
   if (isTinItem(it)) {
     const weights = tinWeights(fs);
+    const widths = tinWidths(fs);
     return (
       <View class="gap-1.5">
         <If
@@ -322,17 +411,15 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
                 <If when={!hid().includes(f.k)}>
                   <View class="flex-row items-center gap-1.5">
                     {j ? <Text testID={`fp-tin-sep-${props.id}-${j}`} tone="fg3">-</Text> : null}
-                    {/* The 76 pt box is the 5-digit branch code's (the grid's 1.4 weight); a lone whole-TIN box keeps
-                        its own width (14 digits do not fit 58 pt); every other box is 58. */}
-                    <FieldControl {...fieldProps(s, f, () => false, f.l, weights[j] > 1 ? 76 : fs.length === 1 ? controlWidth(f, 320) : 58)} />
+                    <FieldControl {...fieldProps(s, f, () => false, f.l, widths[j])} />
                   </View>
                 </If>
               ))}
             </View>
           }
         >
-          {/* Under 600 pt the boxes are one grid that fills the row: equal columns, the last 1.4 only for the
-              5-digit branch code, 6 pt gaps, no dashes (PR 8). */}
+          {/* Under 600 pt the boxes are one grid that fills the row: equal columns, the last 1.4 for the
+              branch code, 6 pt gaps, no dashes (PR 8). */}
           <View testID={`fp-tin-grid-${props.id}`} class="flex-row gap-1.5">
             {fs.map((f, j) => (
               <If when={!hid().includes(f.k)}>
@@ -389,6 +476,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
             <View class="min-w-0 gap-1" style={{ width: props.narrow() ? "100%" : undefined }}>
               {cap ? <Text variant="meta" tone="fg2">{cap}</Text> : null}
               <RadioGroupControl {...radioProps(s, gid, it, g, props.narrow, () => rowW(), () => hid())} hidden={() => hid()} />
+              {pulseOverlay(`radio:${gid}`)}
             </View>
           </If>
         );
@@ -398,6 +486,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
           <View class="min-w-0 gap-1" style={{ width: "100%" }}>
             {depSub ? <Text variant="meta" tone="fg2">{depBox.l}</Text> : null}
             <FieldControl {...fieldProps(s, depBox, props.narrow, depBox.l, depBox.t === "text" ? 480 : controlWidth(depBox, 480))} />
+            {pulseOverlay(depBox.k)}
           </View>
         </If>
       ) : null}
@@ -407,6 +496,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
           <If when={!shut([p.month.k, p.year.k])}>
             <View class="min-w-0" style={{ width: props.narrow() ? "100%" : undefined }}>
               <PeriodField s={s} period={p} label={it.l} narrow={props.narrow} message={message} invalid={s.box(p.periodKey).invalid()} />
+              {pulseOverlay(p.month.k)}
             </View>
           </If>
         );
@@ -415,6 +505,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
         <If when={!shut(rangeKeys(r))}>
           <View class="min-w-0" style={{ width: props.narrow() ? "100%" : undefined }}>
             <RangeField s={s} range={r} label={it.l} narrow={props.narrow} />
+            {pulseOverlay(r.from.anchor)}
           </View>
         </If>
       ))}
@@ -427,6 +518,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
           <If when={!shut([date.month.k, date.day?.k, date.year.k].filter((k): k is string => Boolean(k)))}>
             <View class="min-w-0" style={{ width: props.narrow() ? "100%" : undefined }}>
               <OneDateBox s={s} date={date} label={it.l} narrow={props.narrow} describedBy={() => props.describedBy(date)} errorDescription={() => props.errorDescription(date)} />
+              {pulseOverlay(date.month.k)}
             </View>
           </If>
         );
@@ -462,6 +554,7 @@ function Controls(props: { s: FormSession; id: string; it: SchemaItem; narrow: A
                   ) : undefined
                 }
               />
+              {pulseOverlay(f.k)}
             </View>
           </If>
         );
@@ -692,6 +785,31 @@ export function ItemRow(props: RowProps) {
     const message = boxMessage(date);
     return message ? messageRefs.get(message.key)?.() ?? null : info().message ? rowMessageRef() : null;
   };
+  /** The preview-click highlight: the border fades out over 5 seconds, restarting when the row is clicked again. */
+  const highlightOpacity = createAnimatedValue(0);
+  effect(() => {
+    const pulse = s.rowHighlight(id)();
+    if (pulse.seq > 0) {
+      highlightOpacity.set(1);
+      void highlightOpacity.timing(0, { duration: 5000, easing: Easing.out(Easing.cubic) });
+    }
+  });
+  // The row's visual controls, static per schema (rows.tsx draws them; the list recycles the row, but a recycled
+  // cell given another row mounts anew). A click that named one control of a multi-control row pulses just that
+  // control's frame; a row that effectively IS one control (the TIN grid, a lone period field) pulses as a whole.
+  const groups = controlGroups(it, id);
+  /** The control the running pulse names, or null while the pulse is the row's own (or there is none). A control
+   *  whose every box another answer keeps shut draws nothing: the row itself takes the pulse instead. */
+  const pulsedGroup = (): ControlGroup | null => {
+    const pulse = s.rowHighlight(id)();
+    if (!pulse.seq || !pulse.key || groups.length <= 1) return null;
+    const group = groups.find((g) => g.keys.includes(pulse.key as string));
+    if (!group) return null;
+    if (group.members.length > 0 && group.members.every((k) => info().hiddenBoxes.includes(k))) return null;
+    return group;
+  };
+  /** While the pulse runs and no one control takes it: the row's own frame glows. */
+  const rowPulsed = () => s.rowHighlight(id)().seq > 0 && pulsedGroup() === null;
   const errorDescription = (date: OneDate) => boxMessage(date)?.sentence || info().message;
   // G1: a row whose every drawn box another answer keeps shut is not drawn at all (its number and title too).
   return (
@@ -699,7 +817,7 @@ export function ItemRow(props: RowProps) {
     <View
       ref={(r: ViewRef) => props.onRef(id, r)}
       testID={`fp-item-${id}`}
-      class="flex-row gap-3 border-border pt-3.5 pr-5 pb-2 pl-3"
+      class="relative flex-row gap-3 border-border pt-3.5 pr-5 pb-2 pl-3"
       classList={{
         "border-t": !props.first?.(),
         "rounded-b-(--radius-card)": Boolean(props.last?.()),
@@ -708,6 +826,25 @@ export function ItemRow(props: RowProps) {
         "pr-3": props.narrow(),
       }}
     >
+      {/* The whole row's pulse: mounted only while it is the row's (a click that named one control of a
+          multi-field row pulses just that control's frame instead — see Controls' pulseOverlay). */}
+      <If when={rowPulsed()}>
+        <View
+          testID={`fp-highlight-${id}`}
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            borderWidth: 2,
+            borderColor: token("accent-blue"),
+            borderRadius: 8,
+            opacity: highlightOpacity,
+            pointerEvents: "none",
+          }}
+        />
+      </If>
       {/* Under 600 pt the number sits in the label's line instead of a column of its own, so the boxes below start
           at the number's left edge and take the row's whole width (a phone has none to spare for an indent). */}
       <If when={!props.narrow()}>
@@ -764,7 +901,26 @@ export function ItemRow(props: RowProps) {
             </View>
           )}
         </Each>
-        <Controls s={s} id={id} it={it} narrow={props.narrow} info={info} describedBy={describedBy} errorDescription={errorDescription} />
+        <If when={Boolean(info().gateHint)}>
+          <View class="mb-1.5" testID={`fp-gate-hint-${id}`}>
+            <Text variant="meta" tone="fg2">{info().gateHint}</Text>
+          </View>
+        </If>
+        <Controls s={s} id={id} it={it} narrow={props.narrow} info={info} describedBy={describedBy} errorDescription={errorDescription} pulseOpacity={highlightOpacity} pulsedGroup={pulsedGroup} />
+        <If when={Boolean(info().heldRows)}>
+          <View testID={`fp-held-rows-${it.keys?.[0]?.[0] ?? id}`} class="mt-1.5 flex-row items-start gap-1.5">
+            <Icon name="info" size={14} tone="fg3" />
+            <Text variant="meta" tone="fg3" class="min-w-0 flex-1">{info().heldRows}</Text>
+          </View>
+        </If>
+        <If when={info().extraPages}>
+          {(pages) => (
+            <View testID={`fp-extra-pages-${pages().key}`} class="mt-1.5 flex-row items-start gap-1.5">
+              <Icon name="info" size={14} tone="fg3" />
+              <Text variant="meta" tone="fg3" class="min-w-0 flex-1">{pages().sentence}</Text>
+            </View>
+          )}
+        </If>
         <If when={info().profileAsk}>
           {(pa) => (
             <If when={pa().ok} else={<Text variant="meta" tone="fg3" testID={`fp-profile-ask-${id}`}>{pa().text}</Text>}>
@@ -808,6 +964,13 @@ export function ItemRow(props: RowProps) {
           {(c) => (
             <View class="mt-1 flex-row">
               <AppButton size="sm" variant="ghost" label={c().label} testID={`fp-checked-${c().token}`} onPress={() => s.markChecked(c().token)} />
+            </View>
+          )}
+        </Each>
+        <Each of={info().others}>
+          {(other) => (
+            <View class="mt-1 flex-row">
+              <AppButton size="sm" variant="ghost" label={other().label} testID={`fp-other-${other().target.year}-${other().target.period}`} onPress={() => s.openOther(other().target)} />
             </View>
           )}
         </Each>

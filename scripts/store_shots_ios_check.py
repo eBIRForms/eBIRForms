@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import os
 import struct
 import sys
 import tempfile
@@ -52,7 +53,7 @@ def screenshot_path(evidence, recipe, step_id):
             path = shot.get("path") or (step.get("result") or {}).get("path")
             if not path:
                 raise ValueError(f"{receipt_file}: step {step_id} has no screenshot")
-            return Path(path)
+            return Path(os.path.expandvars(path))
     raise ValueError(f"{receipt_file}: no step {step_id}")
 
 

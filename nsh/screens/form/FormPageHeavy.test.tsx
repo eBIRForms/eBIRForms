@@ -20,5 +20,8 @@ test("desktop: 1702RT opens, Expand all mounts every part, typing an amount comp
   await app.waitFor("text:✓ Saved", { timeout: 5000 });
   // Exactly the typed sales amount is what the return computes with: the part's
   // gross income (item 31, sales less the empty returns and discounts) shows it.
-  expect(app.texts()).toContain("1,000.00");
+  // Item 31 is read in its own box: other whole-peso boxes (the compromise) can show the same amount.
+  const item31 = "id:fp-frm1702RT:txtPg2Pt4I31GrossIncome";
+  for (let i = 0; i < 10 && !app.shows(item31); i++) await app.scroll("id:form-scroll", 200).catch(() => {});
+  expect(app.shows(`${item31} >> text:1,000`)).toBe(true);
 });

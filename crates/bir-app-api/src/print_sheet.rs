@@ -11,37 +11,16 @@ pub use bir_print::print_html::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, inject_override
 /// never edited.
 ///
 /// Lookup order:
-/// 1. `BIR_PRINT_OVERRIDES` — tests and overrides always win.
-/// 2. The packaged layout beside the running executable
-///    ([`crate::packaged`]): `Contents/Resources/print-overrides` in a macOS
-///    bundle, `print-overrides/` beside the executable in a Windows/Linux
-///    install or an unpacked archive, and `/usr/share/ebirforms/print-overrides`
-///    for deb/rpm/pacman installs.
-/// 3. Development checkout `<repo>/print-overrides` — debug builds only,
-///    because a shipped binary must not resolve a path baked in at build time.
-///
-/// On Android there is no such folder: [`override_css`] reads the copy compiled
-/// into the library ([`embedded`]) after `BIR_PRINT_OVERRIDES`.
+/// 1. `BIR_PRINT_OVERRIDES` — tests and oracle overrides always win.
+/// 2. Development checkout `<repo>/print-overrides` — debug builds only,
+///    because a shipped binary does not bundle `print-overrides/`.
 pub fn overrides_dir() -> std::path::PathBuf {
-    overrides_dir_from(
-        bir_core::test_env::var_os("BIR_PRINT_OVERRIDES"),
-        std::env::current_exe().ok(),
-    )
+    overrides_dir_from(bir_core::test_env::var_os("BIR_PRINT_OVERRIDES"))
 }
 
-fn overrides_dir_from(
-    env_override: Option<std::ffi::OsString>,
-    executable: Option<std::path::PathBuf>,
-) -> std::path::PathBuf {
+fn overrides_dir_from(env_override: Option<std::ffi::OsString>) -> std::path::PathBuf {
     if let Some(dir) = env_override {
         return std::path::PathBuf::from(dir);
-    }
-    if let Some(dir) = crate::packaged::dir(
-        "print-overrides",
-        executable.as_deref(),
-        crate::packaged::directory_present,
-    ) {
-        return dir;
     }
     dev_overrides_dir()
 }
@@ -62,36 +41,13 @@ fn dev_overrides_dir() -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from("print-overrides"))
 }
 
-/// The per-form stylesheets compiled into the library: Android's only source,
-/// since an Android app has no folder beside its executable (build.rs).
-#[cfg(any(test, target_os = "android"))]
-pub(crate) mod embedded {
-    include!(concat!(env!("OUT_DIR"), "/print_overrides.rs"));
-
-    /// `slug`'s stylesheet, if `print-overrides/` had one when the library was built.
-    pub(crate) fn css(slug: &str) -> Option<&'static str> {
-        SHEETS
-            .binary_search_by(|(name, _)| (*name).cmp(slug))
-            .ok()
-            .map(|at| SHEETS[at].1)
-    }
-}
-
-/// `slug`'s override stylesheet: `BIR_PRINT_OVERRIDES` first; then, on Android,
-/// the compiled-in copy, and elsewhere the file in [`overrides_dir`].
+/// `slug`'s override stylesheet: `BIR_PRINT_OVERRIDES` first, then the file in [`overrides_dir`].
 fn override_css(slug: &str) -> Option<String> {
     let file = format!("{slug}.css");
     if let Some(dir) = bir_core::test_env::var_os("BIR_PRINT_OVERRIDES") {
         return std::fs::read_to_string(std::path::Path::new(&dir).join(file)).ok();
     }
-    #[cfg(target_os = "android")]
-    {
-        embedded::css(slug).map(str::to_owned)
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        std::fs::read_to_string(overrides_dir().join(file)).ok()
-    }
+    std::fs::read_to_string(overrides_dir().join(file)).ok()
 }
 
 /// [`prepare_html`] plus `slug`'s override stylesheet (when `apply_override`
@@ -219,27 +175,6 @@ mod tests {
     }
 
     #[test]
-    fn every_print_override_is_compiled_in_unchanged() {
-        // What Android reads must be the folder's files, all of them, byte for byte.
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../print-overrides");
-        let mut slugs = Vec::new();
-        for entry in std::fs::read_dir(&dir).expect("print-overrides/") {
-            let path = entry.expect("entry").path();
-            if path.extension().is_some_and(|ext| ext == "css") {
-                let slug = path.file_stem().unwrap().to_str().unwrap().to_owned();
-                let file = std::fs::read_to_string(&path).expect("stylesheet");
-                assert_eq!(super::embedded::css(&slug), Some(file.as_str()), "{slug}");
-                slugs.push(slug);
-            }
-        }
-        assert!(!slugs.is_empty(), "no stylesheets in {}", dir.display());
-        assert_eq!(super::embedded::SHEETS.len(), slugs.len());
-        // Sorted, so the lookup's binary search finds every one.
-        assert!(super::embedded::SHEETS.windows(2).all(|w| w[0].0 < w[1].0));
-        assert_eq!(super::embedded::css("no-such-slug-xyz"), None);
-    }
-
-    #[test]
     fn missing_override_file_is_a_no_op() {
         let html = "<html><head></head><body></body></html>";
         assert_eq!(
@@ -249,21 +184,12 @@ mod tests {
     }
 
     #[test]
-    fn overrides_env_override_wins_over_the_packaged_layout() {
-        let tag = format!("bir-shell-overrides-{}", std::process::id());
-        let root = std::env::temp_dir().join(tag);
-        let _ = std::fs::remove_dir_all(&root);
-        let bin = root.join("install-dir");
-        std::fs::create_dir_all(bin.join("print-overrides")).expect("packaged overrides");
-        let exe = bin.join("bir");
-        std::fs::write(&exe, "").expect("exe");
-
+    fn overrides_env_override_wins_over_dev_checkout() {
         let chosen = std::path::PathBuf::from("/override/print-overrides");
         assert_eq!(
-            super::overrides_dir_from(Some(chosen.clone().into_os_string()), Some(exe)),
+            super::overrides_dir_from(Some(chosen.clone().into_os_string())),
             chosen
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -344,24 +270,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn packaged_overrides_beside_the_executable_are_used() {
-        let tag = format!("bir-shell-overrides-pkg-{}", std::process::id());
-        let root = std::env::temp_dir().join(tag);
-        let _ = std::fs::remove_dir_all(&root);
-        let bin = root.join("install-dir");
-        let overrides = bin.join("print-overrides");
-        std::fs::create_dir_all(&overrides).expect("packaged overrides");
-        let exe = bin.join("bir");
-        std::fs::write(&exe, "").expect("exe");
-
-        // The resolver canonicalizes the executable path, so compare against
-        // the resolved root (/var -> /private/var on macOS).
-        let expected = overrides.canonicalize().unwrap_or(overrides);
-        assert_eq!(super::overrides_dir_from(None, Some(exe)), expected);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     fn assert_band_rows_stay_on_fixed_print_sheets(slug: &str, keys: &[&str]) {
         let fields: std::collections::BTreeMap<String, String> = keys
             .iter()
@@ -440,8 +348,8 @@ mod tests {
         form_1800_band_rows_stay_inside_page,
         "1800-2018",
         &[
-            "frm1800v2018:schedA:txtParticulars5",
-            "frm1800v2018:schedA:txtParticulars6",
+            "frm1800v2018:schedA:txtParticulars10",
+            "frm1800v2018:schedA:txtParticulars11",
         ]
     );
     band_rows_stay_inside_page!(

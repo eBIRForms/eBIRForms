@@ -493,7 +493,7 @@ fn page_and_core_locks(
             draft,
             profile_draft,
             None,
-            BTreeSet::new(),
+            Known::default(),
         )
     })
     .and_then(|result| result)
@@ -506,7 +506,13 @@ fn page_and_core_locks(
         values: values_json(kind, &context_draft).unwrap_or_else(|error| panic!("{code}: {error}")),
         draft: context_draft,
     };
-    let base = agent::locks(kind, &context);
+    let mut base = agent::locks(kind, &context);
+    // The page's own layer: boxes the form fixes (1600WP item 11) say why.
+    for (form, key, _) in rows_withholding::FIXED_BY_FORM {
+        if form == code {
+            base.insert(key.to_string(), json!(rows_withholding::FIXED_BY_FORM_NOTE));
+        }
+    }
     let mut core = base.clone();
     agent::draft_locks(kind, &opened["draft"], &mut core);
     let page = opened["locks"].as_object().expect("the open's locks");
@@ -550,7 +556,8 @@ fn page_and_core_locks(
 
 /// PR 17 (decision P4-19, part 2): on every form, the open's lock map is
 /// core's base map with core's draft-dependent layer over it — the one
-/// computation `agent::fill` refuses with — key by key and in order:
+/// computation `agent::fill` refuses with (plus the page's note on the boxes
+/// the form fixes, 1600WP item 11) — key by key and in order:
 ///
 /// - (a) for the form's Form library sample draft;
 /// - (b) on every form with computed penalties, for that draft with each

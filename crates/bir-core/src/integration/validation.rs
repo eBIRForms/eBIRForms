@@ -1577,6 +1577,8 @@ mod tests {
         use crate::profile::TaxpayerType;
 
         let mut profile = TaxpayerProfile {
+            confirmation_email: None,
+            copy: None,
             id: Some(1),
             full_name: "Dashboard Test".into(),
             tin: Tin {
@@ -1976,6 +1978,8 @@ mod tests {
         use crate::profile::TaxpayerType;
 
         let mut profile = TaxpayerProfile {
+            confirmation_email: None,
+            copy: None,
             id: Some(1),
             full_name: "Test".into(),
             tin: Tin {
@@ -2051,6 +2055,8 @@ mod tests {
         use crate::profile::TaxpayerType;
 
         let mut profile = TaxpayerProfile {
+            confirmation_email: None,
+            copy: None,
             id: Some(1),
             full_name: "Test".into(),
             tin: Tin {

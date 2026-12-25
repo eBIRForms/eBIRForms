@@ -2406,7 +2406,7 @@
           ]
         },
         {
-          "n": "Other Selected ATC rows (attachment; the sheet prints five)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "no": "",
@@ -3753,7 +3753,7 @@
           ]
         },
         {
-          "n": "Other Selected ATC rows (attachment; the sheet prints five)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "no": "",
@@ -4225,12 +4225,12 @@
       "evidence": "N04: tax withheld is tax base x rate (form_1600wp.rs recompute, getRequiredWithheld)."
     },
     "frm1600WP:SpecialLaw_1": {
-      "kind": "hidden",
-      "evidence": "Item 3: the official control is disabled at load (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json: id frm1600WP:SpecialLaw_1, source line 819) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
+      "evidence": "Item 11: the official control is disabled at load and files No (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json); the page draws the choice locked on No so the form guide leads to it (rows_withholding::FIXED_BY_FORM).",
+      "label": "Yes"
     },
     "frm1600WP:SpecialLaw_2": {
-      "kind": "hidden",
-      "evidence": "Item 3: the official control is disabled at load (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json: id frm1600WP:SpecialLaw_2, source line 823) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
+      "evidence": "Item 11: the official control is disabled at load and files No (rules/forms/1600wp-v2010/fixtures/runtime-control-inventory-v796.json); the page draws the choice locked on No so the form guide leads to it (rows_withholding::FIXED_BY_FORM).",
+      "label": "No"
     },
     "frm1600WP:SpecialLawSelect": {
       "kind": "hidden",
@@ -4366,6 +4366,10 @@
               "no": "11",
               "l": "Are there payees availing of tax relief under Special Law or International Tax Treaty? (Yes/No; if yes, specify)",
               "p": 1,
+              "k": [
+                "frm1600WP:SpecialLaw_1",
+                "frm1600WP:SpecialLaw_2"
+              ],
               "note": "eBIRForms keeps this item disabled with No ticked, so this page has nothing to fill here."
             }
           ]
@@ -4439,7 +4443,7 @@
           "items": [
             {
               "no": "",
-              "l": "Seq. No. 1 to 10 (the attachment prints six rows; attach another sheet for rows 7 to 10)",
+              "l": "Seq. No. 1 to 10 (rows 7 to 10 print in the schedule's own table and continue on an extra page)",
               "grid": {
                 "cols": [
                   "TIN (Including Branch Code)",
@@ -5215,7 +5219,7 @@
           ]
         },
         {
-          "n": "Additional ATC rows (attachment; the sheet prints six)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "table": "frm1601EQ:txtAtcCd7"
@@ -5230,16 +5234,19 @@
       "evidence": "Decision (a) layout: html-frozen/1601eq-2019/index.html Part II prints the ATC/Tax Base/Tax Rate/Tax Withheld rows as items 13 to 18"
     },
     "frm1601EQ:ifCarriedOver": {
+      "computed": false,
       "label": "To be carried over to the next quarter within the same calendar year",
-      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifCarriedOver)"
+      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifCarriedOver). The filer's choice, as probe.rs USER_CHOSEN has it: rules/forms/1601eq-v2018/fields.json says \"Exactly one over-remittance disposition is required when Item 30 is negative\", and the form only clears it (computeOfTotalAmtDue)."
     },
     "frm1601EQ:ifRefund": {
+      "computed": false,
       "label": "To be refunded",
-      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifRefund)"
+      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifRefund). The filer's choice, as frm1601EQ:ifCarriedOver is."
     },
     "frm1601EQ:ifIssueCert": {
+      "computed": false,
       "label": "To be issued Tax Credit Certificate",
-      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifIssueCert)"
+      "evidence": "Decision (a) layout: printed beside item 31 on html-frozen/1601eq-2019/index.html (writer-cells xbox_joins frm1601EQ:ifIssueCert). The filer's choice, as frm1601EQ:ifCarriedOver is."
     },
     "txtTaxAgentNo": {
       "kind": "hidden",
@@ -5323,7 +5330,7 @@
     },
     "table:3:atcmore": {
       "no": "",
-      "label": "Other Selected ATCs – rows 7 to 30 (attachment; the sheet prints six)",
+      "label": "Added ATCs – rows 7 to 30 (they print in the form's own table and continue on an extra page)",
       "templates": [
         "frm1601EQ:txtAtcCd7",
         "frm1601EQ:txtTaxBase7",
@@ -8399,11 +8406,11 @@
           ]
         },
         {
-          "n": "Additional ATC rows (attachment; the sheet prints six)",
+          "n": "Added ATC rows (they print in the form's own table and continue on an extra page)",
           "items": [
             {
               "no": "",
-              "l": "Other Selected ATCs – rows 7 to 41 (attachment; the sheet prints six)",
+              "l": "Added ATCs – rows 7 to 41 (they print in the form's own table and continue on an extra page)",
               "grid": {
                 "cols": [
                   "ATC",
@@ -19749,7 +19756,13 @@
               "no": "33",
               "l": "Printed Name and Signature of Taxpayer/Authorized Representative",
               "k": [
-                "frm1701MS:printedName",
+                "frm1701MS:printedName"
+              ]
+            },
+            {
+              "no": "34",
+              "l": "TIN of Authorized Representative",
+              "k": [
                 "frm1701MS:authorizeRepresentative"
               ]
             },
@@ -20566,8 +20579,9 @@
       "evidence": "PR 7 (manual-2): the printed caption of the box (html-frozen/1701ms-2024/writer-cells.json caption and html-frozen/1701ms-2024/index.html)"
     },
     "frm1701MS:authorizeRepresentative": {
-      "label": "Authorized representative",
-      "evidence": "PR 7 (manual-2): the printed caption of the box (html-frozen/1701ms-2024/writer-cells.json caption and html-frozen/1701ms-2024/index.html)"
+      "label": "TIN of Authorized Representative",
+      "m": 14,
+      "evidence": "Item 34: printed caption \"34 TIN of Authorized Representative\" (html-frozen/1701ms-2024/index.html); the official page's box has the same caption and takes digits only (BIR-Form1701MS.hta lines 2000-2008, numbersonly). m: a whole TIN with its branch code, 14 digits."
     },
     "taxCodeDropdownSpouse": {
       "label": "B. ATC",
@@ -23600,6 +23614,10 @@
           ]
         }
       ]
+    },
+    "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled": {
+      "evidence": "The filer types it on an amended return: rules/forms/1702ex-v2018c/fixtures/runtime-control-inventory-v796.json (source line 1554) and the official isAmended(); crates/bir-core/data/agent-forms/1702ex-v2018c.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1702MX": {
@@ -23972,7 +23990,8 @@
     },
     "frm1702MX:txtPg2Sc3It31": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 3 item 31 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 3 item 31 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Pt4I32CA": {
       "label": "A. Exempt",
@@ -24416,15 +24435,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17dA": {
       "label": "d. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17dB": {
       "label": "d. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17dC": {
       "label": "d. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 d, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17dD": {
       "label": "d. D. Total All Columns",
@@ -24432,15 +24454,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17eA": {
       "label": "e. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17eB": {
       "label": "e. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17eC": {
       "label": "e. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 e, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17eD": {
       "label": "e. D. Total All Columns",
@@ -24448,15 +24473,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17fA": {
       "label": "f. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17fB": {
       "label": "f. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17fC": {
       "label": "f. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 f, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17fD": {
       "label": "f. D. Total All Columns",
@@ -24464,15 +24492,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17gA": {
       "label": "g. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17gB": {
       "label": "g. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17gC": {
       "label": "g. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 g, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17gD": {
       "label": "g. D. Total All Columns",
@@ -24480,15 +24511,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17hA": {
       "label": "h. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17hB": {
       "label": "h. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17hC": {
       "label": "h. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 h, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17hD": {
       "label": "h. D. Total All Columns",
@@ -24496,15 +24530,18 @@
     },
     "frm1702MX:txtPg3Sc5Itm17iA": {
       "label": "i. A. Total Exempt",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17iB": {
       "label": "i. B. Total Special",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17iC": {
       "label": "i. C. Total Regular",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17 i, column' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5Itm17iD": {
       "label": "i. D. Total All Columns",
@@ -24656,15 +24693,18 @@
     },
     "frm1702MX:txtPg4Sc10Itm2A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm2B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm2C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm2D": {
       "label": "D. Total All Columns",
@@ -24676,19 +24716,23 @@
     },
     "frm1702MX:txtPg4Sc10Itm3": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 10 item 3 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 10 item 3 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm3D": {
       "label": "D. Total All Columns",
@@ -24700,15 +24744,18 @@
     },
     "frm1702MX:txtPg4Sc10Itm5A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm5B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm5C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm5D": {
       "label": "D. Total All Columns",
@@ -24716,19 +24763,23 @@
     },
     "frm1702MX:txtPg4Sc10Itm6": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 10 item 6 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 10 item 6 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm6D": {
       "label": "D. Total All Columns",
@@ -24740,15 +24791,18 @@
     },
     "frm1702MX:txtPg4Sc10Itm7A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm7B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm7C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm7D": {
       "label": "D. Total All Columns",
@@ -24756,19 +24810,23 @@
     },
     "frm1702MX:txtPg4Sc10Itm8": {
       "label": "Particulars",
-      "evidence": "PR 8: printed caption 'Schedule 10 item 8 description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 10 item 8 description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc10Itm8D": {
       "label": "D. Total All Columns",
@@ -24865,11 +24923,13 @@
     },
     "frm1702MX:txtPg6Sc6I2CA": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I2CC": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I2CD": {
       "label": "D. Total All Columns",
@@ -24877,11 +24937,13 @@
     },
     "frm1702MX:txtPg6Sc6I3CA": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I3CC": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg6Sc6I3CD": {
       "label": "D. Total All Columns",
@@ -25045,7 +25107,8 @@
     },
     "frm1702MX:txtPg2Sc2It18C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc2It18D": {
       "label": "D. Total All Columns",
@@ -25209,15 +25272,18 @@
     },
     "frm1702MX:txtPg2Sc3It30A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It30B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It30C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It30D": {
       "label": "D. Total All Columns",
@@ -25225,15 +25291,18 @@
     },
     "frm1702MX:txtPg2Sc3It31A": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'A. Total Exempt' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It31B": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'B. Total Special' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It31C": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed column 'C. Total Regular' (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg2Sc3It31D": {
       "label": "D. Total All Columns",
@@ -25277,23 +25346,28 @@
     },
     "frm1702MX:txtPg3Sc5It17e": {
       "label": "e. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17e description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17e description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17f": {
       "label": "f. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17f description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17f description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17g": {
       "label": "g. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17g description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17g description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17h": {
       "label": "h. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17h description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17h description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc5It17i": {
       "label": "i. Description",
-      "evidence": "PR 8: printed caption 'Schedule 5 item 17i description' (writer-cells joins)"
+      "evidence": "PR 8: printed caption 'Schedule 5 item 17i description' (writer-cells joins). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3IShed88D": {
       "label": "8 Total NOLCO, column D (Schedule 8.1)",
@@ -26449,23 +26523,28 @@
     },
     "frm1702MX:txtPg3Sc6I2CB": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg4Sc6I3CB": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CA": {
       "label": "A. Total Exempt",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CB": {
       "label": "B. Total Special",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CC": {
       "label": "C. Total Regular",
-      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html)"
+      "evidence": "PR 8: printed columns of Schedule 6 (html-frozen/1702mx-2018c/index.html). The official page opens this box while the return is filled in; the filer types it and the field map writes it. The extractor marked it computed, from the box shut on the blank page.",
+      "computed": false
     },
     "frm1702MX:txtPg3Sc6I4CD": {
       "label": "D. Total All Columns",
@@ -31349,7 +31428,7 @@
             },
             {
               "no": "",
-              "l": "Schedule 1 popup cells of the official program (unutilized sales proceeds; the 2018 sheet prints no box for them)",
+              "l": "Schedule 1 popup cells of the BIR's own program (unutilized sales proceeds; the 2018 sheet prints no box for them)",
               "k": [
                 "frm1706:txtSchedModal1",
                 "frm1706:txtSchedModal2",
@@ -31554,6 +31633,11 @@
     "frm1706:txtBranchCodeB": {
       "label": "Branch code",
       "evidence": "PR 9 (R5.2, manual-3): one part of item 7C, the buyer's TIN (html-frozen/1706-2018/writer-cells.json derived:buyer_tin '7A Buyer's TIN')"
+    },
+    "frm1706:txtFMVLI": {
+      "label": "Total FMV of Land and Improvement (From Schedule 1)",
+      "evidence": "The filer types over it: rules/forms/1706-v2018/fixtures/runtime-control-inventory-v796.json records it enabled at load (source line 1263), and crates/bir-core/data/agent-forms/1706-v2018.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1707": {
@@ -32420,7 +32504,7 @@
           "items": [
             {
               "no": "",
-              "l": "The filer's profile copy the official page keeps (the 2021 sheet prints the parties in items 6 and 7, and the filer's name on page 2)",
+              "l": "The filer's profile copy the BIR's page keeps (the 2021 sheet prints the parties in items 6 and 7, and the filer's name on page 2)",
               "k": [
                 "frm1707:ProfileName",
                 "frm1707:ProfileAddress1",
@@ -32439,7 +32523,7 @@
             },
             {
               "no": "",
-              "l": "Taxpayer Identification Number (TIN) (the official page's copy; the sheet prints it on page 2)",
+              "l": "Taxpayer Identification Number (TIN) (the copy on the BIR's page; the sheet prints it on page 2)",
               "k": [
                 "frm1707:txtPg1TIN1",
                 "frm1707:txtPg1TIN2",
@@ -32449,7 +32533,7 @@
             },
             {
               "no": "",
-              "l": "Corporation: Domestic or Foreign (the official page's own question; the sheet draws no box)",
+              "l": "Corporation: Domestic or Foreign (a question of the BIR's page; the sheet draws no box)",
               "k": [
                 "frm1707:rdoCorpoDomestic",
                 "frm1707:rdoCorpoForeign"
@@ -32468,6 +32552,10 @@
         }
       ],
       "evidence": "PR 9 (R2.2, preview.0, manual-2): item 5, which html-frozen/1707-2021/writer-cells.json joins at '5 RDO Code of the Seller' and form_1707.rs writes from rdo_code; the probe binds it (probe.rs PRINTED_NOT_IN_CORPUS)"
+    },
+    "frm1707:txtPg1P2I15TaxPaidInPrevRtrn": {
+      "evidence": "The filer types it on an amended return: rules/forms/1707-v2021/fixtures/runtime-control-inventory-v796.json (source line 952) and the official isAmended(); crates/bir-core/data/agent-forms/1707-v2021.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1707A": {
@@ -33218,6 +33306,11 @@
           ]
         }
       ]
+    },
+    "frm1707Av2021:txtI16BTotalTaxPaid": {
+      "label": "Tax Paid in Return Previously Filed",
+      "evidence": "The filer types it on an amended return: rules/forms/1707a-v2021/fixtures/runtime-control-inventory-v796.json (source line 774) and the official isAmended(); crates/bir-core/data/agent-forms/1707a-v2021.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     }
   },
   "1800": {
@@ -35473,18 +35566,6 @@
       "label": "Interest",
       "evidence": "painted view (retired) form_2000_view.rs (local:int via binding /penalty_overrides/interest): 'Interest'; writer-cells printed caption: 'Interest'"
     },
-    "drpATCCode0": {
-      "label": "ATC",
-      "evidence": "agent box label: 'ATC'; writer-cells printed caption: 'ATC'"
-    },
-    "drpATCCode1": {
-      "label": "ATC",
-      "evidence": "agent box label: 'ATC'; writer-cells printed caption: 'ATC'"
-    },
-    "drpATCCode2": {
-      "label": "ATC",
-      "evidence": "agent box label: 'ATC'; writer-cells printed caption: 'ATC'"
-    },
     "ds106modYes": {
       "label": "Yes",
       "evidence": "agent group option: 'Yes'; agent box label minus group question: 'Yes'; binding /ds106_term_under_a_year=True when selected: 'Yes'"
@@ -35500,269 +35581,38 @@
     },
     "chkSchedule1Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "drpATCCode{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxBase{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxRate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxDue{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "chkSchedule2Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched2:txtPaymentDate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched2:txtReceipt{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched2:txtAmountPaid{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "chkSchedule3Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched3:txtPaymentDate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched3:txtReceipt{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched3:txtAmountPaid{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "chkSchedule4Delete{index}": {
       "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtRCOCode{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtRemittanceDate{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtBank{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtAmountRemitted{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtNumberFrom{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched4:txtNumberTo{index}": {
-      "kind": "hidden",
-      "evidence": "D08: the {index} row template duplicates the concrete rows 0-2 the page already shows (same keys with 0, 1, 2; ATC rows bound to schedule1 and resolved through Form2000Draft::set_atc). The writer binds three rows, so no row is added."
-    },
-    "frm2000:sched1:txtTaxBase0": {
-      "label": "ATC / Tax Base (Schedule 1 row 1)",
-      "evidence": "P4: printed caption 'ATC / Tax Base (Schedule 1 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched1:txtTaxRate0": {
-      "label": "Tax Rate",
-      "computed": true,
-      "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
-      "kind": "text"
+      "evidence": "A row tick box the official page uses only to select rows for its Delete button; it is not part of the return."
     },
     "frm2000:sched1:txtTaxDue0": {
-      "label": "Tax Due (Schedule 1 row 1)",
-      "evidence": "P4: printed caption 'Tax Due (Schedule 1 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
+      "computed": false,
+      "evidence": "form_2000.rs tax_due_takes_typing: the filer enters the tax due of an ATC DS010 row and may type over the one the form works out for ATCs DS103, DS106, DS109, DS120, DS121 and DS124 (official computeSched1TaxDue leaves the box enabled for them); for every other ATC the form computes it and the box is locked (draft_locks.rs dst_pt_vat)."
     },
-    "frm2000:sched1:txtTaxBase1": {
-      "label": "ATC / Tax Base (Schedule 1 row 2)",
-      "evidence": "P4: printed caption 'ATC / Tax Base (Schedule 1 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
+    "frm2000:sched1:txtTaxRate0": {
+      "computed": true,
+      "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
+      "kind": "text"
     },
     "frm2000:sched1:txtTaxRate1": {
-      "label": "Tax Rate",
       "computed": true,
       "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
       "kind": "text"
-    },
-    "frm2000:sched1:txtTaxDue1": {
-      "label": "Tax Due (Schedule 1 row 2)",
-      "evidence": "P4: printed caption 'Tax Due (Schedule 1 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched1:txtTaxBase2": {
-      "label": "ATC / Tax Base (Schedule 1 row 3)",
-      "evidence": "P4: printed caption 'ATC / Tax Base (Schedule 1 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
     },
     "frm2000:sched1:txtTaxRate2": {
-      "label": "Tax Rate",
       "computed": true,
       "evidence": "P4: printed caption 'Tax Rate' (html-frozen/2000-dst-2018/writer-cells.json joins) | PR 4: the rate is text (Form2000Draft::rate_text, e.g. \"P1.5/200 * 90/365 days\"), never pesos. | F2: the rate text is the chosen ATC option's (form_2000.rs rate_text: getATCdrpTaxRate writes it; DS106's is computed from the term days), never typed",
       "kind": "text"
-    },
-    "frm2000:sched1:txtTaxDue2": {
-      "label": "Tax Due (Schedule 1 row 3)",
-      "evidence": "P4: printed caption 'Tax Due (Schedule 1 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched2:txtPaymentDate0": {
-      "label": "Schedule 2 row 1, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 2 row 1, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched2:txtReceipt0": {
-      "label": "Revenue Official Receipt No. (Schedule 2 row 1)",
-      "evidence": "P4: printed caption 'Revenue Official Receipt No. (Schedule 2 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched2:txtAmountPaid0": {
-      "label": "Amount Paid (Schedule 2 row 1)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 2 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched2:txtPaymentDate1": {
-      "label": "Schedule 2 row 2, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 2 row 2, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched2:txtReceipt1": {
-      "label": "Revenue Official Receipt No. (Schedule 2 row 2)",
-      "evidence": "P4: printed caption 'Revenue Official Receipt No. (Schedule 2 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched2:txtAmountPaid1": {
-      "label": "Amount Paid (Schedule 2 row 2)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 2 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched2:txtPaymentDate2": {
-      "label": "Schedule 2 row 3, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 2 row 3, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched2:txtReceipt2": {
-      "label": "Revenue Official Receipt No. (Schedule 2 row 3)",
-      "evidence": "P4: printed caption 'Revenue Official Receipt No. (Schedule 2 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched2:txtAmountPaid2": {
-      "label": "Amount Paid (Schedule 2 row 3)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 2 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched3:txtPaymentDate0": {
-      "label": "Schedule 3 row 1, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 3 row 1, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched3:txtReceipt0": {
-      "label": "Official Receipt No. (Schedule 3 row 1)",
-      "evidence": "P4: printed caption 'Official Receipt No. (Schedule 3 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched3:txtAmountPaid0": {
-      "label": "Amount Paid (Schedule 3 row 1)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 3 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched3:txtPaymentDate1": {
-      "label": "Schedule 3 row 2, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 3 row 2, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched3:txtReceipt1": {
-      "label": "Official Receipt No. (Schedule 3 row 2)",
-      "evidence": "P4: printed caption 'Official Receipt No. (Schedule 3 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched3:txtAmountPaid1": {
-      "label": "Amount Paid (Schedule 3 row 2)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 3 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched3:txtPaymentDate2": {
-      "label": "Schedule 3 row 3, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 3 row 3, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched3:txtReceipt2": {
-      "label": "Official Receipt No. (Schedule 3 row 3)",
-      "evidence": "P4: printed caption 'Official Receipt No. (Schedule 3 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched3:txtAmountPaid2": {
-      "label": "Amount Paid (Schedule 3 row 3)",
-      "evidence": "P4: printed caption 'Amount Paid (Schedule 3 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtRCOCode0": {
-      "label": "RCO Code (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'RCO Code (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRemittanceDate0": {
-      "label": "Schedule 4 row 1, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 4 row 1, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched4:txtBank0": {
-      "label": "Agent Bank (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'Agent Bank (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtAmountRemitted0": {
-      "label": "Agent Bank / Amount Remitted (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'Agent Bank / Amount Remitted (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtNumberFrom0": {
-      "label": "From (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'From (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtNumberTo0": {
-      "label": "To (Schedule 4 row 1)",
-      "evidence": "P4: printed caption 'To (Schedule 4 row 1)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRCOCode1": {
-      "label": "RCO Code (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'RCO Code (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRemittanceDate1": {
-      "label": "Schedule 4 row 2, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 4 row 2, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched4:txtBank1": {
-      "label": "Agent Bank (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'Agent Bank (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtAmountRemitted1": {
-      "label": "Agent Bank / Amount Remitted (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'Agent Bank / Amount Remitted (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtNumberFrom1": {
-      "label": "From (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'From (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtNumberTo1": {
-      "label": "To (Schedule 4 row 2)",
-      "evidence": "P4: printed caption 'To (Schedule 4 row 2)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRCOCode2": {
-      "label": "RCO Code (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'RCO Code (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtRemittanceDate2": {
-      "label": "Schedule 4 row 3, Date (MM/DD/YYYY)",
-      "evidence": "P4: printed caption 'Schedule 4 row 3, Date (MM/DD/YYYY)' (html-frozen/2000-dst-2018/writer-cells.json date_joins)"
-    },
-    "frm2000:sched4:txtBank2": {
-      "label": "Agent Bank (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'Agent Bank (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtAmountRemitted2": {
-      "label": "Agent Bank / Amount Remitted (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'Agent Bank / Amount Remitted (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json money_joins)"
-    },
-    "frm2000:sched4:txtNumberFrom2": {
-      "label": "From (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'From (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
-    },
-    "frm2000:sched4:txtNumberTo2": {
-      "label": "To (Schedule 4 row 3)",
-      "evidence": "P4: printed caption 'To (Schedule 4 row 3)' (html-frozen/2000-dst-2018/writer-cells.json joins)"
     },
     "frm2000:sched1:txtTotalDue1": {
       "label": "Schedule 1 TOTAL TAX DUE (To Item 14)",
@@ -35965,6 +35815,17 @@
         }
       ],
       "evidence": "PR 4 (2000 R2.2, preview.0, manual-0): the agent binds frm2000:txtRDOCode to /rdo_code with the profile lock (probe.rs PRINTED_NOT_IN_CORPUS: rules/forms/2000-v2018/validations.json 2000-val-006-rdo asks \"Please enter a valid RDO Code on Item 5.\" and html-frozen/2000-dst-2018/writer-cells.json joins it at \"5 RDO Code\"), but the extracted schema had no control for it; the layout puts it at item 5. The RDO list comes from the catalog."
+    },
+    "add:3:5": {
+      "fields": [
+        {
+          "k": "frm2000:numOfDays",
+          "l": "Number of days",
+          "t": "int",
+          "m": 3
+        }
+      ],
+      "evidence": "DS106 on a debt instrument with a term of less than a year is taxed by the day (rules/forms/2000-v2018/calculations.json 2000-atc-ds106: \"if modified, multiply by days / 365\"). The official page takes the days in the question's popup: rules/forms/2000-v2018/fixtures/runtime-control-inventory-v796.json lists frm2000:numOfDays, a text box of 3 characters, disabled until the answer is Yes (source line 1721, after ds106modYes and ds106modNo at 1696 and 1702). form_2000.rs keeps them as ds106_term_days and asks for 1 to 365. The sheet has no box for them: they print in the row's Tax Rate."
     },
     "layout": {
       "evidence": "PR 4: show the printed sheet's parts and item numbers. Structure and captions from html-frozen/2000-dst-2018/index.html (BIR Form 2000-DST January 2018: items 1-3, Part I 4-13, Part II 14-19, Part III 20-23, page 2 Schedules 1-4 with three printed rows each) and html-frozen/2000-dst-2018/writer-cells.json joins (which box prints at which item and column; Schedule 4's columns left to right: RCO Code, Remittance Date, Agent Bank, Amount Remitted, From, To). Part III's boxes are disabled at load in the official program (runtime-control-inventory-v796.json) and never written by this app, so each printed item shows a note. Field keys, values, the official XML and the print map are unchanged. The tax agent's Accreditation No., Date of Issue and Date of Expiry (txtTaxAgentNo, txtDateIssue, txtDateExpiry; disabled at load, inventory source lines 964, 977, 990) show their printed caption with a note after item 19, where the sheet prints them, as PR 3 does for 1601C.",
@@ -36210,36 +36071,7 @@
           "n": "Schedule 1 – Summary of Computation of Taxes Due for the Month",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 1",
-              "grid": {
-                "cols": [
-                  "ATC",
-                  "Tax Base",
-                  "Tax Rate",
-                  "Tax Due"
-                ],
-                "keys": [
-                  [
-                    "drpATCCode0",
-                    "frm2000:sched1:txtTaxBase0",
-                    "frm2000:sched1:txtTaxRate0",
-                    "frm2000:sched1:txtTaxDue0"
-                  ],
-                  [
-                    "drpATCCode1",
-                    "frm2000:sched1:txtTaxBase1",
-                    "frm2000:sched1:txtTaxRate1",
-                    "frm2000:sched1:txtTaxDue1"
-                  ],
-                  [
-                    "drpATCCode2",
-                    "frm2000:sched1:txtTaxBase2",
-                    "frm2000:sched1:txtTaxRate2",
-                    "frm2000:sched1:txtTaxDue2"
-                  ]
-                ]
-              }
+              "table": "drpATCCode0"
             },
             {
               "no": "",
@@ -36254,32 +36086,7 @@
           "n": "Schedule 2 – Summary of Constructive Affixture for the Month",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 2",
-              "grid": {
-                "cols": [
-                  "Payment Date/s (MM/DD/YYYY)",
-                  "Revenue Official Receipt No. (if payment is made to RCO)",
-                  "Amount Paid"
-                ],
-                "keys": [
-                  [
-                    "frm2000:sched2:txtPaymentDate0",
-                    "frm2000:sched2:txtReceipt0",
-                    "frm2000:sched2:txtAmountPaid0"
-                  ],
-                  [
-                    "frm2000:sched2:txtPaymentDate1",
-                    "frm2000:sched2:txtReceipt1",
-                    "frm2000:sched2:txtAmountPaid1"
-                  ],
-                  [
-                    "frm2000:sched2:txtPaymentDate2",
-                    "frm2000:sched2:txtReceipt2",
-                    "frm2000:sched2:txtAmountPaid2"
-                  ]
-                ]
-              }
+              "table": "frm2000:sched2:txtPaymentDate0"
             },
             {
               "no": "",
@@ -36294,32 +36101,7 @@
           "n": "Schedule 3 – Summary of DST Payments/Purchases for the Month",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 3",
-              "grid": {
-                "cols": [
-                  "Payment Date/s (MM/DD/YYYY)",
-                  "Payment Reference No. (if paid thru eFPS) / Revenue Official Receipt No. (if payment is made to RCO)",
-                  "Amount Paid"
-                ],
-                "keys": [
-                  [
-                    "frm2000:sched3:txtPaymentDate0",
-                    "frm2000:sched3:txtReceipt0",
-                    "frm2000:sched3:txtAmountPaid0"
-                  ],
-                  [
-                    "frm2000:sched3:txtPaymentDate1",
-                    "frm2000:sched3:txtReceipt1",
-                    "frm2000:sched3:txtAmountPaid1"
-                  ],
-                  [
-                    "frm2000:sched3:txtPaymentDate2",
-                    "frm2000:sched3:txtReceipt2",
-                    "frm2000:sched3:txtAmountPaid2"
-                  ]
-                ]
-              }
+              "table": "frm2000:sched3:txtPaymentDate0"
             },
             {
               "no": "",
@@ -36334,44 +36116,7 @@
           "n": "Schedule 4 – Summary of Remittance from Collection on Sale of Loose Documentary Stamps",
           "items": [
             {
-              "no": "",
-              "l": "Schedule 4",
-              "grid": {
-                "cols": [
-                  "RCO Code",
-                  "Remittance Date/s (MM/DD/YYYY)",
-                  "Authorized Agent Bank",
-                  "Amount Remitted",
-                  "Inclusive Numbers of Loose Stamps: From",
-                  "To"
-                ],
-                "keys": [
-                  [
-                    "frm2000:sched4:txtRCOCode0",
-                    "frm2000:sched4:txtRemittanceDate0",
-                    "frm2000:sched4:txtBank0",
-                    "frm2000:sched4:txtAmountRemitted0",
-                    "frm2000:sched4:txtNumberFrom0",
-                    "frm2000:sched4:txtNumberTo0"
-                  ],
-                  [
-                    "frm2000:sched4:txtRCOCode1",
-                    "frm2000:sched4:txtRemittanceDate1",
-                    "frm2000:sched4:txtBank1",
-                    "frm2000:sched4:txtAmountRemitted1",
-                    "frm2000:sched4:txtNumberFrom1",
-                    "frm2000:sched4:txtNumberTo1"
-                  ],
-                  [
-                    "frm2000:sched4:txtRCOCode2",
-                    "frm2000:sched4:txtRemittanceDate2",
-                    "frm2000:sched4:txtBank2",
-                    "frm2000:sched4:txtAmountRemitted2",
-                    "frm2000:sched4:txtNumberFrom2",
-                    "frm2000:sched4:txtNumberTo2"
-                  ]
-                ]
-              }
+              "table": "frm2000:sched4:txtRCOCode0"
             },
             {
               "no": "",
@@ -36397,12 +36142,121 @@
               "l": "DS106 (Schedule 1): Is the term of the debt instrument less than a year?",
               "k": [
                 "ds106modYes",
-                "ds106modNo"
+                "ds106modNo",
+                "frm2000:numOfDays"
               ]
             }
           ]
         }
       ]
+    },
+    "table:3:sched1": {
+      "no": "",
+      "label": "Schedule 1",
+      "templates": [
+        "drpATCCode{index}",
+        "frm2000:sched1:txtTaxBase{index}",
+        "frm2000:sched1:txtTaxRate{index}",
+        "frm2000:sched1:txtTaxDue{index}"
+      ],
+      "row_keys": {
+        "drpATCCode{index}": "drpATCCode{index}",
+        "frm2000:sched1:txtTaxBase{index}": "frm2000:sched1:txtTaxBase{index}",
+        "frm2000:sched1:txtTaxRate{index}": "frm2000:sched1:txtTaxRate{index}",
+        "frm2000:sched1:txtTaxDue{index}": "frm2000:sched1:txtTaxDue{index}"
+      },
+      "rows": [
+        0,
+        13
+      ],
+      "cols": [
+        "ATC",
+        "Tax Base",
+        "Tax Rate",
+        "Tax Due"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-13 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "table:3:sched2": {
+      "no": "",
+      "label": "Schedule 2",
+      "templates": [
+        "frm2000:sched2:txtPaymentDate{index}",
+        "frm2000:sched2:txtReceipt{index}",
+        "frm2000:sched2:txtAmountPaid{index}"
+      ],
+      "row_keys": {
+        "frm2000:sched2:txtPaymentDate{index}": "frm2000:sched2:txtPaymentDate{index}",
+        "frm2000:sched2:txtReceipt{index}": "frm2000:sched2:txtReceipt{index}",
+        "frm2000:sched2:txtAmountPaid{index}": "frm2000:sched2:txtAmountPaid{index}"
+      },
+      "rows": [
+        0,
+        13
+      ],
+      "cols": [
+        "Payment Date/s (MM/DD/YYYY)",
+        "Revenue Official Receipt No. (if payment is made to RCO)",
+        "Amount Paid"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-13 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "table:3:sched3": {
+      "no": "",
+      "label": "Schedule 3",
+      "templates": [
+        "frm2000:sched3:txtPaymentDate{index}",
+        "frm2000:sched3:txtReceipt{index}",
+        "frm2000:sched3:txtAmountPaid{index}"
+      ],
+      "row_keys": {
+        "frm2000:sched3:txtPaymentDate{index}": "frm2000:sched3:txtPaymentDate{index}",
+        "frm2000:sched3:txtReceipt{index}": "frm2000:sched3:txtReceipt{index}",
+        "frm2000:sched3:txtAmountPaid{index}": "frm2000:sched3:txtAmountPaid{index}"
+      },
+      "rows": [
+        0,
+        11
+      ],
+      "cols": [
+        "Payment Date/s (MM/DD/YYYY)",
+        "Payment Reference No. (if paid thru eFPS) / Revenue Official Receipt No. (if payment is made to RCO)",
+        "Amount Paid"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-11 (data/agent-forms/2000-v2018.json), which sets the row count."
+    },
+    "table:3:sched4": {
+      "no": "",
+      "label": "Schedule 4",
+      "templates": [
+        "frm2000:sched4:txtRCOCode{index}",
+        "frm2000:sched4:txtRemittanceDate{index}",
+        "frm2000:sched4:txtBank{index}",
+        "frm2000:sched4:txtAmountRemitted{index}",
+        "frm2000:sched4:txtNumberFrom{index}",
+        "frm2000:sched4:txtNumberTo{index}"
+      ],
+      "row_keys": {
+        "frm2000:sched4:txtRCOCode{index}": "frm2000:sched4:txtRCOCode{index}",
+        "frm2000:sched4:txtRemittanceDate{index}": "frm2000:sched4:txtRemittanceDate{index}",
+        "frm2000:sched4:txtBank{index}": "frm2000:sched4:txtBank{index}",
+        "frm2000:sched4:txtAmountRemitted{index}": "frm2000:sched4:txtAmountRemitted{index}",
+        "frm2000:sched4:txtNumberFrom{index}": "frm2000:sched4:txtNumberFrom{index}",
+        "frm2000:sched4:txtNumberTo{index}": "frm2000:sched4:txtNumberTo{index}"
+      },
+      "rows": [
+        0,
+        11
+      ],
+      "cols": [
+        "RCO Code",
+        "Remittance Date/s (MM/DD/YYYY)",
+        "Authorized Agent Bank",
+        "Amount Remitted",
+        "Inclusive Numbers of Loose Stamps: From",
+        "To"
+      ],
+      "evidence": "The sheet prints three rows and the official page adds rows under them (html-frozen/2000-dst-2018/index.html; the row template of the same keys). form_2000.rs keeps up to 50 rows, totals every one and writes rows past three to the upload. The agent definition binds rows 0-11 (data/agent-forms/2000-v2018.json), which sets the row count."
     }
   },
   "2000OT": {
@@ -47575,27 +47429,33 @@
     },
     "frm2200Tv2020:prodRegion": {
       "label": "Region",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Region) alone, which is no choice"
     },
     "frm2200Tv2020:prodProvince": {
       "label": "Province",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Province) alone, which is no choice"
     },
     "frm2200Tv2020:prodCity": {
       "label": "City",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select City) alone, which is no choice"
     },
     "frm2200Tv2020:remRegion": {
       "label": "Region",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Region) alone, which is no choice"
     },
     "frm2200Tv2020:remProvince": {
       "label": "Province",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select Province) alone, which is no choice"
     },
     "frm2200Tv2020:remCity": {
       "label": "City",
-      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City"
+      "options": [],
+      "evidence": "PR 11: html-frozen/2200t-2020/index.html items 10 and 11 print Region, Province and City. The official page fills the list by script; its blank page holds (Select City) alone, which is no choice"
     },
     "frm2200Tv2020:paymentOther": {
       "label": "Specify",
@@ -49706,22 +49566,22 @@
             {
               "no": "29",
               "l": "Cash/Bank Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "30",
               "l": "Check",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "31",
               "l": "Tax Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "32",
               "l": "Others",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             }
           ]
         },
@@ -49935,7 +49795,8 @@
     },
     "txtinputtaxSched4": {
       "label": "Schedule 4 Input Tax directly attributable",
-      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched4 at \"Schedule 4 Input Tax directly attributable\"."
+      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched4 at \"Schedule 4 Input Tax directly attributable\". The filer types it: rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json records it enabled at load, rules/forms/2550m-v2007/calculations.json adds it to the ratable portion, and crates/bir-core/data/agent-forms/2550m-v2007.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     },
     "txtTotalInputTaxnotDirectSched4": {
       "label": "Schedule 4 Ratable portion of Input Tax not directly attributable",
@@ -49951,7 +49812,8 @@
     },
     "txtinputtaxSched5": {
       "label": "Schedule 5 Input Tax directly attributable",
-      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched5 at \"Schedule 5 Input Tax directly attributable\"."
+      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json joins txtinputtaxSched5 at \"Schedule 5 Input Tax directly attributable\". The filer types it: rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json records it enabled at load (source lines 1519 and 1560), rules/forms/2550m-v2007/calculations.json 2550m-s5-allocation adds it to the ratable portion, and crates/bir-core/data/agent-forms/2550m-v2007.json binds it (probe.rs FILER_TYPED).",
+      "computed": false
     },
     "txtmodalTotalSched6AppliedCurrent": {
       "label": "Schedule 6 Total Applied (to Item 23A)",
@@ -49971,7 +49833,8 @@
     },
     "txtInputTaxnotDirectSched4": {
       "label": "Amount of Input Tax not directly attributable",
-      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json not_joined: \"Schedule 4/5 formula operand of the page; the 2007 sheet prints those formulas as text\"; html-frozen/2550m-2007/index.html prints the formula \"Amount of Input Tax not directly attributable\" in Schedules 4 and 5; form_2550m.rs writes it from the draft field named in brackets."
+      "evidence": "PR 4 (2550M manual-1): html-frozen/2550m-2007/writer-cells.json not_joined: \"Schedule 4/5 formula operand of the page; the 2007 sheet prints those formulas as text\"; html-frozen/2550m-2007/index.html prints the formula \"Amount of Input Tax not directly attributable\" in Schedules 4 and 5; form_2550m.rs writes it from the draft field named in brackets. The filer types it: rules/forms/2550m-v2007/fixtures/runtime-control-inventory-v796.json records it enabled at load, the ratable portion is worked out from it, and crates/bir-core/data/agent-forms/2550m-v2007.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "computed": false
     },
     "txtTotalSaleSched4": {
       "label": "Total Sales (Item 16A)",
@@ -50090,7 +49953,8 @@
     },
     "frm2550qv2024:sched2VatExemptSale": {
       "label": "VAT Exempt Sale",
-      "evidence": "html-frozen/2550q-2024/index.html Schedule 2 formula 'VAT Exempt Sale / Total Sales x Amount of Input Tax not directly attributable' | agent box label: 'Vat Exempt Sale'"
+      "evidence": "html-frozen/2550q-2024/index.html Schedule 2 formula 'VAT Exempt Sale / Total Sales x Amount of Input Tax not directly attributable' | agent box label: 'Vat Exempt Sale' | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb",
+      "kind": "money"
     },
     "frm2550qv2024:amendedReturnNo5": {
       "label": "No",
@@ -50542,13 +50406,15 @@
     },
     "frm2550qv2024:lessOutputVat": {
       "label": "B. Output Tax for the Quarter",
-      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb",
-      "kind": "money"
+      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb. The filer types it: rules/forms/2550q-v2024/fixtures/runtime-control-inventory-v796.json records it enabled at load, rules/forms/2550q-v2024/calculations.json 2550q-item37 takes it off Item 34B, and crates/bir-core/data/agent-forms/2550q-v2024.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "kind": "money",
+      "computed": false
     },
     "frm2550qv2024:addOutputVat": {
       "label": "B. Output Tax for the Quarter",
-      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb",
-      "kind": "money"
+      "evidence": "html-frozen/2550q-2024/index.html Part IV column heading over the box (html-frozen/2550q-2024/writer-cells.json money_joins) | kind money: html-frozen/2550q-2024/writer-cells.json prints it in a peso and centavo comb. The filer types it: rules/forms/2550q-v2024/fixtures/runtime-control-inventory-v796.json records it enabled at load, rules/forms/2550q-v2024/calculations.json 2550q-item37 adds it to Item 34B, and crates/bir-core/data/agent-forms/2550q-v2024.json binds it (probe.rs FILER_TYPED); the extractor marked it computed.",
+      "kind": "money",
+      "computed": false
     },
     "frm2550qv2024:inputTaxCarried": {
       "label": "B. Input Tax",
@@ -51349,87 +51215,87 @@
     },
     "frm2551Qv2018:txtAgency25": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency25, source line 1707) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber25": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber25, source line 1710) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate25": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate25, source line 1713) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount25": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount25, source line 1716) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAgency26": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency26, source line 1726) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber26": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber26, source line 1729) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate26": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate26, source line 1732) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount26": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount26, source line 1735) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAgency27": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency27, source line 1745) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber27": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber27, source line 1748) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate27": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate27, source line 1751) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount27": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount27, source line 1754) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtParticular28": {
       "label": "Particulars",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtParticular28, source line 1768) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAgency28": {
       "label": "Drawee Bank/Agency",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAgency28, source line 1771) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtNumber28": {
       "label": "Number",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtNumber28, source line 1774) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtDate28": {
       "label": "Date",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtDate28, source line 1777) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:txtAmount28": {
       "label": "Amount",
-      "why": "Filled in when the return is paid: the official program keeps this box closed",
+      "why": "Filled in when the return is paid: the BIR's own program keeps this box closed",
       "evidence": "Part III Details of Payment (html-frozen/2551q-2018/index.html: '25 Cash/Bank Debit Memo', '26 Check', '27 Tax Debit Memo', '28 Others (Specify below)' under 'Drawee Bank/Agency, Number, Date (MM/DD/YYYY), Amount'). Formerly hidden: Item 3: the official control is disabled at load (rules/forms/2551q-v2018/fixtures/runtime-control-inventory-v796.json: id frm2551Qv2018:txtAmount28, source line 1780) and this app's field map never writes it (agent form: 'not written by this app's field map for any sample draft'), so the box could never save; hidden rather than shown as an editable box."
     },
     "frm2551Qv2018:qtr_1": {
@@ -53542,22 +53408,22 @@
             {
               "no": "26",
               "l": "Cash/Bank Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "27",
               "l": "Check",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "28",
               "l": "Tax Debit Memo",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             },
             {
               "no": "29",
               "l": "Others",
-              "note": "The official eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
+              "note": "The BIR's own eBIRForms program has no box for this item, so it has none here; it stays blank on the printed return."
             }
           ]
         },
@@ -53614,6 +53480,26 @@
     "frm2553:txt17B": {
       "kind": "sel",
       "evidence": "PR 4 review (2553 manual-1): every row's ATC is a choice from the official popup (BIR-Form2553.hta: each of rows 14-18 has its own popup button, showModalATC('17'), filled by getATCCode); the host lists Form2553Draft's FORM_2553_ATC_OPTIONS (rows_dst_pt_vat.rs) and writes the row through Form2553Draft::set_atc. The sheet's printed entry is the blank row's default, shown in column A."
+    }
+  },
+  "2307": {
+    "frm2307:txtPayorSignatoryTaxAgentNo": {
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payor_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
+    },
+    "frm2307:txtPayorSignatoryDateIssue": {
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payor_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
+    },
+    "frm2307:txtPayorSignatoryDateExpiry": {
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payor_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
+    },
+    "frm2307:txtPayeeSignatoryTaxAgentNo": {
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payee_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
+    },
+    "frm2307:txtPayeeSignatoryDateIssue": {
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payee_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
+    },
+    "frm2307:txtPayeeSignatoryDateExpiry": {
+      "evidence": "The certificate's tax agent accreditation: form_2307.rs binds it (/payee_signatory/tax_agent_*), writes it to the field map and prints it (print_map's accreditation number and date combs); the page draws it with the signatory it belongs to."
     }
   }
 }

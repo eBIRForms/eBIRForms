@@ -20,7 +20,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  APP_NAME: eBIRForms
+  APP_NAME: Buwiz Forms
   MACOSX_DEPLOYMENT_TARGET: '14.0'
 
 jobs:
@@ -31,7 +31,7 @@ jobs:
   # stays false — those events are dry runs that never publish.
   preflight:
     runs-on: ubuntu-22.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     outputs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.version.outputs.publish }}
@@ -110,7 +110,6 @@ jobs:
             libssl-dev \
             libpolkit-gobject-1-dev \
             libgtk-3-dev \
-            libwebkit2gtk-4.1-dev \
             mesa-vulkan-drivers
 
       - name: Install Rust toolchain
@@ -121,13 +120,8 @@ jobs:
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
-
-      - name: Check out formgen scripts from buwiz-forms-html
-        uses: actions/checkout@v4
         with:
-          repository: hexuria/buwiz-forms-html
-          path: .ci-html
-          persist-credentials: false
+          save-if: false
 
       - name: Install Python
         uses: actions/setup-python@v5
@@ -140,6 +134,9 @@ jobs:
       # The env ci.yml's Test step gives bir-app-api's tests: the debug-only
       # account-gate bypass (release builds ignore it), the dry-run sender,
       # and no keychain.
+      - name: Install Poppler for rendered parity tests
+        uses: ./.github/actions/poppler
+
       - name: Verify Rust workspace
         env:
           EBIR_TEST_ENV: "1"
@@ -152,12 +149,8 @@ jobs:
           cargo clippy --locked --workspace -- -D warnings
           cargo test --locked --workspace
 
-      - name: Verify frozen HTML inventory and TIN name stamps
-        run: |
-          python3 .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-          python3 .ci-html/tools/formgen/stamp_frozen_names.py --self-test
-          python3 .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
-          python3 scripts/audit_no_legacy.py
+      - name: Audit no legacy files
+        run: python3 scripts/audit_no_legacy.py
 
   # ── macOS Universal ───────────────────────────────────────────────────────
   # The shipped app is the NSH app (nsh/), packaged universal by
@@ -248,6 +241,7 @@ jobs:
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
+          save-if: false
           workspaces: buwiz-forms/nsh
           shared-key: nsh-release-${{ runner.os }}
 
@@ -255,19 +249,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-
-      - name: Check out formgen scripts from buwiz-forms-html
-        uses: actions/checkout@v4
-        with:
-          repository: hexuria/buwiz-forms-html
-          path: buwiz-forms/.ci-html
-          persist-credentials: false
-
-      - name: Verify frozen HTML
-        run: |
-          python3 .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-          python3 .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
-          python3 scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision ${{ github.sha }} --out assets/form-renderer-build-identity.json
 
       - name: Import signing certificate into temporary keychain
         shell: bash

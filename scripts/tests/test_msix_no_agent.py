@@ -30,7 +30,6 @@ def powershell() -> str:
 def make_payload(folder: Path, *, agent: bool) -> Path:
     payload = folder / "payload"
     (payload / "nsh").mkdir(parents=True)
-    (payload / "print-overrides").mkdir()
     system_root = Path(os.environ.get("SystemRoot", r"C:\Windows"))
     executable = (system_root / "System32" / "notepad.exe").read_bytes()
     if agent:
@@ -38,7 +37,6 @@ def make_payload(folder: Path, *, agent: bool) -> Path:
     (payload / "eBIRForms.exe").write_bytes(executable)
     (payload / "nsh" / "bundle.nshc").write_bytes(b"test bundle")
     (payload / "nsh" / "app.json").write_text('{"name":"test"}', encoding="utf-8")
-    (payload / "print-overrides" / "test.css").write_text("body {}", encoding="utf-8")
     (payload / "ebirforms-no-self-update").write_bytes(b"")
     return payload
 

@@ -1,0 +1,3338 @@
+{
+  "stem": "1702mx-2018c",
+  "form_code": "1702MX",
+  "slug": "1702mx-2018c",
+  "writer": "screen_form_module::print_map + PrintState",
+  "print_zero_default_keys": [
+    "frm1702MX:txtPg2Sc2It16B",
+    "frm1702MX:txtPg2Sc2Itm1A",
+    "frm1702MX:txtPg2Sc2Itm1B",
+    "frm1702MX:txtPg2Sc2Itm1C",
+    "frm1702MX:txtPg2Sc2Itm2A",
+    "frm1702MX:txtPg2Sc2Itm2B",
+    "frm1702MX:txtPg2Sc2Itm2C",
+    "frm1702MX:txtPg2Sc2Itm4A",
+    "frm1702MX:txtPg2Sc2Itm4B",
+    "frm1702MX:txtPg2Sc2Itm4C",
+    "frm1702MX:txtPg2Sc2Itm6A",
+    "frm1702MX:txtPg2Sc2Itm6B",
+    "frm1702MX:txtPg2Sc2Itm6C",
+    "frm1702MX:txtPg2Sc3It20A",
+    "frm1702MX:txtPg2Sc3It20B",
+    "frm1702MX:txtPg2Sc3It20C",
+    "frm1702MX:txtPg2Sc3It21C",
+    "frm1702MX:txtPg2Sc3It22A",
+    "frm1702MX:txtPg2Sc3It22B",
+    "frm1702MX:txtPg2Sc3It22C",
+    "frm1702MX:txtPg2Sc3It24A",
+    "frm1702MX:txtPg2Sc3It24B",
+    "frm1702MX:txtPg2Sc3It24C",
+    "frm1702MX:txtPg2Sc3It25A",
+    "frm1702MX:txtPg2Sc3It25B",
+    "frm1702MX:txtPg2Sc3It25C",
+    "frm1702MX:txtPg2Sc3It26A",
+    "frm1702MX:txtPg2Sc3It26B",
+    "frm1702MX:txtPg2Sc3It26C",
+    "frm1702MX:txtPg2Sc3It27A",
+    "frm1702MX:txtPg2Sc3It27B",
+    "frm1702MX:txtPg2Sc3It27C",
+    "frm1702MX:txtPg2Sc3It28A",
+    "frm1702MX:txtPg2Sc3It28B",
+    "frm1702MX:txtPg2Sc3It28C",
+    "frm1702MX:txtPg2Sc3It29A",
+    "frm1702MX:txtPg2Sc3It29B",
+    "frm1702MX:txtPg2Sc3It29C",
+    "frm1702MX:txtPg2Sc3It30A",
+    "frm1702MX:txtPg2Sc3It30B",
+    "frm1702MX:txtPg2Sc3It30C",
+    "frm1702MX:txtPg2Sc3It31A",
+    "frm1702MX:txtPg2Sc3It31B",
+    "frm1702MX:txtPg2Sc3It31C",
+    "frm1702MX:txtPg2Sc4Itm2A",
+    "frm1702MX:txtPg2Sc4Itm2B",
+    "frm1702MX:txtPg2Sc4Itm2C",
+    "frm1702MX:txtPg3IShed7_4A",
+    "frm1702MX:txtPg3IShed7_4B",
+    "frm1702MX:txtPg3IShed7_4C",
+    "frm1702MX:txtPg3IShed7_4D",
+    "frm1702MX:txtPg3IShed7_5A",
+    "frm1702MX:txtPg3IShed7_5B",
+    "frm1702MX:txtPg3IShed7_5C",
+    "frm1702MX:txtPg3IShed7_5D",
+    "frm1702MX:txtPg3IShed7_6A",
+    "frm1702MX:txtPg3IShed7_6B",
+    "frm1702MX:txtPg3IShed7_6C",
+    "frm1702MX:txtPg3IShed7_6D",
+    "frm1702MX:txtPg3IShed7_7B",
+    "frm1702MX:txtPg3IShed7_7C",
+    "frm1702MX:txtPg3IShed8_6C",
+    "frm1702MX:txtPg3Sc4Itm1A",
+    "frm1702MX:txtPg3Sc4Itm1B",
+    "frm1702MX:txtPg3Sc5Itm10A",
+    "frm1702MX:txtPg3Sc5Itm10B",
+    "frm1702MX:txtPg3Sc5Itm10C",
+    "frm1702MX:txtPg3Sc5Itm11A",
+    "frm1702MX:txtPg3Sc5Itm11B",
+    "frm1702MX:txtPg3Sc5Itm11C",
+    "frm1702MX:txtPg3Sc5Itm12A",
+    "frm1702MX:txtPg3Sc5Itm12B",
+    "frm1702MX:txtPg3Sc5Itm12C",
+    "frm1702MX:txtPg3Sc5Itm13A",
+    "frm1702MX:txtPg3Sc5Itm13B",
+    "frm1702MX:txtPg3Sc5Itm13C",
+    "frm1702MX:txtPg3Sc5Itm14A",
+    "frm1702MX:txtPg3Sc5Itm14B",
+    "frm1702MX:txtPg3Sc5Itm14C",
+    "frm1702MX:txtPg3Sc5Itm15A",
+    "frm1702MX:txtPg3Sc5Itm15B",
+    "frm1702MX:txtPg3Sc5Itm15C",
+    "frm1702MX:txtPg3Sc5Itm16A",
+    "frm1702MX:txtPg3Sc5Itm16B",
+    "frm1702MX:txtPg3Sc5Itm16C",
+    "frm1702MX:txtPg3Sc5Itm17aA",
+    "frm1702MX:txtPg3Sc5Itm17aB",
+    "frm1702MX:txtPg3Sc5Itm17aC",
+    "frm1702MX:txtPg3Sc5Itm17bA",
+    "frm1702MX:txtPg3Sc5Itm17bB",
+    "frm1702MX:txtPg3Sc5Itm17bC",
+    "frm1702MX:txtPg3Sc5Itm17cA",
+    "frm1702MX:txtPg3Sc5Itm17cB",
+    "frm1702MX:txtPg3Sc5Itm17cC",
+    "frm1702MX:txtPg3Sc5Itm17dA",
+    "frm1702MX:txtPg3Sc5Itm17dB",
+    "frm1702MX:txtPg3Sc5Itm17dC",
+    "frm1702MX:txtPg3Sc5Itm17eA",
+    "frm1702MX:txtPg3Sc5Itm17eB",
+    "frm1702MX:txtPg3Sc5Itm17eC",
+    "frm1702MX:txtPg3Sc5Itm17fA",
+    "frm1702MX:txtPg3Sc5Itm17fB",
+    "frm1702MX:txtPg3Sc5Itm17fC",
+    "frm1702MX:txtPg3Sc5Itm17gA",
+    "frm1702MX:txtPg3Sc5Itm17gB",
+    "frm1702MX:txtPg3Sc5Itm17gC",
+    "frm1702MX:txtPg3Sc5Itm17hA",
+    "frm1702MX:txtPg3Sc5Itm17hB",
+    "frm1702MX:txtPg3Sc5Itm17hC",
+    "frm1702MX:txtPg3Sc5Itm17iA",
+    "frm1702MX:txtPg3Sc5Itm17iB",
+    "frm1702MX:txtPg3Sc5Itm17iC",
+    "frm1702MX:txtPg3Sc5Itm1A",
+    "frm1702MX:txtPg3Sc5Itm1B",
+    "frm1702MX:txtPg3Sc5Itm1C",
+    "frm1702MX:txtPg3Sc5Itm2A",
+    "frm1702MX:txtPg3Sc5Itm2B",
+    "frm1702MX:txtPg3Sc5Itm2C",
+    "frm1702MX:txtPg3Sc5Itm3A",
+    "frm1702MX:txtPg3Sc5Itm3B",
+    "frm1702MX:txtPg3Sc5Itm3C",
+    "frm1702MX:txtPg3Sc5Itm4A",
+    "frm1702MX:txtPg3Sc5Itm4B",
+    "frm1702MX:txtPg3Sc5Itm4C",
+    "frm1702MX:txtPg3Sc5Itm5A",
+    "frm1702MX:txtPg3Sc5Itm5B",
+    "frm1702MX:txtPg3Sc5Itm5C",
+    "frm1702MX:txtPg3Sc5Itm6A",
+    "frm1702MX:txtPg3Sc5Itm6B",
+    "frm1702MX:txtPg3Sc5Itm6C",
+    "frm1702MX:txtPg3Sc5Itm7A",
+    "frm1702MX:txtPg3Sc5Itm7B",
+    "frm1702MX:txtPg3Sc5Itm7C",
+    "frm1702MX:txtPg3Sc5Itm8A",
+    "frm1702MX:txtPg3Sc5Itm8B",
+    "frm1702MX:txtPg3Sc5Itm8C",
+    "frm1702MX:txtPg3Sc5Itm9A",
+    "frm1702MX:txtPg3Sc5Itm9B",
+    "frm1702MX:txtPg3Sc5Itm9C",
+    "frm1702MX:txtPg4IShed8_4A",
+    "frm1702MX:txtPg4IShed8_4B",
+    "frm1702MX:txtPg4IShed8_4C",
+    "frm1702MX:txtPg4IShed8_4D",
+    "frm1702MX:txtPg4IShed8_5A",
+    "frm1702MX:txtPg4IShed8_5B",
+    "frm1702MX:txtPg4IShed8_5C",
+    "frm1702MX:txtPg4IShed8_5D",
+    "frm1702MX:txtPg4IShed8_6A",
+    "frm1702MX:txtPg4IShed8_6B",
+    "frm1702MX:txtPg4IShed8_6D",
+    "frm1702MX:txtPg4IShed8_7B",
+    "frm1702MX:txtPg4IShed8_7C",
+    "frm1702MX:txtPg4Sc10Itm1A",
+    "frm1702MX:txtPg4Sc10Itm1B",
+    "frm1702MX:txtPg4Sc10Itm1C",
+    "frm1702MX:txtPg4Sc10Itm2A",
+    "frm1702MX:txtPg4Sc10Itm2B",
+    "frm1702MX:txtPg4Sc10Itm2C",
+    "frm1702MX:txtPg4Sc10Itm3A",
+    "frm1702MX:txtPg4Sc10Itm3B",
+    "frm1702MX:txtPg4Sc10Itm3C",
+    "frm1702MX:txtPg4Sc10Itm5A",
+    "frm1702MX:txtPg4Sc10Itm5B",
+    "frm1702MX:txtPg4Sc10Itm5C",
+    "frm1702MX:txtPg4Sc10Itm6A",
+    "frm1702MX:txtPg4Sc10Itm6B",
+    "frm1702MX:txtPg4Sc10Itm6C",
+    "frm1702MX:txtPg4Sc10Itm7A",
+    "frm1702MX:txtPg4Sc10Itm7B",
+    "frm1702MX:txtPg4Sc10Itm7C",
+    "frm1702MX:txtPg4Sc10Itm8A",
+    "frm1702MX:txtPg4Sc10Itm8B",
+    "frm1702MX:txtPg4Sc10Itm8C"
+  ],
+  "print_state": {
+    "schema_version": 1,
+    "slug": "1702mx-2018c",
+    "revision": 22,
+    "envelope_hash": "6aa3bb5bd86c8b26bcdcb0b5615f31c6b236db61bf34c89c506b634d3864db9b",
+    "print_map": {
+      "attachmentCurrent": "0",
+      "attachmentTotal": "0",
+      "derived:tin_digits": "12345678800000",
+      "derived:year_end_mm1": "1",
+      "derived:year_end_mm2": "2",
+      "derived:year_end_yy1": "2",
+      "derived:year_end_yy2": "5",
+      "driveSelectTPExport": "0",
+      "ebirOnlineConfirmUsername": "",
+      "ebirOnlineSecret": "",
+      "ebirOnlineUsername": "",
+      "frm1702MX:InstAPg2Part4": "true",
+      "frm1702MX:InstBPg2Part4": "false",
+      "frm1702MX:chkPg1I5ATCR1": "false",
+      "frm1702MX:chkPg1I5ATCR2": "false",
+      "frm1702MX:ddlPg1I2Date": "12",
+      "frm1702MX:drpPg1I5ATCR2": "IC010",
+      "frm1702MX:drpPg1Pt1I7RDO": "039",
+      "frm1702MX:drpPg3Sc1I11CB": "",
+      "frm1702MX:rdoPg1AttMExempt": "false",
+      "frm1702MX:rdoPg1AttMSpecialRate": "false",
+      "frm1702MX:rdoPg1I1Calendar": "true",
+      "frm1702MX:rdoPg1I1Fiscal": "false",
+      "frm1702MX:rdoPg1I3AmendedNo": "true",
+      "frm1702MX:rdoPg1I3AmendedYes": "false",
+      "frm1702MX:rdoPg1I4ShortPeriodNo": "true",
+      "frm1702MX:rdoPg1I4ShortPeriodYes": "false",
+      "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized": "false",
+      "frm1702MX:rdoPg1Pt1I13MethodOfDeducOptional": "false",
+      "frm1702MX:rdoPg1Pt2I21CarriedOver": "false",
+      "frm1702MX:rdoPg1Pt2I21IssueTCC": "false",
+      "frm1702MX:rdoPg1Pt2I21Refund": "false",
+      "frm1702MX:totalEXAttach": "0",
+      "frm1702MX:totalSPAttach": "0",
+      "frm1702MX:txtCtrmodalPg3Sc5I17i": "0",
+      "frm1702MX:txtCtrmodalPg6Sc6": "0",
+      "frm1702MX:txtCtrmodalPg7Sc10I3": "0",
+      "frm1702MX:txtCtrmodalPg7Sc10I6": "0",
+      "frm1702MX:txtCtrmodalPg7Sc10I8": "0",
+      "frm1702MX:txtCtrmodalPg7Sc8": "0",
+      "frm1702MX:txtCurrentPage": "1",
+      "frm1702MX:txtMaxPage": "4",
+      "frm1702MX:txtPg1AttMPt5ScAIt5": "",
+      "frm1702MX:txtPg1AttMPt5ScAIt6": "",
+      "frm1702MX:txtPg1AttMTIN1": "123",
+      "frm1702MX:txtPg1AttMTIN2": "456",
+      "frm1702MX:txtPg1AttMTIN3": "788",
+      "frm1702MX:txtPg1AttMTIN4": "00000",
+      "frm1702MX:txtPg1AttMTINMASK": "",
+      "frm1702MX:txtPg1I2YearEnd": "25",
+      "frm1702MX:txtPg1P2I23NumOfAttachments": "00",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress2": "",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress3": "",
+      "frm1702MX:txtPg1Pt1I11ContactNumber": "09170000000",
+      "frm1702MX:txtPg1Pt1I12Email": "sample.taxpayer@example.com",
+      "frm1702MX:txtPg1Pt1I26CashC1": "",
+      "frm1702MX:txtPg1Pt1I26CashC2": "",
+      "frm1702MX:txtPg1Pt1I26CashC3": "",
+      "frm1702MX:txtPg1Pt1I27CheckC1": "",
+      "frm1702MX:txtPg1Pt1I27CheckC2": "",
+      "frm1702MX:txtPg1Pt1I27CheckC3": "",
+      "frm1702MX:txtPg1Pt1I28TaxDebitC2": "",
+      "frm1702MX:txtPg1Pt1I28TaxDebitC3": "",
+      "frm1702MX:txtPg1Pt1I29Others": "",
+      "frm1702MX:txtPg1Pt1I29OthersC1": "",
+      "frm1702MX:txtPg1Pt1I29OthersC2": "",
+      "frm1702MX:txtPg1Pt1I29OthersC3": "",
+      "frm1702MX:txtPg1Pt1I6TINC1": "123",
+      "frm1702MX:txtPg1Pt1I6TINC2": "456",
+      "frm1702MX:txtPg1Pt1I6TINC3": "788",
+      "frm1702MX:txtPg1Pt1I6TINC4": "00000",
+      "frm1702MX:txtPg1Pt1I7RDO": "039",
+      "frm1702MX:txtPg1Pt1I8": "",
+      "frm1702MX:txtPg1Pt1I9RegisteredName": "SAMPLE DUMMY TAXPAYER",
+      "frm1702MX:txtPg1Pt1I9RegisteredName2": "",
+      "frm1702MX:txtPg1Pt1I9RegisteredName3": "",
+      "frm1702MX:txtPg1Pt2AuthorizedRepresentative": "",
+      "frm1702MX:txtPg1Pt2I14TotalIncome": "0",
+      "frm1702MX:txtPg1Pt2I15LessTotalTax": "0",
+      "frm1702MX:txtPg1Pt2I16NetTaxPayable": "0",
+      "frm1702MX:txtPg1Pt2I17": "",
+      "frm1702MX:txtPg1Pt2I18": "",
+      "frm1702MX:txtPg1Pt2I19": "",
+      "frm1702MX:txtPg1Pt2I20TotalPenalties": "0",
+      "frm1702MX:txtPg1Pt2I21TotalAmount": "0",
+      "frm1702MX:txtPg1Pt2TINofSignatory": "",
+      "frm1702MX:txtPg1Pt2TINofSignatory2": "",
+      "frm1702MX:txtPg1Pt2TitleofSignatory": "",
+      "frm1702MX:txtPg1Pt2TitleofSignatory2": "",
+      "frm1702MX:txtPg1Pt2Treasurer": "",
+      "frm1702MX:txtPg1TINMASK": "00000",
+      "frm1702MX:txtPg2AttMDesc20": "",
+      "frm1702MX:txtPg2AttMDesc21": "",
+      "frm1702MX:txtPg2AttMDesc22": "",
+      "frm1702MX:txtPg2AttMDesc23": "",
+      "frm1702MX:txtPg2AttMDesc24": "",
+      "frm1702MX:txtPg2AttMScDI17iother": "",
+      "frm1702MX:txtPg2AttMScF1I4year": "",
+      "frm1702MX:txtPg2AttMTIN1": "123",
+      "frm1702MX:txtPg2AttMTIN2": "456",
+      "frm1702MX:txtPg2AttMTIN3": "788",
+      "frm1702MX:txtPg2AttMTIN4": "00000",
+      "frm1702MX:txtPg2AttMTINMASK": "",
+      "frm1702MX:txtPg2Pt4I31CA": "",
+      "frm1702MX:txtPg2Pt4I31CB": "",
+      "frm1702MX:txtPg2Pt4I31CC": "",
+      "frm1702MX:txtPg2Pt4I32CA": "",
+      "frm1702MX:txtPg2Pt4I32CB": "",
+      "frm1702MX:txtPg2Pt4I32CC": "",
+      "frm1702MX:txtPg2Pt4I33CA": "",
+      "frm1702MX:txtPg2Pt4I33CB": "",
+      "frm1702MX:txtPg2Pt4I33CC": "",
+      "frm1702MX:txtPg2Pt4I34SpecialTaxRate": "0.0",
+      "frm1702MX:txtPg2Pt4I35CA": "",
+      "frm1702MX:txtPg2Pt4I35CB": "",
+      "frm1702MX:txtPg2Pt4I35CC": "",
+      "frm1702MX:txtPg2Pt4I36CA": "",
+      "frm1702MX:txtPg2Pt4I36CB": "",
+      "frm1702MX:txtPg2Pt4I36CC": "",
+      "frm1702MX:txtPg2RegisteredName": "SAMPLE DUMMY TAXPAYER",
+      "frm1702MX:txtPg2Sc2It10B": "0",
+      "frm1702MX:txtPg2Sc2It10C": "0",
+      "frm1702MX:txtPg2Sc2It10D": "0",
+      "frm1702MX:txtPg2Sc2It11A": "0",
+      "frm1702MX:txtPg2Sc2It11B": "0",
+      "frm1702MX:txtPg2Sc2It11C": "0",
+      "frm1702MX:txtPg2Sc2It11D": "0",
+      "frm1702MX:txtPg2Sc2It12C": "0",
+      "frm1702MX:txtPg2Sc2It12D": "0",
+      "frm1702MX:txtPg2Sc2It13A": "0",
+      "frm1702MX:txtPg2Sc2It13B": "0",
+      "frm1702MX:txtPg2Sc2It13C": "0",
+      "frm1702MX:txtPg2Sc2It13D": "0",
+      "frm1702MX:txtPg2Sc2It14B": "0.00",
+      "frm1702MX:txtPg2Sc2It14C": "0.00",
+      "frm1702MX:txtPg2Sc2It15B": "0",
+      "frm1702MX:txtPg2Sc2It15C": "0",
+      "frm1702MX:txtPg2Sc2It15D": "0",
+      "frm1702MX:txtPg2Sc2It16B": "0",
+      "frm1702MX:txtPg2Sc2It16D": "0",
+      "frm1702MX:txtPg2Sc2It17B": "0",
+      "frm1702MX:txtPg2Sc2It17C": "0",
+      "frm1702MX:txtPg2Sc2It17D": "0",
+      "frm1702MX:txtPg2Sc2It18C": "0",
+      "frm1702MX:txtPg2Sc2It18D": "0",
+      "frm1702MX:txtPg2Sc2It19B": "0",
+      "frm1702MX:txtPg2Sc2It19C": "0",
+      "frm1702MX:txtPg2Sc2It19D": "0",
+      "frm1702MX:txtPg2Sc2Itm10A": "0",
+      "frm1702MX:txtPg2Sc2Itm10B": "0",
+      "frm1702MX:txtPg2Sc2Itm10C": "0",
+      "frm1702MX:txtPg2Sc2Itm10D": "0",
+      "frm1702MX:txtPg2Sc2Itm1A": "0",
+      "frm1702MX:txtPg2Sc2Itm1B": "0",
+      "frm1702MX:txtPg2Sc2Itm1C": "0",
+      "frm1702MX:txtPg2Sc2Itm1D": "0",
+      "frm1702MX:txtPg2Sc2Itm2A": "0",
+      "frm1702MX:txtPg2Sc2Itm2B": "0",
+      "frm1702MX:txtPg2Sc2Itm2C": "0",
+      "frm1702MX:txtPg2Sc2Itm2D": "0",
+      "frm1702MX:txtPg2Sc2Itm3A": "0",
+      "frm1702MX:txtPg2Sc2Itm3B": "0",
+      "frm1702MX:txtPg2Sc2Itm3C": "0",
+      "frm1702MX:txtPg2Sc2Itm3D": "0",
+      "frm1702MX:txtPg2Sc2Itm4A": "0",
+      "frm1702MX:txtPg2Sc2Itm4B": "0",
+      "frm1702MX:txtPg2Sc2Itm4C": "0",
+      "frm1702MX:txtPg2Sc2Itm4D": "0",
+      "frm1702MX:txtPg2Sc2Itm5A": "0",
+      "frm1702MX:txtPg2Sc2Itm5B": "0",
+      "frm1702MX:txtPg2Sc2Itm5C": "0",
+      "frm1702MX:txtPg2Sc2Itm5D": "0",
+      "frm1702MX:txtPg2Sc2Itm6A": "0",
+      "frm1702MX:txtPg2Sc2Itm6B": "0",
+      "frm1702MX:txtPg2Sc2Itm6C": "0",
+      "frm1702MX:txtPg2Sc2Itm6D": "0",
+      "frm1702MX:txtPg2Sc2Itm7A": "0",
+      "frm1702MX:txtPg2Sc2Itm7B": "0",
+      "frm1702MX:txtPg2Sc2Itm7C": "0",
+      "frm1702MX:txtPg2Sc2Itm7D": "0",
+      "frm1702MX:txtPg2Sc2Itm8A": "0",
+      "frm1702MX:txtPg2Sc2Itm8B": "0",
+      "frm1702MX:txtPg2Sc2Itm8C": "0",
+      "frm1702MX:txtPg2Sc2Itm8D": "0",
+      "frm1702MX:txtPg2Sc2Itm9A": "0",
+      "frm1702MX:txtPg2Sc2Itm9B": "0",
+      "frm1702MX:txtPg2Sc2Itm9C": "0",
+      "frm1702MX:txtPg2Sc2Itm9D": "0",
+      "frm1702MX:txtPg2Sc3It20A": "0",
+      "frm1702MX:txtPg2Sc3It20B": "0",
+      "frm1702MX:txtPg2Sc3It20C": "0",
+      "frm1702MX:txtPg2Sc3It20D": "0",
+      "frm1702MX:txtPg2Sc3It21C": "0",
+      "frm1702MX:txtPg2Sc3It21D": "0",
+      "frm1702MX:txtPg2Sc3It22A": "0",
+      "frm1702MX:txtPg2Sc3It22B": "0",
+      "frm1702MX:txtPg2Sc3It22C": "0",
+      "frm1702MX:txtPg2Sc3It22D": "0",
+      "frm1702MX:txtPg2Sc3It23C": "0",
+      "frm1702MX:txtPg2Sc3It23D": "0",
+      "frm1702MX:txtPg2Sc3It24A": "0",
+      "frm1702MX:txtPg2Sc3It24B": "0",
+      "frm1702MX:txtPg2Sc3It24C": "0",
+      "frm1702MX:txtPg2Sc3It24D": "0",
+      "frm1702MX:txtPg2Sc3It25A": "0",
+      "frm1702MX:txtPg2Sc3It25B": "0",
+      "frm1702MX:txtPg2Sc3It25C": "0",
+      "frm1702MX:txtPg2Sc3It25D": "0",
+      "frm1702MX:txtPg2Sc3It26A": "0",
+      "frm1702MX:txtPg2Sc3It26B": "0",
+      "frm1702MX:txtPg2Sc3It26C": "0",
+      "frm1702MX:txtPg2Sc3It26D": "0",
+      "frm1702MX:txtPg2Sc3It27A": "0",
+      "frm1702MX:txtPg2Sc3It27B": "0",
+      "frm1702MX:txtPg2Sc3It27C": "0",
+      "frm1702MX:txtPg2Sc3It27D": "0",
+      "frm1702MX:txtPg2Sc3It28A": "0",
+      "frm1702MX:txtPg2Sc3It28B": "0",
+      "frm1702MX:txtPg2Sc3It28C": "0",
+      "frm1702MX:txtPg2Sc3It28D": "0",
+      "frm1702MX:txtPg2Sc3It29A": "0",
+      "frm1702MX:txtPg2Sc3It29B": "0",
+      "frm1702MX:txtPg2Sc3It29C": "0",
+      "frm1702MX:txtPg2Sc3It29D": "0",
+      "frm1702MX:txtPg2Sc3It30": "",
+      "frm1702MX:txtPg2Sc3It30A": "0",
+      "frm1702MX:txtPg2Sc3It30B": "0",
+      "frm1702MX:txtPg2Sc3It30C": "0",
+      "frm1702MX:txtPg2Sc3It30D": "0",
+      "frm1702MX:txtPg2Sc3It31": "",
+      "frm1702MX:txtPg2Sc3It31A": "0",
+      "frm1702MX:txtPg2Sc3It31B": "0",
+      "frm1702MX:txtPg2Sc3It31C": "0",
+      "frm1702MX:txtPg2Sc3It31D": "0",
+      "frm1702MX:txtPg2Sc3It32A": "0",
+      "frm1702MX:txtPg2Sc3It32B": "0",
+      "frm1702MX:txtPg2Sc3It32C": "0",
+      "frm1702MX:txtPg2Sc3It32D": "0",
+      "frm1702MX:txtPg2Sc3It33A": "0",
+      "frm1702MX:txtPg2Sc3It33B": "0",
+      "frm1702MX:txtPg2Sc3It33C": "0",
+      "frm1702MX:txtPg2Sc3It33D": "0",
+      "frm1702MX:txtPg2Sc4Itm2A": "0",
+      "frm1702MX:txtPg2Sc4Itm2B": "0",
+      "frm1702MX:txtPg2Sc4Itm2C": "0",
+      "frm1702MX:txtPg2Sc4Itm2D": "0",
+      "frm1702MX:txtPg2Sc4Itm3A": "0",
+      "frm1702MX:txtPg2Sc4Itm3B": "0",
+      "frm1702MX:txtPg2Sc4Itm3C": "0",
+      "frm1702MX:txtPg2Sc4Itm3D": "0",
+      "frm1702MX:txtPg2Sc4Itm4B": "0",
+      "frm1702MX:txtPg2Sc4Itm4D": "0",
+      "frm1702MX:txtPg2Sc4Itm5A": "0",
+      "frm1702MX:txtPg2Sc4Itm5B": "0",
+      "frm1702MX:txtPg2Sc4Itm5C": "0",
+      "frm1702MX:txtPg2Sc4Itm5D": "0",
+      "frm1702MX:txtPg2Sc4Itm6A": "0",
+      "frm1702MX:txtPg2Sc4Itm6B": "0",
+      "frm1702MX:txtPg2Sc4Itm6C": "0",
+      "frm1702MX:txtPg2Sc4Itm6D": "0",
+      "frm1702MX:txtPg2Sc4Itm7A": "0",
+      "frm1702MX:txtPg2Sc4Itm7B": "0",
+      "frm1702MX:txtPg2Sc4Itm7C": "0",
+      "frm1702MX:txtPg2Sc4Itm7D": "0",
+      "frm1702MX:txtPg2TIN1": "123",
+      "frm1702MX:txtPg2TIN2": "456",
+      "frm1702MX:txtPg2TIN3": "788",
+      "frm1702MX:txtPg2TIN4": "00000",
+      "frm1702MX:txtPg2TINMASK": "00000",
+      "frm1702MX:txtPg3IShed78D": "0",
+      "frm1702MX:txtPg3IShed7_4A": "0",
+      "frm1702MX:txtPg3IShed7_4B": "0",
+      "frm1702MX:txtPg3IShed7_4C": "0",
+      "frm1702MX:txtPg3IShed7_4D": "0",
+      "frm1702MX:txtPg3IShed7_4E": "0",
+      "frm1702MX:txtPg3IShed7_4Year": "",
+      "frm1702MX:txtPg3IShed7_5A": "0",
+      "frm1702MX:txtPg3IShed7_5B": "0",
+      "frm1702MX:txtPg3IShed7_5C": "0",
+      "frm1702MX:txtPg3IShed7_5D": "0",
+      "frm1702MX:txtPg3IShed7_5E": "0",
+      "frm1702MX:txtPg3IShed7_5Year": "",
+      "frm1702MX:txtPg3IShed7_6A": "0",
+      "frm1702MX:txtPg3IShed7_6B": "0",
+      "frm1702MX:txtPg3IShed7_6C": "0",
+      "frm1702MX:txtPg3IShed7_6D": "0",
+      "frm1702MX:txtPg3IShed7_6E": "0",
+      "frm1702MX:txtPg3IShed7_6Year": "",
+      "frm1702MX:txtPg3IShed7_7A": "0",
+      "frm1702MX:txtPg3IShed7_7B": "0",
+      "frm1702MX:txtPg3IShed7_7C": "0",
+      "frm1702MX:txtPg3IShed7_7D": "0",
+      "frm1702MX:txtPg3IShed7_7E": "0",
+      "frm1702MX:txtPg3IShed7_7Year": " ",
+      "frm1702MX:txtPg3IShed88D": "0",
+      "frm1702MX:txtPg3IShed8_4Year": "",
+      "frm1702MX:txtPg3IShed8_5Year": "",
+      "frm1702MX:txtPg3IShed8_6C": "0",
+      "frm1702MX:txtPg3IShed8_6Year": "",
+      "frm1702MX:txtPg3RegisteredName": "SAMPLE DUMMY TAXPAYER",
+      "frm1702MX:txtPg3Sc4Itm1A": "0",
+      "frm1702MX:txtPg3Sc4Itm1B": "0",
+      "frm1702MX:txtPg3Sc4Itm1D": "0",
+      "frm1702MX:txtPg3Sc5It17d": "",
+      "frm1702MX:txtPg3Sc5It17e": "",
+      "frm1702MX:txtPg3Sc5It17f": "",
+      "frm1702MX:txtPg3Sc5It17g": "",
+      "frm1702MX:txtPg3Sc5It17h": "",
+      "frm1702MX:txtPg3Sc5It17i": "",
+      "frm1702MX:txtPg3Sc5Itm10A": "0",
+      "frm1702MX:txtPg3Sc5Itm10B": "0",
+      "frm1702MX:txtPg3Sc5Itm10C": "0",
+      "frm1702MX:txtPg3Sc5Itm10D": "0",
+      "frm1702MX:txtPg3Sc5Itm11A": "0",
+      "frm1702MX:txtPg3Sc5Itm11B": "0",
+      "frm1702MX:txtPg3Sc5Itm11C": "0",
+      "frm1702MX:txtPg3Sc5Itm11D": "0",
+      "frm1702MX:txtPg3Sc5Itm12A": "0",
+      "frm1702MX:txtPg3Sc5Itm12B": "0",
+      "frm1702MX:txtPg3Sc5Itm12C": "0",
+      "frm1702MX:txtPg3Sc5Itm12D": "0",
+      "frm1702MX:txtPg3Sc5Itm13A": "0",
+      "frm1702MX:txtPg3Sc5Itm13B": "0",
+      "frm1702MX:txtPg3Sc5Itm13C": "0",
+      "frm1702MX:txtPg3Sc5Itm13D": "0",
+      "frm1702MX:txtPg3Sc5Itm14A": "0",
+      "frm1702MX:txtPg3Sc5Itm14B": "0",
+      "frm1702MX:txtPg3Sc5Itm14C": "0",
+      "frm1702MX:txtPg3Sc5Itm14D": "0",
+      "frm1702MX:txtPg3Sc5Itm15A": "0",
+      "frm1702MX:txtPg3Sc5Itm15B": "0",
+      "frm1702MX:txtPg3Sc5Itm15C": "0",
+      "frm1702MX:txtPg3Sc5Itm15D": "0",
+      "frm1702MX:txtPg3Sc5Itm16A": "0",
+      "frm1702MX:txtPg3Sc5Itm16B": "0",
+      "frm1702MX:txtPg3Sc5Itm16C": "0",
+      "frm1702MX:txtPg3Sc5Itm16D": "0",
+      "frm1702MX:txtPg3Sc5Itm17aA": "0",
+      "frm1702MX:txtPg3Sc5Itm17aB": "0",
+      "frm1702MX:txtPg3Sc5Itm17aC": "0",
+      "frm1702MX:txtPg3Sc5Itm17aD": "0",
+      "frm1702MX:txtPg3Sc5Itm17bA": "0",
+      "frm1702MX:txtPg3Sc5Itm17bB": "0",
+      "frm1702MX:txtPg3Sc5Itm17bC": "0",
+      "frm1702MX:txtPg3Sc5Itm17bD": "0",
+      "frm1702MX:txtPg3Sc5Itm17cA": "0",
+      "frm1702MX:txtPg3Sc5Itm17cB": "0",
+      "frm1702MX:txtPg3Sc5Itm17cC": "0",
+      "frm1702MX:txtPg3Sc5Itm17cD": "0",
+      "frm1702MX:txtPg3Sc5Itm17dA": "0",
+      "frm1702MX:txtPg3Sc5Itm17dB": "0",
+      "frm1702MX:txtPg3Sc5Itm17dC": "0",
+      "frm1702MX:txtPg3Sc5Itm17dD": "0",
+      "frm1702MX:txtPg3Sc5Itm17eA": "0",
+      "frm1702MX:txtPg3Sc5Itm17eB": "0",
+      "frm1702MX:txtPg3Sc5Itm17eC": "0",
+      "frm1702MX:txtPg3Sc5Itm17eD": "0",
+      "frm1702MX:txtPg3Sc5Itm17fA": "0",
+      "frm1702MX:txtPg3Sc5Itm17fB": "0",
+      "frm1702MX:txtPg3Sc5Itm17fC": "0",
+      "frm1702MX:txtPg3Sc5Itm17fD": "0",
+      "frm1702MX:txtPg3Sc5Itm17gA": "0",
+      "frm1702MX:txtPg3Sc5Itm17gB": "0",
+      "frm1702MX:txtPg3Sc5Itm17gC": "0",
+      "frm1702MX:txtPg3Sc5Itm17gD": "0",
+      "frm1702MX:txtPg3Sc5Itm17hA": "0",
+      "frm1702MX:txtPg3Sc5Itm17hB": "0",
+      "frm1702MX:txtPg3Sc5Itm17hC": "0",
+      "frm1702MX:txtPg3Sc5Itm17hD": "0",
+      "frm1702MX:txtPg3Sc5Itm17iA": "0",
+      "frm1702MX:txtPg3Sc5Itm17iB": "0",
+      "frm1702MX:txtPg3Sc5Itm17iC": "0",
+      "frm1702MX:txtPg3Sc5Itm17iD": "0",
+      "frm1702MX:txtPg3Sc5Itm18A": "0",
+      "frm1702MX:txtPg3Sc5Itm18B": "0",
+      "frm1702MX:txtPg3Sc5Itm18C": "0",
+      "frm1702MX:txtPg3Sc5Itm18D": "0",
+      "frm1702MX:txtPg3Sc5Itm1A": "0",
+      "frm1702MX:txtPg3Sc5Itm1B": "0",
+      "frm1702MX:txtPg3Sc5Itm1C": "0",
+      "frm1702MX:txtPg3Sc5Itm1D": "0",
+      "frm1702MX:txtPg3Sc5Itm2A": "0",
+      "frm1702MX:txtPg3Sc5Itm2B": "0",
+      "frm1702MX:txtPg3Sc5Itm2C": "0",
+      "frm1702MX:txtPg3Sc5Itm2D": "0",
+      "frm1702MX:txtPg3Sc5Itm3A": "0",
+      "frm1702MX:txtPg3Sc5Itm3B": "0",
+      "frm1702MX:txtPg3Sc5Itm3C": "0",
+      "frm1702MX:txtPg3Sc5Itm3D": "0",
+      "frm1702MX:txtPg3Sc5Itm4A": "0",
+      "frm1702MX:txtPg3Sc5Itm4B": "0",
+      "frm1702MX:txtPg3Sc5Itm4C": "0",
+      "frm1702MX:txtPg3Sc5Itm4D": "0",
+      "frm1702MX:txtPg3Sc5Itm5A": "0",
+      "frm1702MX:txtPg3Sc5Itm5B": "0",
+      "frm1702MX:txtPg3Sc5Itm5C": "0",
+      "frm1702MX:txtPg3Sc5Itm5D": "0",
+      "frm1702MX:txtPg3Sc5Itm6A": "0",
+      "frm1702MX:txtPg3Sc5Itm6B": "0",
+      "frm1702MX:txtPg3Sc5Itm6C": "0",
+      "frm1702MX:txtPg3Sc5Itm6D": "0",
+      "frm1702MX:txtPg3Sc5Itm7A": "0",
+      "frm1702MX:txtPg3Sc5Itm7B": "0",
+      "frm1702MX:txtPg3Sc5Itm7C": "0",
+      "frm1702MX:txtPg3Sc5Itm7D": "0",
+      "frm1702MX:txtPg3Sc5Itm8A": "0",
+      "frm1702MX:txtPg3Sc5Itm8B": "0",
+      "frm1702MX:txtPg3Sc5Itm8C": "0",
+      "frm1702MX:txtPg3Sc5Itm8D": "0",
+      "frm1702MX:txtPg3Sc5Itm9A": "0",
+      "frm1702MX:txtPg3Sc5Itm9B": "0",
+      "frm1702MX:txtPg3Sc5Itm9C": "0",
+      "frm1702MX:txtPg3Sc5Itm9D": "0",
+      "frm1702MX:txtPg3Sc6I1CB": "0",
+      "frm1702MX:txtPg3Sc6I2CB": "0",
+      "frm1702MX:txtPg3Sc6I4CA": "0",
+      "frm1702MX:txtPg3Sc6I4CB": "0",
+      "frm1702MX:txtPg3Sc6I4CC": "0",
+      "frm1702MX:txtPg3Sc6I4CD": "0",
+      "frm1702MX:txtPg3Sc6I4description": "",
+      "frm1702MX:txtPg3Sc6I4legal": "",
+      "frm1702MX:txtPg3TIN1": "123",
+      "frm1702MX:txtPg3TIN2": "456",
+      "frm1702MX:txtPg3TIN3": "788",
+      "frm1702MX:txtPg3TIN4": "00000",
+      "frm1702MX:txtPg3TINMASK": "00000",
+      "frm1702MX:txtPg4IShed8_4A": "0",
+      "frm1702MX:txtPg4IShed8_4B": "0",
+      "frm1702MX:txtPg4IShed8_4C": "0",
+      "frm1702MX:txtPg4IShed8_4D": "0",
+      "frm1702MX:txtPg4IShed8_4E": "0",
+      "frm1702MX:txtPg4IShed8_5A": "0",
+      "frm1702MX:txtPg4IShed8_5B": "0",
+      "frm1702MX:txtPg4IShed8_5C": "0",
+      "frm1702MX:txtPg4IShed8_5D": "0",
+      "frm1702MX:txtPg4IShed8_5E": "0",
+      "frm1702MX:txtPg4IShed8_6A": "0",
+      "frm1702MX:txtPg4IShed8_6B": "0",
+      "frm1702MX:txtPg4IShed8_6D": "0",
+      "frm1702MX:txtPg4IShed8_6E": "0",
+      "frm1702MX:txtPg4IShed8_7A": "0",
+      "frm1702MX:txtPg4IShed8_7B": "0",
+      "frm1702MX:txtPg4IShed8_7C": "0",
+      "frm1702MX:txtPg4IShed8_7D": "0",
+      "frm1702MX:txtPg4IShed8_7E": "0",
+      "frm1702MX:txtPg4IShed8_7Year": " ",
+      "frm1702MX:txtPg4RegisteredName": "SAMPLE DUMMY TAXPAYER",
+      "frm1702MX:txtPg4Sc10Itm1A": "0",
+      "frm1702MX:txtPg4Sc10Itm1B": "0",
+      "frm1702MX:txtPg4Sc10Itm1C": "0",
+      "frm1702MX:txtPg4Sc10Itm1D": "0",
+      "frm1702MX:txtPg4Sc10Itm2": "",
+      "frm1702MX:txtPg4Sc10Itm2A": "0",
+      "frm1702MX:txtPg4Sc10Itm2B": "0",
+      "frm1702MX:txtPg4Sc10Itm2C": "0",
+      "frm1702MX:txtPg4Sc10Itm2D": "0",
+      "frm1702MX:txtPg4Sc10Itm3": "",
+      "frm1702MX:txtPg4Sc10Itm3A": "0",
+      "frm1702MX:txtPg4Sc10Itm3B": "0",
+      "frm1702MX:txtPg4Sc10Itm3C": "0",
+      "frm1702MX:txtPg4Sc10Itm3D": "0",
+      "frm1702MX:txtPg4Sc10Itm4A": "0",
+      "frm1702MX:txtPg4Sc10Itm4B": "0",
+      "frm1702MX:txtPg4Sc10Itm4C": "0",
+      "frm1702MX:txtPg4Sc10Itm4D": "0",
+      "frm1702MX:txtPg4Sc10Itm5": "",
+      "frm1702MX:txtPg4Sc10Itm5A": "0",
+      "frm1702MX:txtPg4Sc10Itm5B": "0",
+      "frm1702MX:txtPg4Sc10Itm5C": "0",
+      "frm1702MX:txtPg4Sc10Itm5D": "0",
+      "frm1702MX:txtPg4Sc10Itm6": "",
+      "frm1702MX:txtPg4Sc10Itm6A": "0",
+      "frm1702MX:txtPg4Sc10Itm6B": "0",
+      "frm1702MX:txtPg4Sc10Itm6C": "0",
+      "frm1702MX:txtPg4Sc10Itm6D": "0",
+      "frm1702MX:txtPg4Sc10Itm7": "",
+      "frm1702MX:txtPg4Sc10Itm7A": "0",
+      "frm1702MX:txtPg4Sc10Itm7B": "0",
+      "frm1702MX:txtPg4Sc10Itm7C": "0",
+      "frm1702MX:txtPg4Sc10Itm7D": "0",
+      "frm1702MX:txtPg4Sc10Itm8": "",
+      "frm1702MX:txtPg4Sc10Itm8A": "0",
+      "frm1702MX:txtPg4Sc10Itm8B": "0",
+      "frm1702MX:txtPg4Sc10Itm8C": "0",
+      "frm1702MX:txtPg4Sc10Itm8D": "0",
+      "frm1702MX:txtPg4Sc10Itm9A": "0",
+      "frm1702MX:txtPg4Sc10Itm9B": "0",
+      "frm1702MX:txtPg4Sc10Itm9C": "0",
+      "frm1702MX:txtPg4Sc10Itm9D": "0",
+      "frm1702MX:txtPg4Sc6I3CB": "0",
+      "frm1702MX:txtPg4Sc8It1": "0",
+      "frm1702MX:txtPg4Sc8It2": "0",
+      "frm1702MX:txtPg4Sc8It3": "0",
+      "frm1702MX:txtPg4TIN1": "123",
+      "frm1702MX:txtPg4TIN2": "456",
+      "frm1702MX:txtPg4TIN3": "788",
+      "frm1702MX:txtPg4TIN4": "00000",
+      "frm1702MX:txtPg4TINMASK": "00000",
+      "frm1702MX:txtPg6Sc6I1CA": "0",
+      "frm1702MX:txtPg6Sc6I1CC": "0",
+      "frm1702MX:txtPg6Sc6I1CD": "0",
+      "frm1702MX:txtPg6Sc6I1description": "",
+      "frm1702MX:txtPg6Sc6I1legal": "",
+      "frm1702MX:txtPg6Sc6I2CA": "0",
+      "frm1702MX:txtPg6Sc6I2CC": "0",
+      "frm1702MX:txtPg6Sc6I2CD": "0",
+      "frm1702MX:txtPg6Sc6I2description": "",
+      "frm1702MX:txtPg6Sc6I2legal": "",
+      "frm1702MX:txtPg6Sc6I3CA": "0",
+      "frm1702MX:txtPg6Sc6I3CC": "0",
+      "frm1702MX:txtPg6Sc6I3CD": "0",
+      "frm1702MX:txtPg6Sc6I3description": "",
+      "frm1702MX:txtPg6Sc6I3legal": "",
+      "frm1702MX:txtPg6Sc6I5CA": "0",
+      "frm1702MX:txtPg6Sc6I5CB": "0",
+      "frm1702MX:txtPg6Sc6I5CC": "0",
+      "frm1702MX:txtPg6Sc6I5CD": "0",
+      "frm1702MX:txtPg6Sc7I1": "0",
+      "frm1702MX:txtPg6Sc7I2": "0",
+      "frm1702MX:txtPg6Sc7I3": "0",
+      "frm1702MX:txtPg7Sc9I1": "",
+      "frm1702MX:txtPg7Sc9I1CA": "0",
+      "frm1702MX:txtPg7Sc9I1CB": "0",
+      "frm1702MX:txtPg7Sc9I1CC": "0",
+      "frm1702MX:txtPg7Sc9I1CD": "0",
+      "frm1702MX:txtPg7Sc9I1CE": "0",
+      "frm1702MX:txtPg7Sc9I1CF": "0",
+      "frm1702MX:txtPg7Sc9I1CG": "0",
+      "frm1702MX:txtPg7Sc9I2": "",
+      "frm1702MX:txtPg7Sc9I2CA": "0",
+      "frm1702MX:txtPg7Sc9I2CB": "0",
+      "frm1702MX:txtPg7Sc9I2CC": "0",
+      "frm1702MX:txtPg7Sc9I2CD": "0",
+      "frm1702MX:txtPg7Sc9I2CE": "0",
+      "frm1702MX:txtPg7Sc9I2CF": "0",
+      "frm1702MX:txtPg7Sc9I2CG": "0",
+      "frm1702MX:txtPg7Sc9I3": "",
+      "frm1702MX:txtPg7Sc9I3CA": "0",
+      "frm1702MX:txtPg7Sc9I3CB": "0",
+      "frm1702MX:txtPg7Sc9I3CC": "0",
+      "frm1702MX:txtPg7Sc9I3CD": "0",
+      "frm1702MX:txtPg7Sc9I3CE": "0",
+      "frm1702MX:txtPg7Sc9I3CF": "0",
+      "frm1702MX:txtPg7Sc9I3CG": "0",
+      "frm1702MX:txtPg7Sc9I4": "0",
+      "frm1702MX:txtZIP": "1100",
+      "txtEnroll": "Y",
+      "txtFinalFlag": "1",
+      "derived:atc_description": ""
+    },
+    "receipt": null,
+    "test_send": false
+  },
+  "print_map_fields": {
+    "attachmentCurrent": "0",
+    "attachmentTotal": "0",
+    "derived:tin_digits": "12345678800000",
+    "derived:year_end_mm1": "1",
+    "derived:year_end_mm2": "2",
+    "derived:year_end_yy1": "2",
+    "derived:year_end_yy2": "5",
+    "driveSelectTPExport": "0",
+    "ebirOnlineConfirmUsername": "",
+    "ebirOnlineSecret": "",
+    "ebirOnlineUsername": "",
+    "frm1702MX:InstAPg2Part4": "true",
+    "frm1702MX:InstBPg2Part4": "false",
+    "frm1702MX:chkPg1I5ATCR1": "false",
+    "frm1702MX:chkPg1I5ATCR2": "false",
+    "frm1702MX:ddlPg1I2Date": "12",
+    "frm1702MX:drpPg1I5ATCR2": "IC010",
+    "frm1702MX:drpPg1Pt1I7RDO": "039",
+    "frm1702MX:drpPg3Sc1I11CB": "",
+    "frm1702MX:rdoPg1AttMExempt": "false",
+    "frm1702MX:rdoPg1AttMSpecialRate": "false",
+    "frm1702MX:rdoPg1I1Calendar": "true",
+    "frm1702MX:rdoPg1I1Fiscal": "false",
+    "frm1702MX:rdoPg1I3AmendedNo": "true",
+    "frm1702MX:rdoPg1I3AmendedYes": "false",
+    "frm1702MX:rdoPg1I4ShortPeriodNo": "true",
+    "frm1702MX:rdoPg1I4ShortPeriodYes": "false",
+    "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized": "false",
+    "frm1702MX:rdoPg1Pt1I13MethodOfDeducOptional": "false",
+    "frm1702MX:rdoPg1Pt2I21CarriedOver": "false",
+    "frm1702MX:rdoPg1Pt2I21IssueTCC": "false",
+    "frm1702MX:rdoPg1Pt2I21Refund": "false",
+    "frm1702MX:totalEXAttach": "0",
+    "frm1702MX:totalSPAttach": "0",
+    "frm1702MX:txtCtrmodalPg3Sc5I17i": "0",
+    "frm1702MX:txtCtrmodalPg6Sc6": "0",
+    "frm1702MX:txtCtrmodalPg7Sc10I3": "0",
+    "frm1702MX:txtCtrmodalPg7Sc10I6": "0",
+    "frm1702MX:txtCtrmodalPg7Sc10I8": "0",
+    "frm1702MX:txtCtrmodalPg7Sc8": "0",
+    "frm1702MX:txtCurrentPage": "1",
+    "frm1702MX:txtMaxPage": "4",
+    "frm1702MX:txtPg1AttMPt5ScAIt5": "",
+    "frm1702MX:txtPg1AttMPt5ScAIt6": "",
+    "frm1702MX:txtPg1AttMTIN1": "123",
+    "frm1702MX:txtPg1AttMTIN2": "456",
+    "frm1702MX:txtPg1AttMTIN3": "788",
+    "frm1702MX:txtPg1AttMTIN4": "00000",
+    "frm1702MX:txtPg1AttMTINMASK": "",
+    "frm1702MX:txtPg1I2YearEnd": "25",
+    "frm1702MX:txtPg1P2I23NumOfAttachments": "00",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress2": "",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress3": "",
+    "frm1702MX:txtPg1Pt1I11ContactNumber": "09170000000",
+    "frm1702MX:txtPg1Pt1I12Email": "sample.taxpayer@example.com",
+    "frm1702MX:txtPg1Pt1I26CashC1": "",
+    "frm1702MX:txtPg1Pt1I26CashC2": "",
+    "frm1702MX:txtPg1Pt1I26CashC3": "",
+    "frm1702MX:txtPg1Pt1I27CheckC1": "",
+    "frm1702MX:txtPg1Pt1I27CheckC2": "",
+    "frm1702MX:txtPg1Pt1I27CheckC3": "",
+    "frm1702MX:txtPg1Pt1I28TaxDebitC2": "",
+    "frm1702MX:txtPg1Pt1I28TaxDebitC3": "",
+    "frm1702MX:txtPg1Pt1I29Others": "",
+    "frm1702MX:txtPg1Pt1I29OthersC1": "",
+    "frm1702MX:txtPg1Pt1I29OthersC2": "",
+    "frm1702MX:txtPg1Pt1I29OthersC3": "",
+    "frm1702MX:txtPg1Pt1I6TINC1": "123",
+    "frm1702MX:txtPg1Pt1I6TINC2": "456",
+    "frm1702MX:txtPg1Pt1I6TINC3": "788",
+    "frm1702MX:txtPg1Pt1I6TINC4": "00000",
+    "frm1702MX:txtPg1Pt1I7RDO": "039",
+    "frm1702MX:txtPg1Pt1I8": "",
+    "frm1702MX:txtPg1Pt1I9RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg1Pt1I9RegisteredName2": "",
+    "frm1702MX:txtPg1Pt1I9RegisteredName3": "",
+    "frm1702MX:txtPg1Pt2AuthorizedRepresentative": "",
+    "frm1702MX:txtPg1Pt2I14TotalIncome": "0",
+    "frm1702MX:txtPg1Pt2I15LessTotalTax": "0",
+    "frm1702MX:txtPg1Pt2I16NetTaxPayable": "0",
+    "frm1702MX:txtPg1Pt2I17": "",
+    "frm1702MX:txtPg1Pt2I18": "",
+    "frm1702MX:txtPg1Pt2I19": "",
+    "frm1702MX:txtPg1Pt2I20TotalPenalties": "0",
+    "frm1702MX:txtPg1Pt2I21TotalAmount": "0",
+    "frm1702MX:txtPg1Pt2TINofSignatory": "",
+    "frm1702MX:txtPg1Pt2TINofSignatory2": "",
+    "frm1702MX:txtPg1Pt2TitleofSignatory": "",
+    "frm1702MX:txtPg1Pt2TitleofSignatory2": "",
+    "frm1702MX:txtPg1Pt2Treasurer": "",
+    "frm1702MX:txtPg1TINMASK": "00000",
+    "frm1702MX:txtPg2AttMDesc20": "",
+    "frm1702MX:txtPg2AttMDesc21": "",
+    "frm1702MX:txtPg2AttMDesc22": "",
+    "frm1702MX:txtPg2AttMDesc23": "",
+    "frm1702MX:txtPg2AttMDesc24": "",
+    "frm1702MX:txtPg2AttMScDI17iother": "",
+    "frm1702MX:txtPg2AttMScF1I4year": "",
+    "frm1702MX:txtPg2AttMTIN1": "123",
+    "frm1702MX:txtPg2AttMTIN2": "456",
+    "frm1702MX:txtPg2AttMTIN3": "788",
+    "frm1702MX:txtPg2AttMTIN4": "00000",
+    "frm1702MX:txtPg2AttMTINMASK": "",
+    "frm1702MX:txtPg2Pt4I31CA": "",
+    "frm1702MX:txtPg2Pt4I31CB": "",
+    "frm1702MX:txtPg2Pt4I31CC": "",
+    "frm1702MX:txtPg2Pt4I32CA": "",
+    "frm1702MX:txtPg2Pt4I32CB": "",
+    "frm1702MX:txtPg2Pt4I32CC": "",
+    "frm1702MX:txtPg2Pt4I33CA": "",
+    "frm1702MX:txtPg2Pt4I33CB": "",
+    "frm1702MX:txtPg2Pt4I33CC": "",
+    "frm1702MX:txtPg2Pt4I34SpecialTaxRate": "0.0",
+    "frm1702MX:txtPg2Pt4I35CA": "",
+    "frm1702MX:txtPg2Pt4I35CB": "",
+    "frm1702MX:txtPg2Pt4I35CC": "",
+    "frm1702MX:txtPg2Pt4I36CA": "",
+    "frm1702MX:txtPg2Pt4I36CB": "",
+    "frm1702MX:txtPg2Pt4I36CC": "",
+    "frm1702MX:txtPg2RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg2Sc2It10B": "0",
+    "frm1702MX:txtPg2Sc2It10C": "0",
+    "frm1702MX:txtPg2Sc2It10D": "0",
+    "frm1702MX:txtPg2Sc2It11A": "0",
+    "frm1702MX:txtPg2Sc2It11B": "0",
+    "frm1702MX:txtPg2Sc2It11C": "0",
+    "frm1702MX:txtPg2Sc2It11D": "0",
+    "frm1702MX:txtPg2Sc2It12C": "0",
+    "frm1702MX:txtPg2Sc2It12D": "0",
+    "frm1702MX:txtPg2Sc2It13A": "0",
+    "frm1702MX:txtPg2Sc2It13B": "0",
+    "frm1702MX:txtPg2Sc2It13C": "0",
+    "frm1702MX:txtPg2Sc2It13D": "0",
+    "frm1702MX:txtPg2Sc2It14B": "0.00",
+    "frm1702MX:txtPg2Sc2It14C": "0.00",
+    "frm1702MX:txtPg2Sc2It15B": "0",
+    "frm1702MX:txtPg2Sc2It15C": "0",
+    "frm1702MX:txtPg2Sc2It15D": "0",
+    "frm1702MX:txtPg2Sc2It16B": "0",
+    "frm1702MX:txtPg2Sc2It16D": "0",
+    "frm1702MX:txtPg2Sc2It17B": "0",
+    "frm1702MX:txtPg2Sc2It17C": "0",
+    "frm1702MX:txtPg2Sc2It17D": "0",
+    "frm1702MX:txtPg2Sc2It18C": "0",
+    "frm1702MX:txtPg2Sc2It18D": "0",
+    "frm1702MX:txtPg2Sc2It19B": "0",
+    "frm1702MX:txtPg2Sc2It19C": "0",
+    "frm1702MX:txtPg2Sc2It19D": "0",
+    "frm1702MX:txtPg2Sc2Itm10A": "0",
+    "frm1702MX:txtPg2Sc2Itm10B": "0",
+    "frm1702MX:txtPg2Sc2Itm10C": "0",
+    "frm1702MX:txtPg2Sc2Itm10D": "0",
+    "frm1702MX:txtPg2Sc2Itm1A": "0",
+    "frm1702MX:txtPg2Sc2Itm1B": "0",
+    "frm1702MX:txtPg2Sc2Itm1C": "0",
+    "frm1702MX:txtPg2Sc2Itm1D": "0",
+    "frm1702MX:txtPg2Sc2Itm2A": "0",
+    "frm1702MX:txtPg2Sc2Itm2B": "0",
+    "frm1702MX:txtPg2Sc2Itm2C": "0",
+    "frm1702MX:txtPg2Sc2Itm2D": "0",
+    "frm1702MX:txtPg2Sc2Itm3A": "0",
+    "frm1702MX:txtPg2Sc2Itm3B": "0",
+    "frm1702MX:txtPg2Sc2Itm3C": "0",
+    "frm1702MX:txtPg2Sc2Itm3D": "0",
+    "frm1702MX:txtPg2Sc2Itm4A": "0",
+    "frm1702MX:txtPg2Sc2Itm4B": "0",
+    "frm1702MX:txtPg2Sc2Itm4C": "0",
+    "frm1702MX:txtPg2Sc2Itm4D": "0",
+    "frm1702MX:txtPg2Sc2Itm5A": "0",
+    "frm1702MX:txtPg2Sc2Itm5B": "0",
+    "frm1702MX:txtPg2Sc2Itm5C": "0",
+    "frm1702MX:txtPg2Sc2Itm5D": "0",
+    "frm1702MX:txtPg2Sc2Itm6A": "0",
+    "frm1702MX:txtPg2Sc2Itm6B": "0",
+    "frm1702MX:txtPg2Sc2Itm6C": "0",
+    "frm1702MX:txtPg2Sc2Itm6D": "0",
+    "frm1702MX:txtPg2Sc2Itm7A": "0",
+    "frm1702MX:txtPg2Sc2Itm7B": "0",
+    "frm1702MX:txtPg2Sc2Itm7C": "0",
+    "frm1702MX:txtPg2Sc2Itm7D": "0",
+    "frm1702MX:txtPg2Sc2Itm8A": "0",
+    "frm1702MX:txtPg2Sc2Itm8B": "0",
+    "frm1702MX:txtPg2Sc2Itm8C": "0",
+    "frm1702MX:txtPg2Sc2Itm8D": "0",
+    "frm1702MX:txtPg2Sc2Itm9A": "0",
+    "frm1702MX:txtPg2Sc2Itm9B": "0",
+    "frm1702MX:txtPg2Sc2Itm9C": "0",
+    "frm1702MX:txtPg2Sc2Itm9D": "0",
+    "frm1702MX:txtPg2Sc3It20A": "0",
+    "frm1702MX:txtPg2Sc3It20B": "0",
+    "frm1702MX:txtPg2Sc3It20C": "0",
+    "frm1702MX:txtPg2Sc3It20D": "0",
+    "frm1702MX:txtPg2Sc3It21C": "0",
+    "frm1702MX:txtPg2Sc3It21D": "0",
+    "frm1702MX:txtPg2Sc3It22A": "0",
+    "frm1702MX:txtPg2Sc3It22B": "0",
+    "frm1702MX:txtPg2Sc3It22C": "0",
+    "frm1702MX:txtPg2Sc3It22D": "0",
+    "frm1702MX:txtPg2Sc3It23C": "0",
+    "frm1702MX:txtPg2Sc3It23D": "0",
+    "frm1702MX:txtPg2Sc3It24A": "0",
+    "frm1702MX:txtPg2Sc3It24B": "0",
+    "frm1702MX:txtPg2Sc3It24C": "0",
+    "frm1702MX:txtPg2Sc3It24D": "0",
+    "frm1702MX:txtPg2Sc3It25A": "0",
+    "frm1702MX:txtPg2Sc3It25B": "0",
+    "frm1702MX:txtPg2Sc3It25C": "0",
+    "frm1702MX:txtPg2Sc3It25D": "0",
+    "frm1702MX:txtPg2Sc3It26A": "0",
+    "frm1702MX:txtPg2Sc3It26B": "0",
+    "frm1702MX:txtPg2Sc3It26C": "0",
+    "frm1702MX:txtPg2Sc3It26D": "0",
+    "frm1702MX:txtPg2Sc3It27A": "0",
+    "frm1702MX:txtPg2Sc3It27B": "0",
+    "frm1702MX:txtPg2Sc3It27C": "0",
+    "frm1702MX:txtPg2Sc3It27D": "0",
+    "frm1702MX:txtPg2Sc3It28A": "0",
+    "frm1702MX:txtPg2Sc3It28B": "0",
+    "frm1702MX:txtPg2Sc3It28C": "0",
+    "frm1702MX:txtPg2Sc3It28D": "0",
+    "frm1702MX:txtPg2Sc3It29A": "0",
+    "frm1702MX:txtPg2Sc3It29B": "0",
+    "frm1702MX:txtPg2Sc3It29C": "0",
+    "frm1702MX:txtPg2Sc3It29D": "0",
+    "frm1702MX:txtPg2Sc3It30": "",
+    "frm1702MX:txtPg2Sc3It30A": "0",
+    "frm1702MX:txtPg2Sc3It30B": "0",
+    "frm1702MX:txtPg2Sc3It30C": "0",
+    "frm1702MX:txtPg2Sc3It30D": "0",
+    "frm1702MX:txtPg2Sc3It31": "",
+    "frm1702MX:txtPg2Sc3It31A": "0",
+    "frm1702MX:txtPg2Sc3It31B": "0",
+    "frm1702MX:txtPg2Sc3It31C": "0",
+    "frm1702MX:txtPg2Sc3It31D": "0",
+    "frm1702MX:txtPg2Sc3It32A": "0",
+    "frm1702MX:txtPg2Sc3It32B": "0",
+    "frm1702MX:txtPg2Sc3It32C": "0",
+    "frm1702MX:txtPg2Sc3It32D": "0",
+    "frm1702MX:txtPg2Sc3It33A": "0",
+    "frm1702MX:txtPg2Sc3It33B": "0",
+    "frm1702MX:txtPg2Sc3It33C": "0",
+    "frm1702MX:txtPg2Sc3It33D": "0",
+    "frm1702MX:txtPg2Sc4Itm2A": "0",
+    "frm1702MX:txtPg2Sc4Itm2B": "0",
+    "frm1702MX:txtPg2Sc4Itm2C": "0",
+    "frm1702MX:txtPg2Sc4Itm2D": "0",
+    "frm1702MX:txtPg2Sc4Itm3A": "0",
+    "frm1702MX:txtPg2Sc4Itm3B": "0",
+    "frm1702MX:txtPg2Sc4Itm3C": "0",
+    "frm1702MX:txtPg2Sc4Itm3D": "0",
+    "frm1702MX:txtPg2Sc4Itm4B": "0",
+    "frm1702MX:txtPg2Sc4Itm4D": "0",
+    "frm1702MX:txtPg2Sc4Itm5A": "0",
+    "frm1702MX:txtPg2Sc4Itm5B": "0",
+    "frm1702MX:txtPg2Sc4Itm5C": "0",
+    "frm1702MX:txtPg2Sc4Itm5D": "0",
+    "frm1702MX:txtPg2Sc4Itm6A": "0",
+    "frm1702MX:txtPg2Sc4Itm6B": "0",
+    "frm1702MX:txtPg2Sc4Itm6C": "0",
+    "frm1702MX:txtPg2Sc4Itm6D": "0",
+    "frm1702MX:txtPg2Sc4Itm7A": "0",
+    "frm1702MX:txtPg2Sc4Itm7B": "0",
+    "frm1702MX:txtPg2Sc4Itm7C": "0",
+    "frm1702MX:txtPg2Sc4Itm7D": "0",
+    "frm1702MX:txtPg2TIN1": "123",
+    "frm1702MX:txtPg2TIN2": "456",
+    "frm1702MX:txtPg2TIN3": "788",
+    "frm1702MX:txtPg2TIN4": "00000",
+    "frm1702MX:txtPg2TINMASK": "00000",
+    "frm1702MX:txtPg3IShed78D": "0",
+    "frm1702MX:txtPg3IShed7_4A": "0",
+    "frm1702MX:txtPg3IShed7_4B": "0",
+    "frm1702MX:txtPg3IShed7_4C": "0",
+    "frm1702MX:txtPg3IShed7_4D": "0",
+    "frm1702MX:txtPg3IShed7_4E": "0",
+    "frm1702MX:txtPg3IShed7_4Year": "",
+    "frm1702MX:txtPg3IShed7_5A": "0",
+    "frm1702MX:txtPg3IShed7_5B": "0",
+    "frm1702MX:txtPg3IShed7_5C": "0",
+    "frm1702MX:txtPg3IShed7_5D": "0",
+    "frm1702MX:txtPg3IShed7_5E": "0",
+    "frm1702MX:txtPg3IShed7_5Year": "",
+    "frm1702MX:txtPg3IShed7_6A": "0",
+    "frm1702MX:txtPg3IShed7_6B": "0",
+    "frm1702MX:txtPg3IShed7_6C": "0",
+    "frm1702MX:txtPg3IShed7_6D": "0",
+    "frm1702MX:txtPg3IShed7_6E": "0",
+    "frm1702MX:txtPg3IShed7_6Year": "",
+    "frm1702MX:txtPg3IShed7_7A": "0",
+    "frm1702MX:txtPg3IShed7_7B": "0",
+    "frm1702MX:txtPg3IShed7_7C": "0",
+    "frm1702MX:txtPg3IShed7_7D": "0",
+    "frm1702MX:txtPg3IShed7_7E": "0",
+    "frm1702MX:txtPg3IShed7_7Year": " ",
+    "frm1702MX:txtPg3IShed88D": "0",
+    "frm1702MX:txtPg3IShed8_4Year": "",
+    "frm1702MX:txtPg3IShed8_5Year": "",
+    "frm1702MX:txtPg3IShed8_6C": "0",
+    "frm1702MX:txtPg3IShed8_6Year": "",
+    "frm1702MX:txtPg3RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg3Sc4Itm1A": "0",
+    "frm1702MX:txtPg3Sc4Itm1B": "0",
+    "frm1702MX:txtPg3Sc4Itm1D": "0",
+    "frm1702MX:txtPg3Sc5It17d": "",
+    "frm1702MX:txtPg3Sc5It17e": "",
+    "frm1702MX:txtPg3Sc5It17f": "",
+    "frm1702MX:txtPg3Sc5It17g": "",
+    "frm1702MX:txtPg3Sc5It17h": "",
+    "frm1702MX:txtPg3Sc5It17i": "",
+    "frm1702MX:txtPg3Sc5Itm10A": "0",
+    "frm1702MX:txtPg3Sc5Itm10B": "0",
+    "frm1702MX:txtPg3Sc5Itm10C": "0",
+    "frm1702MX:txtPg3Sc5Itm10D": "0",
+    "frm1702MX:txtPg3Sc5Itm11A": "0",
+    "frm1702MX:txtPg3Sc5Itm11B": "0",
+    "frm1702MX:txtPg3Sc5Itm11C": "0",
+    "frm1702MX:txtPg3Sc5Itm11D": "0",
+    "frm1702MX:txtPg3Sc5Itm12A": "0",
+    "frm1702MX:txtPg3Sc5Itm12B": "0",
+    "frm1702MX:txtPg3Sc5Itm12C": "0",
+    "frm1702MX:txtPg3Sc5Itm12D": "0",
+    "frm1702MX:txtPg3Sc5Itm13A": "0",
+    "frm1702MX:txtPg3Sc5Itm13B": "0",
+    "frm1702MX:txtPg3Sc5Itm13C": "0",
+    "frm1702MX:txtPg3Sc5Itm13D": "0",
+    "frm1702MX:txtPg3Sc5Itm14A": "0",
+    "frm1702MX:txtPg3Sc5Itm14B": "0",
+    "frm1702MX:txtPg3Sc5Itm14C": "0",
+    "frm1702MX:txtPg3Sc5Itm14D": "0",
+    "frm1702MX:txtPg3Sc5Itm15A": "0",
+    "frm1702MX:txtPg3Sc5Itm15B": "0",
+    "frm1702MX:txtPg3Sc5Itm15C": "0",
+    "frm1702MX:txtPg3Sc5Itm15D": "0",
+    "frm1702MX:txtPg3Sc5Itm16A": "0",
+    "frm1702MX:txtPg3Sc5Itm16B": "0",
+    "frm1702MX:txtPg3Sc5Itm16C": "0",
+    "frm1702MX:txtPg3Sc5Itm16D": "0",
+    "frm1702MX:txtPg3Sc5Itm17aA": "0",
+    "frm1702MX:txtPg3Sc5Itm17aB": "0",
+    "frm1702MX:txtPg3Sc5Itm17aC": "0",
+    "frm1702MX:txtPg3Sc5Itm17aD": "0",
+    "frm1702MX:txtPg3Sc5Itm17bA": "0",
+    "frm1702MX:txtPg3Sc5Itm17bB": "0",
+    "frm1702MX:txtPg3Sc5Itm17bC": "0",
+    "frm1702MX:txtPg3Sc5Itm17bD": "0",
+    "frm1702MX:txtPg3Sc5Itm17cA": "0",
+    "frm1702MX:txtPg3Sc5Itm17cB": "0",
+    "frm1702MX:txtPg3Sc5Itm17cC": "0",
+    "frm1702MX:txtPg3Sc5Itm17cD": "0",
+    "frm1702MX:txtPg3Sc5Itm17dA": "0",
+    "frm1702MX:txtPg3Sc5Itm17dB": "0",
+    "frm1702MX:txtPg3Sc5Itm17dC": "0",
+    "frm1702MX:txtPg3Sc5Itm17dD": "0",
+    "frm1702MX:txtPg3Sc5Itm17eA": "0",
+    "frm1702MX:txtPg3Sc5Itm17eB": "0",
+    "frm1702MX:txtPg3Sc5Itm17eC": "0",
+    "frm1702MX:txtPg3Sc5Itm17eD": "0",
+    "frm1702MX:txtPg3Sc5Itm17fA": "0",
+    "frm1702MX:txtPg3Sc5Itm17fB": "0",
+    "frm1702MX:txtPg3Sc5Itm17fC": "0",
+    "frm1702MX:txtPg3Sc5Itm17fD": "0",
+    "frm1702MX:txtPg3Sc5Itm17gA": "0",
+    "frm1702MX:txtPg3Sc5Itm17gB": "0",
+    "frm1702MX:txtPg3Sc5Itm17gC": "0",
+    "frm1702MX:txtPg3Sc5Itm17gD": "0",
+    "frm1702MX:txtPg3Sc5Itm17hA": "0",
+    "frm1702MX:txtPg3Sc5Itm17hB": "0",
+    "frm1702MX:txtPg3Sc5Itm17hC": "0",
+    "frm1702MX:txtPg3Sc5Itm17hD": "0",
+    "frm1702MX:txtPg3Sc5Itm17iA": "0",
+    "frm1702MX:txtPg3Sc5Itm17iB": "0",
+    "frm1702MX:txtPg3Sc5Itm17iC": "0",
+    "frm1702MX:txtPg3Sc5Itm17iD": "0",
+    "frm1702MX:txtPg3Sc5Itm18A": "0",
+    "frm1702MX:txtPg3Sc5Itm18B": "0",
+    "frm1702MX:txtPg3Sc5Itm18C": "0",
+    "frm1702MX:txtPg3Sc5Itm18D": "0",
+    "frm1702MX:txtPg3Sc5Itm1A": "0",
+    "frm1702MX:txtPg3Sc5Itm1B": "0",
+    "frm1702MX:txtPg3Sc5Itm1C": "0",
+    "frm1702MX:txtPg3Sc5Itm1D": "0",
+    "frm1702MX:txtPg3Sc5Itm2A": "0",
+    "frm1702MX:txtPg3Sc5Itm2B": "0",
+    "frm1702MX:txtPg3Sc5Itm2C": "0",
+    "frm1702MX:txtPg3Sc5Itm2D": "0",
+    "frm1702MX:txtPg3Sc5Itm3A": "0",
+    "frm1702MX:txtPg3Sc5Itm3B": "0",
+    "frm1702MX:txtPg3Sc5Itm3C": "0",
+    "frm1702MX:txtPg3Sc5Itm3D": "0",
+    "frm1702MX:txtPg3Sc5Itm4A": "0",
+    "frm1702MX:txtPg3Sc5Itm4B": "0",
+    "frm1702MX:txtPg3Sc5Itm4C": "0",
+    "frm1702MX:txtPg3Sc5Itm4D": "0",
+    "frm1702MX:txtPg3Sc5Itm5A": "0",
+    "frm1702MX:txtPg3Sc5Itm5B": "0",
+    "frm1702MX:txtPg3Sc5Itm5C": "0",
+    "frm1702MX:txtPg3Sc5Itm5D": "0",
+    "frm1702MX:txtPg3Sc5Itm6A": "0",
+    "frm1702MX:txtPg3Sc5Itm6B": "0",
+    "frm1702MX:txtPg3Sc5Itm6C": "0",
+    "frm1702MX:txtPg3Sc5Itm6D": "0",
+    "frm1702MX:txtPg3Sc5Itm7A": "0",
+    "frm1702MX:txtPg3Sc5Itm7B": "0",
+    "frm1702MX:txtPg3Sc5Itm7C": "0",
+    "frm1702MX:txtPg3Sc5Itm7D": "0",
+    "frm1702MX:txtPg3Sc5Itm8A": "0",
+    "frm1702MX:txtPg3Sc5Itm8B": "0",
+    "frm1702MX:txtPg3Sc5Itm8C": "0",
+    "frm1702MX:txtPg3Sc5Itm8D": "0",
+    "frm1702MX:txtPg3Sc5Itm9A": "0",
+    "frm1702MX:txtPg3Sc5Itm9B": "0",
+    "frm1702MX:txtPg3Sc5Itm9C": "0",
+    "frm1702MX:txtPg3Sc5Itm9D": "0",
+    "frm1702MX:txtPg3Sc6I4description": "",
+    "frm1702MX:txtPg3Sc6I4legal": "",
+    "frm1702MX:txtPg3TIN1": "123",
+    "frm1702MX:txtPg3TIN2": "456",
+    "frm1702MX:txtPg3TIN3": "788",
+    "frm1702MX:txtPg3TIN4": "00000",
+    "frm1702MX:txtPg3TINMASK": "00000",
+    "frm1702MX:txtPg4IShed8_4A": "0",
+    "frm1702MX:txtPg4IShed8_4B": "0",
+    "frm1702MX:txtPg4IShed8_4C": "0",
+    "frm1702MX:txtPg4IShed8_4D": "0",
+    "frm1702MX:txtPg4IShed8_4E": "0",
+    "frm1702MX:txtPg4IShed8_5A": "0",
+    "frm1702MX:txtPg4IShed8_5B": "0",
+    "frm1702MX:txtPg4IShed8_5C": "0",
+    "frm1702MX:txtPg4IShed8_5D": "0",
+    "frm1702MX:txtPg4IShed8_5E": "0",
+    "frm1702MX:txtPg4IShed8_6A": "0",
+    "frm1702MX:txtPg4IShed8_6B": "0",
+    "frm1702MX:txtPg4IShed8_6D": "0",
+    "frm1702MX:txtPg4IShed8_6E": "0",
+    "frm1702MX:txtPg4IShed8_7A": "0",
+    "frm1702MX:txtPg4IShed8_7B": "0",
+    "frm1702MX:txtPg4IShed8_7C": "0",
+    "frm1702MX:txtPg4IShed8_7D": "0",
+    "frm1702MX:txtPg4IShed8_7E": "0",
+    "frm1702MX:txtPg4IShed8_7Year": " ",
+    "frm1702MX:txtPg4RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg4Sc10Itm1A": "0",
+    "frm1702MX:txtPg4Sc10Itm1B": "0",
+    "frm1702MX:txtPg4Sc10Itm1C": "0",
+    "frm1702MX:txtPg4Sc10Itm1D": "0",
+    "frm1702MX:txtPg4Sc10Itm2": "",
+    "frm1702MX:txtPg4Sc10Itm2A": "0",
+    "frm1702MX:txtPg4Sc10Itm2B": "0",
+    "frm1702MX:txtPg4Sc10Itm2C": "0",
+    "frm1702MX:txtPg4Sc10Itm2D": "0",
+    "frm1702MX:txtPg4Sc10Itm3": "",
+    "frm1702MX:txtPg4Sc10Itm3A": "0",
+    "frm1702MX:txtPg4Sc10Itm3B": "0",
+    "frm1702MX:txtPg4Sc10Itm3C": "0",
+    "frm1702MX:txtPg4Sc10Itm3D": "0",
+    "frm1702MX:txtPg4Sc10Itm4A": "0",
+    "frm1702MX:txtPg4Sc10Itm4B": "0",
+    "frm1702MX:txtPg4Sc10Itm4C": "0",
+    "frm1702MX:txtPg4Sc10Itm4D": "0",
+    "frm1702MX:txtPg4Sc10Itm5": "",
+    "frm1702MX:txtPg4Sc10Itm5A": "0",
+    "frm1702MX:txtPg4Sc10Itm5B": "0",
+    "frm1702MX:txtPg4Sc10Itm5C": "0",
+    "frm1702MX:txtPg4Sc10Itm5D": "0",
+    "frm1702MX:txtPg4Sc10Itm6": "",
+    "frm1702MX:txtPg4Sc10Itm6A": "0",
+    "frm1702MX:txtPg4Sc10Itm6B": "0",
+    "frm1702MX:txtPg4Sc10Itm6C": "0",
+    "frm1702MX:txtPg4Sc10Itm6D": "0",
+    "frm1702MX:txtPg4Sc10Itm7": "",
+    "frm1702MX:txtPg4Sc10Itm7A": "0",
+    "frm1702MX:txtPg4Sc10Itm7B": "0",
+    "frm1702MX:txtPg4Sc10Itm7C": "0",
+    "frm1702MX:txtPg4Sc10Itm7D": "0",
+    "frm1702MX:txtPg4Sc10Itm8": "",
+    "frm1702MX:txtPg4Sc10Itm8A": "0",
+    "frm1702MX:txtPg4Sc10Itm8B": "0",
+    "frm1702MX:txtPg4Sc10Itm8C": "0",
+    "frm1702MX:txtPg4Sc10Itm8D": "0",
+    "frm1702MX:txtPg4Sc10Itm9A": "0",
+    "frm1702MX:txtPg4Sc10Itm9B": "0",
+    "frm1702MX:txtPg4Sc10Itm9C": "0",
+    "frm1702MX:txtPg4Sc10Itm9D": "0",
+    "frm1702MX:txtPg4Sc8It1": "0",
+    "frm1702MX:txtPg4Sc8It2": "0",
+    "frm1702MX:txtPg4Sc8It3": "0",
+    "frm1702MX:txtPg4TIN1": "123",
+    "frm1702MX:txtPg4TIN2": "456",
+    "frm1702MX:txtPg4TIN3": "788",
+    "frm1702MX:txtPg4TIN4": "00000",
+    "frm1702MX:txtPg4TINMASK": "00000",
+    "frm1702MX:txtPg6Sc6I1description": "",
+    "frm1702MX:txtPg6Sc6I1legal": "",
+    "frm1702MX:txtPg6Sc6I2description": "",
+    "frm1702MX:txtPg6Sc6I2legal": "",
+    "frm1702MX:txtPg6Sc6I3description": "",
+    "frm1702MX:txtPg6Sc6I3legal": "",
+    "frm1702MX:txtPg6Sc6I5CA": "0",
+    "frm1702MX:txtPg6Sc6I5CB": "0",
+    "frm1702MX:txtPg6Sc6I5CC": "0",
+    "frm1702MX:txtPg6Sc6I5CD": "0",
+    "frm1702MX:txtPg6Sc7I1": "0",
+    "frm1702MX:txtPg6Sc7I2": "0",
+    "frm1702MX:txtPg6Sc7I3": "0",
+    "frm1702MX:txtPg7Sc9I1": "",
+    "frm1702MX:txtPg7Sc9I1CA": "0",
+    "frm1702MX:txtPg7Sc9I1CB": "0",
+    "frm1702MX:txtPg7Sc9I1CC": "0",
+    "frm1702MX:txtPg7Sc9I2": "",
+    "frm1702MX:txtPg7Sc9I2CA": "0",
+    "frm1702MX:txtPg7Sc9I2CB": "0",
+    "frm1702MX:txtPg7Sc9I2CC": "0",
+    "frm1702MX:txtPg7Sc9I3": "",
+    "frm1702MX:txtPg7Sc9I3CA": "0",
+    "frm1702MX:txtPg7Sc9I3CB": "0",
+    "frm1702MX:txtPg7Sc9I3CC": "0",
+    "frm1702MX:txtPg7Sc9I4": "0",
+    "frm1702MX:txtZIP": "1100",
+    "txtEnroll": "Y",
+    "txtFinalFlag": "1",
+    "frm1702MX:txtPg3Sc6I1CB": "0",
+    "frm1702MX:txtPg3Sc6I2CB": "0",
+    "frm1702MX:txtPg3Sc6I4CA": "0",
+    "frm1702MX:txtPg3Sc6I4CB": "0",
+    "frm1702MX:txtPg3Sc6I4CC": "0",
+    "frm1702MX:txtPg3Sc6I4CD": "0",
+    "frm1702MX:txtPg4Sc6I3CB": "0",
+    "frm1702MX:txtPg6Sc6I1CA": "0",
+    "frm1702MX:txtPg6Sc6I1CC": "0",
+    "frm1702MX:txtPg6Sc6I1CD": "0",
+    "frm1702MX:txtPg6Sc6I2CA": "0",
+    "frm1702MX:txtPg6Sc6I2CC": "0",
+    "frm1702MX:txtPg6Sc6I2CD": "0",
+    "frm1702MX:txtPg6Sc6I3CA": "0",
+    "frm1702MX:txtPg6Sc6I3CC": "0",
+    "frm1702MX:txtPg6Sc6I3CD": "0",
+    "frm1702MX:txtPg7Sc9I1CD": "0",
+    "frm1702MX:txtPg7Sc9I1CE": "0",
+    "frm1702MX:txtPg7Sc9I1CF": "0",
+    "frm1702MX:txtPg7Sc9I1CG": "0",
+    "frm1702MX:txtPg7Sc9I2CD": "0",
+    "frm1702MX:txtPg7Sc9I2CE": "0",
+    "frm1702MX:txtPg7Sc9I2CF": "0",
+    "frm1702MX:txtPg7Sc9I2CG": "0",
+    "frm1702MX:txtPg7Sc9I3CD": "0",
+    "frm1702MX:txtPg7Sc9I3CE": "0",
+    "frm1702MX:txtPg7Sc9I3CF": "0",
+    "frm1702MX:txtPg7Sc9I3CG": "0",
+    "derived:atc_description": ""
+  },
+  "receipt_page": false,
+  "test_send": false,
+  "draft": {
+    "id": null,
+    "tin": "12345678800000",
+    "taxable_year": 2025,
+    "month": 12,
+    "filing_basis": "Calendar",
+    "is_amended": false,
+    "is_short_period": false,
+    "atc": {
+      "mcit_selected": false,
+      "other_selected": false,
+      "other_code": "IC010"
+    },
+    "rdo_code": "039",
+    "taxpayer_name": "SAMPLE DUMMY TAXPAYER",
+    "registered_name_lines": [
+      "SAMPLE DUMMY TAXPAYER",
+      "",
+      ""
+    ],
+    "registered_address": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+    "registered_address_lines": [
+      "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+      "",
+      ""
+    ],
+    "zip_code": "1100",
+    "incorporation_date": "",
+    "contact_number": "09170000000",
+    "email": "sample.taxpayer@example.com",
+    "deduction_method": "Unresolved",
+    "part_ii": {
+      "item_14_total_tax_due_or_overpayment": 0,
+      "item_15_total_tax_credits": 0,
+      "item_16_net_tax_payable_or_overpayment": 0,
+      "item_17_surcharge": {
+        "amount": null,
+        "raw": ""
+      },
+      "item_18_interest": {
+        "amount": null,
+        "raw": ""
+      },
+      "item_19_compromise": {
+        "amount": null,
+        "raw": ""
+      },
+      "item_20_total_penalties": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_21_total_amount_payable_or_overpayment": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "overpayment_disposition": null
+    },
+    "penalty_model_version": 1,
+    "penalty_due_date": "2026-04-15",
+    "computed_penalties": {
+      "surcharge": 0,
+      "interest": 0,
+      "compromise": 0,
+      "inputs": {
+        "due_date": "2026-04-15",
+        "filing_date": "2026-12-14",
+        "payment_date": "2026-12-14",
+        "days_late": 243,
+        "basic_tax_due": 0,
+        "taxpayer_class": "Regular",
+        "class_from_profile": false,
+        "schedule": "StandardFiling"
+      }
+    },
+    "penalty_overrides": {},
+    "relief_basis": {
+      "instruction_single_activity": false,
+      "instruction_multiple_activities": false,
+      "special_tax_rate": {
+        "hundredths": null,
+        "raw": ""
+      }
+    },
+    "schedule_2": {
+      "items": [
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": null,
+            "raw": ""
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_14_special_rate": {
+        "hundredths": null,
+        "raw": ""
+      },
+      "item_14_regular_rate": {
+        "hundredths": null,
+        "raw": ""
+      }
+    },
+    "schedule_3": {
+      "items_20_to_33": [
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_30_description": "",
+      "item_31_description": ""
+    },
+    "schedule_4": {
+      "items": [
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ]
+    },
+    "schedule_5": {
+      "amounts": [
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "other_descriptions_17d_to_17i": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "schedule_6": {
+      "rows": [
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": null,
+              "raw": ""
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        },
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": null,
+              "raw": ""
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        },
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": null,
+              "raw": ""
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        },
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": null,
+              "raw": ""
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        }
+      ],
+      "item_5_total": {
+        "exempt": {
+          "amount": 0,
+          "raw": "0"
+        },
+        "special": {
+          "amount": 0,
+          "raw": "0"
+        },
+        "regular": {
+          "amount": 0,
+          "raw": "0"
+        },
+        "total": {
+          "amount": 0,
+          "raw": "0"
+        }
+      },
+      "more_rows": []
+    },
+    "regular_nolco": {
+      "item_1_gross_income": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_2_ordinary_itemized_deductions": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_3_net_operating_loss": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_7_1": {
+      "rows": [
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": null,
+            "raw": ""
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": null,
+            "raw": ""
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": null,
+            "raw": ""
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": " ",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_8_total_applied_current_year": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "special_nolco": {
+      "item_1_gross_income": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_2_ordinary_itemized_deductions": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_3_net_operating_loss": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_8_1": {
+      "rows": [
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": null,
+            "raw": ""
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": null,
+            "raw": ""
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": null,
+            "raw": ""
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": " ",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_8_total_applied_current_year": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_9": {
+      "rows": [
+        {
+          "year": "",
+          "normal_income_tax": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "excess_mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "balance": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year": "",
+          "normal_income_tax": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "excess_mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "balance": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year": "",
+          "normal_income_tax": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "excess_mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "balance": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_4_total_applied_current_year": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_10": {
+      "items": [
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "descriptions": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "mandatory_attachment": {
+      "current_index": "",
+      "total_count": "",
+      "exempt_activity": false,
+      "special_rate_activity": false,
+      "schedule_a_effectivity_from": "",
+      "schedule_a_effectivity_until": "",
+      "schedule_d_other_description": "",
+      "schedule_f_year": "",
+      "descriptions_20_to_24": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "authorized_representative": "",
+    "treasurer": "",
+    "number_of_attachments": "00",
+    "president_title": "",
+    "president_tin": "",
+    "treasurer_title": "",
+    "treasurer_tin": "",
+    "payment_details": [
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      },
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      },
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      },
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      }
+    ],
+    "xml_final_flag": "1",
+    "preserved_xml_fields": {},
+    "calculation_issues": [],
+    "relief_details": {
+      "investment_promotion_agency": [
+        "",
+        "",
+        ""
+      ],
+      "legal_basis": [
+        "",
+        "",
+        ""
+      ],
+      "registered_activity": [
+        "",
+        "",
+        ""
+      ],
+      "effectivity_from": [
+        "",
+        "",
+        ""
+      ],
+      "effectivity_until": [
+        "",
+        "",
+        ""
+      ]
+    },
+    "last_error": null,
+    "status": "Draft",
+    "created_at": "2026-12-14T08:22:30.934980968+00:00",
+    "updated_at": "2026-12-14T08:22:30.934980968+00:00",
+    "submission_attempts": 0,
+    "profile_baseline": {
+      "/contact_number": "09170000000",
+      "/email": "sample.taxpayer@example.com",
+      "/rdo_code": "039",
+      "/registered_address": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+      "/registered_name_lines/1": "",
+      "/registered_name_lines/2": "",
+      "/taxpayer_name": "SAMPLE DUMMY TAXPAYER",
+      "/zip_code": "1100"
+    }
+  },
+  "import": {
+    "importer": "blank profile draft",
+    "applied_keys": [],
+    "skipped_keys": {},
+    "refused_keys": {}
+  }
+}

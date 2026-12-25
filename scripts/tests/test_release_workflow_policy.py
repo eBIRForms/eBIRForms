@@ -87,9 +87,6 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             "cargo clippy --locked --workspace -- -D warnings",
             "cargo test --locked --workspace",
             "python -m unittest discover -s scripts/tests -v",
-            "freeze_html.py --verify --out html-frozen --index rules/index.json",
-            "stamp_frozen_names.py --self-test",
-            "stamp_frozen_names.py --check-all",
             "python3 scripts/audit_no_legacy.py",
         ):
             self.assertIn(required_gate, preflight)
@@ -213,6 +210,8 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn('xcrun stapler validate "$DMG"', script)
         self.assertIn('spctl --assess --type execute --verbose=2 "$APP"', script)
         self.assertIn("nsh package --target macos --arch universal", script)
+        self.assertIn('Set :CFBundleExecutable eBIRForms', script)
+        self.assertIn('ARCHIVE_BASE="eBIRForms-$VERSION"', script)
         self.assertIn('"$APP/Contents/Resources/AppIcon.icns"', script)
         self.assertIn(
             "codesign --verify --deep --strict --verbose=2 \"$APP\"", script
@@ -413,7 +412,13 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
     def test_final_setup_audit_checks_registration_name_and_after_uninstall(
         self,
     ) -> None:
+        self.assertIn("$name -ieq 'dev.goldcoders.bir_is1'", self.final_setup_audit)
+        self.assertIn("$name -ieq 'Buwiz Forms_is1'", self.final_setup_audit)
         self.assertIn("$name -ieq 'eBIRForms_is1'", self.final_setup_audit)
+        self.assertIn("$name -ieq $Msi101ProductKey", self.final_setup_audit)
+        self.assertIn("{7D34EC81-B0C0-4538-A824-3DB2B9EA2937}", self.final_setup_audit)
+        self.assertIn("$displayName -ilike 'Buwiz Forms*'", self.final_setup_audit)
+        self.assertIn("$displayName -ilike 'eBIRForms*'", self.final_setup_audit)
         self.assertIn(
             "$remaining = Find-EbirFormsUninstallEntry",
             self.final_setup_audit,
@@ -439,9 +444,10 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn('"linux": {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu"}', plan)
         self.assertIn('"windows": {"os": "windows-latest", "target": "x86_64-pc-windows-msvc"}', plan)
         self.assertEqual(
-            check.count("cargo install just --version 1.45.0 --locked"),
+            check.count('install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"'),
             1,
         )
+        self.assertEqual(check.count("Install-PinnedPrebuiltTool 'just' $version"), 1)
         self.assertEqual(check.count("run: just --summary"), 1)
         just_install = re.search(
             r"(?ms)^    - name: Install just\n(.*?)(?=^    - |\Z)",
@@ -476,6 +482,26 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertNotIn("secrets: inherit", setup)
         self.assertIn("needs.changes.outputs.installer", setup)
         self.assertNotIn("check_pe_stack_reserve.py", check)
+
+    def test_workflows_never_compile_just_or_gpui_agent_cli(self) -> None:
+        compiled = []
+        for path in sorted((REPOSITORY_ROOT / ".github/workflows").glob("*.yml")):
+            for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if re.search(r"\bcargo\s+install\b", line) and re.search(
+                    r"\b(?:just|gpui-agent-cli)\b", line
+                ):
+                    compiled.append(f"{path.name}:{line_number}: {line.strip()}")
+        self.assertEqual(compiled, [])
+
+        nsh = (REPOSITORY_ROOT / ".github/workflows/nsh.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            'install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"',
+            nsh,
+        )
+        self.assertIn(
+            'install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"',
+            nsh,
+        )
 
     def test_no_store_build_passes_a_dev_or_agent_feature(self) -> None:
         # #556 box 3 (a)+(b): nothing in a store/release build path may compile in a `dev` or `agent`

@@ -1,0 +1,443 @@
+{
+ "0605": {
+  "printed": 47,
+  "field": 45,
+  "gate": 2,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 47
+ },
+ "0619E": {
+  "printed": 69,
+  "field": 36,
+  "gate": 2,
+  "add_row": 0,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
+  },
+  "none": 0,
+  "old_own_key": 38
+ },
+ "0619F": {
+  "printed": 74,
+  "field": 39,
+  "gate": 4,
+  "add_row": 0,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
+  },
+  "none": 0,
+  "old_own_key": 43
+ },
+ "1600PT": {
+  "printed": 106,
+  "field": 46,
+  "gate": 0,
+  "add_row": 60,
+  "note": {},
+  "none": 0,
+  "old_own_key": 99
+ },
+ "1600VT": {
+  "printed": 106,
+  "field": 46,
+  "gate": 0,
+  "add_row": 60,
+  "note": {},
+  "none": 0,
+  "old_own_key": 99
+ },
+ "1600WP": {
+  "printed": 97,
+  "field": 40,
+  "gate": 0,
+  "add_row": 57,
+  "note": {},
+  "none": 0,
+  "old_own_key": 71
+ },
+ "1601C": {
+  "printed": 145,
+  "field": 72,
+  "gate": 3,
+  "add_row": 39,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
+  },
+  "none": 0,
+  "old_own_key": 109
+ },
+ "1601EQ": {
+  "printed": 101,
+  "field": 45,
+  "gate": 5,
+  "add_row": 36,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 12
+  },
+  "none": 0,
+  "old_own_key": 84
+ },
+ "1601FQ": {
+  "printed": 146,
+  "field": 83,
+  "gate": 2,
+  "add_row": 42,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 16
+  },
+  "none": 0,
+  "old_own_key": 100
+ },
+ "1602Q": {
+  "printed": 153,
+  "field": 123,
+  "gate": 4,
+  "add_row": 26,
+  "note": {},
+  "none": 0,
+  "old_own_key": 148
+ },
+ "1603Q": {
+  "printed": 82,
+  "field": 63,
+  "gate": 0,
+  "add_row": 0,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 16
+  },
+  "none": 0,
+  "old_own_key": 58
+ },
+ "1604C": {
+  "printed": 115,
+  "field": 25,
+  "gate": 6,
+  "add_row": 84,
+  "note": {},
+  "none": 0,
+  "old_own_key": 107
+ },
+ "1604E": {
+  "printed": 123,
+  "field": 27,
+  "gate": 0,
+  "add_row": 96,
+  "note": {},
+  "none": 0,
+  "old_own_key": 119
+ },
+ "1604F": {
+  "printed": 92,
+  "field": 31,
+  "gate": 1,
+  "add_row": 60,
+  "note": {},
+  "none": 0,
+  "old_own_key": 88
+ },
+ "1606": {
+  "printed": 95,
+  "field": 92,
+  "gate": 3,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 71
+ },
+ "1700": {
+  "printed": 144,
+  "field": 96,
+  "gate": 16,
+  "add_row": 32,
+  "note": {},
+  "none": 0,
+  "old_own_key": 56
+ },
+ "1701": {
+  "printed": 406,
+  "field": 277,
+  "gate": 91,
+  "add_row": 14,
+  "note": {
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 24
+  },
+  "none": 0,
+  "old_own_key": 368
+ },
+ "1701A": {
+  "printed": 150,
+  "field": 134,
+  "gate": 16,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 59
+ },
+ "1701MS": {
+  "printed": 179,
+  "field": 128,
+  "gate": 51,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 33
+ },
+ "1701Q": {
+  "printed": 166,
+  "field": 86,
+  "gate": 56,
+  "add_row": 0,
+  "note": {
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 24
+  },
+  "none": 0,
+  "old_own_key": 139
+ },
+ "1702EX": {
+  "printed": 139,
+  "field": 139,
+  "gate": 0,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 45
+ },
+ "1702MX": {
+  "printed": 519,
+  "field": 491,
+  "gate": 0,
+  "add_row": 0,
+  "note": {
+   "The official form keeps this box shut; it files blank.": 4,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 24
+  },
+  "none": 0,
+  "old_own_key": 474
+ },
+ "1702Q": {
+  "printed": 101,
+  "field": 68,
+  "gate": 33,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 23
+ },
+ "1702RT": {
+  "printed": 229,
+  "field": 229,
+  "gate": 0,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 218
+ },
+ "1706": {
+  "printed": 92,
+  "field": 86,
+  "gate": 6,
+  "add_row": 0,
+  "note": {},
+  "none": 0,
+  "old_own_key": 79
+ },
+ "1707": {
+  "printed": 116,
+  "field": 63,
+  "gate": 0,
+  "add_row": 50,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3
+  },
+  "none": 0,
+  "old_own_key": 111
+ },
+ "1707A": {
+  "printed": 116,
+  "field": 53,
+  "gate": 0,
+  "add_row": 60,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3
+  },
+  "none": 0,
+  "old_own_key": 108
+ },
+ "1800": {
+  "printed": 233,
+  "field": 89,
+  "gate": 3,
+  "add_row": 110,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
+  },
+  "none": 0,
+  "old_own_key": 197
+ },
+ "1801": {
+  "printed": 241,
+  "field": 159,
+  "gate": 8,
+  "add_row": 74,
+  "note": {},
+  "none": 0,
+  "old_own_key": 235
+ },
+ "2000": {
+  "printed": 137,
+  "field": 44,
+  "gate": 0,
+  "add_row": 81,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 9
+  },
+  "none": 0,
+  "old_own_key": 122
+ },
+ "2000OT": {
+  "printed": 118,
+  "field": 55,
+  "gate": 3,
+  "add_row": 60,
+  "note": {},
+  "none": 0,
+  "old_own_key": 111
+ },
+ "2200A": {
+  "printed": 250,
+  "field": 46,
+  "gate": 3,
+  "add_row": 201,
+  "note": {},
+  "none": 0,
+  "old_own_key": 239
+ },
+ "2200AN": {
+  "printed": 238,
+  "field": 203,
+  "gate": 4,
+  "add_row": 0,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
+  },
+  "none": 0,
+  "old_own_key": 199
+ },
+ "2200C": {
+  "printed": 145,
+  "field": 39,
+  "gate": 3,
+  "add_row": 100,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3
+  },
+  "none": 0,
+  "old_own_key": 139
+ },
+ "2200M": {
+  "printed": 167,
+  "field": 61,
+  "gate": 4,
+  "add_row": 102,
+  "note": {},
+  "none": 0,
+  "old_own_key": 157
+ },
+ "2200P": {
+  "printed": 324,
+  "field": 40,
+  "gate": 3,
+  "add_row": 278,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3
+  },
+  "none": 0,
+  "old_own_key": 317
+ },
+ "2200S": {
+  "printed": 120,
+  "field": 53,
+  "gate": 22,
+  "add_row": 14,
+  "note": {
+   "For a tax agent's accreditation; the official form keeps it shut.": 3,
+   "Filled in when the tax is paid at the bank or the BIR office; the official form keeps it shut.": 28
+  },
+  "none": 0,
+  "old_own_key": 81
+ },
+ "2200T": {
+  "printed": 293,
+  "field": 91,
+  "gate": 4,
+  "add_row": 198,
+  "note": {},
+  "none": 0,
+  "old_own_key": 281
+ },
+ "2307": {
+  "printed": 187,
+  "field": 47,
+  "gate": 0,
+  "add_row": 140,
+  "note": {},
+  "none": 0,
+  "old_own_key": 173
+ },
+ "2550M": {
+  "printed": 271,
+  "field": 95,
+  "gate": 0,
+  "add_row": 176,
+  "note": {},
+  "none": 0,
+  "old_own_key": 266
+ },
+ "2550Q": {
+  "printed": 188,
+  "field": 152,
+  "gate": 0,
+  "add_row": 36,
+  "note": {},
+  "none": 0,
+  "old_own_key": 180
+ },
+ "2551Q": {
+  "printed": 95,
+  "field": 64,
+  "gate": 1,
+  "add_row": 30,
+  "note": {},
+  "none": 0,
+  "old_own_key": 77
+ },
+ "2552": {
+  "printed": 211,
+  "field": 92,
+  "gate": 4,
+  "add_row": 115,
+  "note": {},
+  "none": 0,
+  "old_own_key": 211
+ },
+ "2553": {
+  "printed": 50,
+  "field": 34,
+  "gate": 2,
+  "add_row": 14,
+  "note": {},
+  "none": 0,
+  "old_own_key": 49
+ }
+}

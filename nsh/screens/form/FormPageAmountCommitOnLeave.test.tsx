@@ -110,3 +110,26 @@ test("(6) Form 1800 Item 28 reports three typed centavo digits unrounded, so the
   await app.keyboard.press("tab");
   await app.waitFor("text:/Item 28 is not an amount: enter pesos and centavos below 1,000,000,000,000/", { timeout: 10_000 });
 }, 30_000);
+
+test("(7) 2550Q Item 33 blank under the keys keeps the input taxes of Schedule 2 for the next amount; Check pressed on the blank clears them", async () => {
+  const shared = "frm2550qv2024:sched2AmountInputTax";
+  const box = "id:fp-frm2550qv2024:exemptSales";
+  const setup = [{ edits: { "frm2550qv2024:exemptSales": "8888" } }, { edits: { [shared]: "1111" } }];
+  const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2550Q", year: 2025, period: 1, probeKey: shared, setup } } });
+  await app.waitFor("text:BIR Form 2550Q");
+  await app.press("id:fp-nav-4");
+  await app.waitFor(box);
+  await app.waitUntil(() => probe(app) === "1,111.00", { timeout: 10_000 });
+  await app.clear(box);
+  await app.wait(1000);
+  expect(app.value(box)).toBe("");
+  expect(probe(app)).toBe("1,111.00");
+  await app.type(box, "9000");
+  await app.keyboard.press("tab");
+  await app.waitUntil(() => app.value(box) === "9,000.00", { timeout: 5000 });
+  await app.wait(600);
+  expect(probe(app)).toBe("1,111.00");
+  await app.clear(box);
+  await app.press("id:fp-check");
+  await app.waitUntil(() => probe(app) === "0.00", { timeout: 5000 });
+}, 40_000);

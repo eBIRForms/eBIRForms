@@ -173,6 +173,11 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
         let mut record = profile.record_without_credentials()?;
         if let Some(fields) = record.as_object_mut() {
             fields.remove("id");
+            // The Buwiz address and the copy state are the account's, written
+            // only by the account sync: a backup never carries them, and a
+            // restore never fills them in.
+            fields.remove("confirmation_email");
+            fields.remove("copy");
         }
         let profile_json = serde_json::to_string_pretty(&record)?;
         zip.start_file(format!("{}profile.json", base_dir), options)?;
@@ -927,6 +932,43 @@ mod tests {
             "default_form_type": "2551Q",
         }))
         .unwrap()
+    }
+
+    /// The account sync owns the Buwiz address and the copy state: neither
+    /// enters a backup, and a restore never fills them in.
+    #[test]
+    fn a_backup_never_carries_the_lent_address_or_the_copy_state() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut profile = export_sample();
+        profile.confirmation_email = Some("123456788@buwiz.com".to_owned());
+        profile.copy = Some(bir_submit::TinCopy::On {
+            hint: "b***@example.com".to_owned(),
+        });
+        db.save_profile(profile).unwrap();
+
+        let single = directory.path().join("profile.zip");
+        export_profile_data(&db, TIN, &single, None).unwrap();
+        let entries = archive_entries(&single);
+        let (_, contents) = entries
+            .iter()
+            .find(|(name, _)| name == "profile.json")
+            .expect("profile.json is in the archive");
+        let record: serde_json::Value = serde_json::from_slice(contents).unwrap();
+        assert!(record.get("confirmation_email").is_none());
+        assert!(record.get("copy").is_none());
+        assert!(
+            !contains(contents, "buwiz.com") && !contains(contents, "b***@example.com"),
+            "the lent values themselves are nowhere in the file"
+        );
+
+        // A restore into an empty database fills neither in.
+        let restored_db = Database::open_ephemeral().unwrap();
+        crate::import::import_profile_data(&restored_db, &single).unwrap();
+        let restored = restored_db.get_profile_by_tin(TIN).unwrap().unwrap();
+        assert_eq!(restored.confirmation_email, None);
+        assert_eq!(restored.copy, None);
+        assert_eq!(restored.full_name, "Export Sample Corp");
     }
 
     /// Both profile exports write profile.json without the five credential

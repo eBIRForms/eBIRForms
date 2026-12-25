@@ -279,7 +279,7 @@ impl Form1604eDraft {
             agent_category: Form1604eAgentCategory::Unspecified,
             top_withholding_agent: None,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             schedule1: Default::default(),
             schedule1_totals: Form1604eScheduleTotals::default(),
@@ -412,15 +412,9 @@ impl Form1604eDraft {
         } else {
             fields.insert("frm1604e:txtYear".to_string(), String::new());
         }
-        let address: Vec<char> = self.registered_address.trim().chars().collect();
-        fields.insert(
-            "derived:address1".to_string(),
-            address.iter().take(40).collect(),
-        );
-        fields.insert(
-            "derived:address2".to_string(),
-            address.iter().skip(40).take(31).collect(),
-        );
+        let (line1, line2) = super::print_map::split_print_line(self.registered_address.trim(), 40);
+        fields.insert("derived:address1".to_string(), line1);
+        fields.insert("derived:address2".to_string(), line2);
         let (a, b, c, d) = split_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), format!("{a}{b}{c}{d}"));
         fields
@@ -576,11 +570,8 @@ impl FormValidator for Form1604eDraft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -653,6 +644,9 @@ impl QueueableForm for Form1604eDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

@@ -469,6 +469,14 @@ impl ResolvedTaxProfileForPeriod {
     }
 }
 
+fn deserialize_copy<'de, D>(deserializer: D) -> Result<Option<bir_submit::TinCopy>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|value| bir_submit::TinCopy::parse_wire(&value)))
+}
+
 /// Taxpayer profile stored in encrypted SQLite.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TaxpayerProfile {
@@ -481,6 +489,16 @@ pub struct TaxpayerProfile {
     pub zip_code: String,
     pub phone: String,
     pub email: String,
+    /// The TIN's Buwiz address the account has given for this profile's row
+    /// (`<root>@buwiz.com`): the BIR's confirmations arrive there. Written only
+    /// by the account sync, never edited on this device, never part of the
+    /// profile's own email; `None` while the account carries none for the row.
+    #[serde(default)]
+    pub confirmation_email: Option<String>,
+    /// The account row's copy state for the BIR confirmations, masked hints
+    /// only. Written only by the account sync; `None` where the row omits it.
+    #[serde(default, deserialize_with = "deserialize_copy")]
+    pub copy: Option<bir_submit::TinCopy>,
     pub default_form_type: String,
     #[serde(default)]
     pub taxpayer_type: TaxpayerType,
@@ -663,7 +681,51 @@ impl std::fmt::Debug for TaxpayerProfile {
     }
 }
 
+/// The TIN root a Buwiz confirmation address belongs to. The account's lent
+/// addresses are exactly nine digits at `buwiz.com`; anything else is an
+/// ordinary typed address, never a row-owned one.
+pub(crate) fn buwiz_lent_root(address: &str) -> Option<&str> {
+    let (root, domain) = address.trim().split_once('@')?;
+    (root.len() == 9
+        && root.bytes().all(|byte| byte.is_ascii_digit())
+        && domain.eq_ignore_ascii_case("buwiz.com"))
+    .then_some(root)
+}
+
 impl TaxpayerProfile {
+    fn lent_confirmation_email(&self) -> Option<&str> {
+        let full = self.tin.full();
+        let root = full.get(..9)?;
+        self.confirmation_email
+            .as_deref()
+            .map(str::trim)
+            .filter(|address| buwiz_lent_root(address) == Some(root))
+    }
+
+    /// The confirmation email a return carries: the TIN's Buwiz address while
+    /// the account gives one for this profile's row, else the profile's own
+    /// email. A stored address for any other TIN root is stale and never
+    /// substitutes for the person's own email. The one decision every form
+    /// writer shares.
+    pub fn confirmation_email(&self) -> &str {
+        self.lent_confirmation_email().unwrap_or(self.email.trim())
+    }
+
+    /// Re-resolve a return's confirmation email when it is queued. An
+    /// unedited drafted Buwiz address was profile-derived, so it follows the
+    /// row — the row's own current address while one is stored, the profile's
+    /// own email once the row stops or the address belongs to another TIN
+    /// root. `edited_on_return` is the return's own profile-box provenance:
+    /// a value in its edited email box is the person's and is never
+    /// overwritten, even when it is a nine-digit `buwiz.com` address.
+    pub fn reresolve_confirmation_email(&self, drafted: &str, edited_on_return: bool) -> String {
+        if !edited_on_return && buwiz_lent_root(drafted).is_some() {
+            self.confirmation_email().to_owned()
+        } else {
+            drafted.to_owned()
+        }
+    }
+
     pub fn forms_set_for_year(&self, year: u16) -> Option<&crate::forms::PerYearFormsSet> {
         self.per_year_forms.get(&year)
     }
@@ -2314,6 +2376,35 @@ mod tests {
                 .as_ref()
                 .map(|version| version.id.as_str()),
             Some("two")
+        );
+    }
+
+    #[test]
+    fn a_stored_lent_address_counts_only_for_the_profiles_own_tin_root() {
+        let mut profile = test_profile();
+        profile.email = "filer@example.com".into();
+        profile.confirmation_email = Some("987654321@buwiz.com".into());
+        assert_eq!(profile.confirmation_email(), "filer@example.com");
+        assert_eq!(
+            profile.reresolve_confirmation_email("987654321@buwiz.com", false),
+            "filer@example.com"
+        );
+
+        profile.confirmation_email = Some("123456789@buwiz.com".into());
+        assert_eq!(profile.confirmation_email(), "123456789@buwiz.com");
+        assert_eq!(
+            profile.reresolve_confirmation_email("123456789@buwiz.com", false),
+            "123456789@buwiz.com"
+        );
+        assert_eq!(
+            profile.reresolve_confirmation_email("typed@example.com", false),
+            "typed@example.com",
+            "a typed non-Buwiz address is never overwritten"
+        );
+        assert_eq!(
+            profile.reresolve_confirmation_email("987654321@buwiz.com", true),
+            "987654321@buwiz.com",
+            "a Buwiz address in the return's edited email box is never overwritten"
         );
     }
 

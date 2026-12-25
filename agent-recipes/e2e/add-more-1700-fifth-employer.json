@@ -1,0 +1,636 @@
+{
+ "v": 1,
+ "name": "e2e-add-more-1700-fifth-employer",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amended",
+   "op": "wait_until",
+   "target": "fp-frm1700:rdoPg1I2AmendedYes",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg1I2AmendedYes",
+   "needs": [
+    "wait-amended"
+   ]
+  },
+  {
+   "id": "nav-p1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "wait-type",
+   "op": "wait_until",
+   "target": "fp-frm1700:rdoPg1I6TaxpayerTypeE",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p1"
+   ]
+  },
+  {
+   "id": "set-type",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg1I6TaxpayerTypeE",
+   "needs": [
+    "wait-type"
+   ]
+  },
+  {
+   "id": "set-cit",
+   "op": "type",
+   "target": "fp-frm1700:txtPg1I11Citizenship",
+   "text": "FILIPINO",
+   "key_delay_ms": 25,
+   "needs": [
+    "set-type"
+   ]
+  },
+  {
+   "id": "blur-cit",
+   "op": "key",
+   "target": "fp-frm1700:txtPg1I11Citizenship",
+   "key": "Tab",
+   "needs": [
+    "set-cit"
+   ]
+  },
+  {
+   "id": "set-ftc-no",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg1I12ForeignTaxCreditsNo",
+   "needs": [
+    "blur-cit"
+   ]
+  },
+  {
+   "id": "set-single",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg1I15CivilStatusS",
+   "needs": [
+    "set-ftc-no"
+   ]
+  },
+  {
+   "id": "nav-p3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "set-single"
+   ]
+  },
+  {
+   "id": "wait-att",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg1I37NumberOfAttachments",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p3"
+   ]
+  },
+  {
+   "id": "set-att",
+   "op": "type",
+   "target": "fp-frm1700:txtPg1I37NumberOfAttachments",
+   "text": "2",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-att"
+   ]
+  },
+  {
+   "id": "blur-att",
+   "op": "key",
+   "target": "fp-frm1700:txtPg1I37NumberOfAttachments",
+   "key": "Tab",
+   "needs": [
+    "set-att"
+   ]
+  },
+  {
+   "id": "nav-p4",
+   "op": "click",
+   "target": "fp-nav-4",
+   "needs": [
+    "blur-att"
+   ]
+  },
+  {
+   "id": "wait-i43",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg2I43A",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p4"
+   ]
+  },
+  {
+   "id": "set-i43",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2I43A",
+   "text": "90000",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-i43"
+   ]
+  },
+  {
+   "id": "blur-i43",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2I43A",
+   "key": "Tab",
+   "needs": [
+    "set-i43"
+   ]
+  },
+  {
+   "id": "nav-p5",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "blur-i43"
+   ]
+  },
+  {
+   "id": "wait-s1-add",
+   "op": "wait_until",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p5"
+   ]
+  },
+  {
+   "id": "add-1",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+   "needs": [
+    "wait-s1-add"
+   ]
+  },
+  {
+   "id": "wait-1",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg2I1PartVIEmployerName1",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-1"
+   ]
+  },
+  {
+   "id": "t-1",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg2I1PartVIEmployeeT",
+   "needs": [
+    "wait-1"
+   ]
+  },
+  {
+   "id": "name-1",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2I1PartVIEmployerName1",
+   "text": "ALPHA MANUFACTURING CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "t-1"
+   ]
+  },
+  {
+   "id": "reg-1",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2ISched1c_1REG",
+   "text": "500000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-1"
+   ]
+  },
+  {
+   "id": "blur-1",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2ISched1c_1REG",
+   "key": "Tab",
+   "needs": [
+    "reg-1"
+   ]
+  },
+  {
+   "id": "done-1",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-done",
+   "needs": [
+    "blur-1"
+   ]
+  },
+  {
+   "id": "add-2",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+   "needs": [
+    "done-1"
+   ]
+  },
+  {
+   "id": "wait-2",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg2I2PartVIEmployerName1",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-2"
+   ]
+  },
+  {
+   "id": "t-2",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg2I2PartVIEmployeeT",
+   "needs": [
+    "wait-2"
+   ]
+  },
+  {
+   "id": "name-2",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2I2PartVIEmployerName1",
+   "text": "BETA LOGISTICS INC",
+   "key_delay_ms": 20,
+   "needs": [
+    "t-2"
+   ]
+  },
+  {
+   "id": "reg-2",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2ISched1c_2REG",
+   "text": "400000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-2"
+   ]
+  },
+  {
+   "id": "blur-2",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2ISched1c_2REG",
+   "key": "Tab",
+   "needs": [
+    "reg-2"
+   ]
+  },
+  {
+   "id": "done-2",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-done",
+   "needs": [
+    "blur-2"
+   ]
+  },
+  {
+   "id": "add-3",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+   "needs": [
+    "done-2"
+   ]
+  },
+  {
+   "id": "wait-3",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg2I3PartVIEmployerName1",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-3"
+   ]
+  },
+  {
+   "id": "t-3",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg2I3PartVIEmployeeT",
+   "needs": [
+    "wait-3"
+   ]
+  },
+  {
+   "id": "name-3",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2I3PartVIEmployerName1",
+   "text": "GAMMA FOODS INC",
+   "key_delay_ms": 20,
+   "needs": [
+    "t-3"
+   ]
+  },
+  {
+   "id": "reg-3",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2ISched1c_3REG",
+   "text": "300000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-3"
+   ]
+  },
+  {
+   "id": "blur-3",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2ISched1c_3REG",
+   "key": "Tab",
+   "needs": [
+    "reg-3"
+   ]
+  },
+  {
+   "id": "done-3",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-done",
+   "needs": [
+    "blur-3"
+   ]
+  },
+  {
+   "id": "add-4",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+   "needs": [
+    "done-3"
+   ]
+  },
+  {
+   "id": "wait-4",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg2I4PartVIEmployerName1",
+   "timeout_ms": 6000,
+   "needs": [
+    "add-4"
+   ]
+  },
+  {
+   "id": "t-4",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg2I4PartVIEmployeeT",
+   "needs": [
+    "wait-4"
+   ]
+  },
+  {
+   "id": "name-4",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2I4PartVIEmployerName1",
+   "text": "DELTA RETAIL CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "t-4"
+   ]
+  },
+  {
+   "id": "reg-4",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2ISched1c_4REG",
+   "text": "200000",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-4"
+   ]
+  },
+  {
+   "id": "blur-4",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2ISched1c_4REG",
+   "key": "Tab",
+   "needs": [
+    "reg-4"
+   ]
+  },
+  {
+   "id": "done-4",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-done",
+   "needs": [
+    "blur-4"
+   ]
+  },
+  {
+   "id": "more-lists-4",
+   "op": "wait_until",
+   "target": "fp-row-frm1700:rdoPg2I4_1PartVIEmployeeT-0",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "done-4"
+   ]
+  },
+  {
+   "id": "more-4-is-employer-4",
+   "op": "assert",
+   "target": "fp-row-frm1700:rdoPg2I4_1PartVIEmployeeT-0",
+   "name": "Row 4.1, Taxpayer · DELTA RETAIL CORP · 200,000.00. Open",
+   "needs": [
+    "more-lists-4"
+   ]
+  },
+  {
+   "id": "add-5",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I4_1PartVIEmployeeT-add",
+   "needs": [
+    "more-4-is-employer-4"
+   ]
+  },
+  {
+   "id": "wait-5",
+   "op": "wait_until",
+   "target": "fp-frm1700:txtPg2I4_2PartVIEmployerName1",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "add-5"
+   ]
+  },
+  {
+   "id": "t-5",
+   "op": "click",
+   "target": "fp-frm1700:rdoPg2I4_2PartVIEmployeeT",
+   "needs": [
+    "wait-5"
+   ]
+  },
+  {
+   "id": "name-5",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2I4_2PartVIEmployerName1",
+   "text": "EPSILON SERVICES CORP",
+   "key_delay_ms": 20,
+   "needs": [
+    "t-5"
+   ]
+  },
+  {
+   "id": "refused-reg-5",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2ISched1c_4_2REG",
+   "text": "-500",
+   "key_delay_ms": 20,
+   "needs": [
+    "name-5"
+   ]
+  },
+  {
+   "id": "refused-blur-5",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2ISched1c_4_2REG",
+   "key": "Tab",
+   "needs": [
+    "refused-reg-5"
+   ]
+  },
+  {
+   "id": "refused-shown-5",
+   "op": "wait_until",
+   "target": "fp-table-frm1700:rdoPg2I4_1PartVIEmployeeT-drawer",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "refused-blur-5"
+   ]
+  },
+  {
+   "id": "refused-hold-5",
+   "op": "wait",
+   "timeout_ms": 900,
+   "needs": [
+    "refused-shown-5"
+   ]
+  },
+  {
+   "id": "reg-5",
+   "op": "type",
+   "target": "fp-frm1700:txtPg2ISched1c_4_2REG",
+   "text": "100000",
+   "key_delay_ms": 20,
+   "needs": [
+    "refused-hold-5"
+   ]
+  },
+  {
+   "id": "blur-5",
+   "op": "key",
+   "target": "fp-frm1700:txtPg2ISched1c_4_2REG",
+   "key": "Tab",
+   "needs": [
+    "reg-5"
+   ]
+  },
+  {
+   "id": "done-5",
+   "op": "click",
+   "target": "fp-table-frm1700:rdoPg2I4_1PartVIEmployeeT-done",
+   "needs": [
+    "blur-5"
+   ]
+  },
+  {
+   "id": "more-lists-5",
+   "op": "wait_until",
+   "target": "fp-row-frm1700:rdoPg2I4_1PartVIEmployeeT-1",
+   "timeout_ms": 6000,
+   "screenshot": true,
+   "needs": [
+    "done-5"
+   ]
+  },
+  {
+   "id": "still-employer-4",
+   "op": "assert",
+   "target": "fp-row-frm1700:rdoPg2I4_1PartVIEmployeeT-0",
+   "name": "Row 4.1, Taxpayer · DELTA RETAIL CORP · 200,000.00. Open",
+   "needs": [
+    "more-lists-5"
+   ]
+  },
+  {
+   "id": "employer-5-added",
+   "op": "assert",
+   "target": "fp-row-frm1700:rdoPg2I4_1PartVIEmployeeT-1",
+   "name": "Row 4.2, Taxpayer · EPSILON SERVICES CORP · 100,000.00. Open",
+   "needs": [
+    "still-employer-4"
+   ]
+  },
+  {
+   "id": "item4-others",
+   "op": "assert",
+   "target": "fp-row-frm1700:rdoPg2I1PartVIEmployeeT-3",
+   "name": "Row 4, Taxpayer · OTHERS · 300,000.00. Open",
+   "needs": [
+    "employer-5-added"
+   ]
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "item4-others"
+   ]
+  },
+  {
+   "id": "preview-window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "preview-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 30000,
+   "needs": [
+    "preview-window"
+   ]
+  },
+  {
+   "id": "preview-to-end",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 6000,
+   "needs": [
+    "preview-loaded"
+   ]
+  },
+  {
+   "id": "preview",
+   "op": "wait_until",
+   "target": "print-sheet-3",
+   "timeout_ms": 30000,
+   "screenshot": true,
+   "needs": [
+    "preview-to-end"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "preview"
+   ]
+  }
+ ]
+}

@@ -2,16 +2,20 @@
 // for the type, or a copy of a taxpayer I have), the head office's address and contact. A field shows its error once
 // it was left (the TIN once all 9 digits are in), every field after the first Create, and what the host answered.
 import type { JSX } from "nsh";
-import { batch, signal, untracked, View } from "nsh";
+import { batch, openUrl, signal, untracked, View } from "nsh";
 import type { Taxpayer } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, back, go, replace, store, toast } from "../../shell";
-import { DigitCells, Dropdown, Field, FieldCell, FieldGrid, FormActions, PageHeader, Text, TextField } from "../../ui";
+import { bir } from "../../bir";
+import { AppButton, Dialog, DigitCells, Dropdown, Field, FieldCell, FieldGrid, FormActions, PageHeader, Text, TextField } from "../../ui";
 import { SearchPick } from "../form/controls";
 import { startFromChoice } from "./actions";
 import { emptyNewTaxpayer, newTaxpayerErrors, newTaxpayerProblems, startHint, startYear, TAXPAYER_TYPES, type NewTaxpayerDraft } from "./logic";
 import { knownRdo } from "./page";
 import { pickOptions } from "./ProfileTab";
+import { refreshTins } from "./tins";
+import { createVerifyDraft, setFailedVerification, type TaxpayerKind } from "./verification";
+import { VerifyTinSection } from "./VerificationSection";
 
 type TextKey = "name" | "registered_address" | "phone" | "email";
 
@@ -38,6 +42,10 @@ export function NewTaxpayerPage() {
     );
   }
   const n = signal<NewTaxpayerDraft>(emptyNewTaxpayer());
+  const verifyDraft = createVerifyDraft();
+  const verifyBusiness = signal(false);
+  const switchAsk = signal<null | { apply: () => void; business: boolean }>(null);
+  const switching = signal(false);
   untracked(() => app.closePanel());
   // A type change resets "Start from": a setup or a taxpayer of the old type does not fit the new one.
   const set = (patch: Partial<NewTaxpayerDraft>, key?: string) => {
@@ -72,33 +80,121 @@ export function NewTaxpayerPage() {
   const start = () => (startOptions().some((o) => o.value === n().start) ? n().start : "none");
   const year = () => startYear(start(), n().from ? store.taxYears(n().from) : null);
   const chosen = () => (start().startsWith("setup:") ? setups().find((x) => `setup:${x.id}` === start()) ?? null : null);
+  const verifyingKind = () => n().type !== "Individual" || verifyBusiness();
+  const verifyState = () => {
+    if (!verifyDraft.hasAny()) return "none";
+    if (verifyDraft.allRequired(n().type as TaxpayerKind, verifyingKind())) return "all";
+    return "some";
+  };
 
-  function create(): void {
+  function applyType(type: Taxpayer["taxpayer_type"]): void {
+    set({ type, start: "none", from: null });
+    verifyBusiness.set(type !== "Individual");
+    verifyDraft.clear();
+  }
+
+  async function performSwitch(pending: { apply: () => void; business: boolean }): Promise<void> {
+    if (switching()) return;
+    switching.set(true);
+    try {
+      const replacement = await verifyDraft.replaceRemoteProfile(`${n().tin}00000`, pending.business, n().name);
+      if (replacement && !replacement.deleted) {
+        if (replacement.needs_website && replacement.my_tins_url) void openUrl(replacement.my_tins_url);
+        verifyDraft.patch({
+          error: replacement.needs_website
+            ? "Remove the old TIN row on My TINs, then switch again."
+            : replacement.error ?? "The old TIN row could not be removed.",
+        });
+        return;
+      }
+      const replacementError = replacement?.error ?? null;
+      pending.apply();
+      if (replacementError) {
+        verifyDraft.patch({ error: `The old TIN row was removed, but its replacement was not made: ${replacementError}` });
+      }
+    } catch (error) {
+      verifyDraft.patch({ error: errorText(error) });
+    } finally {
+      switching.set(false);
+    }
+  }
+
+  function askType(type: Taxpayer["taxpayer_type"]): void {
+    if (type === n().type) return;
+    const pending = { apply: () => applyType(type), business: type !== "Individual" };
+    if (verifyDraft.hasAny()) switchAsk.set(pending);
+    else void performSwitch(pending);
+  }
+
+  function askBusiness(business: boolean): void {
+    if (business === verifyBusiness()) return;
+    const pending = {
+      apply: () => {
+        verifyBusiness.set(business);
+        verifyDraft.clear();
+      },
+      business,
+    };
+    if (verifyDraft.hasAny()) switchAsk.set(pending);
+    else void performSwitch(pending);
+  }
+
+  async function confirmSwitch(): Promise<void> {
+    const pending = switchAsk();
+    if (!pending) return;
+    await performSwitch(pending);
+    switchAsk.set(null);
+  }
+
+  async function create(): Promise<void> {
     const cur = { ...n(), start: start(), submitted: true, error: null };
     n.set(cur);
     if (Object.keys(newTaxpayerProblems(cur, store.taxpayers(), knownRdo)).length) return;
     const name = cur.name.trim();
-    try {
-      store.write("create_taxpayer", {
-        tin_root: cur.tin,
-        name,
-        taxpayer_type: cur.type,
-        head_office: {
-          registered_address: cur.registered_address.trim(),
-          zip_code: cur.zip_code.trim(),
-          rdo_code: cur.rdo_code.trim(),
-          phone: cur.phone.trim(),
-          email: cur.email.trim(),
-        },
-      });
-    } catch (e) {
-      const text = errorText(e);
-      if (/\bTIN\b/i.test(text)) n.set({ ...cur, hostErrors: { ...cur.hostErrors, tin: text } });
-      else n.set({ ...cur, error: text });
-      return;
+    // A failed send leaves the just-created local profile in place. Pressing Create and verify again retries
+    // the account work only; it must not create the profile twice.
+    const alreadyCreated = Boolean(verifyDraft.state().failure) && store.taxpayers().some((taxpayer) => taxpayer.tin_root === cur.tin);
+    if (!alreadyCreated) {
+      try {
+        store.write("create_taxpayer", {
+          tin_root: cur.tin,
+          name,
+          taxpayer_type: cur.type,
+          head_office: {
+            registered_address: cur.registered_address.trim(),
+            zip_code: cur.zip_code.trim(),
+            rdo_code: cur.rdo_code.trim(),
+            phone: cur.phone.trim(),
+            email: cur.email.trim(),
+          },
+        });
+      } catch (e) {
+        const text = errorText(e);
+        if (/\bTIN\b/i.test(text)) n.set({ ...cur, hostErrors: { ...cur.hostErrors, tin: text } });
+        else n.set({ ...cur, error: text });
+        return;
+      }
     }
     app.selectTaxpayer(cur.tin, { quiet: true });
     const headTin = `${cur.tin}00000`;
+    const sentForReview = verifyState() === "all";
+    if (sentForReview) {
+      verifyDraft.patch({ sending: true, failure: null });
+      try {
+        await bir.create_verify_tin(headTin, verifyDraft.input(verifyingKind()));
+      } catch (e) {
+        const text = errorText(e);
+        verifyDraft.patch({ sending: false, failure: text });
+        // The local profile stands either way. The filled papers stay in this window's memory for a retry on the profile page.
+        setFailedVerification({ draft: verifyDraft, tinFull: headTin, business: verifyingKind() });
+        replace("profile");
+        toast(`Couldn't send for review. Try again.${cur.start !== "none" ? " The tax year was not added." : ""}`, "triangle-alert");
+        return;
+      }
+      verifyDraft.patch({ sending: false });
+      setFailedVerification(null);
+    }
+    let startError: string | null = null;
     if (cur.start !== "none") {
       const y = startYear(cur.start, cur.from ? store.taxYears(cur.from) : null);
       try {
@@ -112,14 +208,24 @@ export function NewTaxpayerPage() {
         }
         app.selectYear(y);
         replace("forms");
+        if (sentForReview) {
+          void refreshTins(0).catch(() => null);
+          toast(`${name} added and sent for review.`);
+        }
         return;
       } catch (e) {
-        toast(`${name} added, but it did not start from your choice: ${errorText(e)}`, "triangle-alert");
+        startError = errorText(e);
       }
     }
     // In place of this form, not after it: the taxpayer exists now, and Back must not return to the form that made it.
     replace("forms", { addYear: true });
-    toast(`${name} added. Add a tax year to choose its forms.`);
+    if (sentForReview) void refreshTins(0).catch(() => null);
+    if (startError) {
+      const added = sentForReview ? `${name} added and sent for review` : `${name} added`;
+      toast(`${added}, but it did not start from your choice: ${startError}`, "triangle-alert");
+    } else {
+      toast(sentForReview ? `${name} added and sent for review. Add a tax year to choose its forms.` : `${name} added. Add a tax year to choose its forms.`);
+    }
   }
 
   const text = (key: TextKey, label: string, full?: boolean, placeholder?: string) => (
@@ -169,11 +275,13 @@ export function NewTaxpayerPage() {
         actions={
           <FormActions
             testID="new-tp"
-            saveLabel="Create taxpayer"
+            saveLabel={verifyState() === "all" ? "Create and verify" : "Create taxpayer"}
+            saveDisabled={verifyState() === "some" || verifyDraft.state().sending}
+            onSaveDisabledPress={() => verifyDraft.revealMissing()}
             onCancel={() => {
               if (!back()) go("home");
             }}
-            onSave={create}
+            onSave={() => void create()}
           />
         }
       >
@@ -201,7 +309,7 @@ export function NewTaxpayerPage() {
                   width={220}
                   options={TAXPAYER_TYPES.map((x) => ({ value: x, label: x }))}
                   value={n().type}
-                  onChange={(v) => set({ type: v as Taxpayer["taxpayer_type"], start: "none", from: null })}
+                  onChange={(v) => askType(v as Taxpayer["taxpayer_type"])}
                 />
               </View>
             </Field>
@@ -237,7 +345,29 @@ export function NewTaxpayerPage() {
           {text("phone", "Phone")}
           {text("email", "Email", false, "name@example.com")}
         </FieldGrid>
+        <VerifyTinSection
+          draft={verifyDraft}
+          type={n().type as TaxpayerKind}
+          business={verifyBusiness()}
+          tin={n().tin}
+          registeredName={n().name}
+          onBusiness={askBusiness}
+        />
       </FormCard>
+      <Dialog open={switchAsk() !== null} onOpenChange={(open) => !open && switchAsk.set(null)} testID="verify-switch-dialog" width={390}>
+        <View class="gap-4 p-4">
+          <Text variant="emph">Switching clears the photos you added. Switch?</Text>
+          <View class="flex-row justify-end gap-2">
+            <AppButton label="Cancel" variant="ghost" testID="verify-switch-cancel" onPress={() => switchAsk.set(null)} />
+            <AppButton
+              label="Switch"
+              variant="danger"
+              testID="verify-switch-confirm"
+              onPress={() => void confirmSwitch()}
+            />
+          </View>
+        </View>
+      </Dialog>
     </View>
   );
 }

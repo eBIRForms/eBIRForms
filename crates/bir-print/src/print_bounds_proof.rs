@@ -11,7 +11,7 @@ use lopdf::content::Content;
 use lopdf::{Document, Object};
 use serde_json::Value;
 
-use crate::continuation::{discover_schedules, POPUP_SCHEDULES};
+use crate::continuation::{discover_schedules, page_prints_registry_rows, POPUP_SCHEDULES};
 use crate::{frozen_html, print_html};
 
 const EXTRA_ROWS: usize = 40;
@@ -124,8 +124,15 @@ fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow
         }
     }
 
+    // Where the page prints a registry entry's first rows itself (2200M,
+    // 2200P, 2200S), the extra rows are the ones past them.
     for (popup_index, def) in popup_defs.iter().enumerate() {
-        for n in 1..=EXTRA_ROWS {
+        let first = if page_prints_registry_rows(slug) {
+            def.printed_capacity - def.row_num_base + 1
+        } else {
+            1
+        };
+        for n in first..first + EXTRA_ROWS {
             let row_num = def.row_num_base + n;
             let mut expected_values = Vec::new();
             for (column_index, col) in def.columns.iter().enumerate() {
@@ -146,10 +153,16 @@ fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow
                 } else {
                     proof_text_marker(16 + popup_index, row_num, column_index)
                 };
+                // Two entries may share a box (2200P's ATC heads both of its
+                // Others tables); the box keeps its first value and both
+                // tables print it.
+                let value = fields
+                    .entry(col.key_template.replace("{n}", &n.to_string()))
+                    .or_insert(value)
+                    .clone();
                 if !value.trim().is_empty() {
-                    expected_values.push(value.clone());
+                    expected_values.push(value);
                 }
-                fields.insert(col.key_template.replace("{n}", &n.to_string()), value);
             }
             if !expected_values.is_empty() {
                 expected_rows.push(ExpectedRow {

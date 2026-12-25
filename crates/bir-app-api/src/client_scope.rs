@@ -76,7 +76,6 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("list_deadlines", Rule::ScopedRead),
     ("import_archive", Rule::Import),
     ("export_profile", Rule::OwnTin(0)),
-    ("form_print_html", Rule::OwnTin(0)),
     ("list_background_jobs", Rule::ScopedRead),
     ("delete_background_job", Rule::Owner),
     ("archive_background_job", Rule::Owner),
@@ -92,7 +91,10 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
-    ("cloud_account_server_ended_notice", Rule::Always),
+    ("cloud_account_server_ended_notice", Rule::Owner),
+    ("cloud_account_server_ending_notice", Rule::Owner),
+    ("cloud_account_server_ending_save_done", Rule::Owner),
+    ("cloud_account_server_ending_unwatch", Rule::Owner),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),
@@ -111,6 +113,9 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("move_taxpayer_tin", Rule::Owner),
     ("create_branch", Rule::Owner),
     ("update_branch", Rule::OwnTin(0)),
+    ("profile_details_state", Rule::OwnTin(0)),
+    ("profile_details_notice_seen", Rule::OwnTin(0)),
+    ("profile_details_merge_apply", Rule::OwnTin(0)),
     ("move_branch_code", Rule::Owner),
     ("suggest_next_branch_code", Rule::OwnTin(0)),
     ("tax_year_bounds", Rule::Always),
@@ -150,6 +155,29 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("revoke_send", Rule::OwnTin(0)),
     ("account_tins", Rule::Owner),
     ("activate_tin", Rule::Owner),
+    ("create_verify_tin", Rule::Owner),
+    ("replace_verification_profile", Rule::Owner),
+    ("account_invites", Rule::Owner),
+    ("list_account_confirmations", Rule::Owner),
+    ("fetch_account_confirmation", Rule::Owner),
+    ("open_account_confirmation", Rule::Owner),
+    ("mail_state", Rule::Owner),
+    ("list_mail", Rule::Owner),
+    ("mail_waiting", Rule::Owner),
+    ("open_mail_letter", Rule::Owner),
+    ("mark_mail_read", Rule::Owner),
+    ("check_mail", Rule::Owner),
+    ("ask_to_file", Rule::Owner),
+    ("account_access_requests", Rule::Owner),
+    ("answer_access_request", Rule::Owner),
+    ("test_sharing", Rule::Owner),
+    ("verification_profile", Rule::Owner),
+    ("test_set_verification_state", Rule::Owner),
+    ("delete_verification_paper", Rule::Owner),
+    ("create_verification_handoff", Rule::Owner),
+    ("poll_verification_handoff", Rule::Owner),
+    ("test_handoff_upload", Rule::Owner),
+    ("verification_qr_svg", Rule::Always),
     ("screen_form_schema", Rule::Always),
     ("screen_forms_index", Rule::Always),
     ("screen_form_open", Rule::OwnTin(0)),
@@ -172,6 +200,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("screen_form_cancel_queue", Rule::OwnDraft(1)),
     ("screen_form_notes_seen", Rule::Owner),
     ("screen_form_check_notice", Rule::OwnDraft(1)),
+    ("screen_form_receipt_answer", Rule::OwnDraft(1)),
     ("screen_form_forget_inline_clearances", Rule::OwnDraft(0)),
     ("deadlines_between", Rule::ScopedRead),
     ("as_needed_forms", Rule::Owner),
@@ -189,6 +218,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("migration_state", Rule::Always),
     ("migration_try_again", Rule::Always),
     ("migration_offer_answer", Rule::Owner),
+    ("legacy_first_app_retry", Rule::Owner),
     ("returns_waiting_count", Rule::Owner),
     ("safety_copy_status", Rule::Owner),
     ("import_safety_copy_status", Rule::Owner),
@@ -196,6 +226,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("legacy_unlock_state", Rule::Owner),
     ("legacy_unlock_try", Rule::Owner),
     ("legacy_unlock_not_mine", Rule::Owner),
+    ("legacy_unlock_not_now", Rule::Owner),
     ("owner_biometric_state", Rule::Always),
     ("set_owner_biometrics", Rule::Owner),
     ("unlock_owner_biometric", Rule::Always),
@@ -267,7 +298,6 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("list_deadlines", FirstPinRule::Refuse),
     ("import_archive", FirstPinRule::Refuse),
     ("export_profile", FirstPinRule::Refuse),
-    ("form_print_html", FirstPinRule::Refuse),
     ("list_background_jobs", FirstPinRule::Refuse),
     ("delete_background_job", FirstPinRule::Refuse),
     ("archive_background_job", FirstPinRule::Refuse),
@@ -284,6 +314,9 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("cloud_account_session_opened", FirstPinRule::Allow),
     ("cloud_account_session_closed", FirstPinRule::Allow),
     ("cloud_account_server_ended_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_save_done", FirstPinRule::Allow),
+    ("cloud_account_server_ending_unwatch", FirstPinRule::Allow),
     ("welcome_first_time", FirstPinRule::Refuse),
     ("cloud_account_email_start", FirstPinRule::Allow),
     ("cloud_account_email_verify", FirstPinRule::Allow),
@@ -302,6 +335,9 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("move_taxpayer_tin", FirstPinRule::Refuse),
     ("create_branch", FirstPinRule::Refuse),
     ("update_branch", FirstPinRule::Refuse),
+    ("profile_details_state", FirstPinRule::Refuse),
+    ("profile_details_notice_seen", FirstPinRule::Refuse),
+    ("profile_details_merge_apply", FirstPinRule::Refuse),
     ("move_branch_code", FirstPinRule::Refuse),
     ("suggest_next_branch_code", FirstPinRule::Refuse),
     ("tax_year_bounds", FirstPinRule::Allow),
@@ -341,6 +377,29 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("revoke_send", FirstPinRule::Refuse),
     ("account_tins", FirstPinRule::Refuse),
     ("activate_tin", FirstPinRule::Refuse),
+    ("create_verify_tin", FirstPinRule::Refuse),
+    ("replace_verification_profile", FirstPinRule::Refuse),
+    ("account_invites", FirstPinRule::Refuse),
+    ("list_account_confirmations", FirstPinRule::Refuse),
+    ("fetch_account_confirmation", FirstPinRule::Refuse),
+    ("open_account_confirmation", FirstPinRule::Refuse),
+    ("mail_state", FirstPinRule::Refuse),
+    ("list_mail", FirstPinRule::Refuse),
+    ("mail_waiting", FirstPinRule::Refuse),
+    ("open_mail_letter", FirstPinRule::Refuse),
+    ("mark_mail_read", FirstPinRule::Refuse),
+    ("check_mail", FirstPinRule::Refuse),
+    ("ask_to_file", FirstPinRule::Refuse),
+    ("account_access_requests", FirstPinRule::Refuse),
+    ("answer_access_request", FirstPinRule::Refuse),
+    ("test_sharing", FirstPinRule::Refuse),
+    ("verification_profile", FirstPinRule::Refuse),
+    ("test_set_verification_state", FirstPinRule::Refuse),
+    ("delete_verification_paper", FirstPinRule::Refuse),
+    ("create_verification_handoff", FirstPinRule::Refuse),
+    ("poll_verification_handoff", FirstPinRule::Refuse),
+    ("test_handoff_upload", FirstPinRule::Refuse),
+    ("verification_qr_svg", FirstPinRule::Allow),
     ("screen_form_schema", FirstPinRule::Allow),
     ("screen_forms_index", FirstPinRule::Allow),
     ("screen_form_open", FirstPinRule::Refuse),
@@ -363,6 +422,7 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("screen_form_cancel_queue", FirstPinRule::Refuse),
     ("screen_form_notes_seen", FirstPinRule::Refuse),
     ("screen_form_check_notice", FirstPinRule::Refuse),
+    ("screen_form_receipt_answer", FirstPinRule::Refuse),
     ("screen_form_forget_inline_clearances", FirstPinRule::Refuse),
     ("deadlines_between", FirstPinRule::Refuse),
     ("as_needed_forms", FirstPinRule::Refuse),
@@ -380,6 +440,7 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("migration_state", FirstPinRule::Allow),
     ("migration_try_again", FirstPinRule::Allow),
     ("migration_offer_answer", FirstPinRule::Allow),
+    ("legacy_first_app_retry", FirstPinRule::Allow),
     ("returns_waiting_count", FirstPinRule::Allow),
     ("safety_copy_status", FirstPinRule::Refuse),
     ("import_safety_copy_status", FirstPinRule::Refuse),
@@ -387,6 +448,7 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("legacy_unlock_state", FirstPinRule::Allow),
     ("legacy_unlock_try", FirstPinRule::Allow),
     ("legacy_unlock_not_mine", FirstPinRule::Allow),
+    ("legacy_unlock_not_now", FirstPinRule::Allow),
     ("owner_biometric_state", FirstPinRule::Allow),
     ("set_owner_biometrics", FirstPinRule::Refuse),
     ("unlock_owner_biometric", FirstPinRule::Allow),
@@ -492,6 +554,16 @@ fn cloud_sign_out_verb(name: &str) -> bool {
     )
 }
 
+fn cloud_server_ending_verb(name: &str) -> bool {
+    matches!(
+        name,
+        "cloud_account_server_ended_notice"
+            | "cloud_account_server_ending_notice"
+            | "cloud_account_server_ending_save_done"
+            | "cloud_account_server_ending_unwatch"
+    )
+}
+
 fn first_pin_entry_restricted() -> bool {
     crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
         || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
@@ -531,6 +603,15 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
     // The sign-out verbs close the room themselves. Once they have, no client session is open;
     // re-reading the closed room cannot answer who started the call and must not undo it.
     if cloud_sign_out_verb(name) && !crate::bir_module::room_is_open() {
+        return Ok(());
+    }
+    // The server-ending verbs carry no client data at all: a process-wide counter and the
+    // save-handshake bookkeeping live outside every room, so reading or answering them opens
+    // nothing a client is kept from. Their client refusal inside an open room is only for who
+    // may drive the shell's side of the handshake; once the end's own close has removed the
+    // room — and the ended notice posts only after the close — the reads, the acknowledgement
+    // and the unwatch must still reach that bookkeeping.
+    if cloud_server_ending_verb(name) && !crate::bir_module::room_is_open() {
         return Ok(());
     }
     let rule = RULES
@@ -625,6 +706,9 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                 "cloud_account_gate"
                     | "cloud_account_status"
                     | "cloud_account_server_ended_notice"
+                    | "cloud_account_server_ending_notice"
+                    | "cloud_account_server_ending_save_done"
+                    | "cloud_account_server_ending_unwatch"
                     | "migration_state"
                     | "owner_lock_state"
             ))
@@ -838,6 +922,10 @@ mod tests {
 
     #[test]
     fn first_sign_in_with_a_room_row_not_yet_open_reaches_first_run_setup() {
+        // The read turn, as the ephemeral-database tests hold it: a parallel test that opens a
+        // real room process-wide waits for this check, so room_is_open() can't flip true under
+        // it and make the closed-room assertions pass for the wrong reason.
+        let _turn = bir_core::db::room_path_test_read();
         let scratch = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
         let layout = bir_core::rooms::Layout::at(scratch.path());
@@ -865,6 +953,15 @@ mod tests {
                 HostValue::Bool(false),
             )])),
         );
+        let ending_reads = [
+            "cloud_account_server_ended_notice",
+            "cloud_account_server_ending_notice",
+            "cloud_account_server_ending_save_done",
+            "cloud_account_server_ending_unwatch",
+        ]
+        .into_iter()
+        .map(|verb| (verb, before(verb, &HostArguments::new(vec![]))))
+        .collect::<Vec<_>>();
         bir_core::platform::set_device_dir_override(None);
         assert!(
             session_open.is_ok(),
@@ -874,6 +971,12 @@ mod tests {
             lock_state.is_ok(),
             "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
         );
+        for (verb, call) in ending_reads {
+            assert!(
+                call.is_ok(),
+                "{verb} was refused with its room closed, the state a server-ended close leaves: {call:?}"
+            );
+        }
     }
 
     /// This sign-out test exercises the process-wide room session. Run its body in a child
@@ -995,6 +1098,19 @@ mod tests {
             Some(CLIENT_WRITE_REFUSED.into()),
             "a client reached an owner verb: {owner_verb:?}"
         );
+        for verb in [
+            "cloud_account_server_ended_notice",
+            "cloud_account_server_ending_notice",
+            "cloud_account_server_ending_save_done",
+            "cloud_account_server_ending_unwatch",
+        ] {
+            let call = before(verb, &HostArguments::new(vec![]));
+            assert_eq!(
+                call.as_ref().err().map(|error| error.to_string()),
+                Some(CLIENT_WRITE_REFUSED.into()),
+                "a client reached {verb} inside its open room: {call:?}"
+            );
+        }
     }
 
     #[test]

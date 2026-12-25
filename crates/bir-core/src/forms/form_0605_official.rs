@@ -828,11 +828,8 @@ impl Form0605Draft {
             }
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, None) {
+            err("email", &why);
         }
         if self.month == 0 {
             err("month", "Open-ended persistence slot must be at least 1");
@@ -1128,6 +1125,9 @@ impl QueueableForm for Form0605Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

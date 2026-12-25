@@ -1,12 +1,14 @@
 // The form session through the real door, against an empty scratch database and the demo taxpayer (Juana Santos).
 // Tests in this file share one database, in order.
 import { expect, test } from "nsh/test";
-import { bir } from "../../bir";
+import { bir, type ReceiptQuestion, type ScreenFormExisting } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { todoRows, type TodoPart } from "../../lib/todo";
-import type { SchemaItem } from "./contract";
-import { dateRanges, onePeriods } from "./schema";
-import { FormSession, bindError, type FormTarget } from "./session";
+import type { FormSchema, SchemaItem } from "./contract";
+import { controlGroups, dateRanges, existingOfferFor, onePeriods, splitOptionKey } from "./schema";
+import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
+import { Print } from "../print/native";
+import { FormSession, bindError, sentStatusLine, type FormTarget } from "./session";
 
 // The first form call of a process builds every form's schema; a test's JS call has 2 s on the headless runner, a file's load 10 s.
 warmForms();
@@ -20,6 +22,32 @@ async function opened(target: FormTarget = Q1): Promise<FormSession> {
   await s.idle();
   return s;
 }
+
+
+test("the immutable header names a confirmation from the Buwiz account and warns when its BIR time is missing", () => {
+  const confirmation = {
+    id: "conf-1", tin: "12345678800000", file_name: null, form_type: null, period: null, bir_received_at: null, received_at: 1,
+    stored_at: 1, size_bytes: 1, sent_through_share: false, match_state: "matched" as const, receipt_id: 1, raw_fetched: false,
+  };
+  const sentAt = "2026-10-09T13:04:00Z";
+  const confirmedAt = "2026-10-09T13:10:00Z";
+  const line = sentStatusLine(sentAt, false, false, false, confirmedAt, confirmation);
+  expect(line).toContain("Confirmed by the BIR through your Buwiz account. Nothing here can be changed.");
+  expect(line).not.toContain("confirmed Oct");
+  expect(sentStatusLine(sentAt, false, false, false, null, { ...confirmation, match_state: "missing_time" })).toContain(
+    "The BIR's filing time could not be read from this confirmation.",
+  );
+  expect(sentStatusLine(sentAt, false, false, false, confirmedAt, null)).toContain("confirmed Oct");
+  const missingTimeLink = sentStatusLine(sentAt, false, false, false, confirmedAt, {
+    ...confirmation,
+    match_state: "missing_time",
+  });
+  expect(missingTimeLink).toContain("confirmed Oct");
+  expect(missingTimeLink).not.toContain("through your Buwiz account");
+  expect(sentStatusLine(sentAt, false, false, true, null, null)).toContain(
+    "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.",
+  );
+});
 
 test("a 2551Q opens: its schema, the profile's locked boxes, a fresh Draft not saved yet", async () => {
   const s = await opened();
@@ -115,6 +143,44 @@ test("validation messages bind to their items: by key, then item number, then TI
   expect(bindError({ field: "x", message: "Registered Address is too long", keys: [] }, items, none)).toBe("1:3");
   expect(bindError({ field: "x", message: "zzz", keys: [] }, items, none)).toBe("0:0");
   s.dispose();
+});
+
+test("a message that cites a page binds on that page, in the part or schedule it names", async () => {
+  const on = async (code: string) => {
+    const schema = (await bir.screen_form_schema(code)) as FormSchema;
+    const items = schema.parts.flatMap((p, pi) => p.items.map((it, ii) => ({ id: `${pi}:${ii}`, it, part: p.n })));
+    return (message: string) => {
+      const id = bindError({ field: "x", message, keys: [] }, items, () => undefined)!;
+      const hit = items.find((x) => x.id === id)!;
+      return [hit.part.split(" · ")[0], hit.it.no, hit.it.p];
+    };
+  };
+  const rt = await on("1702RT");
+  expect(rt("Item Page 4 Schedule V Item 10 must be equal Item 39 on Page 2 Part IV")).toEqual(["Schedule V", "10", 4]);
+  expect(rt("Please provide data on Page 4 Schedule 5 Item 3.")).toEqual(["Schedule V", "3", 4]);
+  expect(rt("Page 4 Schedule IIIA Item 5-7 Year Incurred cannot be equal to Page 1 Item 2 Year Ended.")[0]).toBe("Schedule IIIA");
+  expect(rt("Please provide a Registered Name on Page 1 Part I Item 8")).toEqual(["Part I", "8", 1]);
+  // Page 1 prints no numbered item 9 here: the words find it, never page 3's item 9.
+  expect(rt("Please provide a Registered Address on Page 1 Part I Item 9")[2]).toBe(1);
+  // The part a 1701 message names, not the first item 11 of the return.
+  const i1701 = await on("1701");
+  expect(i1701("Page 4 Part IX Item 11 must be equal to Item 23 on Page 2 Part V Schedule 3.A")).toEqual(["Part IX", "11", 4]);
+});
+
+test("a message that names a schedule lands in it, on a part that carries both names and on an item written with #", async () => {
+  const schema = (await bir.screen_form_schema("1701")) as FormSchema;
+  const items = schema.parts.flatMap((p, pi) => p.items.map((it, ii) => ({ id: `${pi}:${ii}`, it, part: p.n })));
+  const on = (message: string) => items.find((x) => x.id === bindError({ field: "x", message, keys: [] }, items, () => undefined))!;
+  for (const [message, schedule, no] of [
+    ["Please complete details in Page 3 Schedule 5 Item #1.", "Schedule 5", "1"],
+    ["Please complete details in Page 3 Schedule 5 Item #2.", "Schedule 5", "2"],
+    ["Page 3 Part V Schedule 6 Item 3", "Schedule 6", "3"],
+  ]) {
+    const hit = on(message);
+    expect(hit.part).toContain(`· ${schedule} `);
+    expect(hit.it.no).toBe(no);
+    expect(hit.it.p).toBe(3);
+  }
 });
 
 test("touched-only errors: a message shows after its row was left, all of them after Check", async () => {
@@ -327,6 +393,117 @@ test("Sample: typing 06/2025 in 1601C's filing-period box looks up that period a
   s.saveNow();
   expect(s.overlay()?.kind).not.toBe("sample-period");
   s.dispose();
+});
+
+test("Sample: a day that has a 1706 return offers another for it, and what was typed goes into the second one", async () => {
+  createDemoTaxpayer();
+  const stored = () => bir.list_returns("saved").filter((r) => r.form_code === "1706");
+  const before = stored().length;
+  const DATE = "frm1706:txtDateMonth#date";
+  for (const sheets of ["2", "3"]) {
+    const s = await opened({ tin: DEMO.tin, formCode: "1706", year: 0, period: 0, mode: "sample" });
+    s.edit("frm1706:txtSheets", sheets);
+    s.edit(DATE, "03/15/2026");
+    await s.idle();
+    if (sheets === "3") {
+      const overlay = s.overlay();
+      expect(overlay?.kind).toBe("existing");
+      const offer = existingOfferFor((overlay as { existing: ScreenFormExisting }).existing);
+      expect(offer.choices.map((c) => c.id)).toEqual(["load", "another", "keep"]);
+      expect(offer.fastLane).toBe(false);
+      s.takeExisting("another");
+      await s.idle();
+    }
+    s.saveNow();
+    await s.idle();
+    expect(s.saveState().state).toBe("saved");
+    expect(s.valueOf("frm1706:txtSheets")).toBe(sheets);
+    s.dispose();
+  }
+  expect(stored().length).toBe(before + 2);
+});
+
+test("1706: Check's message about a day's other return has a button that opens it", async () => {
+  createDemoTaxpayer();
+  const asked: FormTarget[] = [];
+  const made: FormSession[] = [];
+  for (const sheets of ["4", "5"]) {
+    const s = new FormSession({ tin: DEMO.tin, formCode: "1706", year: 0, period: 0, mode: "sample" }, { onOpen: (t) => void asked.push(t) });
+    expect(await s.open()).toBe(null);
+    await s.idle();
+    s.edit("frm1706:txtDateMonth#date", "04/16/2026");
+    await s.idle();
+    if (s.overlay()?.kind === "existing") s.takeExisting("another");
+    await s.idle();
+    for (const [box, text] of [["txtSheets", sheets], ["txtTCT", "T-98765"], ["txtTINB1", "111"], ["txtTINB2", "222"], ["txtTINB3", "333"], ["txtBuyerName", "Ana Reyes"]]) s.edit(`frm1706:${box}`, text);
+    await s.idle();
+    s.saveNow();
+    await s.idle();
+    made.push(s);
+  }
+  const [first, second] = made;
+  const row = second.itemIdForKey("frm1706:txtTCT")!;
+  first.check();
+  second.check();
+  await second.idle();
+  const others = second.row(row)().others;
+  expect(others.map((o) => o.label)).toEqual(["Open that return"]);
+  second.openOther(others[0].target);
+  expect(asked.length).toBe(1);
+  const opened = new FormSession(asked[0]);
+  expect(await opened.open()).toBe(null);
+  expect(opened.valueOf("frm1706:txtSheets")).toBe("4");
+  for (const s of [...made, opened]) s.dispose();
+});
+
+test("A BIR confirmation two sent returns share is asked on the page, and the answer names one of them", async () => {
+  createDemoTaxpayer();
+  const host = bir as { -readonly [K in keyof typeof bir]: (typeof bir)[K] };
+  const real = { open: host.screen_form_open, answer: host.screen_form_receipt_answer };
+  const sent = "2026-09-18T07:05:00Z";
+  let question: ReceiptQuestion | null = {
+    receipt_id: 7,
+    received: "18 September 2026, 03:13 PM",
+    returns: [
+      { draft_id: 2, party: "Buyer: Ben Cruz", amount: 90000, submitted_at: sent },
+      { draft_id: 1, party: "Buyer: Ana Reyes", amount: 60000, submitted_at: sent },
+    ],
+  };
+  const answers: unknown[][] = [];
+  host.screen_form_open = (async (...args: Parameters<typeof real.open>) => ({
+    ...(await real.open(...args)),
+    status: "Submitted",
+    editable: false,
+    submitted_at: sent,
+    receipt_question: question,
+  })) as typeof real.open;
+  host.screen_form_receipt_answer = (_code, _draft, receipt, draft) => {
+    answers.push([receipt, draft]);
+    question = null;
+    return true;
+  };
+  try {
+    const s = await opened({ tin: DEMO.tin, formCode: "1706", year: 2026, period: 9, mode: "return" });
+    const asked = s.header().receiptQuestion!;
+    expect(asked.choices.map((c) => c.id)).toEqual([2, 1]);
+    expect(asked.choices[1].label).toBe("The other return");
+    expect(asked.choices[1].says).toContain("Buyer: Ana Reyes · ₱60,000.00 · sent ");
+    // "I don't know" puts it away until the return is opened again.
+    s.answerReceipt(null);
+    expect(s.header().receiptQuestion).toBe(null);
+    expect(await s.open()).toBe(null);
+    await s.idle();
+    expect(s.header().receiptQuestion?.choices.length).toBe(2);
+    expect(answers).toEqual([]);
+    s.answerReceipt(1);
+    await s.idle();
+    expect(answers).toEqual([[7, 1]]);
+    expect(s.header().receiptQuestion).toBe(null);
+    s.dispose();
+  } finally {
+    host.screen_form_open = real.open;
+    host.screen_form_receipt_answer = real.answer;
+  }
 });
 
 test("1600WP: changing the From date from May 10 to May 15 updates both ends without a box message", async () => {
@@ -590,5 +767,423 @@ test("the three heaviest forms build a session without error", async () => {
     counts[code] = s.fieldCount();
     s.dispose();
   }
-  expect(counts).toEqual({ "1702RT": 364, "1700": 289, "1701": 379 }); // PR 3: each year-end pair is one period field
+  expect(counts).toEqual({ "1702RT": 362, "1700": 289, "1701": 379 }); // PR 3: each year-end pair is one period field; 1702RT's name is one box
+});
+
+test("preview click mapping: the TIN lights its four boxes, split options box alone, unmapped keys give nothing", async () => {
+  const s = await opened();
+  // Page 1's digit groups: multi, the TIN's row, the first box focused.
+  const tin = s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1");
+  expect(tin).not.toBe(null);
+  expect(tin!.mode).toBe("multi");
+  expect(tin!.groupId.startsWith("tin:")).toBe(true);
+  expect(tin!.focusKey).toBe("frm2551Qv2018:txtTIN1");
+  // Page 2's 14-slot comb: a single box on itself.
+  const comb = s.resolvePreviewCell("p2c5", "derived:tin_digits");
+  expect(comb).not.toBe(null);
+  expect(comb!.mode).toBe("single");
+  expect(comb!.rowId).toBe(tin!.rowId);
+  // Calendar vs Fiscal: single boxes, the same row.
+  const cal = s.resolvePreviewCell("p1c7", "frm2551Qv2018:forThe_1");
+  const fisc = s.resolvePreviewCell("p1c8", "frm2551Qv2018:forThe_2");
+  expect(cal).not.toBe(null);
+  expect(fisc).not.toBe(null);
+  expect(cal!.mode).toBe("single");
+  expect(fisc!.mode).toBe("single");
+  expect(cal!.rowId).toBe(fisc!.rowId);
+  expect(cal!.groupId).not.toBe(fisc!.groupId);
+  // A money amount: peso and cents union on the one key.
+  const money = s.resolvePreviewCell("p1c55", "frm2551Qv2018:txt15");
+  expect(money).not.toBe(null);
+  expect(money!.mode).toBe("union");
+  expect(money!.focusKey).toBe("frm2551Qv2018:txt15");
+  // Nothing on the form page: never a target.
+  expect(s.resolvePreviewCell("p1c0", "")).toBe(null);
+  expect(s.resolvePreviewCell("p1c116", "")).toBe(null);
+  expect(s.resolvePreviewCell("p1c999", "frm2551Qv2018:noSuchBox")).toBe(null);
+  s.dispose();
+  // A disposed session resolves nothing either.
+  expect(s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+});
+
+test("Form guide: a printed box another answer keeps shut leads to that answer with what opens it, and to its own field once open", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 3, mode: "return" });
+  const row28 = s.itemIdForKey("frm1602Q:txt28")!;
+  // Item 28 is not negative: its over-remittance choices are shut; each printed box leads to item 28 and names what opens it.
+  for (const [cell, key] of [["p1c118", "frm1602Q:OverRemittance1"], ["p1c119", "frm1602Q:OverRemittance2"], ["p1c117", "frm1602Q:OverRemittance3"]]) {
+    const gate = s.resolvePreviewCell(cell, key);
+    expect(gate?.rowId).toBe(row28);
+    expect(gate?.gate?.key).toBe(key);
+    expect(gate?.gate?.hint).toContain("item 28 below zero");
+  }
+  const shut = s.resolvePreviewCell("p1c118", "frm1602Q:OverRemittance1")!;
+  expect(s.row(row28)().gateHint).toBe("");
+  expect(s.focusPreviewTarget(shut)).toBe(true);
+  expect(s.row(row28)().gateHint).toBe(shut.gate!.hint);
+  expect(s.rowHighlight(row28)().seq).toBeGreaterThan(0);
+  // An over-remittance from the previous quarter makes item 28 negative: the choices open, lead to themselves, and the hint goes.
+  s.edit("frm1602Q:txt21", "5000");
+  s.blur("frm1602Q:txt21");
+  await s.idle();
+  const refund = s.resolvePreviewCell("p1c118", "frm1602Q:OverRemittance1");
+  expect(refund?.gate).toBe(undefined);
+  expect(refund!.mode).toBe("single");
+  expect(s.row(row28)().gateHint).toBe("");
+  s.dispose();
+});
+
+test("Form guide: 1700 page 2's Part V boxes lead to their fields, locked ones too; Schedule 1's rows lead to Add row until added", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "1700", year: 2025, period: 0, mode: "return" });
+  for (let n = 42; n <= 59; n++) {
+    const a = s.resolvePreviewCell(`p2-${n}A`, `derived:amount_${n}A`);
+    expect([n, a?.focusKey, a?.gate]).toEqual([n, `frm1700:txtPg2I${n}A`, undefined]);
+    // Column B (the spouse) leads to its own field while the page draws it, else to the answer that opens it.
+    const b = s.resolvePreviewCell(`p2-${n}B`, `derived:amount_${n}B`);
+    expect([n, b !== null]).toEqual([n, true]);
+    expect([n, b!.gate ? b!.gate.key : b!.focusKey]).toEqual([n, `frm1700:txtPg2I${n}B`]);
+  }
+  const name1 = "frm1700:txtPg2I1PartVIEmployerName1";
+  const schedule = s.itemIdForKey(name1)!;
+  // No row added: row 1's printed boxes lead to the schedule's Add row (nothing prints there).
+  const empty = s.resolvePreviewCell("p2c73", name1);
+  expect(empty?.rowId).toBe(schedule);
+  expect(empty?.focusKey).toBe(`add-row:${schedule}`);
+  expect(empty?.scheduleRow).toBe(undefined);
+  // Row 1 added: its boxes open row 1; row 2's still lead to Add row.
+  s.edit(name1, "SAMPLE EMPLOYER");
+  s.blur(name1);
+  await s.idle();
+  const added = s.resolvePreviewCell("p2c73", name1);
+  expect(added?.scheduleRow).toBe(0);
+  expect(added?.focusKey).not.toBe(`add-row:${schedule}`);
+  expect(s.resolvePreviewCell("p2c78", "frm1700:txtPg2I2PartVIEmployerName1")?.focusKey).toBe(`add-row:${schedule}`);
+  s.dispose();
+});
+
+test("Form guide: 0605's No. of installment leads to item 18 until Installment is picked, then to its own field", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "0605", year: 2025, period: 1, mode: "return" });
+  const key = "frm0605:txtNumOfInstallment";
+  const row18 = s.itemIdForKey(key)!;
+  const shut = s.resolvePreviewCell("p1c46", key);
+  expect(shut?.rowId).toBe(row18);
+  expect(shut?.focusKey).toBe(`radio:${row18}`);
+  expect(shut?.gate?.hint).toMatch(/^Choose Installment on item 18 to fill /);
+  s.pickRadio("frm0605:itemModeOfPayment:_1");
+  await s.idle();
+  const open = s.resolvePreviewCell("p1c46", key);
+  expect(open?.gate).toBe(undefined);
+  expect(open?.focusKey).toBe(key);
+  s.dispose();
+});
+
+test("Form guide: 1602Q's printed name, address and relief lead to their fields, and a focused field lights every box it prints", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 3, mode: "return" });
+  const name = "frm1602Q:txtTaxpayerName";
+  // Item 8 on page 1 and its copy in page 2's header both lead to the one name field.
+  expect(s.resolvePreviewCell("p1c37", name)?.focusKey).toBe(name);
+  expect(s.resolvePreviewCell("p2c6", "frm1602Q:txtPage2Agent")?.focusKey).toBe(name);
+  // Item 9's two printed lines lead to the address field.
+  expect(s.resolvePreviewCell("p1c39", "derived:address_line1")?.focusKey).toBe("frm1602Q:txtAddress");
+  expect(s.resolvePreviewCell("p1c40", "derived:line:address_line2")?.focusKey).toBe("frm1602Q:txtAddress");
+  // Item 13A's printed words lead to the relief choice once item 13 is Yes; while it is No they lead to item 13.
+  const relief = s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify");
+  expect(relief?.gate?.key).toBe("frm1602Q:lstSpecialTax");
+  expect(relief?.focusKey).toBe(`radio:${relief!.rowId}`);
+  s.pickRadio("frm1602Q:OptSpecialTax1");
+  await s.idle();
+  expect(s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify")?.focusKey).toBe("frm1602Q:lstSpecialTax");
+  // Page to preview: nothing lights before a field is focused; then every box of that field, on every page.
+  expect(s.guideCell("p1c37", name)).toBe(false);
+  s.focus(name);
+  expect(s.guideCell("p1c37", name)).toBe(true);
+  expect(s.guideCell("p2c6", "frm1602Q:txtPage2Agent")).toBe(true);
+  expect(s.guideCell("p1c39", "derived:address_line1")).toBe(false);
+  s.blur(name);
+  s.focus("frm1602Q:txtAddress");
+  expect(s.guideCell("p1c39", "derived:address_line1")).toBe(true);
+  expect(s.guideCell("p1c40", "derived:line:address_line2")).toBe(true);
+  expect(s.guideCell("p2c6", "frm1602Q:txtPage2Agent")).toBe(false);
+  s.blur("frm1602Q:txtAddress");
+  s.dispose();
+});
+
+test("Form guide: the page of a stored return owns its preview as it opens, with no Print; another return's page does not", async () => {
+  // Q1 is stored (the autosave test above): its preview's key is its row's, the one the Rust side gives the preview.
+  const s = await opened();
+  expect(s.isSaved()).toBe(true);
+  const key = storedPreviewKey(s.draft()) ?? "";
+  expect(key).toBe(`draft-${(s.draft() as { id: number }).id}`);
+  // What the preview's canvases ask on a hover, then on a click: the page answers though it pressed no Print.
+  const tin = resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1");
+  expect(tin).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(s.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(0);
+  // The page goes while the preview stays open: nothing answers it. Made again, the page answers at once.
+  s.dispose();
+  expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(false);
+  const again = await opened();
+  expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(again.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(0);
+  again.dispose();
+  // Another return of the same form is another row: Q1's preview is not its page's.
+  const q2 = await opened({ ...Q1, period: 2 });
+  expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(false);
+  q2.dispose();
+});
+
+test("Form guide: a page that goes takes only its own bridge, and a page opened over another gives the answer back as it closes", async () => {
+  const s = await opened();
+  expect(s.isSaved()).toBe(true);
+  const key = storedPreviewKey(s.draft()) ?? "";
+  const hover = () => resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1");
+  const tin = hover();
+  expect(tin).not.toBe(null);
+  // The page is made again before the old one goes, so the old page's leave runs last: the new page keeps answering.
+  const again = await opened();
+  s.dispose();
+  expect(hover()).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(again.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(0);
+  expect(s.rowHighlight(tin!.rowId)().seq).toBe(0);
+  // Another return's page opens over it: Q1's preview is not the page on top's. It closes, and Q1's page, still
+  // open beneath, answers the hover and the click again.
+  const q2 = await opened({ ...Q1, period: 2 });
+  expect(hover()).toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(false);
+  q2.dispose();
+  const seq = again.rowHighlight(tin!.rowId)().seq;
+  expect(hover()).not.toBe(null);
+  expect(focusPreviewTarget(key, tin!)).toBe(true);
+  expect(again.rowHighlight(tin!.rowId)().seq).toBeGreaterThan(seq);
+  again.dispose();
+  expect(hover()).toBe(null);
+});
+
+test("Print dispatch passes the session draft object to screen_form_print unchanged", async () => {
+  const s = await opened();
+  s.saveNow();
+  await s.idle();
+  const draft = s.draft()!;
+  // The print-chain facts are inside this one object: its stored draft id is
+  // the preview key source, and receipt/test-send state rides in its flattened
+  // lifecycle fields. The dispatch must hand the host that object, not a copy
+  // or a reconstruction.
+  expect((draft as { id?: number }).id).toBeGreaterThan(0);
+  expect(Object.prototype.hasOwnProperty.call(draft, "receipt_id")).toBe(true);
+  expect(Object.prototype.hasOwnProperty.call(draft, "submission_attempts")).toBe(true);
+
+  const native = Print as unknown as { previewsNatively: () => boolean };
+  const realNative = native.previewsNatively;
+  native.previewsNatively = () => true;
+  const door = bir as unknown as { screen_form_print: (...args: unknown[]) => { render_key: string; preview_key: string } };
+  const realPrint = door.screen_form_print;
+  const seen: unknown[][] = [];
+  door.screen_form_print = (...args: unknown[]) => {
+    seen.push(args);
+    return { render_key: "print-state-v1:dispatch-test", preview_key: "dispatch-test" };
+  };
+  try {
+    s.print();
+    expect(seen.length).toBe(1);
+    expect(seen[0].length).toBe(2);
+    expect(seen[0][0]).toBe("2551Q");
+    expect(seen[0][1]).toBe(draft);
+    expect((seen[0][1] as { id?: number }).id).toBe((draft as { id?: number }).id);
+    expect((seen[0][1] as { receipt_id?: unknown }).receipt_id).toBe((draft as { receipt_id?: unknown }).receipt_id);
+    expect((seen[0][1] as { submission_attempts?: unknown }).submission_attempts).toBe((draft as { submission_attempts?: unknown }).submission_attempts);
+  } finally {
+    door.screen_form_print = realPrint;
+    native.previewsNatively = realNative;
+    s.dispose();
+  }
+});
+
+test("Form guide: the preview a sample's Print opened is the page's only while the page shows that sample", async () => {
+  createDemoTaxpayer();
+  // A headless session has no preview window: Print previews "natively" here, so print() goes on to the host's door.
+  const native = Print as unknown as { previewsNatively: () => boolean };
+  const realNative = native.previewsNatively;
+  native.previewsNatively = () => true;
+  // The key the host gives the sample's preview, read off the door's own answer.
+  const door = bir as unknown as { screen_form_print_sample: (...args: unknown[]) => { preview_key: string } };
+  const realPrint = door.screen_form_print_sample;
+  let key = "";
+  door.screen_form_print_sample = (...args: unknown[]) => {
+    const printed = realPrint(...args);
+    key = printed.preview_key;
+    return printed;
+  };
+  const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 0, period: 0, mode: "sample" });
+  try {
+    s.print();
+    await s.idle();
+    // A sample has no stored row: its preview's key is the one its Print returned, and the page owns that preview.
+    expect(key).not.toBe("");
+    expect(storedPreviewKey(s.draft())).toBe(null);
+    expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).not.toBe(null);
+    // The page now shows the stored Q1 return (as when the filer loads the return the sample's period already has).
+    // The sample's preview, still open, is not that return's; the return's own preview is the page's with no Print.
+    expect(await s.open(Q1)).toBe(null);
+    await s.idle();
+    expect(s.isSaved()).toBe(true);
+    expect(resolvePreviewCell(key, "p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+    expect(focusPreviewTarget(key, { groupId: "tin", mode: "multi", rowId: "0:0" })).toBe(false);
+    expect(resolvePreviewCell(storedPreviewKey(s.draft()) ?? "", "p1c20", "frm2551Qv2018:txtTIN1")).not.toBe(null);
+  } finally {
+    door.screen_form_print_sample = realPrint;
+    native.previewsNatively = realNative;
+    s.dispose();
+  }
+});
+
+test("preview click mapping: a tick box among several names its own control, a radio its group and a checkbox itself", () => {
+  // An item that draws a radio group and checkboxes (as 1600WP's and 1707's ATC picks do).
+  const field = (k: string, t: "chk" | "radio" | "text", grp?: string) => ({ k, l: k, t, ...(grp ? { grp } : {}) });
+  const item: SchemaItem = { no: "", l: "Alphanumeric Tax Code", p: 1, f: [field("chkA", "chk"), field("chkB", "chk"), field("pickA", "radio"), field("pickB", "radio"), field("note", "text")] };
+  // A checkbox is a box of its own: its own key, never the radio group's.
+  expect(splitOptionKey(item, "3:2", "chkA")).toBe("chkA");
+  expect(splitOptionKey(item, "3:2", "chkB")).toBe("chkB");
+  // A radio is its one-answer group.
+  expect(splitOptionKey(item, "3:2", "pickA")).toBe("radio:3:2");
+  expect(splitOptionKey(item, "3:2", "pickB")).toBe("radio:3:2");
+  // Each answer is a key of the very control rows.tsx draws for that box: the focus and the pulse go by these keys.
+  const controls = controlGroups(item, "3:2");
+  for (const key of ["chkA", "chkB", "pickA", "pickB"]) {
+    const named = splitOptionKey(item, "3:2", key) ?? "";
+    expect(named).not.toBe("");
+    expect(controls.find((c) => c.members.includes(key))?.keys ?? []).toContain(named);
+  }
+  // A text box, a key the item does not have, and a lone tick box are no split options.
+  expect(splitOptionKey(item, "3:2", "note")).toBe(null);
+  expect(splitOptionKey(item, "3:2", "other")).toBe(null);
+  const lone: SchemaItem = { no: "", l: "One of each", p: 1, f: [field("only", "chk"), field("single", "radio")] };
+  expect(splitOptionKey(lone, "0:0", "only")).toBe(null);
+  expect(splitOptionKey(lone, "0:0", "single")).toBe(null);
+  // An item of two one-answer groups beside its checkboxes: the first group keeps the row's id, the second takes "-g1".
+  const two: SchemaItem = { no: "", l: "Two groups", p: 1, f: [field("a1", "radio", "a"), field("a2", "radio", "a"), field("b1", "radio", "b"), field("b2", "radio", "b"), field("c1", "chk"), field("c2", "chk")] };
+  expect(splitOptionKey(two, "4:0", "a2")).toBe("radio:4:0");
+  expect(splitOptionKey(two, "4:0", "b1")).toBe("radio:4:0-g1");
+  expect(splitOptionKey(two, "4:0", "c2")).toBe("c2");
+});
+
+test("preview click mapping: a field of a multi-field row resolves to its own control, and the pulse carries it", async () => {
+  const s = await opened();
+  // Item 9's row holds the address AND the ZIP: each print cell names its own box, not the row.
+  const zip = s.resolvePreviewCell("p1c35", "frm2551Qv2018:zipCode");
+  expect(zip).not.toBe(null);
+  expect(zip!.rowId).toBe("1:3");
+  expect(zip!.focusKey).toBe("frm2551Qv2018:zipCode");
+  const line1 = s.resolvePreviewCell("p1c32", "derived:address_line1");
+  const line2 = s.resolvePreviewCell("p1c33", "derived:line:address_line2");
+  expect(line1!.focusKey).toBe("frm2551Qv2018:registeredAddress");
+  expect(line2!.focusKey).toBe("frm2551Qv2018:registeredAddress");
+  expect(line1!.rowId).toBe("1:3");
+  // The click's pulse carries the field key: rows.tsx pulses just that control's frame.
+  expect(s.focusPreviewTarget(zip!)).toBe(true);
+  expect(s.rowHighlight("1:3")().seq).toBeGreaterThan(0);
+  expect(s.rowHighlight("1:3")().key).toBe("frm2551Qv2018:zipCode");
+  expect(s.focusPreviewTarget(line1!)).toBe(true);
+  expect(s.rowHighlight("1:3")().key).toBe("frm2551Qv2018:registeredAddress");
+
+  // Item 12's Yes/No charboxes name the radio group; 12A's specify line names its own box, never the radio.
+  const yes = s.resolvePreviewCell("p1c43", "frm2551Qv2018:taxTreaty_1");
+  const no = s.resolvePreviewCell("p1c44", "frm2551Qv2018:taxTreaty_2");
+  expect(yes!.rowId).toBe("1:6");
+  expect(yes!.focusKey).toBe("radio:1:6");
+  expect(no!.focusKey).toBe("radio:1:6");
+  // 12A's box leads to item 12's answer while item 12 is No, and to its own field once item 12 is Yes.
+  expect(s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify")?.gate?.hint).toMatch(/^Choose Yes on item 12 to fill /);
+  s.pickRadio("frm2551Qv2018:taxTreaty_1");
+  await s.idle();
+  const specify = s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify");
+  expect(specify).not.toBe(null);
+  expect(specify!.rowId).toBe("1:6");
+  expect(specify!.focusKey).toBe("frm2551Qv2018:txtTaxReliefSpecify");
+  expect(s.focusPreviewTarget(yes!)).toBe(true);
+  expect(s.rowHighlight("1:6")().key).toBe("radio:1:6");
+  expect(s.focusPreviewTarget(specify!)).toBe(true);
+  expect(s.rowHighlight("1:6")().key).toBe("frm2551Qv2018:txtTaxReliefSpecify");
+
+  // Item 17 too: the specify box and its amount are one row of two fields.
+  const specify17 = s.resolvePreviewCell("p1c187", "frm2551Qv2018:txt17Specify");
+  expect(specify17!.focusKey).toBe("frm2551Qv2018:txt17Specify");
+  expect(s.focusPreviewTarget(specify17!)).toBe(true);
+  expect(s.rowHighlight("2:3")().key).toBe("frm2551Qv2018:txt17Specify");
+  s.dispose();
+});
+
+test("preview click mapping: single-control rows pulse as a row (the control layout rows.tsx draws)", async () => {
+  const s = await opened();
+  // rows.tsx decides row vs field from the control layout: one control means the row itself glows.
+  const groupsOf = (rowId: string) => {
+    const [pi, ii] = rowId.split(":").map(Number);
+    return controlGroups(s.schema!.parts[pi].items[ii], rowId);
+  };
+  // The TIN grid, the Year Ended period and a lone money box are each ONE control: a click there is the row's.
+  expect(groupsOf("1:0").length).toBe(1);
+  expect(groupsOf("0:1").length).toBe(1);
+  expect(groupsOf("2:1").length).toBe(1);
+  // Item 9 (address + ZIP), item 12 (radio + specify) and item 17 (specify + amount) draw two controls each.
+  expect(groupsOf("1:3").map((g) => g.keys[0])).toEqual(["frm2551Qv2018:registeredAddress", "frm2551Qv2018:zipCode"]);
+  expect(groupsOf("1:6").map((g) => g.keys[0])).toEqual(["radio:1:6", "frm2551Qv2018:txtTaxReliefSpecify"]);
+  expect(groupsOf("2:3").map((g) => g.keys[0])).toEqual(["frm2551Qv2018:txt17Specify", "frm2551Qv2018:txt17"]);
+  // The tax agent's row: its number box apart from the issue/expiry range.
+  expect(groupsOf("2:12").length).toBe(2);
+  s.dispose();
+});
+
+test("preview click mapping: a click into an Additional-details fold opens the fold and pulses its one box", async () => {
+  // 1602Q's schedule amounts sit in a real "Additional details" fold (row 6:0, four boxes, none gated).
+  // Shut, the box cannot glow or take the keyboard at all, so the click opens the fold first.
+  const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 1, mode: "return" });
+  const hit = s.resolvePreviewCell("p2c40", "frm1602Q:txtSched1Amount15");
+  expect(hit).not.toBe(null);
+  expect(hit!.rowId).toBe("6:0");
+  expect(hit!.focusKey).toBe("frm1602Q:txtSched1Amount15");
+  expect(s.moreOpen("6:0")).toBe(false);
+  expect(s.focusPreviewTarget(hit!)).toBe(true);
+  expect(s.moreOpen("6:0")).toBe(true);
+  expect(s.rowHighlight("6:0")().key).toBe("frm1602Q:txtSched1Amount15");
+  s.dispose();
+});
+
+test("preview click mapping: a filled schedule row is a union with its row index, an empty row leads to Add row", async () => {
+  // A period no other test of this file touches (they share the one database).
+  const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 2024, period: 4, mode: "return" });
+  // Row 2 is empty: it is not a row on the form page yet (row 1 starts with PT010 picked), so it leads to Add row.
+  const unadded = s.resolvePreviewCell("p2c26", "txtATCAmt2");
+  expect(unadded?.focusKey).toBe(`add-row:${unadded!.rowId}`);
+  expect(unadded?.scheduleRow).toBe(undefined);
+  // Row 1's pre-picked ATC already makes it a row on the form page.
+  expect(s.resolvePreviewCell("p2c15", "txtATCAmt1")).not.toBe(null);
+  s.edit("txtATCAmt1", "10000");
+  await s.idle();
+  const hit = s.resolvePreviewCell("p2c15", "txtATCAmt1");
+  expect(hit).not.toBe(null);
+  expect(hit!.mode).toBe("union");
+  expect(hit!.scheduleRow).toBe(0);
+  expect(hit!.groupId).toBe(`sched:${hit!.rowId}:0`);
+  // The printed ATC cell of the same row lands on the same row.
+  const atc = s.resolvePreviewCell("p2c14", "derived:sched1_atc1");
+  expect(atc).not.toBe(null);
+  expect(atc!.rowId).toBe(hit!.rowId);
+  expect(atc!.scheduleRow).toBe(0);
+  // A click reveals the row, pulses the highlight and names the schedule row.
+  expect(s.focusPreviewTarget(hit!)).toBe(true);
+  const pulse = s.scheduleHighlight();
+  expect(pulse).not.toBe(null);
+  expect(pulse!.row).toBe(0);
+  expect(pulse!.seq).toBeGreaterThan(0);
+  // Only the one schedule row glows: the table's own frame stays unlit.
+  expect(s.rowHighlight(hit!.rowId)().seq).toBe(0);
+  expect(s.reveal()?.row).toBe(hit!.rowId);
+  // A plain field click pulses the row's own highlight instead.
+  const money = s.resolvePreviewCell("p1c55", "frm2551Qv2018:txt15");
+  expect(money).not.toBe(null);
+  expect(s.focusPreviewTarget(money!)).toBe(true);
+  expect(s.rowHighlight(money!.rowId)().seq).toBeGreaterThan(0);
+  s.dispose();
 });

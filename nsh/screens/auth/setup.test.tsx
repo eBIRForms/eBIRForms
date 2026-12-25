@@ -9,7 +9,7 @@ const WIDE = { width: 1440, height: 900, platform: "macos" as const };
 test("phone: Just me types the first taxpayer with no chrome; Cancel goes back; Create opens the app", async () => {
   const app = await open(ENTRY, { host: { params: { readout: true } } });
   await app.waitFor("id:setup-card");
-  expect(app.texts()).toContain("Who will use eBIRForms on this device?");
+  expect(app.texts()).toContain("Who will use Buwiz Forms on this device?");
   // Nothing of the frame: no tab bar, no header, no sidebar.
   expect(app.shows("id:frame")).toBe(false);
   await app.press("id:setup-solo");
@@ -40,7 +40,7 @@ test("phone: Just me types the first taxpayer with no chrome; Cancel goes back; 
 test("desktop: I help other taxpayers asks for 4 digits, shows the recovery key once, then signs the admin in", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { readout: true } } });
   await app.waitFor("id:setup-card");
-  expect(app.texts()).toContain("Who will use eBIRForms on this computer?");
+  expect(app.texts()).toContain("Who will use Buwiz Forms on this computer?");
   await app.press("id:setup-helpdesk");
   await app.waitFor("id:setup-pin-card");
   expect(app.texts()).toContain("Choose the admin PIN");
@@ -68,6 +68,15 @@ test("desktop: I help other taxpayers asks for 4 digits, shows the recovery key 
 
 test("desktop: Just me with a taxpayer already there makes it the owner at once", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, readout: true } } });
+  await app.waitFor("id:setup-card");
+  await app.press("id:setup-solo");
+  await app.waitFor("id:frame");
+  expect(app.texts()).toContain("Juana Santos");
+  expect(app.texts()).toContain("Admin · this computer");
+});
+
+test("desktop: Just me skips a synced reserved test root before the owner's taxpayer", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, prependTestRoot: true, readout: true } } });
   await app.waitFor("id:setup-card");
   await app.press("id:setup-solo");
   await app.waitFor("id:frame");

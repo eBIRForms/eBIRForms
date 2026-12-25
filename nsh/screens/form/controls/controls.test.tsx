@@ -17,12 +17,12 @@ async function gallery(options: (typeof SIZES)[number]["options"]): Promise<App>
   return app;
 }
 
-/** A box's readout line: "money edit: 1250000 | blur: 1 | focus: 1". */
-function readoutOf(app: App, key: string): { edit: string; blur: number; focus: number } | null {
+/** A box's readout line: "money edit: 1250000 | blur: 1 | focus: 1 | picked: 2" (a box in a schedule has no picked count). */
+function readoutOf(app: App, key: string): { edit: string; blur: number; focus: number; picked: number } | null {
   for (const line of app.texts()) {
     if (!line.startsWith(`${key} edit:`)) continue;
-    const hit = /^\S+ edit: (.*) \| blur: (\d+) \| focus: (\d+)$/.exec(line);
-    if (hit) return { edit: hit[1].trim(), blur: Number(hit[2]), focus: Number(hit[3]) };
+    const hit = /^\S+ edit: (.*) \| blur: (\d+) \| focus: (\d+)(?: \| picked: (\d+))?$/.exec(line);
+    if (hit) return { edit: hit[1].trim(), blur: Number(hit[2]), focus: Number(hit[3]), picked: Number(hit[4] ?? 0) };
   }
   return null;
 }
@@ -72,6 +72,27 @@ for (const size of SIZES) {
     await app.type("id:fp-email", "x");
     expect(blurs(app, "name")).toBe(1);
     expect(edit(app, "email")).toBe("juana@example.test" + "x");
+  });
+
+  test(`${size.name}: a box that has the keyboard already reports a press, a typed key and a paste as a pick, and no new focus`, async () => {
+    const app = await gallery(size.options);
+    for (const key of ["money", "name"]) {
+      const picked = () => readoutOf(app, key)!.picked;
+      await app.type(`id:fp-${key}`, "1");
+      expect(focuses(app, key)).toBe(1);
+      const focused = picked();
+      await app.touch([{ id: 1, actions: [{ type: "down", target: `id:fp-${key}` }, { type: "up" }] }]);
+      await app.waitUntil(() => picked() > focused);
+      const pressed = picked();
+      await app.keyboard.press("1");
+      await app.waitUntil(() => picked() > pressed);
+      // A paste presses no key here: the edit it makes is the pick.
+      const keyed = picked();
+      await app.paste(`id:fp-${key}`, { text: "25" });
+      await app.waitUntil(() => picked() > keyed);
+      expect(focuses(app, key)).toBe(1);
+      expect(blurs(app, key)).toBe(0);
+    }
   });
 
   test(`${size.name}: money stays plain while typing and reports nothing, the leave reports the plain number once, grouped with two decimals`, async () => {
@@ -232,6 +253,21 @@ for (const size of SIZES) {
     expect(edit(app, "month")).toBe("04");
     expect(blurs(app, "month")).toBe(1);
     await app.waitFor("text:04 - April");
+  });
+
+  test(`${size.name}: opening a choice's list is its focus, before any pick (the preview lights its boxes)`, async () => {
+    const app = await gallery(size.options);
+    expect(focuses(app, "month")).toBe(0);
+    await app.press("id:fp-month-trigger");
+    await app.waitFor("text:04 - April");
+    await app.waitUntil(() => focuses(app, "month") >= 1);
+    expect(edit(app, "month")).toBe("");
+    await app.keyboard.press("escape");
+    expect(focuses(app, "atc")).toBe(0);
+    await app.press("id:fp-atc-trigger");
+    await app.waitFor("id:fp-atc-search");
+    await app.waitUntil(() => focuses(app, "atc") >= 1);
+    expect(edit(app, "atc")).toBe("");
   });
 
   test(`${size.name}: a long choice is searched by every typed word, in any order`, async () => {

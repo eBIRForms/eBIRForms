@@ -287,23 +287,6 @@ fn check_digit_ok(tin: &str) -> bool {
         || crate::validation::official_tin_check_code(&format!("{a}{b}{c}")) == 0
 }
 
-/// `text` over two print combs: the first `width` characters, cut back to
-/// the last word break, then the rest.
-fn split_print_line(text: &str, width: usize) -> (String, String) {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= width {
-        return (text.to_string(), String::new());
-    }
-    let cut = chars[..=width]
-        .iter()
-        .rposition(|ch| *ch == ' ')
-        .filter(|at| *at > 0)
-        .unwrap_or(width);
-    let first: String = chars[..cut].iter().collect();
-    let rest: String = chars[cut..].iter().collect();
-    (first.trim_end().to_string(), rest.trim_start().to_string())
-}
-
 /// `computeTaxDue`: the table for the taxable year, `toFixed(2)` then the
 /// `toFixed(0)` the caller applies.
 pub fn form_1700_graduated_tax(year: u16, income: f64) -> f64 {
@@ -430,7 +413,7 @@ impl Form1700Draft {
                 .birth_date
                 .map(|d| d.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             citizenship: String::new(),
             foreign_tax_credits: None,
             foreign_tax_number: String::new(),
@@ -1015,9 +998,10 @@ impl Form1700Draft {
     ///   controls are the other way round).
     /// - `derived:address_line1/2`: the address over the 40- and 32-slot
     ///   combs, split at a word break.
-    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's nine
-    ///   TIN slots),
-    ///   `derived:employer<n>_tin`, `derived:attachments`,
+    /// - `derived:birth_mm/dd/yyyy`, `derived:tin_digits` (page 2's TIN
+    ///   and branch),
+    ///   `derived:employer<n>_tin` (`n` a row 1–4 or a popup row `4_k`,
+    ///   as `derived:amount_sched1_<row>` is), `derived:attachments`,
     ///   `derived:spouse_rdo` (joint only).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         const AMOUNT_SLOTS: usize = 8;
@@ -1083,9 +1067,13 @@ impl Form1700Draft {
         }
 
         // Schedule 1 rows 1-4 as the return files them (Item 4 folded into
-        // OTHERS when the popup holds rows), then 5A/5B.
+        // OTHERS when the popup holds rows), the popup's own rows 4_1, 4_2,
+        // … (each printed under Item 4 as part of it), then 5A/5B.
         let mut schedule = Vec::new();
-        for n in 1..=FORM_1700_EMPLOYER_ROWS {
+        let rows = (1..=FORM_1700_EMPLOYER_ROWS)
+            .map(|n| n.to_string())
+            .chain((1..=self.popup_rows().len()).map(|k| format!("4_{k}")));
+        for n in rows {
             let amount = |column: &str| {
                 fields
                     .get(&format!("frm1700:txtPg2ISched1{column}"))
@@ -1093,7 +1081,7 @@ impl Form1700Draft {
                     .unwrap_or(0.0)
             };
             schedule.push((
-                n.to_string(),
+                n.clone(),
                 [
                     amount(&format!("c_{n}REG")),
                     amount(&format!("d_{n}CIFR")),
@@ -1131,7 +1119,7 @@ impl Form1700Draft {
         }
 
         let address = self.registered_address.trim().to_uppercase();
-        let (line1, line2) = split_print_line(&address, 40);
+        let (line1, line2) = super::print_map::split_print_line(&address, 40);
         derived.insert("address_line1".to_string(), line1);
         derived.insert("address_line2".to_string(), line2);
         let mut parts = self.birth_date.trim().split('/');
@@ -1142,8 +1130,10 @@ impl Form1700Draft {
             derived.insert("birth_dd".to_string(), dd.to_string());
             derived.insert("birth_yyyy".to_string(), yyyy.to_string());
         }
-        let (t1, t2, t3, _) = split_tin(&self.tin);
-        derived.insert("tin_digits".to_string(), format!("{t1}{t2}{t3}"));
+        derived.insert(
+            "tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
+        );
         if self.number_of_attachments > 0 {
             derived.insert(
                 "attachments".to_string(),
@@ -1419,11 +1409,8 @@ impl Form1700Draft {
             }
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
         for (field, text, limit) in [
             ("citizenship", &self.citizenship, 20),
@@ -1585,6 +1572,9 @@ impl QueueableForm for Form1700Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
@@ -2063,7 +2053,24 @@ mod tests {
         assert_eq!(p["derived:amount_sched1_5Ae"], "  48500");
         assert_eq!(p["derived:employer1_tin"], "12345678800000");
         assert!(!p.contains_key("derived:employer4_tin"));
-        assert_eq!(p["derived:tin_digits"], "123456788");
+        // Each popup row prints under Item 4 from its own keys (4_1 is the
+        // original Item 4).
+        for (k, employer) in d.popup_rows().iter().enumerate() {
+            let row = format!("4_{}", k + 1);
+            let (t1, t2, t3, branch) = split_tin(&employer.tin);
+            assert_eq!(
+                p.get(&format!("derived:employer{row}_tin")),
+                Some(&format!("{t1}{t2}{t3}{branch}")).filter(|tin| !tin.is_empty()),
+                "{row}"
+            );
+            assert_eq!(
+                p.get(&format!("derived:amount_sched1_{row}c")).is_some(),
+                employer.regular != 0.0,
+                "{row}"
+            );
+        }
+        assert!(!d.popup_rows().is_empty());
+        assert_eq!(p["derived:tin_digits"], "12345678800000");
         assert_eq!(p["derived:birth_yyyy"], "1980");
         assert_eq!(p["frm1700:txtPg2I4PartVIEmployerName1"], "OTHERS");
         assert!(!p.contains_key("derived:spouse_rdo"));

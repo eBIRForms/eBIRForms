@@ -20,9 +20,9 @@ name: NSH app
 #     the suites, exactly as a test/** push chooses them;
 #   - a push to test/** (`just ci-test`): the branch name picks the systems, the changed files the suites;
 #   - a manual run (`gh workflow run nsh.yml`, docs/CI.md): the systems, suites, screen-test filter and shard asked for;
-#   - the nightly run on main: everything on all three systems, one runner per system.
+#   - the nightly run on main: everything on all three systems, split over the same four shards.
 # Only main's runs save caches every branch can read (a cache saved on another ref is read by that ref alone): the
-# dependency builds of ./buwiz-forms/.github/actions/cargo (it saves on refs/heads/main only), the nsh command line, the Linux
+# dependency builds of ./buwiz-forms/.github/actions/cargo (it saves only on refs/heads/main and only when save is true), the nsh command line, the Linux
 # packages and core-plain's rust-cache. So the nightly run and `just ci-main` are what keep them fresh; a push to main
 # no longer runs this workflow.
 on:
@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: "Systems: all, or a comma list of linux, windows, macos"
+        description: "Systems: all, or a comma list of linux, windows, macos (default linux,windows; main always runs all)"
         type: string
         default: "linux,windows"
       suites:
@@ -50,7 +50,7 @@ on:
         type: string
         default: ""
       shard:
-        description: "Screen-test shard to run, of four (main always runs one runner per system)"
+        description: "Screen-test shard to run, of four (main always runs every shard)"
         type: choice
         options: [ "all", "0", "1", "2", "3" ]
         default: "all"
@@ -136,8 +136,8 @@ jobs:
   # development host and the real-window test; `rust` the app crate's Rust tests (and core-plain-test); `screens` the
   # headless TSX tests. On macOS and Linux the lead shard (shard 0) runs `nsh check`
   # and the build and Rust suites; on Windows those steps are the parallel nsh-windows-build job. Every shard runs its
-  # part of the screen tests. A branch's run splits the screen tests over four runners per system; main's runs use
-  # one runner per system, so the dependency cache main saves holds what every shard needs.
+  # part of the screen tests. The screen tests split over four runners per system; only main's lead shard saves
+  # the dependency cache, so it is the full one every branch restores.
   nsh-macos:
     name: NSH app (macOS, shard ${{ matrix.shard }})
     needs: plan
@@ -197,7 +197,9 @@ jobs:
           components: clippy, rustfmt
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . buwiz-forms/scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       # huacnlee/cargo, as NSH's own CI and the owner's Mac use it: the NSH checkout's action installs the release it
       # pins in place of rustup's cargo and restores the dependency builds (main saves them, pull requests restore).
@@ -206,6 +208,7 @@ jobs:
         with:
           cache: buwiz-nsh-app
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}
 
       # The command line the just recipes call (~/BuwizNsh/tools/bin/nsh), built from the same checkout the app builds
       # against, so the two always agree. Cached by the pin: a new pin builds it again. Saved right after the build,
@@ -250,6 +253,13 @@ jobs:
         if: env.LEAD_SHARD == 'true' && env.SUITE_RUST == 'true'
         working-directory: buwiz-forms
         run: cargo test --manifest-path nsh/Cargo.toml --no-fail-fast
+
+      - name: Print oracle pins match the committed blank oracle
+        if: env.LEAD_SHARD == 'true' && env.SUITE_RUST == 'true'
+        working-directory: buwiz-forms
+        run: >-
+          cargo test --manifest-path nsh/Cargo.toml --features print-oracle --test print_oracle
+          wkwebview_blank_v2_oracle_matches_committed_pins -- --exact
 
       # The agent build, which nothing else here compiles. First the window's control plane (hexuria/nsh-gpui-agent)
       # against this NSH: the app's crate and its tests build with `agent`, and the two data-plane tests run. Then
@@ -344,7 +354,7 @@ jobs:
           test -f buwiz-forms/nsh/Cargo.toml
           git -C nsh log -1 --format='NSH at %H %s'
 
-      # GTK 4 and WebKitGTK 6.0 (which brings bubblewrap and xdg-dbus-proxy for its sandbox, and its helper processes),
+      # GTK 4,
       # GStreamer, clang for QuickJS's bindgen, libdbus and perl for the app's crates, python3 for stylo's build, and a
       # virtual display for the real-window test.
       # The downloaded packages are cached between runs (key: this file), so a slow mirror costs one cold run, not
@@ -358,7 +368,7 @@ jobs:
           key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
           restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-      - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+      - name: Install GTK 4, GStreamer and the build tools
         timeout-minutes: 45
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -367,7 +377,7 @@ jobs:
           sudo bash buwiz-forms/scripts/ci/apt_update.sh
           sudo -E apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
             build-essential pkg-config perl python3 \
-            clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+            clang libclang-dev libgtk-4-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             libdbus-1-dev libssl-dev \
@@ -390,13 +400,16 @@ jobs:
           components: clippy, rustfmt
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . buwiz-forms/scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       - name: Install huacnlee/cargo
         uses: ./buwiz-forms/.github/actions/cargo
         with:
           cache: buwiz-nsh-app
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}
 
       - name: Restore the nsh command line
         id: nsh-cli
@@ -452,6 +465,19 @@ jobs:
             exit 1
           fi
 
+      # The app ships its agent without the test fixture actions. The shipping feature set
+      # (`agent` and `mas_build`, never `test-support`) must not enable bir-core's test-only feature.
+      - name: The app does not enable test fixtures
+        if: env.LEAD_SHARD == 'true'
+        working-directory: buwiz-forms
+        run: |
+          tree=$(cargo tree --manifest-path nsh/Cargo.toml --features agent,mas_build --target all -e features,no-dev -i bir-core)
+          if grep -q 'test-support' <<<"$tree"; then
+            echo "$tree" | grep -B2 -A2 'test-support'
+            echo "::error::the app enables bir-core's test-support feature"
+            exit 1
+          fi
+
       # The app as an Android phone runs it. Nothing else here compiles the Android target, and the relay client
       # brings C and assembly (ring) that need the NDK's compiler. The runner image carries the NDK
       # (ANDROID_NDK_LATEST_HOME); API level 24 is the oldest the toolchain names.
@@ -469,6 +495,8 @@ jobs:
           export AR_aarch64_linux_android="$bin/llvm-ar"
           export RANLIB_aarch64_linux_android="$bin/llvm-ranlib"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android24-clang"
+          # bindgen (QuickJS) parses C headers for the Android target: give it the NDK sysroot and versioned triple, not the host's.
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--target=aarch64-linux-android24 --sysroot=$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           cargo check --locked --manifest-path nsh/Cargo.toml --target aarch64-linux-android
 
       # The agent build, which nothing else here compiles. First the window's control plane (hexuria/nsh-gpui-agent)
@@ -527,9 +555,8 @@ jobs:
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms
         run: |
-          version="$(sed -n 's/^GPUI_AGENT_CLI_VERSION=//p' scripts/impeccable.pin)"
-          cargo install --locked gpui-agent-cli --version "$version"
-          export PATH="$HOME/.cargo/bin:$PATH"
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"
           # env -u BIR_AUTH_BYPASS: the job env sets the bypass for the test suites, but the mock-account
           # runner rightly refuses it ("the app would open without the account gate"); the runner pins the
           # other three safety variables itself (REMOVABLE/PINNED_LAUNCH_VARS in scripts/e2e/runner.py).
@@ -541,6 +568,26 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nsh-linux-e2e-sign-in
+          path: ~/BuwizNsh/evidence/e2e
+          if-no-files-found: ignore
+
+      # A filled return whose continuation strips are clipped opens its print preview in a real window: the sheet
+      # loads, every page shows and the error bar stays empty (preview-clip-suite). Same build, same warm host as
+      # the sign-in above; the account bypass of the job env opens the app without the gate, nothing is signed in.
+      - name: Clipped print preview through the test driver
+        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        working-directory: buwiz-forms
+        run: |
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"
+          dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo \
+            python3 scripts/e2e linux preview-clip-suite
+
+      - name: Keep the clipped print preview evidence
+        if: failure() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsh-linux-e2e-preview-clip
           path: ~/BuwizNsh/evidence/e2e
           if-no-files-found: ignore
 
@@ -633,6 +680,7 @@ jobs:
         with:
           cache: buwiz-nsh-app-windows
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,
       # which can come first on the path, fails in it. The image ships Strawberry Perl; put it first.
@@ -703,7 +751,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.nsh_windows == 'true'
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       RUSTUP_TOOLCHAIN: "1.99.0"
       CARGO_INCREMENTAL: "0"
@@ -754,6 +802,7 @@ jobs:
         with:
           cache: buwiz-nsh-app-windows-build
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "true"
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,
       # which can come first on the path, fails in it. The image ships Strawberry Perl; put it first.
@@ -865,7 +914,9 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install just
-        run: cargo install just --version 1.45.0 --locked
+        run: |
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
 
       - name: Install Linux dependencies
         run: |

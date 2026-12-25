@@ -2,8 +2,9 @@
 import type { ChoiceOption, FieldType, FormSchema, SchemaField, SchemaItem, SchemaPart } from "./contract";
 import { tinSegment } from "./controls/model";
 import { MONTHS, shortIsoDate } from "../../lib/dates";
+import { formatMoney } from "../../lib/money";
 import { isDryRun } from "../../lib/statusWord";
-import type { ScreenFormExisting, SendState } from "../../bir";
+import type { ReceiptQuestion, ScreenFormExisting, SendState } from "../../bir";
 import { stripOtherError } from "./refusals";
 
 /**
@@ -32,12 +33,20 @@ export function isTinItem(it: SchemaItem): boolean {
 }
 
 /**
- * The phone TIN grid's column weights (PR 8): every box an equal share of the row, but the last one 1.4 when it is the
- * 5-digit branch code — the 3-3-3-5 TIN's 1 : 1 : 1 : 1.4. A shape with no 5-digit last box (three boxes, a whole-TIN
- * box, a branch code of another length) gets equal columns.
+ * The phone TIN grid's column weights (PR 8): every box an equal share of the row, but the branch code 1.4 — the
+ * 3-3-3-5 TIN's 1 : 1 : 1 : 1.4. The branch code is the last of four boxes: the tax profile gives it five digits on
+ * every form, whatever length the form's own box names. Three boxes and a whole-TIN box get equal columns.
  */
 export function tinWeights(fs: readonly SchemaField[]): number[] {
-  return fs.map((f, i) => (i === fs.length - 1 && f.m === 5 ? 1.4 : 1));
+  return fs.map((f, i) => (i === fs.length - 1 && (fs.length === 4 || f.m === 5) ? 1.4 : 1));
+}
+
+/**
+ * The widths in points of a TIN row's boxes at 600 pt and wider: 58 for three digits, 76 for the branch code's five
+ * (the grid's 1.4 weight), and a lone whole-TIN box its own width (14 digits do not fit 58 pt).
+ */
+export function tinWidths(fs: readonly SchemaField[]): number[] {
+  return tinWeights(fs).map((weight, i) => (weight > 1 ? 76 : fs.length === 1 ? controlWidth(fs[i], 320) : 58));
 }
 
 /** Drops hidden fields, tables whose every column is hidden, and items left with no field (unless they carry a note). */
@@ -238,6 +247,22 @@ export function tryTime(at: Date, now: Date): string {
   return `on ${day} at ${time}`;
 }
 
+/** The question about a BIR confirmation two Submitted returns share by file name: its line, and each return by what differs. */
+export function receiptQuestionWords(question: ReceiptQuestion, now: Date): { text: string; choices: { id: number; label: string; says: string }[] } {
+  return {
+    text: `Its confirmation is of ${question.received}, and ${question.returns.length === 2 ? "both" : `${question.returns.length}`} returns have that file name. If you do not know, they stay Submitted.`,
+    choices: question.returns.map((one, i) => {
+      const sent = one.submitted_at ? rfc3339(one.submitted_at) : null;
+      const says = [
+        one.party,
+        one.amount == null ? null : `₱${formatMoney(String(one.amount))}`,
+        sent && `sent ${tryTime(sent, now)}`,
+      ];
+      return { id: one.draft_id, label: i === 0 ? "This return" : question.returns.length > 2 ? "Another return" : "The other return", says: says.filter(Boolean).join(" · ") };
+    }),
+  };
+}
+
 /** A sentence that ends in a full stop (or its own ! or ?). */
 const stopped = (text: string): string => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 
@@ -287,6 +312,13 @@ export function profileChangedNote(dryRun: boolean): string {
   return dryRun ? PROFILE_CHANGED_DRY_RUN_NOTE : PROFILE_CHANGED_NOTE;
 }
 
+/** `said` with one more sentence after it, parted by a stop where `said` ends without one. */
+export function addSentence(said: string | undefined, sentence: string): string {
+  const before = (said ?? "").trimEnd();
+  if (!before) return sentence;
+  return `${before}${/[.!?…]$/.test(before) ? "" : "."} ${sentence}`;
+}
+
 export function profileUpdatesNote(updates: string[]): string {
   return `Updated from your tax profile: ${updates.join("; ")}`;
 }
@@ -299,6 +331,9 @@ export function profileDiffersNote(differs: string[]): string {
 export const SAMPLE_NOTE =
   "A sample from the Form library. Set its period and it becomes your return for that period, saved as you type; if that period already has a return, you choose what to do with it. Save as return asks for the period. New return (the + button or Cmd/Ctrl+N) starts a blank one.";
 
+/** The same note on a form New return opened that asks for its own period. */
+export const NEW_RETURN_NOTE = "Set this return's period and it is saved as you type. If that period already has a return, you choose what to do with it.";
+
 /** A sample's period parts in the period dialog, labelled. */
 export const PERIOD_PART_LABELS: Record<string, string> = {
   year: "Year (YYYY)",
@@ -310,7 +345,7 @@ export const PERIOD_PART_LABELS: Record<string, string> = {
 };
 
 export interface OfferChoice {
-  id: "load" | "view" | "amend" | "keep";
+  id: "load" | "view" | "amend" | "another" | "keep";
   label: string;
   hint: string;
   variant: "primary" | "secondary" | "danger";
@@ -321,19 +356,22 @@ export function existingOfferFor(existing: ScreenFormExisting): { title: string;
   const label = existing.label;
   const has = (action: string) => (existing.actions || []).includes(action as never);
   const keep: OfferChoice = { id: "keep", label: "Keep this form", hint: "Stay in the sample; the period clears.", variant: "secondary" };
+  const stay: OfferChoice[] = has("another")
+    ? [{ id: "another", label: "Start another for this day", hint: "For another sale. What you typed stays.", variant: "secondary" }, keep]
+    : [keep];
   if (existing.status === "Draft") {
     return {
       title: `You already have a ${label} draft`,
       subtitle: existing.updated_at ? `edited ${shortIsoDate(existing.updated_at)}.` : "",
-      choices: [{ id: "load", label: "Load saved draft", hint: "Continue where you left off.", variant: "primary" }, keep],
-      fastLane: true,
+      choices: [{ id: "load", label: "Load saved draft", hint: "Continue where you left off.", variant: "primary" }, ...stay],
+      fastLane: !has("another"),
     };
   }
   if (existing.status === "Queued") {
     return {
       title: `${label} is queued to send to BIR`,
       subtitle: "",
-      choices: [{ id: "view", label: "View it", hint: "Read-only while it waits to send.", variant: "primary" }, keep],
+      choices: [{ id: "view", label: "View it", hint: "Read-only while it waits to send.", variant: "primary" }, ...stay],
       fastLane: false,
     };
   }
@@ -343,7 +381,7 @@ export function existingOfferFor(existing: ScreenFormExisting): { title: string;
   const hint = dry ? "See exactly what was in the test send." : `See exactly what was ${filed}.`;
   const choices: OfferChoice[] = [{ id: "view", label: "View read-only", hint, variant: "primary" }];
   if (has("amend")) choices.push({ id: "amend", label: "Amend this return", hint: `New amended return. ${FILED_KEPT}`, variant: "danger" });
-  choices.push(keep);
+  choices.push(...stay);
   return { title: dry ? `Test send: not filed. Nothing reached the BIR.` : `${label} was ${filed}`, subtitle: "", choices, fastLane: false };
 }
 
@@ -410,4 +448,99 @@ export function radioGroups(radios: SchemaField[]): SchemaField[][] {
     (byKey.get(key) as SchemaField[]).push(f);
   }
   return order.map((key) => byKey.get(key) as SchemaField[]);
+}
+
+/**
+ * The control a preview click on the tick box `key` names, when the item draws several tick boxes of that kind (the
+ * split options the sheet prints as one box each: Calendar and Fiscal, a row of checkboxes). A radio's control is its
+ * one-answer group ("radio:<rowId>", a further group of a multi-group item "radio:<rowId>-g<i>", as rows.tsx registers
+ * them); a checkbox is a box of its own, by its own key. Null for any other key: no split option.
+ */
+export function splitOptionKey(it: SchemaItem, rowId: string, key: string): string | null {
+  const fs = it.f || [];
+  const field = fs.find((f) => f.k === key);
+  if (!field || (field.t !== "radio" && field.t !== "chk")) return null;
+  if (fs.filter((f) => f.t === field.t).length < 2) return null;
+  if (field.t === "chk") return key;
+  const groups = radioGroups(fs.filter((f) => f.t === "radio"));
+  const gi = groups.findIndex((g) => g.some((f) => f.k === key));
+  return `radio:${groups.length > 1 && gi > 0 ? `${rowId}-g${gi}` : rowId}`;
+}
+
+/** One visual control a row draws (rows.tsx's layout): a box, a radio group, a period, a date, a range, the TIN grid. */
+export interface ControlGroup {
+  /** The keys a preview-click pulse can name for this control: a box's own key, a radio group's focus key
+   *  ("radio:<rowId>", further groups of a multi-group item "radio:<rowId>-g<i>"), a period's month, year or
+   *  "<month>#period" key, a one-date's parts or its "<month>#date" key, a range's anchors and date parts. */
+  keys: string[];
+  /** The schema box keys the control draws: it is on the page unless every one is gated away (G1 hiddenBoxes). */
+  members: string[];
+}
+
+/**
+ * The visual controls of an item's row, mirroring the layout rows.tsx's Controls draws, in layout order. The
+ * preview-click highlight uses it to tell a row that effectively IS one control (the TIN grid, a lone period
+ * field: it pulses as a whole row) from a row of several fields (2551Q item 9's address and ZIP, item 12's
+ * radio group and its specify box: the pulse names one control). A schedule item has none (its rows pulse
+ * per row). Static per schema: a control another answer keeps shut is still listed — drawn-ness is the
+ * members' caller-side check, live against the row's hiddenBoxes.
+ */
+export function controlGroups(it: SchemaItem, rowId: string): ControlGroup[] {
+  if (it.rows) return [];
+  const fs = it.f || [];
+  if (!fs.length) return [];
+  if (isTinItem(it)) return [{ keys: fs.map((f) => f.k), members: fs.map((f) => f.k) }];
+  const dates = oneDates(it);
+  const periods = onePeriods(it);
+  const ranges = dateRanges(it);
+  // The keys a period or a range draws itself, as rows.tsx groups them: its boxes never render on their own.
+  const grouped = new Set<string>([
+    ...periods.flatMap((p) => [p.month.k, p.year.k]),
+    ...ranges.flatMap((r) => [
+      r.from.anchor, r.to.anchor,
+      ...(r.from.date ? [r.from.date.month.k, r.from.date.day?.k, r.from.date.year.k] : []),
+      ...(r.to.date ? [r.to.date.month.k, r.to.date.day?.k, r.to.date.year.k] : []),
+    ]),
+  ] as string[]);
+  const radios = fs.filter((f) => f.t === "radio");
+  const boxes = fs.filter((f) => f.t !== "radio");
+  const groups = radioGroups(radios);
+  // An "Others (Specify)" box — the item's one plain box beside an Others choice — sits full width under the group.
+  const othersPick = radios.some((f) => /others|specify/i.test(choiceLabel(f)));
+  const standalone = boxes.filter(
+    (f) => !grouped.has(f.k) && !dates.some((d) => [d.month.k, d.day?.k, d.year.k].includes(f.k)) && f.t !== "chk" && f.t !== "date",
+  );
+  const depBox = othersPick && standalone.length === 1 && (standalone[0].t === "text" || standalone[0].t === "int") ? standalone[0] : null;
+  const out: ControlGroup[] = [];
+  groups.forEach((g, i) => {
+    // The first group keeps the row's own focus key ("radio:<rowId>"); further groups take the "-g<i>" suffix,
+    // as rows.tsx names them for registerFocus.
+    const gid = groups.length > 1 && i > 0 ? `${rowId}-g${i}` : rowId;
+    out.push({ keys: [`radio:${gid}`], members: g.map((f) => f.k) });
+  });
+  if (depBox) out.push({ keys: [depBox.k], members: [depBox.k] });
+  for (const p of periods) {
+    out.push({ keys: [p.month.k, p.year.k, p.periodKey], members: [p.month.k, p.year.k] });
+  }
+  for (const r of ranges) {
+    const endKeys = (e: DateRange["from"]): string[] =>
+      e.date ? [e.date.month.k, e.date.day?.k, e.date.year.k].filter((k): k is string => Boolean(k)) : [e.anchor];
+    const members = [...endKeys(r.from), ...endKeys(r.to)];
+    // A click can name any of the range's keys, the one-date parts of a triple end or its "<month>#date" edit key.
+    const keys = [...new Set([...members, r.from.editKey, r.to.editKey])];
+    out.push({ keys, members });
+  }
+  for (const f of boxes) {
+    if (depBox !== null && f.k === depBox.k) continue;
+    if (grouped.has(f.k)) continue;
+    const date = dates.find((candidate) => [candidate.month.k, candidate.day?.k, candidate.year.k].includes(f.k));
+    if (date && date.month.k !== f.k) continue;
+    if (date) {
+      const members = [date.month.k, date.day?.k, date.year.k].filter((k): k is string => Boolean(k));
+      out.push({ keys: [...members, date.oneKey], members });
+      continue;
+    }
+    out.push({ keys: [f.k], members: [f.k] });
+  }
+  return out;
 }

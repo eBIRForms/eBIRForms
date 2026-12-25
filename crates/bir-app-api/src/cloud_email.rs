@@ -11,10 +11,14 @@ use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, H
 
 pub const DECLARATIONS: &str = r#"
 export interface CloudEmailStep {
-    step: "code" | "refused" | "restart";
+    /** "expired" comes from cloud_account_email_pending alone: the kept request's code ran out while the app was closed. */
+    step: "code" | "refused" | "restart" | "expired";
     email: string;
     code_length: number;
+    /** What is left of the newest code's time, in seconds. */
     expires_in: number;
+    /** How long the newest code works in all, in seconds, as the server said when it was sent. */
+    code_life: number;
     resend_in: number;
     message: string | null;
     retry_after: number | null;
@@ -114,7 +118,11 @@ fn step_value(
         )
         .field(
             "expires_in",
-            HostValue::Number(pending.map_or(0, |p| (p.expires_at_unix - now).max(0)) as f64),
+            HostValue::Number(pending.map_or(0, |p| p.left(now)) as f64),
+        )
+        .field(
+            "code_life",
+            HostValue::Number(pending.map_or(0, |p| p.life(now)) as f64),
         )
         .field(
             "resend_in",
@@ -286,8 +294,9 @@ pub(crate) fn verify_with(http: &mut dyn Http, code: &str, now: i64) -> HostResu
     }
 }
 
-/// `cloud_account_email_pending`: the request kept from before a relaunch, with its countdowns, or null. One that
-/// has expired, or is for another server, is cleared and not shown.
+/// `cloud_account_email_pending`: the request kept from before a relaunch, with its countdowns, or null. One whose code
+/// ran out within the last day is answered once, as `expired` with its address (the email page opens with it and says
+/// why), and is gone. An older one, and one for another server, is cleared and not shown.
 pub(crate) fn pending_now(now: i64) -> HostResult {
     let _one = step_lock();
     let Some(pending) = email_sign_in::load_pending() else {
@@ -296,9 +305,13 @@ pub(crate) fn pending_now(now: i64) -> HostResult {
     let server = crate::cloud_account::resolve()
         .ok()
         .map(|server| server.url);
-    if pending.expired(now) || server.as_deref() != Some(pending.server_url.as_str()) {
+    if server.as_deref() != Some(pending.server_url.as_str()) || pending.forgotten(now) {
         email_sign_in::clear_pending();
         return Ok(HostValue::Null);
+    }
+    if pending.expired(now) {
+        email_sign_in::clear_pending();
+        return step_value("expired", Some(&pending), now, None);
     }
     step_value("code", Some(&pending), now, None)
 }
@@ -420,8 +433,95 @@ mod tests {
                 (Some(140.0), Some(100.0))
             );
             assert_eq!(restored["email"], "filer@example.test");
-            // Expired by the next launch: cleared, not shown.
-            assert_eq!(json(pending_now(1_240)), serde_json::Value::Null);
+        });
+    }
+
+    /// The code's life and the wait for a new one, in seconds, as the server sends them: today, and after its next update.
+    const SERVER_TIMES: [(i64, i64); 2] = [(300, 300), (600, 60)];
+
+    fn started(life: i64, wait: i64) -> String {
+        format!(
+            r#"{{"request_id":"r1","expires_in":{life},"resend_after":{wait},"code_length":6}}"#
+        )
+    }
+
+    #[test]
+    fn the_page_gets_the_server_s_times_at_once_after_a_relaunch_and_for_a_new_code() {
+        fn times(step: &serde_json::Value) -> [i64; 3] {
+            ["code_life", "expires_in", "resend_in"].map(|name| step[name].as_f64().unwrap() as i64)
+        }
+        for (life, wait) in SERVER_TIMES {
+            scratch(|| {
+                let mut fake = Fake::default()
+                    .answer("/auth/email/start", 200, &started(life, wait))
+                    .answer("/auth/email/resend", 200, &started(life, wait));
+                let first = json(start_with(&mut fake, SERVER, "filer@example.test", 1_000));
+                assert_eq!(times(&first), [life, life, wait]);
+                let back = json(pending_now(1_100));
+                assert_eq!(back["step"], "code");
+                assert_eq!(times(&back), [life, life - 100, (wait - 100).max(0)]);
+                // A new code has the whole time again, and a relaunch counts from it.
+                let sent = 1_000 + wait;
+                assert_eq!(
+                    times(&json(resend_with(&mut fake, sent))),
+                    [life, life, wait]
+                );
+                assert_eq!(
+                    times(&json(pending_now(sent + 30))),
+                    [life, life - 30, wait - 30]
+                );
+            });
+        }
+    }
+
+    /// The app was closed and the code ran out: the next launch hears it once, with the address, for a day.
+    #[test]
+    fn a_code_that_ran_out_while_the_app_was_closed_is_told_once_within_a_day() {
+        const DAY: i64 = 24 * 60 * 60;
+        for (life, wait) in SERVER_TIMES {
+            let relaunch_at = |now: i64| {
+                scratch(|| {
+                    let mut fake =
+                        Fake::default().answer("/auth/email/start", 200, &started(life, wait));
+                    start_with(&mut fake, SERVER, "filer@example.test", 1_000).unwrap();
+                    let told = json(pending_now(now));
+                    assert!(email_sign_in::load_pending().is_none(), "gone at {now}");
+                    assert_eq!(json(pending_now(now)), serde_json::Value::Null, "once");
+                    told
+                })
+            };
+            let out = 1_000 + life;
+            for now in [out, out + DAY] {
+                let told = relaunch_at(now);
+                assert_eq!(told["step"], "expired", "{now}");
+                assert_eq!(told["email"], "filer@example.test");
+                assert_eq!(told["expires_in"], 0.0);
+                assert!(!told.to_string().contains("r1"), "no request id");
+            }
+            // Longer ago than a day, or a clock set back to before the code was sent: not a word.
+            for now in [out + DAY + 1, 999] {
+                assert_eq!(relaunch_at(now), serde_json::Value::Null, "{now}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sign_out_and_another_server_leave_nothing_to_tell() {
+        scratch(|| {
+            let mut fake = Fake::default().answer("/auth/email/start", 200, STARTED);
+            start_with(&mut fake, SERVER, "filer@example.test", 1_000).unwrap();
+            // What a sign-out calls (session::sign_out).
+            cancel();
+            assert_eq!(json(pending_now(1_400)), serde_json::Value::Null);
+            let mut fake = Fake::default().answer("/auth/email/start", 200, STARTED);
+            start_with(
+                &mut fake,
+                "http://127.0.0.1:10",
+                "filer@example.test",
+                1_000,
+            )
+            .unwrap();
+            assert_eq!(json(pending_now(1_400)), serde_json::Value::Null);
             assert!(email_sign_in::load_pending().is_none());
         });
     }
@@ -588,7 +688,7 @@ mod tests {
             );
             let again = json(verify_with(&mut fake, "246810", 1_011));
             assert_eq!(again["outcome"], "restart");
-            bir_core::account_session::clear_stored();
+            bir_core::account_session::clear_stored().unwrap();
         });
     }
 

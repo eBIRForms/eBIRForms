@@ -17,6 +17,8 @@ mod alerts;
 mod amendment_snapshots;
 pub use alerts::{AlertAction, AlertRecordOutcome, AlertSeverity, AppAlert, kinds as alert_kinds};
 pub use amendment_snapshots::{AmendmentSnapshot, SnapshotPayloadSource};
+mod confirmations;
+pub use confirmations::{AccountConfirmation, AccountConfirmationFeedState, SubmittedRelayDraft};
 pub(crate) mod drafts;
 pub use drafts::{
     ABANDONED_CLAIM_RELEASE_REASON, AbandonedClaimRelease, Claim1601CSubmissionResult,
@@ -30,6 +32,8 @@ mod inbox_oauth;
 mod jobs;
 mod legacy_amendment;
 mod legacy_filed_returns;
+mod mail;
+pub use mail::{AccountMail, MailContents, ReturnWithoutLetter};
 mod migrations;
 mod notices;
 mod previous_return;
@@ -40,7 +44,10 @@ mod queueable;
 mod reader;
 pub(crate) mod receipts;
 mod setups;
-pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
+pub use queueable::{
+    AmendmentBase, ClaimQueueableResult, ReceiptQuestion, ReceiptQuestionReturn,
+    RevertedForAmendment, SameSale,
+};
 pub use receipts::{ReceiptConfirmationOutcome, ReceiptMailBodyReadState};
 pub use setups::SetupApplied;
 mod submissions;
@@ -517,7 +524,7 @@ pub enum DbError {
     )]
     LiveDatabaseInUse(PathBuf),
     #[error(
-        "This database was written by a newer version of eBIRForms. Update the app to open it."
+        "This database was written by a newer version of Buwiz Forms. Update the app to open it."
     )]
     NewerVersion,
     /// Exporting a profile whose taxpayer has a PIN, without it. The text is
@@ -728,10 +735,10 @@ pub fn single_room_database() -> Option<PathBuf> {
 #[cfg(any(test, feature = "test-support"))]
 static ROOM_PATH_TEST_TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
-/// One turn for every test touching the process-wide open-room path: the tests run in parallel in
-/// one process, and the path is process-wide in production now — never per-thread — so a test that
-/// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
-/// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
+// One turn for every test touching the process-wide open-room path: the tests run in parallel in
+// one process, and the path is process-wide in production now — never per-thread — so a test that
+// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
+// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
 #[cfg(any(test, feature = "test-support"))]
 thread_local! {
     static ROOM_PATH_TEST_WRITE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -739,7 +746,9 @@ thread_local! {
 
 /// The write side of the test turn. Its drop releases the thread's write-depth marker.
 #[cfg(any(test, feature = "test-support"))]
-pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+pub struct RoomPathTestTurn {
+    _guard: std::sync::RwLockWriteGuard<'static, ()>,
+}
 
 #[cfg(any(test, feature = "test-support"))]
 impl Drop for RoomPathTestTurn {
@@ -759,7 +768,7 @@ pub fn room_path_test_turn() -> RoomPathTestTurn {
         .write()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() + 1));
-    RoomPathTestTurn(guard)
+    RoomPathTestTurn { _guard: guard }
 }
 
 /// A victim test's read turn: process-global account and room writers wait while an
@@ -1528,6 +1537,12 @@ fn grant_form(form: &str) -> String {
 }
 
 impl Database {
+    /// The live connection, for modules whose writes run inside the room's
+    /// own transaction discipline (the account-details drain).
+    pub fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
     fn with_owner_lock(mut self, lock: OwnerLock) -> Self {
         self._owner_lock = Some(lock);
         self
@@ -2901,6 +2916,8 @@ mod tests {
         };
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Code It Like Miley".into(),
             tin: Tin {

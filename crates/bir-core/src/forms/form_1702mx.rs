@@ -186,6 +186,23 @@ pub struct Form1702MXSchedule2 {
     pub items: [Form1702MXRegimeAmounts; 19],
     pub item_14_special_rate: PercentInput,
     pub item_14_regular_rate: PercentInput,
+    /// Item 15 at the special rate as the filer typed it over the form's own
+    /// figure ([`Form1702MXDraft::set_item_15_special`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_15_special_typed: Option<Form1702MXTypedTax>,
+    /// Whether Item 18C is the filer's to type: IC 055 applies. While it
+    /// does not, the item holds a zero, which is not an answer once it does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub item_18_open: bool,
+}
+
+/// A tax the filer typed over the form's own figure. It stands while that
+/// figure stays `over`: a change to the rate or to an amount behind it
+/// brings the form's figure back, as the official page does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct Form1702MXTypedTax {
+    pub amount: WholePeso,
+    pub over: WholePeso,
 }
 
 /// Schedule 3 has Items 20 through 33 (fourteen fixed rows).
@@ -424,10 +441,11 @@ impl Form1702MXDraft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
-    /// - `derived:tin_digits`: the nine TIN digits of the page 2-4 header
-    ///   combs (the sheet preprints the branch 00000 after them).
+    /// - `derived:tin_digits`: the TIN and branch of the page 2-4 header
+    ///   combs.
     /// - `derived:year_end_mm1` / `_mm2` / `_yy1` / `_yy2`: Item 2 Year
     ///   Ended (MM/20YY) over its four digit boxes.
+    /// - `derived:atc_description`: the name of Item 5's other code.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         // Overlay every official field value onto the sheet-aligned print map
@@ -436,29 +454,7 @@ impl Form1702MXDraft {
         // `1702mx-2018c/writer-cells.json` does not yet join or list in `not_joined`.
         let untouched_amount_keys = self.untouched_amount_print_keys();
         for (k, v) in self.to_official_field_map() {
-            if matches!(
-                k.as_str(),
-                "frm1702MX:drpPg3Sc1I11CB"
-                    | "frm1702MX:txtPg2Pt4I34SpecialTaxRate"
-                    | "frm1702MX:txtPg2Sc2It14B"
-                    | "frm1702MX:txtPg2Sc2It14C"
-                    | "frm1702MX:txtPg3Sc6I1CB"
-                    | "frm1702MX:txtPg3Sc6I2CB"
-                    | "frm1702MX:txtPg4Sc6I3CB"
-            ) || k.starts_with("frm1702MX:txtPg2Pt4I35")
-                || k.starts_with("frm1702MX:txtPg2Pt4I36")
-                || k.starts_with("frm1702MX:txtPg3Sc6I4C")
-                || k.starts_with("frm1702MX:txtPg6Sc6_")
-                || ((k.starts_with("frm1702MX:txtPg6Sc6I1")
-                    || k.starts_with("frm1702MX:txtPg6Sc6I2")
-                    || k.starts_with("frm1702MX:txtPg6Sc6I3"))
-                    && (k.ends_with("CA") || k.ends_with("CC") || k.ends_with("CD")))
-                || (k.starts_with("frm1702MX:txtPg7Sc9I")
-                    && (k.ends_with("CD")
-                        || k.ends_with("CE")
-                        || k.ends_with("CF")
-                        || k.ends_with("CG")))
-            {
+            if k == "frm1702MX:drpPg3Sc1I11CB" || k.starts_with("frm1702MX:txtPg6Sc6_SubTotal") {
                 continue;
             }
             // form-review/RULES.md section 7: an untouched amount box stays
@@ -470,15 +466,18 @@ impl Form1702MXDraft {
             }
             fields.insert(k, v);
         }
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1702MX:txtPg2TIN1",
-                "frm1702MX:txtPg2TIN2",
-                "frm1702MX:txtPg2TIN3",
-            ],
+        fields.insert(
+            "derived:tin_digits".to_string(),
+            super::print_map::header_tin(&self.tin),
         );
-        fields.insert("derived:tin_digits".to_string(), tin_digits);
+        let name = fields
+            .get("frm1702MX:drpPg1I5ATCR2")
+            .filter(|_| self.atc.other_selected)
+            .and_then(|code| super::form_1702mx_official::form_1702mx_atc_name(code));
+        fields.insert(
+            "derived:atc_description".to_string(),
+            name.unwrap_or_default().to_string(),
+        );
         // Item 9's first line prints the registered address the return
         // files there (the official map's `txtPg1Pt1I10RegisteredAddress`),
         // not the first entry of the line list, which the page does not
@@ -540,7 +539,7 @@ impl Form1702MXDraft {
             zip_code: profile.zip_code.clone(),
             incorporation_date: String::new(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             deduction_method: Form1702MXDeductionMethod::Unresolved,
             part_ii: Form1702MXPartII::default(),
             relief_basis: Form1702MXReliefBasis::default(),
@@ -577,9 +576,59 @@ impl Form1702MXDraft {
         self.lifecycle.is_editable()
     }
 
-    /// The official compute chain (see `form_1702mx_official`).
+    /// The official compute chain (see `form_1702mx_official`). Items 8 and 9
+    /// are one name and one address, whole on their first line: a Draft keeps
+    /// nothing else under the tax profile's, and a text typed over the lines
+    /// on this return is one on the first.
     pub fn recompute(&mut self) {
+        // With no baseline the page joins the lines (`profile_lines::one_text`).
+        if self.is_editable() && !self.lifecycle.profile_baseline.is_empty() {
+            let [stored, later @ ..] = &mut self.registered_name_lines;
+            if super::profile_lines::is_the_profiles(
+                &self.lifecycle.profile_baseline,
+                &self.lifecycle.profile_edits,
+                super::profile_lines::NAME_1702MX,
+                "/taxpayer_name",
+                &self.taxpayer_name,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::join(&mut self.taxpayer_name, stored, later);
+            }
+            let [stored, later @ ..] = &mut self.registered_address_lines;
+            if super::profile_lines::is_the_profiles(
+                &self.lifecycle.profile_baseline,
+                &self.lifecycle.profile_edits,
+                super::profile_lines::ADDRESS_1702MX,
+                "/registered_address",
+                &self.registered_address,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                super::profile_lines::join(&mut self.registered_address, stored, later);
+            }
+        }
         self.official_recompute();
+    }
+
+    /// Schedule 2 Item 15 at the special rate, typed over the form's own
+    /// figure ([`Form1702MXTypedTax`]). An emptied item shows that figure.
+    pub fn set_item_15_special(&mut self, typed: Option<WholePeso>) {
+        self.schedule_2.item_15_special_typed = None;
+        self.recompute();
+        let over = self.schedule_2.items[14].special.value_or_zero();
+        self.schedule_2.item_15_special_typed = typed
+            .filter(|amount| *amount != over)
+            .map(|amount| Form1702MXTypedTax { amount, over });
+        self.recompute();
+    }
+
+    /// Schedule 2 Item 18C, the minimum tax the filer types while IC 055
+    /// applies. An emptied item is blank, not a zero.
+    pub fn set_item_18_mcit(&mut self, typed: Option<WholePeso>) {
+        self.schedule_2.items[17].regular =
+            typed.map_or_else(WholePesoInput::blank, WholePesoInput::from_amount);
+        self.recompute();
     }
 }
 

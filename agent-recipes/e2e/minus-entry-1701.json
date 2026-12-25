@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "description": "BIR Form 1701 Part VII: the official page takes no minus there, so a typed one does nothing in item 2; a negative saved in item 1 loads and shows as saved, and Check refuses it.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 1,
+  "code": "1701"
+ },
+ "recipes": [
+  {
+   "name": "setup-1701",
+   "file": "minus-entry-1701-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "minus-entry-1701",
+   "file": "minus-entry-1701-steps.json",
+   "required": true,
+   "needs_cli": "0.5.0",
+   "may_scroll": [
+    "open-p7",
+    "type-2a",
+    "check"
+   ]
+  }
+ ]
+}

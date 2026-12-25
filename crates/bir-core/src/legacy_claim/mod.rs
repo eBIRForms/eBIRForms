@@ -619,7 +619,7 @@ impl Transient {
         }
         if self.cause == TransientCause::WalReturned {
             text.push_str(
-                " Another program has your tax profiles open (an older eBIRForms, a backup or antivirus tool). \
+                " Another program has your tax profiles open (an older Buwiz Forms, a backup or antivirus tool). \
                  Close it and press Try again.",
             );
         }
@@ -635,12 +635,12 @@ impl Permanent {
                 "the file is encrypted by an older version, or is not a database"
             }
             PermanentReason::Damaged => "the file is damaged",
-            PermanentReason::NewerSchema => "they were saved by a newer version of eBIRForms",
+            PermanentReason::NewerSchema => "they were saved by a newer version of Buwiz Forms",
             PermanentReason::CannotOpen => "this version cannot open the file",
             PermanentReason::Symlink => "the file is a link to another place",
         };
         format!(
-            "Tax profiles from an earlier version of eBIRForms could not be moved ({reason}). They are still on this \
+            "Tax profiles from an earlier version of Buwiz Forms could not be moved ({reason}). They are still on this \
              device, unchanged. Write to support@buwiz.com."
         )
     }
@@ -2485,11 +2485,11 @@ impl LockedOffer {
 pub enum OfferStart {
     /// The unlock first.
     Locked(LockedOffer),
-    /// "Tax profiles from an older version of eBIRForms were found on this device." Add · Not now.
+    /// "Tax profiles from an older version of Buwiz Forms were found on this device." Add · Not now.
     Open(Offer),
 }
 
-/// "Tax profiles from an older version of eBIRForms were found on this device." **Add them to this account** · **Not
+/// "Tax profiles from an older version of Buwiz Forms were found on this device." **Add them to this account** · **Not
 /// now** (§A.3.6). Dropping it is "Not now": the file stays, and is offered again at the next launch.
 #[derive(Debug)]
 pub struct Offer {
@@ -2520,7 +2520,7 @@ impl Offer {
 
     /// The words of the offer (ruled).
     pub const MESSAGE: &'static str =
-        "Tax profiles from an older version of eBIRForms were found on this device.";
+        "Tax profiles from an older version of Buwiz Forms were found on this device.";
 
     /// The room this verified offer is allowed to write. A session or slot switch never widens it.
     pub fn room(&self) -> &RoomId {
@@ -2764,13 +2764,15 @@ pub(crate) enum Cut {
 /// room file already linked. Keyed by the device dir: the test binary's threads run in one
 /// process, so a process-wide pause must fire only for the arming test's own install.
 #[cfg(any(test, feature = "test-support"))]
-pub static LINK_FINISH_PAUSE_FOR_TEST: std::sync::Mutex<
-    Option<(
-        std::path::PathBuf,
-        std::sync::Arc<std::sync::Barrier>,
-        std::sync::Arc<std::sync::Barrier>,
-    )>,
-> = std::sync::Mutex::new(None);
+type LinkFinishPause = Option<(
+    std::path::PathBuf,
+    std::sync::Arc<std::sync::Barrier>,
+    std::sync::Arc<std::sync::Barrier>,
+)>;
+
+#[cfg(any(test, feature = "test-support"))]
+pub static LINK_FINISH_PAUSE_FOR_TEST: std::sync::Mutex<LinkFinishPause> =
+    std::sync::Mutex::new(None);
 
 /// Reset the park even when the test fails — a parked hook left armed hangs every later claim.
 #[cfg(any(test, feature = "test-support"))]

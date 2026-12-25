@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "android-native-print-leave-ended",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "leave-ended",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "exists": false
+  }
+ ]
+}

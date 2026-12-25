@@ -233,6 +233,22 @@ test("F3-2: a removal's Undo is never outlived by a save: autosave waits out the
   s.dispose();
 });
 
+test("1701MS Item 35: the number of attachments takes typing, is filed on two digits, and empties again", async () => {
+  const key = "frm1701MS:txtPg1I33NumberOfAttachments";
+  const s = await opened(at("1701MS", 2025, 0));
+  expect(s.box(key).locked()).toBe(false);
+  expect(s.shownOf(key)).toBe("");
+  const held = () => (s.draft() as { number_of_attachments: number }).number_of_attachments;
+  for (const [typed, count] of [["3", 3], ["12", 12], ["", 0]] as const) {
+    s.edit(key, typed);
+    s.blur(key);
+    await s.idle();
+    expect([typed, s.box(key).refusal?.() ?? ""]).toEqual([typed, ""]);
+    expect([typed, held()]).toEqual([typed, count]);
+  }
+  s.dispose();
+});
+
 test("F3-3: 1701MS item 11 draws the taxpayer's and the spouse's radios together: each choice reads its own tick", async () => {
   const s = await opened(at("1701MS", 2025, 0));
   s.edit("frm1701MS:civilStatus", "Married");

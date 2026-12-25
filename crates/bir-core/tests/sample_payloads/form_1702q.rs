@@ -80,8 +80,17 @@ pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
     third.quarter = 3;
     third.mcit_gross_income_q3 = 2_500_000.0;
     third.recompute();
+    // A 2021 return with a special ATC, whose two rates (Schedule 2 Item 10
+    // and Schedule 3 Item 5) the filer types.
+    let mut rated = sample_1702q();
+    rated.taxable_year = 2021;
+    rated.atc = "IC200_5%".to_string();
+    rated.regular_rate_text = "25".to_string();
+    rated.mcit_rate_text = "1".to_string();
+    rated.recompute();
     vec![
         serde_json::to_value(sample_1702q()).expect("sample serializes"),
         serde_json::to_value(third).expect("sample serializes"),
+        serde_json::to_value(rated).expect("sample serializes"),
     ]
 }

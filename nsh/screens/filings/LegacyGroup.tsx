@@ -2,10 +2,11 @@
 // taxpayer in view (every branch of it), newest period first. Records only: a row is not pressable, a return is no draft, cannot
 // be sent and is never queued. Nothing to draw until there is a row: no empty box. Reads bir.list_legacy_filed_returns through
 // the store, one read per branch.
-import { computed, View } from "nsh";
+import { computed, platform, View } from "nsh";
+import { oldProgramWords } from "../../lib/oldProgram";
 import { app, store } from "../../shell";
 import { Chip, Line, ListGroup, ListRow, Text } from "../../ui";
-import { LEGACY_TITLE, type LegacyEntry, type LegacyLine, legacyLines } from "./legacy";
+import { type LegacyEntry, type LegacyLine, legacyLines } from "./legacy";
 
 /** One imported return: its form and period, what kind of copy it is, the branch when it is not the head office, and when it came in. */
 function LegacyRow(props: { line: LegacyLine; wide: boolean }) {
@@ -49,7 +50,7 @@ export function LegacyGroup(props: { wide: boolean }) {
     <If when={lines().length > 0}>
       <View testID="filings-legacy" class="mt-8 w-full">
         <View class="w-full flex-row items-center gap-2">
-          <Text testID="filings-legacy-title" variant="title">{LEGACY_TITLE}</Text>
+          <Text testID="filings-legacy-title" variant="title">{oldProgramWords(platform.os).filedTitle}</Text>
           <Chip testID="filings-legacy-count" label={String(lines().length)} />
         </View>
         <Text testID="filings-legacy-note" variant="meta" tone="fg2" class="mt-1 mb-3">

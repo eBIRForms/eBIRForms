@@ -110,6 +110,17 @@ pub struct SubmissionLifecycle {
     /// it. Absent (false) on every other send.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub submitted_via_relay: bool,
+    /// This send went feed-path through a live file grant, so its BIR
+    /// confirmation belongs to the TIN owner's Buwiz account, never this
+    /// account's feed or mailbox. Written by the worker at submission from
+    /// the TIN-list row then in use; cleared when the return is queued again
+    /// or goes back to Draft.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_only: bool,
+    /// The send is feed-path but the account TIN list could not be read at
+    /// send time; a later successful list read resolves `confirmation_owner_only`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_unknown: bool,
     /// The signed receipt (a compact JWS) the Buwiz relay gave for the send
     /// that made this return Submitted. Written by the worker alone, at that
     /// moment; cleared when the return goes back to Draft or is queued again.
@@ -117,6 +128,13 @@ pub struct SubmissionLifecycle {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
+    /// The ticket of the Buwiz send, in plaintext: the account confirmation
+    /// feed finds this return by it. Written with `relay_receipt`, whose `jti`
+    /// it is, or from the note in `relay_pending` when that is dropped before
+    /// a receipt came. Cleared when the return goes back to Draft or is queued
+    /// again; never filed, printed or part of the queued fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
     /// way, or whose end this app did not see: the client's
     /// `bir_submit::PendingSend` as JSON (a submission id, a ticket id, the
@@ -267,7 +285,10 @@ impl Default for SubmissionLifecycle {
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,
@@ -322,7 +343,10 @@ impl SubmissionLifecycle {
         self.queue_authorization = Some(authorization);
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.clear_claim();
         self.status = FilingStatus::Queued;
         self.submission_attempts = 0;
@@ -351,7 +375,10 @@ impl SubmissionLifecycle {
         self.submission_filename = Some(filename);
         self.submitted_dry_run = dry_run;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.submission_attempts = 0;
         self.submission_error = None;
         self.next_retry_at = None;
@@ -394,7 +421,10 @@ impl SubmissionLifecycle {
         self.submitted_at = None;
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.confirmed_at = None;
         self.receipt_id = None;
         self.submission_filename = None;
@@ -514,6 +544,48 @@ impl SubmissionLifecycle {
     }
 }
 
+/// The ticket of a Buwiz send outlives the note in `relay_pending`, the same on
+/// all three kinds of stored return: the BIR may still confirm a send whose end
+/// this app never saw, and that confirmation finds its return by the ticket.
+macro_rules! keeps_the_ticket {
+    ($($stored:ty),+ $(,)?) => {$(
+        impl $stored {
+            /// Drop the note of a send. What its confirmation is found by stays:
+            /// the ticket, and whose account gets it.
+            pub(crate) fn drop_relay_pending(&mut self) {
+                let noted = self
+                    .relay_pending
+                    .take()
+                    .and_then(|note| serde_json::from_str::<bir_submit::PendingSend>(&note).ok());
+                if let Some(noted) = noted.filter(|noted| !noted.jti.is_empty()) {
+                    self.relay_ticket_jti = Some(noted.jti);
+                    self.confirmation_owner_only = noted.confirmation_owner_only;
+                    self.confirmation_owner_unknown = noted.confirmation_owner_unknown;
+                }
+            }
+
+            /// Queued -> Submitted because the person says that the BIR's email
+            /// came: a real send, without a receipt.
+            pub(crate) fn transition_to_submitted_by_answer(&mut self, filename: String) {
+                self.drop_relay_pending();
+                let ticket = self.relay_ticket_jti.take();
+                let owner_only = self.confirmation_owner_only;
+                let owner_unknown = self.confirmation_owner_unknown;
+                self.transition_to_submitted(filename, false);
+                self.relay_ticket_jti = ticket;
+                self.confirmation_owner_only = owner_only;
+                self.confirmation_owner_unknown = owner_unknown;
+            }
+        }
+    )+};
+}
+
+keeps_the_ticket!(
+    SubmissionLifecycle,
+    super::form_1601c::Form1601CDraft,
+    super::form_2551q::Form2551QDraft,
+);
+
 /// save-009, verbatim from the official `saveXML()` (e.g. 1800v2018 L3249).
 pub const AMENDED_RETURN_ALERT: &str = "If your intention is to make an amended return, kindly tick Amended Return to 'Yes' before hitting 'Save' or 'Final Copy' or 'Submit'.";
 
@@ -527,11 +599,120 @@ pub fn queue_failure_message(form_label: &str, error: &str) -> String {
     }
 }
 
+/// One sale, as [`QueueableForm::sale`] reads it off a return: each box as
+/// typed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Sale {
+    /// Month, day and year.
+    pub date: (u8, u8, u16),
+    pub title: String,
+    pub tax_declaration: String,
+    /// The other side of the sale: "buyer" or "seller", its TIN and name.
+    pub party: &'static str,
+    pub party_tin: String,
+    pub party_name: String,
+    pub amended: bool,
+}
+
+impl Sale {
+    /// The title number without its spaces, dashes and small letters; `None`
+    /// where the box says there is none, as for untitled land.
+    pub fn title_key(&self) -> Option<String> {
+        let key = letters_and_digits(&self.title);
+        let none = [
+            "",
+            "NA",
+            "NONE",
+            "NIL",
+            "NOTITLE",
+            "NOTAPPLICABLE",
+            "UNTITLED",
+            "TBA",
+        ];
+        (!none.contains(&key.as_str())).then_some(key)
+    }
+
+    /// The other side, once its TIN and name are filled in.
+    pub fn party_key(&self) -> Option<(String, String)> {
+        let tin: String = self
+            .party_tin
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        let name = letters_and_digits(&self.party_name);
+        let known = tin.bytes().any(|digit| digit != b'0') && !name.is_empty();
+        known.then_some((tin, name))
+    }
+
+    /// Both name a tax declaration, and not the same one.
+    pub fn another_parcel(&self, other: &Self) -> bool {
+        let [this, that] = [self, other].map(|sale| letters_and_digits(&sale.tax_declaration));
+        !this.is_empty() && !that.is_empty() && this != that
+    }
+
+    /// Surely `other`'s sale: a real title and the same other side.
+    pub fn is_surely(&self, other: &Self) -> bool {
+        self.title_key().is_some()
+            && self.party_key().is_some()
+            && self.party_key() == other.party_key()
+            && !self.another_parcel(other)
+    }
+
+    /// What tells the two apart, for the filer to judge; empty when nothing
+    /// typed does.
+    pub fn differs(&self, other: &Self) -> String {
+        let typed = |text: &str| match text.trim() {
+            "" => "blank".to_string(),
+            text => text.to_string(),
+        };
+        let mut says = Vec::new();
+        let [this, that] = [self, other].map(|sale| letters_and_digits(&sale.tax_declaration));
+        if this != that {
+            says.push(format!(
+                "Tax declaration number: {} here, {} there.",
+                typed(&self.tax_declaration),
+                typed(&other.tax_declaration)
+            ));
+        }
+        let word = match self.party {
+            "buyer" => "Buyer",
+            _ => "Seller",
+        };
+        let names = [self, other].map(|sale| letters_and_digits(&sale.party_name));
+        let tins = [self, other].map(|sale| {
+            let digits = sale.party_tin.chars().filter(char::is_ascii_digit);
+            digits.collect::<String>()
+        });
+        if names[0] != names[1] {
+            says.push(format!(
+                "{word}: {} here, {} there.",
+                typed(&self.party_name),
+                typed(&other.party_name)
+            ));
+        } else if tins[0] != tins[1] {
+            says.push(format!("The {}'s TIN is not the same.", self.party));
+        }
+        says.join(" ")
+    }
+}
+
+fn letters_and_digits(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
 /// A form the background worker can validate, serialize exactly like the
 /// official app, upload and confirm.
 pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 'static {
     /// Short code used in `form_drafts.form_code`, e.g. `"2550Q"`.
     const FORM_CODE: &'static str;
+    /// `true` for a form that is never filed with the BIR at all (2307, a
+    /// certificate handed to the payee): every filing entry point refuses it
+    /// and the page shows no file/queue/submit control. The dispatch still
+    /// opens, fills, saves and prints it like every other form.
+    const NEVER_FILED: bool = false;
     /// Official form type in filenames and transport, e.g. `"2550Qv2024"`.
     const FORM_TYPE: &'static str;
     /// Rule-package id of the official layout, e.g. `"2550q-v2024"`.
@@ -558,6 +739,9 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
     fn parse_period_code(code: &str) -> Option<(u16, FilingPeriod)>;
     /// The email embedded in the IAF filename (`#email#`).
     fn submission_email(&self) -> &str;
+    /// The same email, mutable: queueing re-resolves a profile-derived
+    /// confirmation email against the current profile.
+    fn submission_email_mut(&mut self) -> &mut String;
 
     /// Recompute every derived amount.
     fn compute(&mut self);
@@ -591,6 +775,12 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
     /// runs the save-009 guard (refuse Amended = No once a final original or
     /// a V-numbered version exists). `None` for a form without that guard.
     fn amended_return_answer(&self) -> Option<bool> {
+        None
+    }
+
+    /// The sale a one-time return is for, on the forms whose upload BIR's
+    /// program names by the sale's date and title number.
+    fn sale(&self) -> Option<Sale> {
         None
     }
 
@@ -850,6 +1040,9 @@ pub enum QueueableKind {
     Form1701,
     Form1702MX,
     Form2550Q,
+    /// The certificate of creditable tax withheld at source joins the
+    /// open/save dispatch only; it is never filed (`NEVER_FILED`).
+    Form2307,
     #[cfg(test)]
     Test,
 }
@@ -898,6 +1091,7 @@ impl QueueableKind {
         QueueableKind::Form1701,
         QueueableKind::Form1702MX,
         QueueableKind::Form2550Q,
+        QueueableKind::Form2307,
     ];
 
     fn candidates() -> impl Iterator<Item = QueueableKind> {
@@ -910,6 +1104,13 @@ impl QueueableKind {
     /// `form_drafts.form_code`, e.g. `"2553"`.
     pub fn form_code(self) -> &'static str {
         crate::with_queueable_kind!(self, F => <F as QueueableForm>::FORM_CODE)
+    }
+
+    /// `true` when the form is never filed with the BIR (see
+    /// [`QueueableForm::NEVER_FILED`]), so queue, submit, cancel, claim,
+    /// receipt and deadline entry points must refuse it.
+    pub fn never_filed(self) -> bool {
+        crate::with_queueable_kind!(self, F => <F as QueueableForm>::NEVER_FILED)
     }
 
     /// Official form type in filenames and transport, e.g. `"2553"`.
@@ -1141,6 +1342,10 @@ macro_rules! with_queueable_kind {
                 type $ty = $crate::forms::form_2550q::Form2550QDraft;
                 $body
             }
+            $crate::forms::queueable::QueueableKind::Form2307 => {
+                type $ty = $crate::forms::form_2307::Form2307Draft;
+                $body
+            }
         )
     };
 }
@@ -1234,6 +1439,9 @@ pub(crate) mod test_support {
         }
         fn submission_email(&self) -> &str {
             &self.email
+        }
+        fn submission_email_mut(&mut self) -> &mut String {
+            &mut self.email
         }
         fn compute(&mut self) {
             self.doubled = self.amount * 2.0;

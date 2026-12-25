@@ -815,9 +815,11 @@ impl DeadlineResolver {
             .collect()
     }
 
-    /// The deadlines a branch's listings show: `all` filtered to the
+    /// The deadlines a branch's listings show: of `all`, the periods the
+    /// form is filed for ([`is_filed_for`]) and those a saved return
+    /// (draft, queued or filed) names, filtered to the
     /// periods owed since the branch's earliest known business start,
-    /// unless a saved return (draft, queued or filed) already names a
+    /// unless a saved return already names a
     /// filtered-out period — the filing is evidence the start date is
     /// wrong for this branch, and hiding its period is worse than listing
     /// everything, so nothing is filtered. Both listing sites (the
@@ -828,6 +830,15 @@ impl DeadlineResolver {
         earliest_start: Option<NaiveDate>,
         filings: &[crate::forms::FormDraftSummary],
     ) -> Vec<ResolvedTaxDeadline> {
+        let saved = |deadline: &ResolvedTaxDeadline| {
+            filings
+                .iter()
+                .any(|filing| filing_matches_period(filing, deadline))
+        };
+        let all: Vec<ResolvedTaxDeadline> = all
+            .into_iter()
+            .filter(|deadline| is_filed_for(deadline) || saved(deadline))
+            .collect();
         if earliest_start.is_none() {
             return all;
         }
@@ -836,12 +847,9 @@ impl DeadlineResolver {
             .filter(|deadline| deadline.owed_since(earliest_start))
             .cloned()
             .collect();
-        let contradicted = all.iter().any(|deadline| {
-            !deadline.owed_since(earliest_start)
-                && filings
-                    .iter()
-                    .any(|filing| filing_matches_period(filing, deadline))
-        });
+        let contradicted = all
+            .iter()
+            .any(|deadline| !deadline.owed_since(earliest_start) && saved(deadline));
         if contradicted { all } else { filtered }
     }
 
@@ -1065,9 +1073,14 @@ impl DeadlineResolver {
                 frequency: Frequency::Quarterly,
                 filing_trigger: FilingTrigger::PeriodEnd,
                 reporting_period: ReportingPeriod::Quarterly,
+                // BIR Form 1702Q guidelines, "When and Where to File": within
+                // sixty (60) days following the close of each of the first
+                // three quarters of the taxable year
+                // (html-frozen/1702q-2018/guide.html;
+                // rules/forms/1702q-v2018c/workflow.json filing_deadlines).
                 description: "60 days after the end of each quarter",
                 generator: |year, forms, desc, name| {
-                    Self::gen_quarterly(year, forms, desc, name, |y, q| {
+                    Self::gen_quarters(year, forms, desc, name, 3, |y, q| {
                         let end = Self::last_day_of_month(y, q * 3);
                         end + Duration::days(60)
                     })
@@ -1254,9 +1267,22 @@ impl DeadlineResolver {
         name: &str,
         f: impl Fn(i32, u32) -> NaiveDate,
     ) -> Vec<ResolvedTaxDeadline> {
+        Self::gen_quarters(year, forms, desc, name, 4, f)
+    }
+
+    /// The first `quarters` quarters of the year: 4, or 3 for a quarterly
+    /// income tax return.
+    fn gen_quarters(
+        year: i32,
+        forms: &[&str],
+        desc: &str,
+        name: &str,
+        quarters: u32,
+        f: impl Fn(i32, u32) -> NaiveDate,
+    ) -> Vec<ResolvedTaxDeadline> {
         let mut res = Vec::new();
         for &form_no in forms {
-            for quarter in 1..=4 {
+            for quarter in 1..=quarters {
                 let start_month = (quarter - 1) * 3 + 1;
                 let start = NaiveDate::from_ymd_opt(year, start_month, 1).unwrap();
                 let end = Self::last_day_of_month(year, start_month + 2);
@@ -1310,6 +1336,20 @@ impl DeadlineResolver {
             (year, month + 1)
         };
         NaiveDate::from_ymd_opt(ny, nm, 1).unwrap() - Duration::days(1)
+    }
+}
+
+/// Whether the form is filed for the deadline's period: 0619E and 0619F "for
+/// the first 2 months of each calendar quarter" (the BIR's help page of both
+/// forms), since 1601EQ and 1601FQ take in the third. Their rule dates every
+/// month all the same: the penalties of a return saved for a third month run
+/// from that date.
+fn is_filed_for(deadline: &ResolvedTaxDeadline) -> bool {
+    match deadline.period {
+        DeadlinePeriod::Monthly { month, .. } => {
+            !matches!(deadline.form_code.as_str(), "0619E" | "0619F") || month % 3 != 0
+        }
+        _ => true,
     }
 }
 

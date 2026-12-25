@@ -18,6 +18,9 @@
 //! - 1702Q's schedules need item 5's ATC: the form's own `recompute` clears
 //!   them otherwise, so rule 6 fades them through the conditions the corpus
 //!   leaves out (`conditions.rs` CORPUS_GAPS_PR5); nothing here writes them.
+//! - 1702Q's Schedule 2 item 10 and Schedule 3 item 5 are typed where the
+//!   official page leaves the rate at 0.00, and the form's own elsewhere
+//!   (bir-core's `draft_locks::income_q`): a write to a set rate is refused.
 //! - An edit that removes what the filer typed elsewhere (Civil Status off
 //!   Married, an item 7 estate or trust, an ATC, rate or deduction method
 //!   that closes a schedule, Amended Return No, 1702Q's item 5 cleared) is
@@ -28,13 +31,13 @@
 
 use std::collections::BTreeMap;
 
-use bir_core::forms::agent::draft_locks::income_q as draft_locks;
+use bir_core::forms::agent::draft_locks::income_q::{self as draft_locks, Rate};
 use bir_core::forms::agent::{self, AgentFormKind, Binding};
 use bir_core::forms::form_1701q::{
     Form1701QAtc, Form1701QCivilStatus, Form1701QDraft, Form1701QFilerType, Form1701QParty,
     Form1701QTaxRate, USER_ENTERED_AMOUNT_ITEMS,
 };
-use bir_core::forms::form_1702q::{Form1702qDeduction, Form1702qDraft};
+use bir_core::forms::form_1702q::{Form1702qDeduction, Form1702qDraft, form_1702q_mcit_rate};
 use serde_json::{Map, Value, json};
 
 /// The page box of 1701Q's Civil Status. Not an official control: the
@@ -244,7 +247,12 @@ pub(super) enum Cell {
     Specify(bool),
     /// A 1702Q box that waits for its gate.
     Gated1702Q(Gate),
+    /// A 1702Q rate, typed only where the form does not set it.
+    Rate1702Q(Rate),
 }
+
+/// The refusal of a write to a 1702Q rate the form sets.
+const RATE_IS_SET: &str = "The form sets this rate from the ATC and the year.";
 
 /// Part II's radio groups' own boxes: a batch (the assistant, a preview
 /// sync) may name the group rather than its radios.
@@ -262,7 +270,9 @@ fn is_1701q(kind: AgentFormKind) -> bool {
 
 pub(super) fn cell(kind: AgentFormKind, key: &str) -> Option<Cell> {
     if kind.form_code() == "1702Q" {
-        return Gate::of(key).map(Cell::Gated1702Q);
+        return Rate::of(kind, key)
+            .map(Cell::Rate1702Q)
+            .or_else(|| Gate::of(key).map(Cell::Gated1702Q));
     }
     if !is_1701q(kind) {
         return None;
@@ -311,7 +321,9 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
     match cell(kind, key)? {
         Cell::CivilStatus | Cell::Specify(_) => None,
         Cell::SpouseTin(part) => Some(1 + part),
-        Cell::SpousePart | Cell::SpousePenalty | Cell::Gated1702Q(_) => Some(5),
+        Cell::SpousePart | Cell::SpousePenalty | Cell::Gated1702Q(_) | Cell::Rate1702Q(_) => {
+            Some(5)
+        }
     }
 }
 
@@ -386,7 +398,7 @@ fn closed(cell: Cell, form: &Form1701QDraft) -> Option<(&'static str, &'static s
                 .then_some((NOT_II011_FIRST, NEEDS_NOT_II011))
         }),
         Cell::Specify(graduated) => specify_closed(form, graduated),
-        Cell::CivilStatus | Cell::Gated1702Q(_) => None,
+        Cell::CivilStatus | Cell::Gated1702Q(_) | Cell::Rate1702Q(_) => None,
     }
 }
 
@@ -400,6 +412,10 @@ fn closed_on(cell: Cell, draft: &Value) -> Option<(&'static str, &'static str)> 
         form.recompute();
         return (!gate.holds(&form)).then_some((gate.tag(), gate.tag()));
     }
+    if let Cell::Rate1702Q(rate) = cell {
+        let form: Form1702qDraft = serde_json::from_value(draft.clone()).ok()?;
+        return (!rate.is_typed(&form)).then_some((RATE_IS_SET, RATE_IS_SET));
+    }
     closed(cell, &typed(draft).ok()?)
 }
 
@@ -408,8 +424,10 @@ fn closed_on(cell: Cell, draft: &Value) -> Option<(&'static str, &'static str)> 
 /// estate or trust; items 43 and 48's "(specify)" while no party files
 /// their schedule), `None` for every other box. Rule 6 fades it with the
 /// tag whatever it shows: a legacy draft's value there is faded, not hidden.
+/// A rate the form sets is computed, not waiting for an answer.
 pub(super) fn gated(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
-    closed_on(cell(kind, key)?, draft).map(|(_, tag)| tag)
+    let cell = cell(kind, key).filter(|cell| !matches!(cell, Cell::Rate1702Q(_)))?;
+    closed_on(cell, draft).map(|(_, tag)| tag)
 }
 
 /// The refusal of a write to a closed spouse part (`None` for every other
@@ -447,7 +465,7 @@ fn fill_cell(
     value: &Value,
     ordinary: impl FnOnce(&mut Value) -> Result<(), String>,
 ) -> Result<(), String> {
-    if let Cell::Gated1702Q(_) = cell {
+    if let Cell::Gated1702Q(_) | Cell::Rate1702Q(_) = cell {
         if let Some((refusal, _)) = closed_on(cell, draft)
             && !says_nothing(value)
         {
@@ -737,16 +755,31 @@ fn typed_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String, String>
             Some(Binding::Amount { .. } | Binding::Whole { .. } | Binding::Text { .. })
         ) && def.box_def(key).is_some_and(|entry| !entry.computed);
         // A box its gate closes holds nothing the filer typed: it is
-        // cleared, or derived (1702Q's Schedule 2 item 6 under OSD).
+        // cleared, or derived (1702Q's Schedule 2 item 6 under OSD, a rate
+        // the form sets).
         let gated_closed = cell(kind, key).is_some_and(|cell| {
-            matches!(cell, Cell::Gated1702Q(_)) && closed_on(cell, draft).is_some()
+            matches!(cell, Cell::Gated1702Q(_) | Cell::Rate1702Q(_))
+                && closed_on(cell, draft).is_some()
         });
-        !gated_closed && (bound || matches!(cell(kind, key), Some(Cell::SpouseTin(_))))
+        !gated_closed
+            && !starts_with_its_rate(kind, draft, key)
+            && (bound || matches!(cell(kind, key), Some(Cell::SpouseTin(_))))
     };
     map.into_iter()
         .filter(|(key, _)| typed_box(key))
         .filter(|(_, shown)| !says_nothing(&json!(shown)))
         .collect()
+}
+
+/// Whether `key` is 1702Q's Schedule 3 item 5 with the rate the form starts
+/// its year end with: a year ended June 2024 opens at 2.00, which is no
+/// typed answer until the filer changes it.
+fn starts_with_its_rate(kind: AgentFormKind, draft: &Value, key: &str) -> bool {
+    Rate::of(kind, key) == Some(Rate::Mcit)
+        && serde_json::from_value::<Form1702qDraft>(draft.clone()).is_ok_and(|form| {
+            form.mcit_rate_display()
+                == form_1702q_mcit_rate(form.taxable_year, form.year_end_month).0
+        })
 }
 
 /// A choice: a radio, tick box or list (its binding or its control), or the
@@ -860,12 +893,18 @@ pub(super) fn removes(
             "rows": n,
         }));
     }
-    let had = typed_entries(kind, before);
+    let mut had = typed_entries(kind, before);
     let has = typed_entries(kind, after);
     // What each box shows after the edit, typed or not: an answer (a
     // choice) can replace a typed amount with a computed one (1702Q's item
     // 12 OSD over Schedule 2 item 6), which is lost too.
     let shown = agent::field_map(kind, after).unwrap_or_default();
+    // A box that shows the same number lost nothing, whoever sets it now
+    // (1702Q's typed 25 where the ATC's own rate is 25.00).
+    had.retain(|key, was| {
+        let now = shown.get(key).and_then(|now| agent::parse_amount(now));
+        now.is_none() || now != agent::parse_amount(was)
+    });
     let answered = edits.keys().any(|key| is_answer(kind, key));
     let replaced: Vec<&String> = had
         .iter()

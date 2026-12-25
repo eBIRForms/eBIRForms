@@ -2065,3 +2065,313 @@ fn form_1701q_keyless_columns_take_typed_penalties() {
         }
     }
 }
+
+/// Item 5's list and its two ticks, which can both be on: a fill with a tick
+/// and the list takes the code of the list, and the next quarter starts with
+/// that code, whichever it is, and with IC055 MCIT ticked when it was, and so
+/// with the rates of Schedules 2 and 3.
+#[test]
+fn form_1702q_starts_with_the_last_quarters_atc() {
+    setup();
+    let [mcit, other, list] = ["frm1702q:rbATC_1", "frm1702q:rbATC_2", "frm1702q:cbATC_2"];
+    let rates = ["frm1702q:Sched2:txtTax10", "frm1702q:Sched3:txtTax5"];
+    for option in bir_core::forms::form_1702q::FORM_1702Q_ATC_OPTIONS {
+        let atc = option.value;
+        for ticked in ["true", "false"] {
+            let first = open(C, 1);
+            let first = fill(C, &first["draft"], json!({ mcit: ticked }));
+            let filled = fill(C, &first["draft"], json!({ list: atc, other: "true" }));
+            assert_eq!(filled["rejected"], json!({}), "{atc}");
+            assert_eq!(filled["values"][list], atc);
+            assert_eq!(filled["values"][mcit], ticked, "{atc}");
+            let mcit_rate = &filled["values"][rates[1]];
+            let shut = if ticked == "true" { "2.00" } else { "0.0000" };
+            assert_eq!(mcit_rate, shut, "{atc}");
+            save(C, &filled["draft"]);
+            let next = open(C, 2);
+            for key in [mcit, other, list].iter().chain(&rates) {
+                assert_eq!(next["values"][key], filled["values"][key], "{atc} {key}");
+            }
+            assert_eq!(next["kept"][list], "last", "{atc}");
+        }
+    }
+}
+
+const LIST: &str = "frm1702q:cbATC_2";
+const SALES: &str = "frm1702q:Sched2:txtTax1";
+const RATE: &str = "frm1702q:Sched2:txtTax10";
+const MCIT_RATE: &str = "frm1702q:Sched3:txtTax5";
+const RATE_ASKED: &str = "Type the tax rate at Schedule 2 Item 10. Exempt income and income with a special rate go in Schedule 1.";
+const MCIT_RATE_ASKED: &str = "Type the MCIT rate at Schedule 3 Item 5.";
+
+fn open_1702q(year: i64, quarter: i64) -> Value {
+    call_async(
+        "screen_form_open",
+        vec![TIN.into(), C.into(), year.into(), quarter.into()],
+    )
+    .unwrap_or_else(|error| panic!("1702Q {year} Q{quarter} opens: {error}"))
+}
+
+/// The boxes the check asks for with `message`.
+fn asked_at(draft: &Value, message: &str) -> Vec<Value> {
+    validated(C, draft)["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|error| error["message"] == message)
+        .map(|error| error["keys"].clone())
+        .collect()
+}
+
+/// Schedule 2 item 10 beside a special ATC (PEZA's 5 percent) with regular
+/// income: the box opens with the ATC, the check stops the return at it until
+/// a rate is typed, the tax follows the rate, and the next quarter starts with
+/// it. An ATC with a rate of its own shuts the box again.
+#[test]
+fn form_1702q_a_special_atcs_regular_rate_is_typed() {
+    setup();
+    let computed = "computed by BIR's own formulas";
+    let opened = open(C, 1);
+    assert_eq!(opened["locks"][RATE], computed);
+    let chosen = fill(
+        C,
+        &opened["draft"],
+        json!({ RATE: "25", SALES: "1,000,000", LIST: "IC200_5%" }),
+    );
+    assert_eq!(chosen["rejected"], json!({}), "one batch, in any order");
+    assert_eq!(chosen["values"][RATE], "25");
+    let open_rate = fill(
+        C,
+        &opened["draft"],
+        json!({ LIST: "IC200_5%", SALES: "1,000,000" }),
+    );
+    assert_eq!(open_rate["relocks"].get(RATE), Some(&Value::Null));
+    assert_eq!(open_rate["values"][RATE], "0.00");
+    assert_eq!(asked_at(&open_rate["draft"], RATE_ASKED), [json!([RATE])]);
+    let typed = fill(C, &open_rate["draft"], json!({ RATE: "25" }));
+    assert_eq!(typed["rejected"], json!({}));
+    assert_eq!(
+        amount(&typed["values"], "frm1702q:Sched2:txtTax11"),
+        250_000.0
+    );
+    assert!(asked_at(&typed["draft"], RATE_ASKED).is_empty());
+    assert_eq!(printed(C, &typed["draft"])["derived:sched2_rate"], "25");
+
+    // The assistant fills the same box.
+    let kind = kind_of(C).unwrap();
+    let mut assisted = open_rate["draft"].clone();
+    agent::fill(kind, &mut assisted, RATE, &json!("25"), None).unwrap();
+    assert_eq!(assisted["regular_rate_text"], "25");
+
+    let own = fill(C, &typed["draft"], json!({ LIST: "IC010_20%" }));
+    assert_eq!(own["relocks"][RATE], computed);
+    assert_eq!(own["values"][RATE], "20.00");
+    assert_eq!(
+        own["removes"]["message"],
+        "This answer replaces what you typed in Schedule 2 item 10. Continue?"
+    );
+    let same = fill(C, &typed["draft"], json!({ LIST: "IC010_25%" }));
+    assert!(same["removes"].is_null(), "still 25 percent");
+    let refused = fill(C, &own["draft"], json!({ RATE: "5" }));
+    assert_eq!(refused["values"][RATE], "20.00");
+    assert!(
+        agent::fill(kind, &mut own["draft"].clone(), RATE, &json!("5"), None)
+            .unwrap_err()
+            .contains(computed)
+    );
+    // Another special ATC starts without the rate typed for the last one.
+    let other = fill(C, &typed["draft"], json!({ LIST: "IC080_2.5%" }));
+    assert_eq!(other["values"][RATE], "0.00");
+    assert_eq!(asked_at(&other["draft"], RATE_ASKED), [json!([RATE])]);
+
+    save(C, &typed["draft"]);
+    let reopened = open(C, 1);
+    assert_eq!(reopened["locks"].get(RATE), None);
+    assert_eq!(reopened["values"][RATE], "25");
+    let next = open(C, 2);
+    assert_eq!(next["values"][LIST], "IC200_5%");
+    assert_eq!(next["values"][RATE], "25");
+    assert_eq!(next["kept"][RATE], "last");
+    assert_eq!(next["locks"].get(RATE), None);
+}
+
+/// A year that ends in August leaves the rate of every ATC to the filer.
+#[test]
+fn form_1702q_a_year_ending_in_august_types_its_rate() {
+    setup();
+    let opened = open_1702q(YEAR - 1, 1);
+    let mut draft = opened["draft"].clone();
+    draft["tax_period_basis"] = json!("fiscal");
+    draft["year_end_month"] = json!(8);
+    let filled = fill(C, &draft, json!({ LIST: "IC010_25%", SALES: "1,000,000" }));
+    assert_eq!(filled["rejected"], json!({}));
+    assert_eq!(filled["relocks"].get(RATE), Some(&Value::Null));
+    assert_eq!(asked_at(&filled["draft"], RATE_ASKED), [json!([RATE])]);
+    let typed = fill(C, &filled["draft"], json!({ RATE: "25" }));
+    assert_eq!(
+        amount(&typed["values"], "frm1702q:Sched2:txtTax11"),
+        250_000.0
+    );
+    assert!(asked_at(&typed["draft"], RATE_ASKED).is_empty());
+}
+
+/// Schedule 3 item 5 on a 2021 return: typed once both item 5 boxes are
+/// ticked, and asked for once there is gross income.
+#[test]
+fn form_1702q_a_2021_returns_mcit_rate_is_typed() {
+    setup();
+    let opened = open_1702q(2021, 1);
+    assert_eq!(opened["locks"][MCIT_RATE], "computed by BIR's own formulas");
+    let ticked = fill(
+        C,
+        &opened["draft"],
+        json!({ "frm1702q:rbATC_1": "true", LIST: "IC010_25%", "frm1702q:Sched3:txtTax1": "1,000,000" }),
+    );
+    assert_eq!(ticked["rejected"], json!({}));
+    assert_eq!(ticked["relocks"].get(MCIT_RATE), Some(&Value::Null));
+    assert_eq!(
+        asked_at(&ticked["draft"], MCIT_RATE_ASKED),
+        [json!([MCIT_RATE])]
+    );
+    let typed = fill(C, &ticked["draft"], json!({ MCIT_RATE: "1" }));
+    assert_eq!(
+        amount(&typed["values"], "frm1702q:Sched3:txtTax6"),
+        10_000.0
+    );
+    assert!(asked_at(&typed["draft"], MCIT_RATE_ASKED).is_empty());
+    assert_eq!(printed(C, &typed["draft"])["derived:sched3_rate"], " 1");
+    let mut assisted = ticked["draft"].clone();
+    agent::fill(
+        kind_of(C).unwrap(),
+        &mut assisted,
+        MCIT_RATE,
+        &json!("1.5"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(assisted["mcit_rate_text"], "1.5");
+    save(C, &typed["draft"]);
+    let next = open_1702q(2021, 2);
+    assert_eq!(next["values"][MCIT_RATE], "1");
+    assert_eq!(next["kept"][MCIT_RATE], "last");
+    // Without the MCIT box the schedule shuts, and its rate with it.
+    let shut = fill(C, &typed["draft"], json!({ "frm1702q:rbATC_1": "false" }));
+    assert_eq!(shut["values"][MCIT_RATE], "0.0000");
+    assert_eq!(shut["relocks"][MCIT_RATE], "computed by BIR's own formulas");
+}
+
+const FISCAL: &str = "frm1702q:rbForClndrFscl_2";
+const MONTH: &str = "frm1702q:rbYrEndMonth";
+const MCIT_DUE: &str = "frm1702q:Sched3:txtTax6";
+
+/// A 2024 fiscal year that ends in `month`, with an ATC, the MCIT box and a
+/// gross income of 1,000,000 in Schedule 3.
+fn fiscal_2024(month: &str, atc: &str) -> Value {
+    let filled = fill(
+        C,
+        &open_1702q(2024, 1)["draft"],
+        json!({
+            FISCAL: "true",
+            MONTH: month,
+            "frm1702q:rbATC_1": "true",
+            LIST: atc,
+            "frm1702q:Sched3:txtTax1": "1,000,000",
+        }),
+    );
+    assert_eq!(filled["rejected"], json!({}), "{month} {atc}");
+    filled
+}
+
+/// Schedule 3 item 5 stands as `Sched3Item5TaxRate` sets it for the year end
+/// the return has now: 2.00 for June 2024, 0.00 and asked for in March 2024,
+/// also when the return was June's before.
+#[test]
+fn form_1702q_another_year_end_sets_the_mcit_rate_again() {
+    setup();
+    let june = fiscal_2024("06", "IC010_25%");
+    assert_eq!(june["values"][MCIT_RATE], "2.00");
+    assert_eq!(amount(&june["values"], MCIT_DUE), 20_000.0);
+    assert!(asked_at(&june["draft"], MCIT_RATE_ASKED).is_empty());
+
+    let march = fill(C, &june["draft"], json!({ MONTH: "03" }));
+    assert_eq!(march["values"][MCIT_RATE], "0.00");
+    assert_eq!(amount(&march["values"], MCIT_DUE), 0.0);
+    assert_eq!(
+        asked_at(&march["draft"], MCIT_RATE_ASKED),
+        [json!([MCIT_RATE])]
+    );
+    assert!(march["removes"].is_null(), "nobody typed June's 2.00");
+    assert_eq!(march["values"], fiscal_2024("03", "IC010_25%")["values"]);
+
+    // The assistant's fill of the same box.
+    let kind = kind_of(C).unwrap();
+    let mut assisted = june["draft"].clone();
+    agent::fill(kind, &mut assisted, MONTH, &json!("03"), None).unwrap();
+    agent::compute(kind, &mut assisted).unwrap();
+    assert_eq!(assisted["mcit_rate_text"], "0.00");
+
+    // A typed rate is this year end's: it stays while the year end does, and
+    // the page asks before another year end takes it.
+    let typed = fill(C, &march["draft"], json!({ MCIT_RATE: "1.5" }));
+    assert_eq!(amount(&typed["values"], MCIT_DUE), 15_000.0);
+    let same = fill(C, &typed["draft"], json!({ MONTH: "03" }));
+    assert_eq!(same["values"][MCIT_RATE], "1.5");
+    let february = fill(C, &typed["draft"], json!({ MONTH: "02" }));
+    assert_eq!(february["values"][MCIT_RATE], "0.00");
+    assert_eq!(
+        february["removes"]["message"],
+        "This answer clears what you typed in Schedule 3 item 5. Continue?"
+    );
+    let june_again = fill(C, &typed["draft"], json!({ MONTH: "06" }));
+    assert_eq!(june_again["values"][MCIT_RATE], "2.00");
+    assert_eq!(
+        june_again["removes"]["message"],
+        "This answer replaces what you typed in Schedule 3 item 5. Continue?"
+    );
+    let both = fill(C, &typed["draft"], json!({ MCIT_RATE: "1.6", MONTH: "02" }));
+    assert_eq!(both["values"][MCIT_RATE], "1.6", "one batch, in any order");
+    assert!(both["removes"].is_null());
+}
+
+/// Schedule 2 item 10 the same way: `Sched2Item10TaxRate` runs on every
+/// change of the year end, so a rate typed for another one goes.
+#[test]
+fn form_1702q_another_year_end_sets_the_regular_rate_again() {
+    setup();
+    let opened = fiscal_2024("03", "IC200_5%");
+    let typed = fill(
+        C,
+        &opened["draft"],
+        json!({ RATE: "25", SALES: "1,000,000" }),
+    );
+    assert_eq!(typed["values"][RATE], "25");
+    let april = fill(C, &typed["draft"], json!({ MONTH: "04" }));
+    assert_eq!(april["values"][RATE], "0.00");
+    assert_eq!(asked_at(&april["draft"], RATE_ASKED), [json!([RATE])]);
+    assert_eq!(
+        april["removes"]["message"],
+        "This answer clears what you typed in Schedule 2 item 10. Continue?"
+    );
+}
+
+/// A stored return opens with the rate it was saved with, computed again:
+/// one typed over June 2024's 2.00, and a 2.00 typed for March 2024.
+#[test]
+fn form_1702q_a_stored_return_opens_with_its_typed_rate() {
+    for (month, rate, due) in [("06", "1.5", 15_000.0), ("03", "2.00", 20_000.0)] {
+        setup();
+        let typed = fill(
+            C,
+            &fiscal_2024(month, "IC010_25%")["draft"],
+            json!({ MCIT_RATE: rate }),
+        );
+        save(C, &typed["draft"]);
+        let reopened = open_1702q(2024, 1);
+        assert_eq!(reopened["values"][MONTH], typed["values"][MONTH]);
+        assert_eq!(reopened["values"][MCIT_RATE], rate, "{month}");
+        assert_eq!(amount(&reopened["values"], MCIT_DUE), due);
+        // Another box leaves it alone.
+        let filled = fill(C, &reopened["draft"], json!({ SALES: "1,000,000" }));
+        assert_eq!(filled["values"][MCIT_RATE], rate, "{month}");
+    }
+}

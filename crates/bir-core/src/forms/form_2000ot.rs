@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::form_2000::{
-    RowGroup, amount_in_official_range, cents, digits_only, email_is_plausible, fixed_cents,
-    layout_with_rows, split_tin, tin_error,
+    RowGroup, amount_in_official_range, cents, digits_only, fixed_cents, layout_with_rows,
+    split_tin, tin_error,
 };
 use super::official_inputs::has_cent_precision;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
@@ -323,7 +323,7 @@ impl Form2000OTDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             other_party: Form2000OTOtherParty::Unanswered,
             other_party_name: String::new(),
@@ -870,11 +870,8 @@ impl FormValidator for Form2000OTDraft {
                 "Item 17 tax due is zero; check Schedules 1 and 2.",
             );
         }
-        if !email_is_plausible(&self.email) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(&self.email, Some("10")) {
+            err("email", &why);
         }
         let mut expected = self.clone();
         expected.recompute();
@@ -982,6 +979,9 @@ impl QueueableForm for Form2000OTDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

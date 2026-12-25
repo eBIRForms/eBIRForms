@@ -381,7 +381,7 @@ impl std::fmt::Display for DeviceStoreError {
             }
             Self::Newer { path, version } => write!(
                 f,
-                "The device store {} was written by a newer version of eBIRForms (version {version}).",
+                "The device store {} was written by a newer version of Buwiz Forms (version {version}).",
                 path.display()
             ),
             Self::Sqlite(error) => write!(
@@ -928,16 +928,16 @@ struct HeldStore {
 static HELD_STORES: Mutex<std::collections::BTreeMap<PathBuf, HeldStore>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-/// Close every device-store connection this process holds, as a fresh process would start with none. Test builds
-/// only. On Windows an open SQLite file cannot be deleted, so the device store can only go missing while the app
-/// is NOT running; a test that removes `device.db` to stand for a loss closes the held connections first, as the
-/// next launch would find them.
+/// Close the connection this process holds to `layout`'s `device.db`, as a fresh process would start without one. Test
+/// builds only. On Windows an open SQLite file cannot be deleted, so the device store can only go missing while the app
+/// is NOT running; a test that removes `device.db` to stand for a loss closes the held connection first, as the next
+/// launch would find it. Only this folder's: tests run side by side in one process, and each has a folder of its own.
 #[cfg(any(test, feature = "test-support"))]
-pub fn release_held_device_stores() {
+pub fn release_held_device_store(layout: &Layout) {
     HELD_STORES
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clear();
+        .remove(&layout.device_db());
 }
 
 /// Whether this process holds a connection to `layout`'s `device.db`. Test builds only.
@@ -2068,7 +2068,7 @@ mod tests {
         // 2. rooms/ on disk and the store unreadable: the open database takes the write; nothing is renamed or made.
         let room = room_id_for("https://api.buwiz.com", "user-1");
         layout.create_room_dir(&room).unwrap();
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         for suffix in ["-wal", "-shm"] {
             let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
         }
@@ -2109,7 +2109,7 @@ mod tests {
             conn.pragma_update(None, "user_version", DEVICE_SCHEMA_VERSION + 1)
                 .unwrap();
         }
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         let newer = std::fs::read(layout.device_db()).unwrap();
         assert_eq!(
             set_device_setting_or("log_retention_days", "14", Some(&open)).unwrap(),
@@ -2125,7 +2125,7 @@ mod tests {
         // With no open database there is nowhere else to write: the store's own error.
         assert!(set_device_setting_or("log_retention_days", "7", None).is_err());
 
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         crate::db::set_database_path_override(None);
     }
 
@@ -2149,7 +2149,7 @@ mod tests {
         let room = room_id_for("https://api.buwiz.com", "user-1");
         layout.create_room_dir(&room).unwrap();
         std::fs::write(layout.device_db(), &garbage).unwrap();
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         assert_eq!(
             set_device_setting_or("theme_preference", "Light", Some(&open)).unwrap(),
             SettingWritten::OpenDatabase
@@ -2160,7 +2160,7 @@ mod tests {
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
         }
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         std::fs::write(layout.device_db(), &valid).unwrap();
 
         // The next read copies the pending value back; the marker is cleared.
@@ -2198,7 +2198,7 @@ mod tests {
             "a pre-rooms value is not a pending write"
         );
 
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         crate::db::set_database_path_override(None);
     }
 
@@ -2222,7 +2222,7 @@ mod tests {
         let room = room_id_for("https://api.buwiz.com", "user-1");
         layout.create_room_dir(&room).unwrap();
         std::fs::write(layout.device_db(), &garbage).unwrap();
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         assert_eq!(
             set_device_setting_or("theme_preference", "Light", Some(&room_a)).unwrap(),
             SettingWritten::OpenDatabase
@@ -2232,7 +2232,7 @@ mod tests {
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
         }
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         std::fs::write(layout.device_db(), &valid).unwrap();
         assert_eq!(
             set_device_setting_or("theme_preference", "Dark", Some(&room_b)).unwrap(),
@@ -2259,8 +2259,43 @@ mod tests {
             "the stale mark is cleared once the store has the key"
         );
 
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         crate::db::set_database_path_override(None);
+    }
+
+    /// Tests run side by side in one process and share its held connections: releasing one folder's connection leaves
+    /// another folder's held, and the next read of the released one opens it again.
+    #[test]
+    fn a_released_device_store_leaves_another_folders_connection_held() {
+        let folders = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+        let [released, kept] = folders.each_ref().map(|folder| Layout::at(folder.path()));
+        let theme = |layout: &Layout| {
+            DeviceStoreRef::File(layout.clone())
+                .with(false, |store| store.setting("theme_preference"))
+                .unwrap()
+                .flatten()
+        };
+        for layout in [&released, &kept] {
+            DeviceStore::open(layout)
+                .unwrap()
+                .set_setting("theme_preference", "Dark")
+                .unwrap();
+            assert_eq!(theme(layout).as_deref(), Some("Dark"));
+            assert!(device_store_is_held(layout), "a read holds its connection");
+        }
+
+        release_held_device_store(&released);
+        assert!(!device_store_is_held(&released));
+        assert!(device_store_is_held(&kept));
+        assert_eq!(theme(&released).as_deref(), Some("Dark"));
+        assert!(
+            device_store_is_held(&released),
+            "the next read opens it again"
+        );
+
+        for layout in [&released, &kept] {
+            release_held_device_store(layout);
+        }
     }
 
     /// H1 (#423's delta read): `device.db` deleted and made again (another process, or a person restoring an old copy)
@@ -2332,7 +2367,7 @@ mod tests {
         std::fs::rename(&older, layout.device_db()).unwrap();
         assert_eq!(device_setting("theme_preference").as_deref(), Some("Older"));
 
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         crate::db::set_database_path_override(None);
     }
 
@@ -2347,7 +2382,7 @@ mod tests {
         forget_ephemeral_device_store();
         let layout = Layout::here();
         set_device_setting("theme_preference", "Old").unwrap();
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         // The file another process puts in its place while this one opens its read connection.
         let other = Layout::at(folder.path().join("other"));
         DeviceStore::open(&other)
@@ -2364,7 +2399,7 @@ mod tests {
         let _ = device_setting("theme_preference");
         // ...and every later one is of the file now at the path.
         assert_eq!(device_setting("theme_preference").as_deref(), Some("New"));
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         crate::db::set_database_path_override(None);
     }
 
@@ -2396,7 +2431,7 @@ mod tests {
         assert_eq!(aside[0].1, garbage);
         assert_eq!(device_setting("theme_preference").as_deref(), Some("Light"));
 
-        HELD_STORES.lock().unwrap().clear();
+        release_held_device_store(&layout);
         crate::db::set_database_path_override(None);
     }
 

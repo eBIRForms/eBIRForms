@@ -423,21 +423,6 @@ fn parse_form_date(text: &str) -> Option<NaiveDate> {
     (date.year() >= 1800).then_some(date)
 }
 
-/// Split `text` over the sheet's comb lines of the given widths.
-fn print_lines(text: &str, widths: &[usize]) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut from = 0;
-    widths
-        .iter()
-        .map(|width| {
-            let to = (from + width).min(chars.len());
-            let line: String = chars[from.min(chars.len())..to].iter().collect();
-            from = to;
-            line
-        })
-        .collect()
-}
-
 /// An upload amount as its 12-slot comb prints it
 /// ([`super::print_map::whole_peso_comb_text`]): whole pesos right-aligned,
 /// any centavos the upload carries kept (the official page shows them), and
@@ -575,7 +560,7 @@ impl Form1702ExDraft {
                 .map(|d| d.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             deduction: Form1702ExDeduction::Unanswered,
             legal_basis: String::new(),
             promotion_agency: String::new(),
@@ -1246,8 +1231,7 @@ impl Form1702ExDraft {
     /// right-aligned in its 12-slot comb (`derived:amount:<control>`; rows
     /// nobody filled stay blank), the Item 2 and date digits, the name and
     /// address over the sheet's 38-slot lines, the attachment count and the
-    /// nine TIN digits for the page 2 and 3 headers (the sheet preprints the
-    /// branch code as 00000).
+    /// TIN with its branch for the page 2 and 3 headers.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         let mut derived = BTreeMap::new();
@@ -1265,11 +1249,17 @@ impl Form1702ExDraft {
             put(key, value.to_string());
         }
         let name = self.registered_name.trim().to_uppercase();
-        for (index, line) in print_lines(&name, &[38, 38, 38]).into_iter().enumerate() {
+        for (index, line) in super::print_map::split_print_lines(&name, &[38, 38, 38])
+            .into_iter()
+            .enumerate()
+        {
             put(&format!("name_line{}", index + 1), line);
         }
         let address = self.registered_address.trim().to_uppercase();
-        for (index, line) in print_lines(&address, &[38, 38, 30]).into_iter().enumerate() {
+        for (index, line) in super::print_map::split_print_lines(&address, &[38, 38, 30])
+            .into_iter()
+            .enumerate()
+        {
             put(&format!("address_line{}", index + 1), line);
         }
         for (stem, date) in [
@@ -1287,10 +1277,8 @@ impl Form1702ExDraft {
             put(&format!("{stem}_yyyy"), yyyy.to_string());
         }
         put("attachments", format!("{:>3}", self.number_of_attachments));
-        // Pages 2 and 3 have nine TIN boxes; the branch prints as 00000.
-        let (a, b, c, _) = split_tin(&self.tin);
-        put("tin_digits", format!("{a}{b}{c}"));
-        put("tin_digits_p3", format!("{a}{b}{c}"));
+        put("tin_digits", super::print_map::header_tin(&self.tin));
+        put("tin_digits_p3", super::print_map::header_tin(&self.tin));
         for (amount_key, description_key) in print_amount_keys() {
             let key = format!("frm1702EX:{amount_key}");
             let value = fields.get(&key).cloned().unwrap_or_default();
@@ -1307,6 +1295,17 @@ impl Form1702ExDraft {
                 print_whole_pesos(&value)
             };
             put(&format!("amount:{amount_key}"), text);
+        }
+        // Each popup row's amount, printed under its line in the same
+        // whole-peso comb (`txtPg3Pt6<id>_<n>Col2`, Schedule 2's `Col3`).
+        for popup in Self::POPUPS {
+            let column = if popup.id == "S2I4" { 3 } else { 2 };
+            for n in 1..=self.popup_len(popup) {
+                let control = format!("txtPg3Pt6{}_{n}Col{column}", popup.id);
+                if let Some(value) = fields.get(&format!("frm1702EX:{control}")) {
+                    put(&format!("amount:{control}"), print_whole_pesos(value));
+                }
+            }
         }
         fields.extend(derived);
         super::print_map::match_upload_case("1702ex-v2018c", &mut fields, None);
@@ -1534,29 +1533,11 @@ impl Form1702ExDraft {
                 "Please enter a valid Contact Number on Page 1 Item 11",
             );
         }
-        let email = self.email.trim();
-        let email_ok = {
-            let mut parts = email.splitn(2, '@');
-            let local = parts.next().unwrap_or("");
-            let domain = parts.next().unwrap_or("");
-            let labels: Vec<&str> = domain.split('.').collect();
-            !local.is_empty()
-                && local
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c))
-                && labels.len() >= 2
-                && labels.iter().all(|l| {
-                    !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                })
-                && labels.last().is_some_and(|tld| {
-                    tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic())
-                })
-        };
-        if !email_ok {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 12",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            &self.email,
+            "Please enter a valid e-mail address on page 1 item 12",
+        ) {
+            err("email", &why);
         }
         if self.deduction == Form1702ExDeduction::Unanswered {
             err(
@@ -1663,7 +1644,16 @@ impl Form1702ExDraft {
         };
         for (index, row) in self.other_credits.iter().enumerate() {
             let label = format!("Page 2 Part 4 Item {}", 48 + index);
-            described(std::slice::from_ref(row), &label, &mut err);
+            // The message stands at the box of the row that is missing.
+            let missing = if row.description.is_empty() {
+                "description"
+            } else {
+                "amount"
+            };
+            let mut at_box = |_: &str, message: &str| {
+                err(&format!("other_credits[{index}].{missing}"), message);
+            };
+            described(std::slice::from_ref(row), &label, &mut at_box);
         }
         described(
             fixed_slice(&self.other_deductions, FORM_1702EX_OTHER_DEDUCTION_ROWS),
@@ -1684,7 +1674,7 @@ impl Form1702ExDraft {
                     &format!("special_rows[{index}]"),
                     &format!("You have an empty data on Page 3 Part VI Schedule 2 Item {n}."),
                 );
-            } else if desc && basis && !positive {
+            } else if desc && basis && (0.0..=0.01).contains(&row.amount) {
                 err(
                     &format!("special_rows[{index}]"),
                     &format!(
@@ -1710,7 +1700,7 @@ impl Form1702ExDraft {
                             "You have an empty data on Page 3 Part VI Schedule 3 Item {item}."
                         ),
                     );
-                } else if !row.description.is_empty() && row.amount < 0.01 {
+                } else if !row.description.is_empty() && (0.0..0.01).contains(&row.amount) {
                     err(
                         &format!("{field}[{index}]"),
                         &format!(
@@ -1718,6 +1708,53 @@ impl Form1702ExDraft {
                         ),
                     );
                 }
+            }
+        }
+        // The page's amount boxes take no minus.
+        let mut negative = |field: String, label: String, amount: f64| {
+            if amount < 0.0 {
+                err(&field, &format!("Enter a non-negative amount on {label}."));
+            }
+        };
+        for (index, row) in self.other_credits.iter().enumerate() {
+            negative(
+                format!("other_credits[{index}].amount"),
+                format!("Page 2 Part 4 Item {}", 48 + index),
+                row.amount,
+            );
+        }
+        for (index, row) in self.special_rows.iter().enumerate() {
+            negative(
+                format!("special_rows[{index}].amount"),
+                format!(
+                    "Page 3 Part VI Schedule 2 Item {}",
+                    (index + 1).min(FORM_1702EX_SPECIAL_DEDUCTION_ROWS)
+                ),
+                row.amount,
+            );
+        }
+        for (rows, items, field) in [
+            (
+                &self.other_deductions,
+                ["17D", "17E", "17F", "17G", "17H", "17I"].as_slice(),
+                "other_deductions",
+            ),
+            (&self.non_deductible, &["2", "3"], "non_deductible"),
+            (&self.non_taxable_income, &["5", "6"], "non_taxable_income"),
+            (
+                &self.special_deductions_s3,
+                &["7", "8"],
+                "special_deductions_s3",
+            ),
+        ] {
+            let schedule = if field == "other_deductions" { 1 } else { 3 };
+            for (index, row) in rows.iter().enumerate() {
+                let item = items[index.min(items.len() - 1)];
+                negative(
+                    format!("{field}[{index}].amount"),
+                    format!("Page 3 Part VI Schedule {schedule} Item {item}"),
+                    row.amount,
+                );
             }
         }
         self.validate_popups(&mut err);
@@ -1865,6 +1902,9 @@ impl QueueableForm for Form1702ExDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
@@ -2016,6 +2056,74 @@ mod tests {
         assert!(messages(&d).is_empty(), "{:?}", messages(&d));
     }
 
+    /// Items 47 to 49: the tax paid with the return an amended one replaces
+    /// and both other tax credits count in item 50; on an original return
+    /// item 47 is empty.
+    #[test]
+    fn the_tax_already_paid_and_both_other_credits_count() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        let mut d = sample();
+        d.is_amended = true;
+        d.previously_filed = 300.0;
+        d.other_credits = vec![credit("Credit A", 1_500.0), credit("Credit B", 700.0)];
+        d.recompute();
+        // The sample's 1,000.00 withheld in the fourth quarter, and these.
+        assert_eq!(d.total_credits, 3_500.0);
+        assert_eq!(d.net_payable, -3_500.0);
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        let filed = d.to_bir_field_map();
+        for (key, text) in [
+            ("txtPg2Pt4I47TaxPaidInReturnPrevFiled", "300.00"),
+            ("txtPg2Pt4I48OtherTaxCrPmtAmt", "1,500.00"),
+            ("txtPg2Pt4I49OtherTaxCrPmtDesc", "CREDIT B"),
+            ("txtPg2Pt4I49OtherTaxCrPmtAmt", "700.00"),
+        ] {
+            assert_eq!(filed[&format!("frm1702EX:{key}")], text, "{key}");
+        }
+        d.is_amended = false;
+        d.recompute();
+        assert_eq!(d.previously_filed, 0.0);
+        assert_eq!(d.total_credits, 3_200.0);
+    }
+
+    /// An amount in item 48 or 49 without its description is asked for at
+    /// that item's description, a description without an amount at its amount.
+    #[test]
+    fn an_unfinished_other_credit_is_asked_for_at_its_own_box() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        for (index, item) in [(0, 48), (1, 49)] {
+            for (row, missing, said) in [
+                (
+                    credit("", 700.0),
+                    "description",
+                    format!("You have an empty data on Page 2 Part 4 Item {item}."),
+                ),
+                (
+                    credit("Credit B", 0.0),
+                    "amount",
+                    format!(
+                        "You entered a data on Page 2 Part 4 Item {item}. The amount should not be zero."
+                    ),
+                ),
+            ] {
+                let mut d = sample();
+                d.other_credits = vec![credit("Credit A", 1_500.0); index];
+                d.other_credits.push(row);
+                d.recompute();
+                assert_eq!(
+                    d.validate_on(today()),
+                    [(format!("other_credits[{index}].{missing}"), said)]
+                );
+            }
+        }
+    }
+
     #[test]
     fn field_map_uses_official_formats() {
         let d = sample();
@@ -2070,15 +2178,12 @@ mod tests {
         assert_eq!(get("year_end_yy2"), "5");
         assert_eq!(get("incorporation_yyyy"), "2010");
         assert_eq!(get("effectivity_to_mm"), "12");
-        assert_eq!(get("tin_digits"), "123456788");
+        assert_eq!(get("tin_digits"), "12345678800000");
         assert_eq!(get("attachments"), "  0");
         assert_eq!(get("name_line1"), "SAMPLE DUMMY FOUNDATION INC");
         assert_eq!(get("name_line2"), "");
-        assert_eq!(
-            get("address_line1"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
-        );
-        assert_eq!(get("address_line2"), "UEZON CITY");
+        assert_eq!(get("address_line1"), "123 SAMPLE STREET, BARANGAY EXAMPLE,");
+        assert_eq!(get("address_line2"), "QUEZON CITY");
     }
 
     fn popup_rows(d: &mut Form1702ExDraft) {
@@ -2156,6 +2261,9 @@ mod tests {
             print["derived:amount:txtPg3Pt6I17OthersIAmt"],
             "        5500"
         );
+        // Each popup row prints its own amount under the line.
+        assert_eq!(print["derived:amount:txtPg3Pt6S1I17_1Col2"], "        3000");
+        assert_eq!(print["derived:amount:txtPg3Pt6S3I3_2Col2"], "     1234567");
     }
 
     #[test]

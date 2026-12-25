@@ -192,6 +192,10 @@ adb -s <serial> reverse --remove tcp:3008
    so the runner then gives it only the short bounded retry described above. A plain run also proves the data plane
    on the next port now; a mock run proves the open room database from `app.info` before the first recipe that can
    write, as above.
+
+   A suite's `launch_env` is an allow-list of test-only variables, never a pass-through. `BIR_PRINT_SAVE_PATH` must
+   be `$out/<name>.pdf`; the runner rewrites it to that file inside the run's evidence folder, where a macOS Save as
+   PDF recipe can write without the system save panel (which is outside the semantic tree).
 4. Runs each recipe with `gpui-agent recipe run`, in the variant for what the host reports:
    - **Variant.** `phone` when `hello.platform` is mobile (iPhone, iPad and Android tablets use the phone layout),
      otherwise `desktop`. A variant named after the target (`windows`, `linux`, `android`, ...) wins on that target
@@ -255,7 +259,10 @@ The checks read every word of a step (flag values included) and every string of 
 
 Every machine needs the setup script for its platform. That script installs `just` and `gpui-agent-cli` at the
 version `Cargo.lock` pins. Each machine then runs one script from `scripts/e2e/machines/`. Each script checks the
-tools, runs `just e2e check smoke`, then the smoke suite with `--allow-send` in the dry-run environment.
+tools, runs `just e2e check smoke`, then the smoke suite with `--allow-send` in the dry-run environment. That smoke
+run is the default bypass mode: mock-only entries are reported `skipped` while the plain entries still run. A run is
+refused before launch when the suite's own `accounts` excludes the mode, or when every entry selected after any
+`--only` would be skipped for its accounts mode; a run that does launch fails when every proof entry was skipped.
 
 | Machine | Script | Needs | Screenshots / recording |
 | --- | --- | --- | --- |
@@ -288,6 +295,14 @@ A suite is `agent-recipes/e2e/<name>.json`:
  ]
 }
 ```
+
+**Suite keys.**
+- `accounts`: one of `bypass`, `mock` or `test`, or a non-empty list of them. A run in any other mode is refused
+  before launch; use it when the suite's shared state exists only in those modes. Entries can narrow this further,
+  never widen it. There is no suite-level `needs_accounts`; use `accounts` for the suite and `needs_accounts` on an
+  entry.
+- `linux_window`: `"wide"` is the only accepted value. A Linux run then sizes its window to the app's configured
+  desktop default (1440x900 in `nsh/nsh.json`) instead of the narrow 420x844 proof size; absent keeps the narrow size.
 
 **Recipe file fields.**
 - `file`: the same recipe everywhere.
@@ -360,13 +375,14 @@ state.
 **Flow.**
 - `required`: a failure stops the suite.
 - `send`, `sign_in`: see Safety.
-- `needs_accounts`: the accounts mode the recipe needs (`mock` here means the loopback mock sign-in); on another mode the entry is skipped with that note instead of run against the wrong session.
+- `needs_accounts`: one of `bypass`, `mock` or `test`, or a non-empty list of them (`mock` here means the loopback
+  mock sign-in); on another mode the entry is skipped with that note instead of run against the wrong session.
 - `send_variants`: variant files to use only in an `--allow-send` run, in the same target/form-factor shape as the
   entry's variants. Use it when an earlier send rehearsal has already answered one-shot profile cards the no-send
   variant still has to answer. `send_needs_cli` is the CLI requirement of those after-send files alone, so an older
   client can still run the unpaced no-send variant.
-- `accounts`: one accounts mode (`"mock"`) or a list of them. The entry is skipped in every other mode; use it for
-  a mock sign-in boundary that a bypass run cannot pass.
+- `accounts`: one of `bypass`, `mock` or `test`, or a non-empty list of them. The entry is skipped in every other
+  mode; use it for a mock sign-in boundary that a bypass run cannot pass.
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
 
@@ -374,9 +390,26 @@ state.
 - every file exists and parses;
 - every param it uses is supplied, and every placeholder a JSON recipe uses is declared in that recipe's own
   `params` (gpui-agent-cli 0.5.0 refuses it otherwise);
+- the offline check judges the secret-entry and production-account rules per entry, not suite-wide: the runner's
+  mock fixtures and narrow secret-entry exceptions apply only where a meaningful forcing suite-level mock marker
+  (`accounts`, `plant`, `mock_relay`, `runner_mock_relay` or `mock_counts`) covers the suite, or where the entry's own
+  `accounts` / `needs_accounts` leaves mock as its only mode. `mock_seed_tins`, `mock_approve_added_tins` and
+  `runner_mock_relay_failure` do not force mock and never relax a plain entry. An entry restricted to test, or to
+  mock plus test, is judged by the production-account gate-email rule; an unmarked entry is judged by the stricter
+  test rule. In an explicit `--accounts mock` or `--accounts test` check, a valid suite-level `accounts` that
+  excludes the mode is one note line instead of per-entry failures (the mode cannot run the suite, so there is
+  nothing to prove; the default bypass check stays the audit), and entries that mode would skip are skipped
+  after their files parse; the default bypass check remains a cross-mode audit so mock-only boundaries are still
+  validated;
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;
+- a `wait` used as a settle prints a warning, never a failure: one summary line by default and per-file lines
+  with `-v`. The warning covers a settle/pause/fade id, a positional `.wants` duration the op ignores, a wait with
+  its own screenshot, a following action/assertion/capture, use as a `needs` ordering barrier, or the same chain
+  across the suite's next entry. `timeout_ms` is wait's own readiness limit and is not by itself a settle. Checking
+  one suite scans only the files that suite names; `check all` scans every `.json` / `.wants` recipe file under
+  `agent-recipes`;
 - no secret box is typed into (apart from the one mock-fixture exception above);
 - `key_delay_ms` appears only on `type`, and only in entries with `needs_cli` or `send_needs_cli`;
 - a step whose op needs a `hello.features` entry is not in the variant a target would run when the pinned plug does
@@ -390,8 +423,9 @@ state.
 
 The Microsoft Store walk is `agent-recipes/e2e/store-shots.json`; `just store-shots` runs it on Windows with the mock
 account server. The App Store walk is `agent-recipes/e2e/store-shots-apple.json`; `just store-shots-apple` runs it on iOS
-with the mock account server. The two suites share invented seeded data but are separate files so one store's capture
-steps cannot displace the other's.
+with the mock account server, then writes opaque 8-bit RGB listing PNGs to `<evidence>/apple-store` and validates them
+(on macOS the same wrapper validates the Mac sizes). iOS captures the portrait screens plus one landscape home shot.
+The two suites share invented seeded data but are separate files so one store's capture steps cannot displace the other's.
 
 ## The smoke suite (`agent-recipes/e2e/smoke.json`)
 
@@ -485,6 +519,22 @@ cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
 (cd ../buwiz-head && just e2e macos tour --out ~/BuwizNsh/evidence/tour-after)
 ```
 
+
+
+A capture whose recipe or receipt declares its window size is checked against that logical content size. PNG pixels
+must be the logical size at scale 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5 or 3 (Retina and Windows DPI captures), allowing
+the host's whole-pixel rounding of a fractional product by at most half a pixel per dimension; OS window chrome is
+never part of the expectation. The receipt viewport result measures the capture scale, so a
+wrongly sized viewport cannot masquerade as the declared viewport merely because its pixels match at another scale;
+preset, fractional and `$param` viewport sizes are covered. `.wants` has no viewport spelling in gpui-agent 0.5.0, so
+its ordinary captures have no declared logical window size and are not size-checked, although a missing or unreadable
+capture still warns; a `.wants` capture whose target is `print-window` is still checked against print size. Any capture
+whose target is `print-window`, whether an explicit `screenshot` or a flagged `wait_until`, uses the suite's declared
+test print-preview size. `--no-launch` never trusts a suite launch environment's print size. Android capture sizes are
+not checked: their device pixels include device chrome/scale outside this logical-window contract. Their presence and
+PNG readability are still checked. A mismatch, missing capture or unreadable PNG is a runner warning recorded in
+`report.json`; it becomes a hard failure only when compare proof mode declares that pair or its recipe folder.
+
 Then compare the two run folders:
 
 ```sh
@@ -495,7 +545,7 @@ The table has one line per pair the two runs share: the screen, `identical` or `
 number of differing pixels and the bounding box of the difference; `SIZE-DIFF` means the window or
 scale changed between the runs and the pair says nothing. Differing pairs get a side-by-side
 picture in the out folder (before left, after right, red divider) plus a `compare.json`.
-`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder.
+`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof PAIR...`, visual differences are allowed as proof of the change, but only the declared run-relative pair files or recipe folders are audited: a pixel-identical before/after pair fails and both files are named, as does a declared capture missing from either run, an unreadable declared capture, a declared pair whose pixel sizes differ, or a runner capture warning on that pair. A pathless missing-capture warning is folder-scoped: it fails when its recipe folder is declared, not when only one pair file inside that folder is declared. A missing or unreadable `report.json` fails proof mode; older committed proof folders may keep it one level up. Exact legacy proof exemptions live in `scripts/e2e/grandfathered-proofs.json`; those print `grandfathered: <reason>` and pass, while everything not listed follows the strict rule. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
 
 **Noise, not layout**: toasts fading in or out, the text caret blinking, and paced typing caught
 mid-flight differ between two runs of the *same* state — before blaming the change, compare two
@@ -515,6 +565,41 @@ scroll times the host out); the schedule drawer stays mounted when closed, so wa
 inside it going away, never on the drawer; the floating pager covers the table's add button after
 a row lands, so scroll before adding the next; a virtualised list unmounts its options after
 scrolling, so never click an option to close a sheet.
+
+## iOS native print proof
+
+`agent-recipes/e2e/ios-native-print-suite.json` is the iOS print/PDF output lane. It runs only in the
+macOS-hosted iOS Simulator (`just e2e ios ios-native-print-suite --accounts mock`): the runner builds the agent
+app, boots the Simulator, opens one real form, presses `fp-print`, waits for `print-native-preview`, then opens the
+committed real-path print-input fixtures `1701Q-2025Q2`, `1702RT-122025-more` and `0619E-062025` through
+`test.open_print_state`.
+
+The cross-platform proof emitter is `cargo run -p bir-app-api --locked --bin native_print_proof --
+crates/bir-app-api/tests/v2-print-input <output-dir>`. It writes final native PDFs for the independent real-path
+print-input corpus and a manifest of their hashes, sizes and page geometry. On a proof machine each output is compared
+with the matching oracle PDF through `cargo run -p bir-pdf-compare -- <oracle.pdf> <native.pdf>` at the unchanged
+150 dpi / over16 / mean-diff gate.
+
+The semantic tree cannot enter UIKit's print sheet. The proof boundary is therefore explicit: `print-native-preview`
+means UIKit accepted and presented the sheet; `test.assert_native_print_handoff` recomputes the final validated
+native PDF from the same immutable `PrintState` and compares it byte-for-byte with the private PDF file whose URL is
+the sheet's `printingItem`, and passes only while that preview's own sheet is up; `test.cancel_print_panel` dismisses
+the sheet. The print preview's system Share /
+Save-to-Files action shares that same PDF item. The fidelity oracle remains the independent real-path v2 PDF corpus;
+these recipes prove the platform handoff, not a second rendering oracle.
+
+One sheet is up at a time, and the sheet asks the printer for A4 (`printInteractionController:choosePaper:`); an iPad
+shows it as a popover. The `ios-native-print-double-present-*` recipes open a second preview over a shown sheet and a
+third and fourth back to back, and check that only the newest preview's sheet is up. The `ios-native-print-taxpayer-switch-*`
+recipes switch the taxpayer while a sheet is up (the host's `closeAll`, the same path a lock and a sign-out take) and the
+`ios-native-print-route-leave-*` recipes leave the return for Home while the real Print sheet is up; both check that the
+sheet is down at once. Run the suite once on an iPhone Simulator and once on an iPad Simulator.
+
+On iOS the `test.*`, `profile.*`, `form.*` and `nav.*` invokes are answered by the data plane only, and waits, presses and
+screenshots by the window plane only, so each recipe of this suite uses one plane: the suite alternates window recipes
+and `"plane": "data"` recipes. In a test environment the app shows `print-native-preview` while a phone's sheet is up,
+and beside it `print-native-preview-<key>`, the key of the preview whose sheet it is; a window recipe waits for the
+keyed marker, so it cannot pass on an older preview's sheet.
 
 ## Gaps to fix in gpui-agent, the plug and the app
 

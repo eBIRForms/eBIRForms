@@ -6,9 +6,9 @@
 //   * the locked menus (first-run setup, the sign-in screens, the account gate): only About and Quit, the editing items
 //     (so a PIN box can paste), and on Windows and Linux a Help menu with About. Filing commands are absent, as before.
 // New here: with no taxpayer the items that need one are present but disabled (New Return…, Toggle Tax Profile).
-// Added for the eBIRForms app menu design: File's "New tax profile…" (above New Return…, no shortcut: Ctrl/Cmd+N stays New
+// Added for the Buwiz Forms app menu design: File's "New tax profile…" (above New Return…, no shortcut: Ctrl/Cmd+N stays New
 // Return…), a last "Profiles" menu while signed in (the taxpayers as a switcher, the current one checked, then New Tax
-// Profile…), and on Windows and Linux an "eBIRForms" app menu first, as on macOS. There Hide and Quit carry the user's keys (their
+// Profile…), and on Windows and Linux a "Buwiz Forms" app menu first, as on macOS. There Hide and Quit carry the user's keys (their
 // copies in File carry none) and Settings… none (File or Edit keeps Ctrl+,), so an accelerator is never bound twice. The in-window
 // menu row (shell/MenuRow.tsx) and the narrow ☰ list draw this same data.
 //
@@ -88,11 +88,11 @@ export interface MenuTaxpayer {
 }
 
 /** The app's name in the menus. */
-export const APP_NAME = "eBIRForms";
+export const APP_NAME = "Buwiz Forms";
 /** Help > Contact Support. */
-export const SUPPORT_URL = "mailto:support@buwiz.com?subject=eBIRForms%20Support%20Request";
-/** Help > eBIRForms Website. */
-export const WEBSITE_URL = "https://ebirforms.buwiz.com";
+export const SUPPORT_URL = "mailto:support@buwiz.com?subject=Buwiz%20Forms%20Support%20Request";
+/** Help > Buwiz Forms Website. */
+export const WEBSITE_URL = "https://forms.buwiz.com";
 /** The About text's last line. */
 export const COPYRIGHT = "© 2026 Goldcoders Corp";
 
@@ -421,7 +421,7 @@ function helpMenu(state: MenuState, run: Run): MenuItem {
     about ? SEP : null,
     state.masBuild || state.storeManaged ? null : item(run, "Check for Updates…", "check-updates"),
     item(run, "Contact Support…", "support"),
-    item(run, "eBIRForms Website", "website"),
+    item(run, "Buwiz Forms Website", "website"),
   ]);
 }
 

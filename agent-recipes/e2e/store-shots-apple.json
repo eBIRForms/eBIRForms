@@ -1,11 +1,11 @@
 {
  "v": 1,
- "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout.",
+ "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout; iOS also captures a landscape home shot.",
  "launch_env": {
   "BIR_PRINT_PREVIEW_SIZE": "1440x900"
  },
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "Sampaguita Trading (Sample)",
   "address": "1 Sample Street",
   "zip": "1000",
@@ -14,7 +14,7 @@
   "period": 1,
   "prior": "100.00",
   "amount": "1234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "start_option": "new-tp-start-opt-none",
   "birth": "01/15/1990",
   "amount_shown": "1,234.56",
@@ -24,6 +24,13 @@
   "total_tax_shown": "Total Tax Due: 4,500.00"
  },
  "recipes": [
+  {
+   "name": "store-orientation-start",
+   "required": true,
+   "observe": true,
+   "ios": "store-orientation.json",
+   "rotate": "portrait"
+  },
   {
    "name": "store-sign-in",
    "sign_in": true,
@@ -89,6 +96,29 @@
    "required": true,
    "macos": "store-capture-desktop.json",
    "android": "store-capture-android.json"
+  },
+  {
+   "name": "store-print-close",
+   "required": true,
+   "plane": "data",
+   "ios": "store-print-close.json"
+  },
+  {
+   "name": "store-capture-after-print",
+   "required": true,
+   "ios": "store-capture-phone-after-print.json"
+  },
+  {
+   "name": "store-capture-landscape",
+   "required": true,
+   "ios": "store-capture-phone-landscape.json",
+   "rotate": "landscape"
+  },
+  {
+   "name": "store-orientation-finish",
+   "required": true,
+   "ios": "store-orientation.json",
+   "rotate": "portrait"
   }
  ]
 }

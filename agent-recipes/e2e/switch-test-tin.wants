@@ -1,0 +1,15 @@
+# The solo setup finished as the person's own taxpayer; the filings practise on the synced test root (#1170 brings
+# it in as a TEST TIN row and the mock account carries it activated): switch to it, confirm the taxpayer type the
+# account did not say, and write the branch facts the return's background part reads from the profile.
+click context-pill
+wait_until panel-profile --timeout-ms 5000
+click panel-tp-$tin_root
+wait_until nav-home --timeout-ms 10000 --screenshot
+wait_until tp-type-needed-choose --timeout-ms 5000
+click tp-type-needed-choose
+wait_until tp-type-trigger --timeout-ms 5000
+click tp-type-trigger
+wait_until tp-type-opt-Individual --timeout-ms 5000
+click tp-type-opt-Individual
+click tp-taxpayer-save
+wait_until tp-type-needed-choose --absent --timeout-ms 5000 --screenshot

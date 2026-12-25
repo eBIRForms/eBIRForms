@@ -59,7 +59,7 @@ GlobalMenu.onChange((active) => { /* re-layout the chrome */ });
 if (await Tray.available()) { /* … */ }
 ```
 
-## How eBIRForms adds it
+## How Buwiz Forms adds it
 
 The module is carried in this repository, so no private or third repository is
 needed to build the app. `nsh/nsh.json` points at it by path, with `"targets"`
@@ -76,7 +76,7 @@ so its Linux system dependencies link on Linux alone:
 The crate root also describes an inert module off Linux, so NSH's all-target
 check/build can enumerate it cleanly.
 
-eBIRForms moves from the fork's `Menu.inGlobalMenu()` to this module at two
+Buwiz Forms moves from the fork's `Menu.inGlobalMenu()` to this module at two
 call sites in its shell chrome:
 
 - `nsh/shell/chrome.ts` (~line 26): `Menu.inGlobalMenu()` becomes

@@ -164,12 +164,24 @@ impl SubmitConfig {
         }
         Ok(Self {
             server_url: url.trim_end_matches('/').to_owned(),
-            device_name: format!("eBIRForms on {}", std::env::consts::OS),
+            device_name: format!("Buwiz Forms on {}", std::env::consts::OS),
             trust_keys: trust::pinned_keys(),
             install_id: None,
             platform: None,
         })
     }
+}
+
+/// The full answer of a failed call made through
+/// [`Submitter::bearer_send_raw`]: either the transport/client-side failure,
+/// or the server's status, `Retry-After` and whole body.
+pub(crate) enum RawAnswer {
+    Transport(ClientError),
+    Server {
+        status: u16,
+        retry_after: Option<i64>,
+        body: Value,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -190,6 +202,9 @@ pub enum ClientError {
         status: u16,
         code: String,
         message: String,
+        /// When the server asked not to be asked again before this time
+        /// (`Retry-After`, or the error body's `retry_after`/`wait_until`).
+        retry_after: Option<DateTime<Utc>>,
     },
     /// A second registration on this sign-in was refused (`409
     /// device_registered`) while the app holds no registered key: it lost
@@ -329,6 +344,15 @@ pub struct PendingSend {
     pub opening: bool,
     /// When the submission was made (the first note).
     pub noted_at: DateTime<Utc>,
+    /// The send went feed-path through a live file grant, as the account's
+    /// TIN list stood when the submission was made; its BIR confirmation
+    /// belongs to the TIN owner's account feed, never this account's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_only: bool,
+    /// The send is feed-path, but its share standing could not be read at
+    /// send time. The first later TIN-list read resolves `confirmation_owner_only`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_unknown: bool,
 }
 
 /// The host's note of a send's progress ([`Submitter::send_noting`]). An
@@ -361,6 +385,11 @@ fn is_final_status(status: &str) -> bool {
     )
 }
 
+/// Why a return whose name is not `{TIN}-{form}-{period}#{email}#.xml` is not
+/// sent. A page and the log show it, so it never repeats the name, which holds
+/// the TIN and the email address.
+const BAD_FILE_NAME: &str = "The return's file name could not be made. Check the TIN and the email address in the tax profile.";
+
 /// The parts of an eBIRForms file name, `{TIN}-{form}-{period}#{email}#.xml`.
 #[derive(Clone, PartialEq, Eq)]
 pub struct FileName {
@@ -382,6 +411,16 @@ impl std::fmt::Debug for FileName {
 }
 
 impl FileName {
+    /// Whether the address in this filename is the TIN root's own Buwiz
+    /// address, compared case-insensitively. The filename is the send-time
+    /// fact: later profile or sharing changes do not move the send's path.
+    pub fn names_own_buwiz_confirmation(&self) -> bool {
+        crate::wire::TinKey::parse(&self.tin).is_some_and(|tin| {
+            self.email
+                .eq_ignore_ascii_case(&format!("{}@buwiz.com", tin.root()))
+        })
+    }
+
     pub fn parse(name: &str) -> Option<Self> {
         let stem = name.strip_suffix("#.xml")?;
         let (head, email) = stem.split_once('#')?;
@@ -491,6 +530,33 @@ fn header_word(word: &str, fallback: &str) -> String {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FeedShareStanding {
+    NotFeedPath,
+    Known(bool),
+    Unknown,
+}
+
+const ERROR_BODY_LIMIT: usize = 16 * 1024;
+
+/// A non-2xx body, capped before JSON parsing: a refusal never makes the
+/// client hold an unbounded server answer in memory.
+async fn capped_error_json(mut response: reqwest::Response) -> Value {
+    let mut bytes = Vec::new();
+    while bytes.len() < ERROR_BODY_LIMIT {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) | Err(_) => break,
+        };
+        let remaining = ERROR_BODY_LIMIT - bytes.len();
+        bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+        if chunk.len() >= remaining {
+            break;
+        }
+    }
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
 impl Submitter {
     pub fn new(
         config: SubmitConfig,
@@ -564,6 +630,131 @@ impl Submitter {
         self.bearer_send(reqwest::Method::GET, path, None).await
     }
 
+    /// [`Self::bearer_send`] that keeps the whole error answer: the details
+    /// client needs `current` of a `409 version_conflict` and `field` of a
+    /// `400 bad_field`, which [`ClientError`] drops. Transport and token
+    /// failures stay [`ClientError`]s inside [`RawAnswer`].
+    pub(crate) async fn bearer_send_raw(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<&Value>,
+    ) -> Result<Value, RawAnswer> {
+        let mut refreshed = false;
+        loop {
+            let access_token = self
+                .tokens
+                .access_token(refreshed)
+                .await
+                .map_err(RawAnswer::Transport)?;
+            let mut request = self
+                .request(method.clone(), path)
+                .bearer_auth(&access_token)
+                .timeout(std::time::Duration::from_secs(5));
+            if let Some(json) = body {
+                request = request.json(json);
+            }
+            let response = request
+                .send()
+                .await
+                .map_err(|error| RawAnswer::Transport(ClientError::Network(error.to_string())))?;
+            let status = response.status();
+            if status.is_success() {
+                return response.json().await.map_err(|error| {
+                    RawAnswer::Transport(ClientError::Other(format!("unreadable answer: {error}")))
+                });
+            }
+            if status == reqwest::StatusCode::NO_CONTENT {
+                return Ok(Value::Null);
+            }
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<i64>().ok());
+            let body: Value = capped_error_json(response).await;
+            let code = body["error"]["code"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            if status.as_u16() == 401 && code == "invalid_token" && !refreshed {
+                refreshed = true;
+                continue;
+            }
+            return Err(RawAnswer::Server {
+                status: status.as_u16(),
+                retry_after,
+                body,
+            });
+        }
+    }
+
+    /// `GET path` as bytes, for answers that are not JSON. It follows the same
+    /// bearer-token rule as [`Self::bearer_get`]; the caller judges the content
+    /// type and size.
+    pub(crate) async fn bearer_get_bytes(
+        &self,
+        path: &str,
+    ) -> Result<(Option<String>, Vec<u8>), ClientError> {
+        let mut refreshed = false;
+        loop {
+            let access_token = self.tokens.access_token(refreshed).await?;
+            let mut response = self
+                .request(reqwest::Method::GET, path)
+                .bearer_auth(&access_token)
+                .timeout(std::time::Duration::from_secs(15))
+                .send()
+                .await?;
+            let status = response.status();
+            if status.is_success() {
+                let content_type = response
+                    .headers()
+                    .get(reqwest::header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                let cap = crate::confirmations::RAW_CONFIRMATION_LIMIT;
+                if response
+                    .content_length()
+                    .is_some_and(|length| length > cap as u64)
+                {
+                    return Err(ClientError::Other(
+                        "the response is over the raw confirmation byte cap".into(),
+                    ));
+                }
+                let mut bytes = Vec::new();
+                while let Some(chunk) = response.chunk().await? {
+                    if chunk.len() > cap - bytes.len() {
+                        return Err(ClientError::Other(
+                            "the response is over the raw confirmation byte cap".into(),
+                        ));
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                return Ok((content_type, bytes));
+            }
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.trim().parse::<i64>().ok());
+            let body: Value = capped_error_json(response).await;
+            let error = server_error(status.as_u16(), retry_after, &body, Utc::now());
+            if matches!(
+                error,
+                ClientError::Server {
+                    status: 401,
+                    ref code,
+                    ..
+                } if code == "invalid_token"
+            ) && !refreshed
+            {
+                refreshed = true;
+                continue;
+            }
+            return Err(error);
+        }
+    }
+
     /// [`Self::bearer_get`] with any method and an optional JSON body. Asked
     /// once more only after `401 invalid_token`, which the server answers
     /// before it does anything.
@@ -573,17 +764,58 @@ impl Submitter {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Value, ClientError> {
+        self.bearer_request(method, path, body, None).await
+    }
+
+    /// [`Self::bearer_send`] whose body is raw bytes of `content_type`
+    /// instead of JSON (a verification paper). Empty `content_type` sends no
+    /// content-type header; the server judges the bytes itself.
+    pub(crate) async fn bearer_bytes(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<Value, ClientError> {
+        self.bearer_request(method, path, None, Some((bytes, content_type)))
+            .await
+    }
+
+    /// The shared bearer call behind [`Self::bearer_send`] and
+    /// [`Self::bearer_bytes`]. A document write is retried only when the
+    /// refusal came before the server touched it (`401 invalid_token`), as
+    /// the JSON calls are.
+    async fn bearer_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        json: Option<&Value>,
+        bytes: Option<(Vec<u8>, &str)>,
+    ) -> Result<Value, ClientError> {
         let mut refreshed = false;
         loop {
             let access_token = self.tokens.access_token(refreshed).await?;
             let mut request = self
                 .request(method.clone(), path)
                 .bearer_auth(&access_token)
-                .timeout(std::time::Duration::from_secs(5));
-            if let Some(body) = body {
-                request = request.json(body);
+                .timeout(std::time::Duration::from_secs(if bytes.is_some() {
+                    60
+                } else {
+                    5
+                }));
+            if let Some(json) = json {
+                request = request.json(json);
+            }
+            if let Some((bytes, content_type)) = &bytes {
+                if !content_type.is_empty() {
+                    request = request.header("content-type", *content_type);
+                }
+                request = request.body(bytes.clone());
             }
             let response = request.send().await?;
+            if response.status() == reqwest::StatusCode::NO_CONTENT {
+                return Ok(Value::Null);
+            }
             match self.ok_json(response).await {
                 Err(ClientError::Server {
                     status: 401, code, ..
@@ -853,8 +1085,8 @@ impl Submitter {
     /// this to let the server answer `account_practice`; the caller never
     /// seals or uploads the return, whatever the server answers here.
     pub async fn ticket_probe(&self, filename: &str, xml: &[u8]) -> Result<(), ClientError> {
-        let name = FileName::parse(filename)
-            .ok_or_else(|| ClientError::Other(format!("not an eBIRForms file name: {filename}")))?;
+        let name =
+            FileName::parse(filename).ok_or_else(|| ClientError::Other(BAD_FILE_NAME.into()))?;
         let xml_sha256 = hex(&Sha256::digest(xml));
         let idempotency_key = hex(&Sha256::digest(
             format!("buwiz-send\0{filename}\0{xml_sha256}").as_bytes(),
@@ -898,8 +1130,8 @@ impl Submitter {
         xml: &[u8],
         note: Note<'_>,
     ) -> Result<Sent, SendError> {
-        let name = FileName::parse(filename)
-            .ok_or_else(|| SendError::NotSent(format!("not an eBIRForms file name: {filename}")))?;
+        let name =
+            FileName::parse(filename).ok_or_else(|| SendError::NotSent(BAD_FILE_NAME.into()))?;
         let xml_sha256 = hex(&Sha256::digest(xml));
         let idempotency_key = hex(&Sha256::digest(
             format!("buwiz-send\0{filename}\0{xml_sha256}").as_bytes(),
@@ -964,6 +1196,42 @@ impl Submitter {
         }
     }
 
+    /// Whether this feed-path send's standing comes through a live file
+    /// grant, from the account TIN row as the send's worker reads it. The
+    /// rows share the ordinary minute-old list because this flag decides only
+    /// where a confirmation is waited for; the ticket's own gate still decides
+    /// the send. A list that cannot be read leaves the standing explicitly
+    /// unknown, never a permanent owner-only false.
+    async fn feed_path_through_file_share(&self, name: &FileName) -> FeedShareStanding {
+        if !name.names_own_buwiz_confirmation() {
+            return FeedShareStanding::NotFeedPath;
+        }
+        let Some(key) = crate::wire::TinKey::parse(&name.tin) else {
+            return FeedShareStanding::NotFeedPath;
+        };
+        let tins = match self.account_tins(60).await {
+            Ok(tins) => Some(tins),
+            Err(_) => {
+                let cached = self.cached_account_tins();
+                if cached.is_none() {
+                    tracing::warn!(
+                        "account TINs unreadable before a feed-path send; share standing unknown"
+                    );
+                    return FeedShareStanding::Unknown;
+                }
+                cached
+            }
+        };
+        let Some(tins) = tins else {
+            return FeedShareStanding::Unknown;
+        };
+        match tins.find(&key) {
+            Some(row) => FeedShareStanding::Known(row.standing_through_file_share()),
+            None if !tins.complete => FeedShareStanding::Unknown,
+            None => FeedShareStanding::Known(false),
+        }
+    }
+
     async fn send_open(
         &self,
         name: &FileName,
@@ -987,6 +1255,9 @@ impl Submitter {
         // spent, and nothing sealed, for a send that can't be trusted.
         let list = self.trust_list().await.map_err(not_sent)?;
         let sealing_key = self.sealing_key(&list).await.map_err(not_sent)?;
+        let share_standing = self.feed_path_through_file_share(name).await;
+        let confirmation_owner_only = matches!(share_standing, FeedShareStanding::Known(true));
+        let confirmation_owner_unknown = matches!(share_standing, FeedShareStanding::Unknown);
 
         let ticket = match self
             .signed(
@@ -1033,7 +1304,8 @@ impl Submitter {
         };
 
         // Kept by the host before the pipe opens, so a later process can ask
-        // how the send ended if this one dies.
+        // how the send ended if this one dies. Its share standing is the row
+        // this client used now, never a fresh look after the fact.
         let pending = PendingSend {
             server: self.config.server_url.clone(),
             submission_id: id.to_owned(),
@@ -1041,6 +1313,8 @@ impl Submitter {
             xml_sha256: xml_sha256.to_owned(),
             opening: false,
             noted_at: Utc::now(),
+            confirmation_owner_only,
+            confirmation_owner_unknown,
         };
         note(&pending).map_err(|error| {
             SendError::NotSent(format!(
@@ -1186,6 +1460,7 @@ impl Submitter {
                 status: response.status().as_u16(),
                 code: "relay_refused".into(),
                 message: format!("the server refused the relay ({})", response.status()),
+                retry_after: None,
             },
             other => ClientError::Network(other.to_string()),
         })?;
@@ -1460,7 +1735,7 @@ impl Submitter {
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.trim().parse::<i64>().ok());
-        let body: Value = response.json().await.unwrap_or_default();
+        let body: Value = capped_error_json(response).await;
         Err(server_error(
             status.as_u16(),
             retry_after,
@@ -1489,14 +1764,7 @@ fn server_error(
     // A refusal code always wins over class: a TIN refusal or a mismatch is
     // final, whoever says it failed.
     let final_code = TinRefusal::from_code(&code).is_some() || code == crate::wire::RETURN_MISMATCH;
-    if final_code || !(is_hold_code(&code) || is_limit_code(&code) || ours) {
-        return ClientError::Server {
-            status,
-            code,
-            message,
-        };
-    }
-    let wait_until = error
+    let retry_at = error
         .get("wait_until")
         .and_then(Value::as_str)
         .and_then(crate::wire::parse_time)
@@ -1509,6 +1777,15 @@ fn server_error(
                 })
         })
         .map(|until| capped_wait_until(until, now));
+    if final_code || !(is_hold_code(&code) || is_limit_code(&code) || ours) {
+        return ClientError::Server {
+            status,
+            code,
+            message,
+            retry_after: retry_at,
+        };
+    }
+    let wait_until = retry_at;
     ClientError::NotATry {
         status,
         code,
@@ -1588,7 +1865,7 @@ mod tests {
         let config = SubmitConfig::new(DEFAULT_SERVER_URL).unwrap();
         assert_eq!(
             config.device_name,
-            format!("eBIRForms on {}", std::env::consts::OS)
+            format!("Buwiz Forms on {}", std::env::consts::OS)
         );
         assert_eq!(config.trust_keys, trust::pinned_keys());
     }
@@ -1799,6 +2076,7 @@ mod tests {
                 status: 403,
                 code: code.into(),
                 message: "Some sentence (with brackets) the server chose.".into(),
+                retry_after: None,
             };
             let text = error.to_string();
             assert!(text.ends_with(&format!("({code})")), "{text}");
@@ -1812,6 +2090,7 @@ mod tests {
             status: 409,
             code: "already_submitted".into(),
             message: "x".into(),
+            retry_after: None,
         };
         assert_eq!(other.tin_refusal(), None);
         assert_eq!(
@@ -1953,6 +2232,27 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(tokens.asked(), [false]);
+    }
+
+    /// A name without a whole TIN or without an email address is not sent. The
+    /// reason says what to check and repeats neither, and no server is asked.
+    #[tokio::test]
+    async fn a_return_without_a_whole_file_name_says_what_to_check() {
+        use crate::testkit::{Answer, serve, submitter};
+        let (url, seen) = serve(|_| Answer::json(200, &json!({"ok": true})));
+        let client = submitter(&url, true, Vec::new());
+        for name in [
+            "12345678-1601C-102026#juana@example.test#.xml",
+            "123456789000-1601C-102026#juana.example.test#.xml",
+        ] {
+            assert_eq!(
+                client.send(name, b"<xml/>").await.unwrap_err(),
+                SendError::NotSent(BAD_FILE_NAME.into())
+            );
+            let asked = client.ticket_probe(name, b"<xml/>").await.unwrap_err();
+            assert_eq!(asked.to_string(), BAD_FILE_NAME);
+        }
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     /// The host's `SignedOut` is the call's, and nothing is asked of the
@@ -2426,6 +2726,19 @@ mod tests {
             assert!(matches!(error, ClientError::Server { .. }), "{body}");
             assert!(!error.is_not_a_try());
         }
+        // Even a 429 whose code is not one of the known limit codes keeps
+        // Retry-After on the server error itself.
+        let limit_now = Utc::now();
+        let unknown_limit = server_error(
+            429,
+            Some(42),
+            &json!({"error": {"code": "too_many_feed_reads", "message": "x"}}),
+            limit_now,
+        );
+        assert!(
+            matches!(&unknown_limit, ClientError::Server { status: 429, retry_after: Some(until), .. } if *until == limit_now + chrono::Duration::seconds(42)),
+            "{unknown_limit:?}"
+        );
         assert!(ClientError::SignedOut.is_not_a_try());
         assert!(ClientError::Network("refused".into()).is_not_a_try());
         assert!(!ClientError::Other("Can't send: no list.".into()).is_not_a_try());
@@ -2479,6 +2792,8 @@ mod tests {
             "tin_needs_fix",
             "account_banned",
             "account_practice",
+            "tin_view_only",
+            "tin_share_ended",
             "return_mismatch",
         ] {
             let body = json!({"error": {"code": code, "class": "ours", "message": "x"}});
@@ -2873,8 +3188,37 @@ mod tests {
     }
 
     /// [`filing`] with a trust list of `hosts`.
+    fn file_share_tin_row() -> Value {
+        json!({
+            "id": "shared-row", "tin": "123-456-789-00000",
+            "registered_name": "SHARED TIN", "status": "approved",
+            "can_send": true, "next": "send", "owned_elsewhere": true,
+            "shared": {"role": "file", "since": 10},
+            "confirmation_email": "123456789@buwiz.com"
+        })
+    }
+
     fn filing_to(
         hosts: &[&str],
+        submission: Answer,
+        relay: Answer,
+        read_back: Answer,
+    ) -> (Submitter, std::sync::Arc<Mutex<Vec<Seen>>>, i64) {
+        filing_to_with_tins(
+            hosts,
+            Answer::json(
+                200,
+                &json!({"include": "all", "profiles": [file_share_tin_row()]}),
+            ),
+            submission,
+            relay,
+            read_back,
+        )
+    }
+
+    fn filing_to_with_tins(
+        hosts: &[&str],
+        tins_answer: Answer,
         submission: Answer,
         relay: Answer,
         read_back: Answer,
@@ -2892,6 +3236,7 @@ mod tests {
                 headers: Vec::new(),
                 body: sealing.clone(),
             },
+            path if path.starts_with("/api/tax-profiles") => tins_answer.clone(),
             "/api/tickets" => Answer::json(
                 200,
                 &json!({"ticket": "a.b.c", "jti": "jti-1", "expires_at": expires_at}),
@@ -3207,6 +3552,131 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_feed_path_file_share_send_notes_the_owner_only_confirmation_at_send_time() {
+        let (host, _listener) = bir_host();
+        let (client, _seen, _) = filing_to(&[&host], created(), relay_to(&host), Answer::hang_up());
+        let (noted, note) = notes(None);
+        let sent = client
+            .send_noting(
+                "12345678900000-1601Cv2018-102026#123456789@buwiz.com#.xml",
+                b"<xml/>",
+                &note,
+            )
+            .await;
+        assert!(sent.is_ok(), "{sent:?}");
+        let noted = noted.lock().unwrap().clone();
+        assert_eq!(noted.len(), 2, "{noted:?}");
+        assert!(noted[0].confirmation_owner_only);
+        assert!(noted[1].confirmation_owner_only);
+    }
+
+    async fn send_owner_flags(client: &Submitter) -> (bool, bool) {
+        let (noted, note) = notes(None);
+        let sent = client
+            .send_noting(
+                "12345678900000-1601Cv2018-102026#123456789@buwiz.com#.xml",
+                b"<xml/>",
+                &note,
+            )
+            .await;
+        assert!(sent.is_ok(), "{sent:?}");
+        let noted = noted.lock().unwrap().clone();
+        assert_eq!(noted.len(), 2, "{noted:?}");
+        assert_eq!(
+            (
+                noted[0].confirmation_owner_only,
+                noted[0].confirmation_owner_unknown
+            ),
+            (
+                noted[1].confirmation_owner_only,
+                noted[1].confirmation_owner_unknown
+            )
+        );
+        (
+            noted[0].confirmation_owner_only,
+            noted[0].confirmation_owner_unknown,
+        )
+    }
+
+    async fn send_owner_flag(client: &Submitter) -> bool {
+        send_owner_flags(client).await.0
+    }
+
+    #[tokio::test]
+    async fn two_feed_path_sends_in_one_minute_make_one_account_tin_list_read() {
+        let (host, _listener) = bir_host();
+        let (client, seen, _) = filing_to(&[&host], created(), relay_to(&host), Answer::hang_up());
+        assert!(send_owner_flag(&client).await);
+        assert!(send_owner_flag(&client).await);
+        let list_reads = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.path.starts_with("/api/tax-profiles"))
+            .count();
+        assert_eq!(list_reads, 1);
+    }
+
+    #[tokio::test]
+    async fn an_own_row_with_a_file_grant_is_not_an_owner_only_confirmation_send() {
+        let (host, _listener) = bir_host();
+        let mut row = file_share_tin_row();
+        row["owned_elsewhere"] = json!(false);
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(200, &json!({"include": "all", "profiles": [row]})),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert!(!send_owner_flag(&client).await);
+    }
+
+    #[tokio::test]
+    async fn a_view_row_is_not_an_owner_only_confirmation_send() {
+        let (host, _listener) = bir_host();
+        let mut row = file_share_tin_row();
+        row["shared"]["role"] = json!("view");
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(200, &json!({"include": "all", "profiles": [row]})),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert!(!send_owner_flag(&client).await);
+    }
+
+    #[tokio::test]
+    async fn a_missing_row_in_an_incomplete_account_tin_list_leaves_the_owner_standing_unknown() {
+        let (host, _listener) = bir_host();
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(200, &json!({"include": "pending", "profiles": []})),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert_eq!(send_owner_flags(&client).await, (false, true));
+    }
+
+    #[tokio::test]
+    async fn a_failed_account_tin_list_read_leaves_the_owner_standing_unknown() {
+        let (host, _listener) = bir_host();
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(
+                500,
+                &json!({"error": {"code": "server_error", "message": "try later"}}),
+            ),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert_eq!(send_owner_flags(&client).await, (false, true));
+    }
+
+    #[tokio::test]
     async fn a_send_is_noted_before_the_pipe_opens_and_before_the_first_connection_toward_the_bir()
     {
         let (host, listener) = bir_host();
@@ -3225,6 +3695,8 @@ mod tests {
                 xml_sha256: xml_hash(),
                 opening: false,
                 noted_at: noted[0].noted_at,
+                confirmation_owner_only: false,
+                confirmation_owner_unknown: false,
             }
         );
         assert_eq!(
@@ -3340,6 +3812,8 @@ mod tests {
             xml_sha256: xml_hash(),
             opening,
             noted_at: Utc::now(),
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         }
     }
 
@@ -3574,6 +4048,8 @@ mod tests {
             xml_sha256: xml_hash(),
             opening: true,
             noted_at: Utc::now(),
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         };
         assert!(matches!(client.settle(&pending).await, Settled::NotYet));
     }
@@ -3608,6 +4084,8 @@ mod tests {
             xml_sha256: xml_hash(),
             opening: true,
             noted_at: Utc::now(),
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         };
         assert!(matches!(client.settle(&pending).await, Settled::SignedOut));
     }
@@ -3621,6 +4099,8 @@ mod tests {
             xml_sha256: xml_hash(),
             opening: true,
             noted_at: DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         };
         let json = serde_json::to_string(&record).unwrap();
         assert_eq!(

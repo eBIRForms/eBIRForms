@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adds eBIRForms to the app menu / dock for the current user when running from
+# Adds Buwiz Forms to the app menu / dock for the current user when running from
 # the Linux tarball (the .deb installs these files system-wide instead).
 #
 #   ./install-desktop-entry.sh            install for this user
@@ -28,11 +28,11 @@ if [ "${1:-}" = "--remove" ]; then
     rm -f "$ENTRY"
     for n in "${SIZES[@]}"; do rm -f "$DATA/icons/hicolor/${n}x${n}/apps/$APP_ID.png"; done
     refresh
-    echo "Removed eBIRForms launcher."
+    echo "Removed Buwiz Forms launcher."
     exit 0
 fi
 
-[ -x "$BIN" ] || { echo "eBIRForms binary not found at $BIN" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "Buwiz Forms binary not found at $BIN" >&2; exit 1; }
 
 for n in "${SIZES[@]}"; do
     install -Dm644 "$LINUX/icons/hicolor/${n}x${n}/apps/$APP_ID.png" "$DATA/icons/hicolor/${n}x${n}/apps/$APP_ID.png"
@@ -42,4 +42,4 @@ mkdir -p "$(dirname "$ENTRY")"
 sed "s|^Exec=.*|Exec=\"$BIN\"|" "$LINUX/$APP_ID.desktop" > "$ENTRY"
 chmod 644 "$ENTRY"
 refresh
-echo "Installed eBIRForms launcher: $ENTRY"
+echo "Installed Buwiz Forms launcher: $ENTRY"

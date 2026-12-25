@@ -248,8 +248,13 @@ impl Form1600WpDraft {
     pub fn new_from_profile(profile: &TaxpayerProfile, year: u16, month: u8) -> Self {
         let month = month.clamp(1, 12);
         // The official page fills Item 1's day with today's date
-        // (`year.getDate()`); keep it inside the chosen month.
+        // (`year.getDate()`); keep it inside the chosen month. Print-oracle
+        // captures pin one fixed day instead: their committed hashes otherwise
+        // change every midnight even when the print path itself is unchanged.
+        #[cfg(not(feature = "print-oracle"))]
         let today = chrono::Datelike::day(&chrono::Local::now().date_naive()) as u8;
+        #[cfg(feature = "print-oracle")]
+        let today = 15;
         let mut draft = Self {
             penalty: crate::forms::penalty_items::PenaltyState::for_profile(profile),
             id: None,
@@ -265,7 +270,7 @@ impl Form1600WpDraft {
             agent_name: profile.full_name.clone(),
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             atc_rows: Vec::new(),
             total_tax_withheld: 0.0,
             tax_remitted_previous: 0.0,
@@ -549,9 +554,9 @@ impl Form1600WpDraft {
         put("att_tin2", b);
         put("att_tin3", c);
         put("att_branch", d);
-        // Schedule 1.1 prints 6 rows with a Seq. No. column not carried in the
-        // upload XML.
-        for index in 0..6 {
+        // Schedule 1.1 prints 6 rows, and its added rows under them, with a
+        // Seq. No. column not carried in the upload XML.
+        for index in 0..self.schedule.len().max(6) {
             let n = index + 1;
             let has_row = self.schedule.get(index).is_some_and(|row| !row.is_blank());
             put(
@@ -763,7 +768,12 @@ impl FormValidator for Form1600WpDraft {
                     "Each ATC is selected once.",
                 );
             }
-            if !has_cent_precision(row.tax_base) || row.tax_base >= 1e14 {
+            if row.tax_base < 0.0 {
+                err(
+                    &format!("atc_rows[{index}].tax_base"),
+                    &format!("Enter a non-negative tax base for {}.", row.atc_code),
+                );
+            } else if !has_cent_precision(row.tax_base) || row.tax_base >= 1e14 {
                 err(
                     &format!("atc_rows[{index}].tax_base"),
                     "Item 12 tax bases hold at most 14 digits before the decimal point.",
@@ -797,7 +807,12 @@ impl FormValidator for Form1600WpDraft {
                     ),
                 }
             }
-            if row.amount < 0.0 || row.amount >= 1e14 {
+            if row.amount < 0.0 {
+                err(
+                    &format!("schedule[{index}].amount"),
+                    &format!("Enter a non-negative amount for Sequence {n}."),
+                );
+            } else if row.amount >= 1e14 {
                 err(
                     &format!("schedule[{index}].amount"),
                     "Schedule II amounts hold at most 14 digits before the decimal point.",
@@ -822,11 +837,8 @@ impl FormValidator for Form1600WpDraft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, None) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -931,6 +943,9 @@ impl QueueableForm for Form1600WpDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

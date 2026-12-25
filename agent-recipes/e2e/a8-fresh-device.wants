@@ -1,0 +1,3 @@
+# A8 reaches another device: every local taxpayer record is wiped, so the sign-in that follows reads the account
+# exactly as a fresh device would. Test support; a run outside the test environment refuses.
+invoke device.fresh

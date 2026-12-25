@@ -287,6 +287,12 @@ const REVIEWED_KEYCHAIN_CALLS: &[(&str, usize, &str)] = &[
          returns first on keychain_off(), which is platform::keychain_disabled(); status_text only formats an error",
     ),
     (
+        "crates/bir-core/src/sqlcipher_import.rs",
+        1,
+        "the first app's SQLCipher key, read only: os_key returns first on platform::keychain_disabled(); \
+         a test build never calls it (stage_here stages nothing, the tests pass their own key)",
+    ),
+    (
         "crates/bir-submit/src/ios_storage.rs",
         3,
         "iOS only (cfg(target_os = \"ios\")), and only with use_keychain, which bir-core sets from \

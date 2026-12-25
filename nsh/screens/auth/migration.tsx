@@ -314,11 +314,23 @@ export function LegacyUnlockPage() {
       busy.set(false);
     }
   };
+  const notNow = async () => {
+    busy.set(true);
+    error.set(null);
+    try {
+      await bir.legacy_unlock_not_now();
+      rereadMigration();
+    } catch (e) {
+      error.set(errorText(e));
+    } finally {
+      busy.set(false);
+    }
+  };
   return (
     <OpenPage testID="legacy-unlock">
       <View class="items-center gap-3">
         <PageHeading testID="legacy-unlock-title">This older data is locked.</PageHeading>
-        <Text variant="body" tone="fg2" class="text-center">Open it with its old PIN, authenticator code or recovery key. Not mine leaves it exactly where it is and opens an empty room.</Text>
+        <Text variant="body" tone="fg2" class="text-center">Open it with its old PIN, authenticator code or recovery key. Not now leaves it locked for later; Not mine leaves it exactly where it is.</Text>
         <If when={error() !== null}><Text variant="meta" tone="danger" testID="legacy-unlock-error">{error()}</Text></If>
       </View>
       <View class="w-full gap-4">
@@ -348,7 +360,8 @@ export function LegacyUnlockPage() {
         <If when={!state().computer_login}>
           <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, write to support@buwiz.com.</Text>
         </If>
-        <View class="items-center">
+        <View class="items-center gap-2">
+          <TextLink testID="legacy-unlock-not-now" label="Not now" onPress={() => void notNow()} />
           <TextLink testID="legacy-unlock-not-mine" label="Not mine" onPress={() => void notMine()} />
         </View>
       </View>
@@ -356,7 +369,7 @@ export function LegacyUnlockPage() {
   );
 }
 
-/** The offer (§A.3.6): "Tax profiles from an older version of eBIRForms were found on this device."
+/** The offer (§A.3.6): "Tax profiles from an older version of Buwiz Forms were found on this device."
  *  Add them to this account / No / Not now. */
 export function OfferPage() {
   const busy = signal(false);
@@ -382,7 +395,7 @@ export function OfferPage() {
   return (
     <OpenPage testID="migration-offer">
       <View class="items-center gap-3">
-        <PageHeading testID="migration-offer-title">Tax profiles from an older version of eBIRForms were found on this device.</PageHeading>
+        <PageHeading testID="migration-offer-title">Tax profiles from an older version of Buwiz Forms were found on this device.</PageHeading>
         <Text variant="body" tone="fg2">Choose No only if this isn't yours. The older data stays untouched and won't be offered to this account again; there is no undo.</Text>
         <If when={error() !== null}>
           <Text variant="meta" tone="danger" testID="migration-offer-error">{error()}</Text>

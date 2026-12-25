@@ -167,12 +167,15 @@ pub fn peek_submitter() -> Option<Arc<Submitter>> {
     }
 }
 
-/// The client for the configured Buwiz server, made once per server.
-pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
+fn make_submitter(require_send_trust: bool) -> Result<Arc<Submitter>, TransportError> {
     install_device_key_gate();
     let server = crate::cloud_account::configured_server()
         .map_err(|error| TransportError::Config(error.to_string()))?;
     server_allowed(&server.url, cfg!(debug_assertions))?;
+    let keys = trust_keys();
+    if require_send_trust {
+        trust_keys_allowed(&keys, cfg!(debug_assertions))?;
+    }
     let mut slot = SUBMITTER
         .lock()
         .map_err(|_| TransportError::Config("the relay client is unavailable".into()))?;
@@ -185,8 +188,7 @@ pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
         .map_err(|error| TransportError::Config(error.to_string()))?;
     config.install_id = Some(crate::install_id::install_id());
     config.platform = Some(crate::install_id::platform().to_owned());
-    config.trust_keys = trust_keys();
-    trust_keys_allowed(&config.trust_keys, cfg!(debug_assertions))?;
+    config.trust_keys = keys;
     let store =
         bir_submit::secrets::platform_store(secrets_dir(), !crate::platform::keychain_disabled());
     let submitter = Arc::new(Submitter::new(
@@ -197,6 +199,20 @@ pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
     submitter.set_client("buwiz-forms", env!("CARGO_PKG_VERSION"));
     *slot = Some((server.url, submitter.clone()));
     Ok(submitter)
+}
+
+/// The client for the configured Buwiz server, made once per server. This is
+/// the send path: a development build still needs a test trust key even when
+/// the client already exists for account-only calls.
+pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
+    make_submitter(true)
+}
+
+/// The client for account calls that never seal or upload a return. The
+/// server itself is still confined to this computer in a development build,
+/// but the BIR relay trust key is not part of these calls.
+pub fn account_submitter() -> Result<Arc<Submitter>, TransportError> {
+    make_submitter(false)
 }
 
 fn relay_client_error_for_log(error: &impl std::fmt::Display) -> String {
@@ -742,8 +758,29 @@ impl RelaySession {
         }
         // This device carries the upload: a phone stays awake and asks for time until the send ends, however it ends.
         let _in_flight = crate::send_in_flight::begin();
-        match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, note)).await {
-            Ok(sent) => send_outcome(sent),
+        let share_standing = std::sync::Arc::new(std::sync::Mutex::new(None::<(bool, bool)>));
+        let recorded = std::sync::Arc::clone(&share_standing);
+        let noting = move |pending: &bir_submit::PendingSend| {
+            if !pending.opening {
+                *recorded
+                    .lock()
+                    .expect("the pending-send note should not be poisoned") = Some((
+                    pending.confirmation_owner_only,
+                    pending.confirmation_owner_unknown,
+                ));
+            }
+            note(pending)
+        };
+        match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, &noting)).await {
+            Ok(sent) => send_outcome(sent).map(|mut report| {
+                let (owner_only, owner_unknown) = share_standing
+                    .lock()
+                    .expect("the pending-send note should not be poisoned")
+                    .unwrap_or((false, false));
+                report.confirmation_owner_only = owner_only;
+                report.confirmation_owner_unknown = owner_unknown;
+                report
+            }),
             Err(_) => Err(TransportError::RelayUnknown(
                 "Sending took longer than 10 minutes and was stopped. The BIR may have received this return."
                     .into(),
@@ -855,6 +892,9 @@ pub(crate) fn send_outcome(sent: Result<Sent, SendError>) -> Result<StoreReport,
         Ok(sent) => Ok(StoreReport {
             simulated: sent.receipt.is_test() || sent.receipt.mode != "live",
             relay_receipt: Some(sent.receipt_jws),
+            relay_ticket_jti: sent.receipt.jti,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         }),
         Err(error) => Err(send_failure(error)),
     }
@@ -1163,6 +1203,8 @@ mod tests {
                     xml_sha256: "0".repeat(64),
                     opening: true,
                     noted_at: chrono::Utc::now(),
+                    confirmation_owner_only: false,
+                    confirmation_owner_unknown: false,
                 })
                 .unwrap();
                 assert!(
@@ -1313,7 +1355,7 @@ mod tests {
                 mode: mode.into(),
                 status: status.into(),
                 iat: 0,
-                jti: None,
+                jti: Some("jti-test".into()),
             },
         }
     }
@@ -1326,6 +1368,7 @@ mod tests {
             live.relay_receipt.as_deref(),
             Some("header.payload.signature")
         );
+        assert_eq!(live.relay_ticket_jti.as_deref(), Some("jti-test"));
         for (mode, status) in [
             ("dry_run", "dry_run"),
             ("lab", "sent"),
@@ -1349,6 +1392,8 @@ mod tests {
             "tin_test_only",
             "account_banned",
             "account_practice",
+            "tin_view_only",
+            "tin_share_ended",
             "return_mismatch",
         ] {
             let reason = format!("The server's sentence. ({code})");
@@ -1572,6 +1617,8 @@ mod tests {
             xml_sha256: "0".repeat(64),
             opening: false,
             noted_at,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         })
         .unwrap()
     }

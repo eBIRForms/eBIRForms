@@ -43,6 +43,8 @@ export interface SearchPickProps {
   searchKeyboard?: "default" | "digits-first";
   /** Fires when the list opens. */
   onOpen?: () => void;
+  /** Fires when the search box takes the keys (wide). */
+  onFocus?: () => void;
   /** Receives the trigger's ref (phone) or the text box's (wide), so a pill step can put the keyboard on it. */
   focusRef?: (ref: ViewRef) => void;
 }
@@ -506,6 +508,7 @@ function FieldPick(props: { p: SearchPickProps }) {
         onFocus={() => {
           focused.set(true);
           note.set("");
+          p.onFocus?.();
           // A click leaves its caret after the focus (AppKit selects all, then puts the caret): select the whole choice again, so
           // typing replaces it rather than adding to "050 — South Makati".
           selectOnCaret = !dirty();

@@ -313,7 +313,7 @@ impl Form1707ADraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             gains: Vec::new(),
             losses: Vec::new(),
@@ -1077,16 +1077,8 @@ impl Form1707ADraft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_without_number_sign(email, Some("11")) {
+            err("email", &why);
         }
         let (tin1, tin2, tin3, _) = split_tin(&self.tin);
         if !tin_is_well_formed(&self.tin) {
@@ -1207,6 +1199,9 @@ impl QueueableForm for Form1707ADraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
@@ -1380,6 +1375,27 @@ mod tests {
             d.submission_filename(),
             "12345678800000-1707Av2021-12312025#sample.taxpayer@example.com#.xml"
         );
+    }
+
+    /// Item 18B, the tax paid with the return an amended one replaces, comes
+    /// off the tax due with item 18A's.
+    #[test]
+    fn the_tax_already_paid_comes_off_an_amended_return() {
+        let mut d = sample();
+        d.set_amended(true);
+        d.tax_paid_previous = 45_000.0;
+        d.recompute();
+        // 87,685.09 less 15,000.50 of item 18A and 45,000.00.
+        assert_eq!(d.tax_payable, 27_684.59);
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        assert_eq!(
+            d.to_bir_field_map()["frm1707Av2021:txtI16BTotalTaxPaid"],
+            "45,000.00"
+        );
+        d.set_amended(false);
+        d.recompute();
+        assert_eq!(d.tax_paid_previous, 0.0);
+        assert_eq!(d.tax_payable, 72_684.59);
     }
 
     #[test]

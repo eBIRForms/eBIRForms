@@ -1,5 +1,5 @@
 // "Export this profile" (old profileExportCard), drawn in Settings > Import / Export: a credential-free archive saved
-// through the host's save dialog (Android: Downloads/eBIRForms; iOS: the system export sheet). A profile PIN clears after every attempt.
+// through the host's save dialog (Android: Downloads/Buwiz Forms; iOS: the system export sheet). A profile PIN clears after every attempt.
 import { signal, View } from "nsh";
 import { app, store } from "../../shell";
 import { AppButton, Card, PinCells, Text } from "../../ui";
@@ -11,6 +11,8 @@ export function ProfileExportCard() {
     const t = app.taxpayer();
     return t ? Boolean(store.taxpayerCreds(t.tin_root).has_pin) : false;
   };
+  /** The archive holds the open branch alone, so a taxpayer with several exports each of them. */
+  const oneOfSeveral = () => (app.taxpayer()?.branches.length ?? 0) > 1;
   return (
     <Card testID="tp-export">
       <View
@@ -20,8 +22,11 @@ export function ProfileExportCard() {
         <View class="min-w-0 wide:flex-1">
           <Text variant="control">Export this profile</Text>
           <Text variant="meta" tone="fg3">
-            {hasPin() ? "The archive leaves out credentials; the profile PIN gates saving it" : "Saves a credential-free archive of every branch and return"}
+            {hasPin() ? "The archive leaves out credentials; the profile PIN gates saving it" : "Saves a credential-free archive of this profile and the returns made in this app"}
           </Text>
+          <If when={oneOfSeveral()}>
+            <Text testID="tp-export-branch" variant="meta" tone="fg3">{`It holds one branch: ${app.branch()?.name ?? ""}. Export each branch on its own.`}</Text>
+          </If>
         </View>
         <View class="flex-row items-center gap-2">
           <If when={hasPin()}>

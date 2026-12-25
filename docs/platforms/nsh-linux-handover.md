@@ -77,7 +77,7 @@ Checksums detect corruption, not a malicious release publisher.
 | `eBIRForms-Linux-<arch>-<v>.rpm` | `sudo dnf install ./eBIRForms-Linux-<arch>-<v>.rpm` | Quit the app, `sudo dnf upgrade ./eBIRForms-Linux-<arch>-<new>.rpm` | `sudo dnf remove ebirforms` |
 | `eBIRForms-Linux-x64-<v>.pkg.tar.zst` | `sudo pacman -U ./eBIRForms-Linux-x64-<v>.pkg.tar.zst` | Quit the app, install the newer package with `pacman -U` | `sudo pacman -Rns ebirforms` |
 | `ebirforms-bin.PKGBUILD` (x64) | Copy to an empty folder as `PKGBUILD`; inspect it; `makepkg -si` as an ordinary user | Use the newer release's recipe and repeat | `sudo pacman -Rns ebirforms` |
-| `eBIRForms-Linux-<arch>-<v>.tar.gz` | Install runtime dependencies first; extract into a user-writable folder; run `eBIRForms/eBIRForms` | In-app NSH updater, or quit and replace the **whole** extracted folder with a newer tarball | Quit; remove the extracted folder and any links/desktop entries you created |
+| `eBIRForms-Linux-<arch>-<v>.tar.gz` | Install runtime dependencies first; extract into a user-writable folder; run `"Buwiz Forms/BuwizForms"` | In-app NSH updater, or quit and replace the **whole** extracted folder with a newer tarball | Quit; remove the extracted folder and any links/desktop entries you created |
 | `install-linux.sh` (x64 download, detects host architecture) | `sh install-linux.sh --version <v>` selects the distribution package | Run the installer with the newer version | `sh install-linux.sh --uninstall` |
 | Installer with tarball | `sh install-linux.sh --tarball --version <v>` | In-app NSH updater, or re-run with newer version | `sh install-linux.sh --tarball --uninstall` |
 
@@ -87,21 +87,22 @@ to the installer. That directory must contain the package and matching checksum 
 entries. Put `~/.local/bin` on PATH. Runtime dependencies are not installed by tarball mode:
 
 ```sh
-sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 gstreamer1.0-plugins-base gstreamer1.0-plugins-good fonts-noto-core
+sudo apt install libgtk-4-1 gstreamer1.0-plugins-base gstreamer1.0-plugins-good fonts-noto-core
 ```
 
 System packages install `/usr/bin/ebirforms` as a symlink to
-`/usr/lib/ebirforms/eBIRForms`, with `nsh/` and `print-overrides/` beside it.
+`/usr/lib/ebirforms/BuwizForms`, with `nsh/` beside it.
 The empty `/usr/lib/ebirforms/ebirforms-no-self-update` marker disables in-app
 updates; use your package manager instead. Desktop entries are
 `/usr/share/applications/dev.goldcoders.bir.desktop` and icons are under
 `/usr/share/icons/hicolor/<size>x<size>/apps/dev.goldcoders.bir.png`.
 The tarball and updater archive have **no marker**. Keep the runner with its entire
-`nsh/` folder. No legacy `app/` or full legacy `assets/` tree is needed: forms/HTML
-are compiled into Rust, TSX-imported assets are in NSH's bundle; print CSS overrides
-are still read from disk and are included beside the executable.
+`nsh/` folder. No legacy `app/` or full legacy `assets/` tree is needed: form sheets
+are rendered natively by `bir-sheet`, and TSX-imported assets are in NSH's bundle.
+`eBIRForms` is only a compatibility symlink to `BuwizForms`, so command and desktop
+launchers written by a pre-rename tarball install still open the app after a self-update.
 
-`eBIRForms-0.2.0-linux-x86_64.tar.gz` (or `linux-aarch64`) is the NSH updater
+`Buwiz-Forms-<app-version>-linux-x86_64.tar.gz` (or `linux-aarch64`) is the NSH updater
 archive, not a second system package. Its version is from `nsh/nsh.json`, and its
 platform name uses Rust's architecture, not the public download's `x64`/`arm64`.
 Track G signs the update manifest; a package build alone does not prove feed signing

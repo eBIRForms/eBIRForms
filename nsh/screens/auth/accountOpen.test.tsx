@@ -51,15 +51,19 @@ test("desktop: a sign-in waits on Moving and Home loads the kept values only aft
 
 
 test("desktop: the first account sign-in sets the device PIN before Home", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false } } });
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false, tinsfake: true } } });
   await toCode(app);
   await app.type("id:gate-code-boxes", "246810");
   await app.waitFor("id:set-pin-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
+  const before = hostCalls(app).filter((call) => call === "account_tins(0)").length;
   await app.type("id:set-pin-first", "1234");
   await app.type("id:set-pin-again", "1234");
   await app.press("id:set-pin-done");
   await app.waitFor("id:frame", { timeout: 5000 });
+  await app.waitUntil(() => hostCalls(app).filter((call) => call === "account_tins(0)").length > before, { timeout: 5000 });
+  await run(app, 500);
+  expect(hostCalls(app).filter((call) => call === "account_tins(0)").length).toBe(before + 1);
 }, 30_000);
 
 test("desktop: Set PIN offers Windows Hello, and accepting enables it once before the room proceeds", async () => {
@@ -71,7 +75,7 @@ test("desktop: Set PIN offers Windows Hello, and accepting enables it once befor
   await app.type("id:set-pin-again", "1234");
   await app.press("id:set-pin-done");
   await app.waitFor("id:biometric-offer-page", { timeout: 5000 });
-  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. Windows Hello may accept its own PIN.");
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock Buwiz Forms. Windows Hello may accept its own PIN.");
   await app.press("id:biometric-offer-yes");
   await app.waitUntil(() => hostCalls(app).includes("set_owner_biometrics true"), { timeout: 5000 });
   expect(hostCalls(app).filter((call) => call === "set_owner_biometrics true")).toHaveLength(1);
@@ -450,7 +454,7 @@ test("phone: a lock event hides the offer page, and the owner proof brings it ba
   await app.setLifecycle("background");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:migration-offer")).toBe(false);
-  expect(app.texts()).not.toContain("Tax profiles from an older version of eBIRForms were found on this device.");
+  expect(app.texts()).not.toContain("Tax profiles from an older version of Buwiz Forms were found on this device.");
   await app.type("id:owner-lock-pin", "1234");
   await app.waitFor("id:migration-offer", { timeout: 5000 });
 }, 30_000);
@@ -512,7 +516,7 @@ test("desktop: the Lock key on the offer page locks the owner room", async () =>
   await app.keyboard.press("mod+l");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:migration-offer")).toBe(false);
-  expect(app.texts()).not.toContain("Tax profiles from an older version of eBIRForms were found on this device.");
+  expect(app.texts()).not.toContain("Tax profiles from an older version of Buwiz Forms were found on this device.");
   expect(hostCalls(app)).toContain("lock_now");
 }, 30_000);
 
@@ -591,7 +595,7 @@ test("desktop: permanent is a Home note, never a blocking migration page", async
   expect(app.shows("id:migration-permanent")).toBe(false);
   expect(app.shows("id:migration-moving")).toBe(false);
   await app.waitFor("id:home-migration-note", { timeout: 5000 });
-  expect(app.texts().some((t) => t.includes("Tax profiles from an earlier version of eBIRForms could not be moved"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("Tax profiles from an earlier version of Buwiz Forms could not be moved"))).toBe(true);
 }, 30_000);
 
 test("desktop: opening and moving do not flash between their two sentences when the host flips once", async () => {

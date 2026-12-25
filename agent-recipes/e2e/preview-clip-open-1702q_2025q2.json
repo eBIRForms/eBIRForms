@@ -1,0 +1,16 @@
+{
+ "v": 1,
+ "name": "preview-clip-open-1702q_2025q2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1702Q-2025Q2",
+    "key": "preview-clip-proof"
+   }
+  }
+ ]
+}

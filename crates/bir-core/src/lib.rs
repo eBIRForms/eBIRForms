@@ -37,6 +37,9 @@ macro_rules! impl_pii_format {
     };
 }
 
+pub mod account_details;
+pub mod account_details_sync;
+pub mod account_profile_sync;
 pub mod account_session;
 pub mod background_cron;
 pub mod bir_xml;
@@ -45,6 +48,8 @@ pub mod calendar_ics;
 pub mod calendar_rules;
 pub mod cloud_account;
 pub mod config;
+pub mod confirmation_sync;
+pub mod confirmations;
 pub mod crypto;
 pub mod db;
 pub mod dev_mode;
@@ -62,6 +67,8 @@ pub mod integration;
 pub mod ipc;
 pub mod job_display;
 pub mod test_env;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_fixtures;
 // Its master-key half (`resolve_master_key`, `KeyMode`, add-only writes) is
 // used only by the SQLCipher build; Google Calendar uses the rest in both.
 pub mod email_sign_in;
@@ -75,6 +82,7 @@ pub mod legacy_migration;
 pub mod lock_timing;
 pub mod log_files;
 pub mod logging;
+pub mod mail;
 pub mod naming;
 pub mod news_fetcher;
 pub mod notification;
@@ -98,6 +106,7 @@ pub mod safe_fs;
 pub mod schema;
 pub mod send_in_flight;
 pub mod session_epoch;
+pub mod sqlcipher_import;
 pub mod tax_profile;
 #[cfg(test)]
 pub(crate) mod test_logs;

@@ -406,7 +406,7 @@ impl Form1801Draft {
             administrator_tin: String::new(),
             administrator_branch_code: String::new(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             extension_to_file: false,
             settled_judicially: false,
@@ -1238,6 +1238,21 @@ impl Form1801Draft {
         if !self.installment_year.trim().is_empty() && !digits_only(self.installment_year.trim()) {
             err("installment_year", "Item 21 year holds digits only.");
         }
+        // Items 23A-23C file zero for a negative the filer typed, and the page
+        // shows what was typed.
+        let overrides = &self.penalty.penalty_overrides;
+        for (item, name, typed) in [
+            ("23A", "surcharge", overrides.surcharge),
+            ("23B", "interest", overrides.interest),
+            ("23C", "compromise", overrides.compromise),
+        ] {
+            if typed.is_some_and(|amount| amount < 0.0) {
+                err(
+                    &format!("penalty_overrides.{name}"),
+                    &format!("Enter a non-negative amount on Item {item}."),
+                );
+            }
+        }
         let mut amounts = vec![
             self.foreign_estate_tax,
             self.tax_paid_previous,
@@ -1268,15 +1283,8 @@ impl Form1801Draft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_without_number_sign(email, Some("13")) {
+            err("email", &why);
         }
 
         let mut expected = self.clone();
@@ -1287,6 +1295,7 @@ impl Form1801Draft {
                 "Totals are out of date. Recompute the return.",
             );
         }
+        errors.extend(self.payment.amount_errors());
         errors
     }
 }
@@ -1400,6 +1409,9 @@ impl QueueableForm for Form1801Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

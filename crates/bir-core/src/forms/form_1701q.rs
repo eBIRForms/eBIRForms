@@ -678,16 +678,20 @@ impl Form1701QDraft {
             "derived:page2_name".to_string(),
             last_name.trim().to_uppercase(),
         );
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1701q:txtPg2TIN1",
-                "frm1701q:txtPg2TIN2",
-                "frm1701q:txtPg2TIN3",
-                "frm1701q:txtPg2BranchCode",
-            ],
-        );
+        let tin_digits = super::print_map::header_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), tin_digits);
+        // An estate or a trust files no spouse, so Part II (Items 17 to 25)
+        // is empty on its paper; the draft keeps it for a filer who changes
+        // back.
+        if !self.spouse_active() {
+            for (key, value) in &mut fields {
+                if key.starts_with("frm1701q:txtSpouse") {
+                    value.clear();
+                } else if key.starts_with("frm1701q:optSpouse") {
+                    *value = "false".to_string();
+                }
+            }
+        }
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1701q-v2018", &mut fields, Some(&official));
         fields
@@ -751,7 +755,7 @@ impl Form1701QDraft {
                 .birth_date
                 .map(|date| date.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             citizenship: String::new(),
             foreign_tax_number: String::new(),
             claims_foreign_tax_credits: None,

@@ -200,9 +200,9 @@ try {
     Write-Log "Identity: $identityName"
     $nsh = $exeName -ieq 'eBIRForms.exe'
     $requiredFiles = if ($nsh) {
-        @('nsh\bundle.nshc', 'nsh\app.json', 'ebirforms-no-self-update', 'ebirforms-store-package', 'print-overrides')
+        @('nsh\bundle.nshc', 'nsh\app.json', 'ebirforms-no-self-update', 'ebirforms-store-package')
     } else {
-        @('app\main.js', 'print-overrides')
+        @('app\main.js')
     }
 
     $existingPackage = @(Get-AppxPackage -Name $identityName -ErrorAction SilentlyContinue)

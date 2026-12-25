@@ -89,6 +89,7 @@ jobs:
         with:
           cache: buwiz-nsh-release-windows
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "false"
 
       - name: Install installer tools
         # The Store package needs only the Windows SDK's MakeAppx, which the image has.
@@ -109,17 +110,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-
-      - uses: actions/checkout@v4
-        with:
-          repository: hexuria/buwiz-forms-html
-          path: buwiz-forms/.ci-html
-          persist-credentials: false
-
-      - name: Verify frozen HTML
-        run: |
-          python .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-          python .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
 
       - name: Cache the pinned NSH CLI
         id: nsh-cli

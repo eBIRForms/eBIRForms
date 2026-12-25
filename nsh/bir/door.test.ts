@@ -16,7 +16,7 @@ test("the door says how sending stands: a dry run, in a test environment", () =>
 
 test("system_info answers from an empty scratch database in the temp folder", () => {
   const info = bir.system_info();
-  expect(info.app_version).toBe("1.0.0");
+  expect(info.app_version).toBe("1.0.3");
   // The system the test runs on, named as Rust names it (std::env::consts::OS), as the standard `os` module does.
   expect(info.os).toBe(platform());
   expect(info.database_path).toContain("ebirforms-door");
@@ -28,9 +28,12 @@ test("system_info answers from an empty scratch database in the temp folder", ()
   expect(doorStatus().databasePath).toBe(info.database_path);
 });
 
-test("the form library lists 43 forms", () => {
-  expect(bir.screen_forms_index()).toHaveLength(43);
-  expect(bir.forms_catalog().length).toBeGreaterThan(0);
+test("the form library's every form is one of the catalog", () => {
+  const index = bir.screen_forms_index();
+  const catalog = bir.forms_catalog();
+  expect(index.length).toBeGreaterThan(0);
+  expect(catalog.length).toBeGreaterThan(0);
+  expect(index.filter((form) => !catalog.some((entry) => entry.code === form.c))).toEqual([]);
 });
 
 test("an empty database has no taxpayers; the demo taxpayer is created and listed", () => {

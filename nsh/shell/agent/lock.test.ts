@@ -16,6 +16,11 @@ function fakeFrame() {
     review: () => void did.push("review"),
     whenReady: async () => true,
     choose: () => true,
+    verificationPaper: () => false,
+    verificationPhonePaper: async () => false,
+    verificationState: async () => undefined,
+    sharingState: async () => undefined,
+    sharingAsk: async () => undefined,
     quit: async () => void did.push("quit"),
   };
   return { did, deps };

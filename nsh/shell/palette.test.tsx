@@ -44,6 +44,22 @@ test("desktop: Cmd+K searches taxpayers by name and by TIN, and Enter runs the r
   await app.waitFor("id:palette-input", { state: "gone" });
 });
 
+test("desktop: the first-app retry action is listed for the owner but never for a client session", async () => {
+  // The verb behind the row is owner-only (client_scope): a client session would only earn the
+  // refusal toast, so the row itself is hidden then.
+  const owner = await open(ENTRY, { ...WIDE, ...asking() });
+  await owner.waitFor("id:sidebar");
+  await owner.keyboard.press("mod+k");
+  await owner.waitFor("text:Look again for data from the first Buwiz Forms app");
+
+  const client = await open(ENTRY, { ...WIDE, ...asking({ client: true }) });
+  await client.waitFor("id:sidebar");
+  await client.keyboard.press("mod+k");
+  await client.waitFor("id:palette-input");
+  expect(client.texts()).toContain("Toggle sidebar");
+  expect(client.texts()).not.toContain("Look again for data from the first Buwiz Forms app");
+});
+
 test("desktop: the arrows move the highlight, a page runs, a form opens the start-a-return dialog, the dev kit is listed", async () => {
   const app = await open(ENTRY, { ...WIDE, ...asking() });
   await app.waitFor("id:sidebar");
@@ -114,6 +130,134 @@ test("desktop: the start-a-return dialog lists the year's forms, period, templat
   await app.waitFor("id:form-page", { timeout: 20000 });
   expect(app.shows("id:new-return")).toBe(false);
 }, 60_000);
+
+test("desktop: a form with one return per date asks the dialog for it, and the same date opens the saved return", async () => {
+  // A day that has come, whatever the day of the year.
+  const DAY = `01/01/${new Date().getFullYear()}`;
+  const app = await open(ENTRY, { ...WIDE, ...asking({ forms: ["0605", "2552", "2553"] }) });
+  await app.waitFor("id:sidebar");
+  const ask = async (code: string) => {
+    await app.keyboard.press("mod+k");
+    await app.waitFor("id:palette-input");
+    await app.type("id:palette-input", code);
+    await app.waitUntil(() => app.texts().some((text) => text.startsWith(`${code} · `)) && !app.texts().includes("GO TO"));
+    await app.submit("id:palette-input");
+    await app.waitFor("id:new-return");
+  };
+  await ask("2552");
+  expect(app.texts()).toContain("Date of Transaction or Date of Listing");
+  expect(app.shows("id:new-return-period")).toBe(false);
+  expect(app.enabled("id:new-return-open")).toBe(false);
+  // A date the form's own item 1 refuses starts nothing; another one takes the message away.
+  await app.type("id:new-return-date", `12/31/${new Date().getFullYear() + 1}`);
+  await app.waitUntil(() => app.enabled("id:new-return-open"));
+  await app.press("id:new-return-open");
+  await app.waitFor("id:new-return-refused");
+  expect(app.shows("id:new-return")).toBe(true);
+  expect(app.shows("id:form-page")).toBe(false);
+  await app.clear("id:new-return-date");
+  await app.type("id:new-return-date", DAY);
+  await app.waitFor("id:new-return-refused", { state: "gone" });
+  await app.waitUntil(() => app.enabled("id:new-return-open"));
+  await app.press("id:new-return-open");
+  await app.waitFor("id:form-page", { timeout: 20000 });
+  expect(app.shows("id:new-return")).toBe(false);
+  const ITEM_1 = "id:fp-frm2552:txtPg1I1Month#date";
+  await app.waitFor(ITEM_1);
+  await app.waitUntil(() => (app.value(ITEM_1) ?? "") !== "", { timeout: 20000 });
+  expect(app.shows("id:fp-sample-note")).toBe(false);
+  // It saves by itself once its date is set; asked for that date again, the dialog opens it.
+  const SHEETS = "id:fp-frm2552:txtPg1I3NoOfSheets";
+  await app.type(SHEETS, "2");
+  await app.waitUntil(() => !app.texts().includes("Sample"), { timeout: 20000 });
+  await ask("2552");
+  await app.type("id:new-return-date", DAY);
+  await app.waitUntil(() => app.enabled("id:new-return-open"));
+  await app.press("id:new-return-open");
+  await app.waitUntil(() => app.texts().some((text) => text.startsWith("Opened your saved ")), { timeout: 20000 });
+
+  // 2000's month and 2553's quarter are theirs to name; 0605 asks on the form itself.
+  await ask("2553");
+  expect(app.shows("id:new-return-period")).toBe(true);
+  await app.press("id:new-return-cancel");
+  await app.waitFor("id:new-return", { state: "gone" });
+  await ask("0605");
+  expect(app.shows("id:new-return-asks-later")).toBe(true);
+  await app.press("id:new-return-open");
+  await app.waitFor("id:fp-new-return-note");
+  expect(app.shows("id:fp-sample-note")).toBe(false);
+}, 60_000);
+
+for (const wide of [true, false]) {
+  test(`${wide ? "desktop" : "phone"}: 1706 offers a day's saved return and another for it, with the buttons at the right`, async () => {
+    const DAY = `01/01/${new Date().getFullYear()}`;
+    const size = wide ? WIDE : { width: 390, height: 844, platform: "ios" as const };
+    const app = await open(ENTRY, { ...size, ...asking({ forms: ["1601C", "1706"] }) });
+    /** The last button ends where the dialog's own margin starts. */
+    const atTheRight = (button: string) => {
+      const [last, list] = [app.layout(button)!, app.layout("id:new-return-list")!];
+      expect(Math.abs(list.x + list.width - 20 - (last.x + last.width))).toBeLessThan(2);
+      const chip = app.layout("id:new-return-no-template")!;
+      expect(chip.x + chip.width).toBeLessThanOrEqual(list.x + list.width - 19);
+    };
+    const ask = async (code: string) => {
+      const opener = wide ? "id:sidebar" : "id:nb-new";
+      await app.waitFor(opener);
+      if (wide) await app.keyboard.press("mod+n");
+      else await app.press(opener);
+      await app.waitFor("id:new-return");
+      await app.press(`id:new-return-${code}`);
+    };
+    const askForTheDay = async () => {
+      await ask("1706");
+      await app.waitFor("id:new-return-date");
+      atTheRight("id:new-return-open");
+      // The room for the text: "September 30, 2026" takes about 130.
+      expect(app.layout("id:new-return-date")!.width).toBeGreaterThanOrEqual(134);
+      await app.type("id:new-return-date", DAY);
+      await app.waitUntil(() => app.enabled("id:new-return-open"));
+      await app.press("id:new-return-open");
+    };
+    /** The new form, saved by itself once a box is typed. */
+    const typeSheets = async (sheets: string) => {
+      await app.waitFor("id:form-page", { timeout: 20000 });
+      await app.waitFor(SHEETS, { timeout: 20000 });
+      await app.type(SHEETS, sheets);
+      await app.waitUntil(() => !app.texts().includes("Sample"), { timeout: 20000 });
+    };
+    const SHEETS = "id:fp-frm1706:txtSheets";
+    await ask("1601C");
+    await app.waitFor("id:new-return-period");
+    atTheRight("id:new-return-open");
+    await app.press("id:new-return-cancel");
+    await app.waitFor("id:new-return", { state: "gone" });
+
+    await askForTheDay();
+    await typeSheets("2");
+
+    // The day has a return now: another date takes the offer away, and the same one brings it back.
+    await askForTheDay();
+    await app.waitFor("id:new-return-has-one", { timeout: 20000 });
+    expect(app.texts()).toContain(`You have a 1706 return saved for ${DAY}.`);
+    atTheRight("id:new-return-saved");
+    await app.clear("id:new-return-date");
+    await app.waitFor("id:new-return-has-one", { state: "gone" });
+    await app.type("id:new-return-date", DAY);
+    await app.waitUntil(() => app.enabled("id:new-return-open"));
+    await app.press("id:new-return-open");
+    await app.waitFor("id:new-return-another", { timeout: 20000 });
+    await app.press("id:new-return-another");
+    await app.waitFor("id:new-return", { state: "gone", timeout: 20000 });
+    await app.waitUntil(() => app.value(SHEETS) !== "2", { timeout: 20000 });
+    await typeSheets("3");
+
+    // Both are kept: the saved one opens with what was typed on it.
+    await askForTheDay();
+    await app.waitFor("id:new-return-saved", { timeout: 20000 });
+    await app.press("id:new-return-saved");
+    await app.waitUntil(() => app.value(SHEETS) === "2", { timeout: 20000 });
+  }, 90_000);
+}
 
 test("desktop: the dialog says why it cannot open: no taxpayer, no tax year", async () => {
   const none = await open(ENTRY, { ...WIDE, ...asking({ demo: false }) });

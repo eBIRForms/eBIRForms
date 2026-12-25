@@ -15,7 +15,8 @@
 //! `new Date().getYear()`. Under the HTA host (Internet Explorer) that is the
 //! four-digit year, so every return filed since 2021 takes the `>= 20`
 //! branch: Item 40 (rate), Item 42 (MCIT) and Part V Item 57 are entered by
-//! the filer, and Item 41 is Item 39 times the rate.
+//! the filer, and Item 41 is Item 39 times the rate. After a net loss Item 41
+//! is zero and Item 43, the higher of Items 41 and 42, is the MCIT.
 //!
 //! Item 42 on a return for a taxable year before 2020 is computed instead
 //! (maintainer decision (pre-2020 MCIT is 2% of gross), 2026-10-19): 2% of Item
@@ -647,8 +648,11 @@ impl Form1702RTDraft {
                 "email",
                 "Please provide a valid Email Address on Page 1 Part I Item 12",
             );
-        } else if !email_matches_official_format(email) {
-            err("email", "You have entered an invalid email address format!");
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "You have entered an invalid email address format!",
+        ) {
+            err("email", &why);
         }
         for (field, lines, max) in [
             ("registered_name_lines", &self.registered_name_lines, 100),
@@ -658,7 +662,8 @@ impl Form1702RTDraft {
                 100,
             ),
         ] {
-            if lines.iter().any(|line| line.chars().count() > max) {
+            let filed = super::profile_lines::filed(lines.each_ref().map(|line| &**line));
+            if filed.iter().any(|line| line.chars().count() > max) {
                 err(field, "Each line holds at most 100 characters.");
             }
         }
@@ -928,6 +933,56 @@ impl Form1702RTDraft {
             }
         }
 
+        // The amounts typed on Page 4 Schedules 3A, 4 and 5 take no minus.
+        let mut negative = |amount: WholePeso, field: String, label: String| {
+            if amount.0 < 0 {
+                err(&field, &format!("Enter a non-negative amount on {label}."));
+            }
+        };
+        // Item 4 is this return's own loss, computed.
+        for (index, row) in self.schedule_3.rows.iter().enumerate().skip(1) {
+            for (name, column, amount) in [
+                ("amount", 'A', row.amount),
+                ("applied_previous_years", 'B', row.applied_previous_years),
+                ("expired", 'C', row.expired),
+                ("applied_current_year", 'D', row.applied_current_year),
+            ] {
+                negative(
+                    amount,
+                    format!("schedule_3.rows[{index}].{name}"),
+                    format!("Page 4 Schedule 3A Item {}{column}", index + 4),
+                );
+            }
+        }
+        for (index, row) in self.schedule_4.rows.iter().enumerate() {
+            for (name, column, amount) in [
+                ("normal_income_tax", 'A', row.normal_income_tax),
+                ("mcit", 'B', row.mcit),
+                ("applied_previous_years", 'D', row.applied_previous_years),
+                ("expired", 'E', row.expired),
+                ("applied_current_year", 'F', row.applied_current_year),
+            ] {
+                negative(
+                    amount,
+                    format!("schedule_4.rows[{index}].{name}"),
+                    format!("Page 4 Schedule 4 Item {}{column}", index + 1),
+                );
+            }
+        }
+        for (rows, first, field) in [
+            (&self.schedule_5.additions, 2, "additions"),
+            (&self.schedule_5.non_taxable_income, 5, "non_taxable_income"),
+            (&self.schedule_5.special_deductions, 7, "special_deductions"),
+        ] {
+            for (index, row) in rows.iter().enumerate() {
+                negative(
+                    row.amount,
+                    format!("schedule_5.{field}[{index}].amount"),
+                    format!("Page 4 Schedule 5 Item {}", first + index),
+                );
+            }
+        }
+
         // Amounts the filer types (checkNumValue turns a negative into 0).
         let p4 = &self.part_iv;
         if p4.item_40_income_tax_rate_percent == 0 || p4.item_40_income_tax_rate_percent >= 100 {
@@ -1097,6 +1152,22 @@ impl Form1702RTDraft {
         let mut put = |key: &str, value: String| {
             fields.insert(format!("{P}{key}"), value);
         };
+        // The page never blurs the locked lines of a name or address, so a
+        // space at a line's cut stays: the lines read together are the text.
+        for (stem, lines) in [
+            ("I8Name", &self.registered_name_lines),
+            ("I9Address", &self.registered_address_lines),
+        ] {
+            if lines[1..].iter().all(|line| line.trim().is_empty()) {
+                let filed = super::profile_lines::filed([lines[0].trim(), "", ""]);
+                for (index, line) in filed.iter().enumerate() {
+                    put(
+                        &format!("txtPg1Pt1{stem}{}", index + 1),
+                        line.to_uppercase(),
+                    );
+                }
+            }
+        }
         put("txtPg1Pt1I12Email", self.email.trim().to_string());
         put(
             "drpPg1I5AtcOther",
@@ -1151,29 +1222,6 @@ fn null_description(amount: WholePeso, filled: &[bool]) -> bool {
     } else {
         filled.iter().any(|filled| *filled)
     }
-}
-
-/// `validateEmail`: `/\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b/`.
-pub(crate) fn email_matches_official_format(email: &str) -> bool {
-    let Some((local, domain)) = email.split_once('@') else {
-        return false;
-    };
-    let local_ok = !local.is_empty()
-        && local
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "._%+-".contains(ch));
-    let labels: Vec<&str> = domain.split('.').collect();
-    let domain_ok = labels.len() >= 2
-        && labels[..labels.len() - 1].iter().all(|label| {
-            !label.is_empty()
-                && label
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-        })
-        && labels.last().is_some_and(|tld| {
-            (2..=4).contains(&tld.len()) && tld.chars().all(|ch| ch.is_ascii_alphabetic())
-        });
-    local_ok && domain_ok
 }
 
 impl Form1702RTDraft {
@@ -1272,6 +1320,9 @@ impl QueueableForm for Form1702RTDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
@@ -1534,6 +1585,38 @@ mod tests {
             osd.part_iv.item_41_normal_income_tax_due,
             percent_of(osd.part_iv.item_39_net_taxable_income_or_loss, 30)
         );
+    }
+
+    /// From 2020 a net loss, or no net taxable income, leaves the MCIT due:
+    /// item 41 is zero and items 43 and 14 are item 42, as the official
+    /// page's own functions leave them (a loss of 500,000 on a gross income
+    /// of 1,000,000 with 20,000 typed).
+    #[test]
+    fn from_2020_a_loss_year_owes_the_mcit() {
+        for (salaries, net) in [(1_500_000, -500_000), (1_000_000, 0)] {
+            let mut draft = Form1702RTDraft::new_from_profile(&profile(), 2025, 12);
+            draft.deduction_method = Form1702RTDeductionMethod::Itemized;
+            draft.part_iv.item_40_income_tax_rate_percent = 25;
+            draft.part_iv.item_27_sales = WholePeso(1_000_000);
+            draft.part_iv.item_42_mcit_due = WholePeso(20_000);
+            draft.schedule_1.salaries_wages_allowances = WholePeso(salaries);
+            draft.recompute();
+            assert!(draft.subject_to_mcit());
+            let p4 = &draft.part_iv;
+            assert_eq!(p4.item_39_net_taxable_income_or_loss, WholePeso(net));
+            assert_eq!(p4.item_41_normal_income_tax_due, ZERO);
+            assert_eq!(p4.item_42_mcit_due, WholePeso(20_000));
+            assert_eq!(p4.item_43_tax_due, WholePeso(20_000));
+            assert_eq!(draft.part_ii.item_14_tax_due, WholePeso(20_000));
+            let fields = draft.field_map();
+            for key in [
+                "frm1702RT:txtPg2Pt4I42MinimumCorporate",
+                "frm1702RT:txtPg2Pt4I43TotalIncomeTax",
+                "frm1702RT:txtPg1Pt2I14IncomeTax",
+            ] {
+                assert_eq!(fields[key], "20,000", "{key}");
+            }
+        }
     }
 
     /// Maintainer decisions (pre-2020 MCIT is 2% of gross; pre-2020 1702RT

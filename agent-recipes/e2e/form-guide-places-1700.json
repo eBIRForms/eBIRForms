@@ -1,0 +1,35 @@
+{
+ "v": 1,
+ "description": "Form guide places on BIR Form 1700 Schedule 1: each employer row lights its name and TIN band and its own Continuation amounts as two boxes.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 0,
+  "code": "1700"
+ },
+ "recipes": [
+  {
+   "name": "setup-1700",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1700",
+   "file": "canvas-1700-fill.json",
+   "needs_cli": "0.4.1",
+   "required": true
+  },
+  {
+   "name": "guide-places-1700",
+   "file": "form-guide-places-1700-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 /// The line of a return the worker is sending now.
-pub const SENDING_LINE: &str = "Sending now. Keep eBIRForms open.";
+pub const SENDING_LINE: &str = "Sending now. Keep Buwiz Forms open.";
 /// The line of a Queued return with no reason kept.
 pub const QUEUED_LINE: &str = "Queued to send.";
 /// The line of a Submitted test send: the app's one sentence for it, the
@@ -22,9 +22,17 @@ pub const TEST_SENT_LINE: &str = bir_core::background_cron::TEST_SENT_LINE;
 /// The line of a send the Buwiz relay gave a receipt for.
 pub const SENT_LINE: &str =
     "Sent to the BIR through Buwiz. Waiting for the BIR's confirmation email.";
+/// The line of a feed-path send whose confirmation is read in this Buwiz
+/// account.
+pub const FEED_SENT_LINE: &str =
+    "Sent to the BIR through Buwiz. Waiting for the BIR's confirmation in your Buwiz account.";
+/// The line of a send whose only confirmation goes to the TIN owner's Buwiz
+/// account. It never waits for this account's mailbox or feed.
+pub const OWNER_SENT_LINE: &str =
+    "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.";
 /// The line of a claimed return whose relay send the worker is asking Buwiz about.
 pub const CHECKING_LINE: &str =
-    "Checking with Buwiz whether this return was sent. Keep eBIRForms open.";
+    "Checking with Buwiz whether this return was sent. Keep Buwiz Forms open.";
 /// The line of an unclaimed restored or moved return whose stored send evidence means the worker never sends it again.
 pub const RESTORE_HELD_LINE: &str = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
 /// The line of a claimed restored or moved return whose interrupted upload the person can reconcile.
@@ -46,6 +54,11 @@ pub struct SendFacts<'a> {
     pub next_retry_at: Option<&'a str>,
     pub submitted_dry_run: bool,
     pub has_relay_receipt: bool,
+    /// The only confirmation goes to the TIN owner's Buwiz account.
+    pub confirmation_owner_only: bool,
+    /// The return was sent to its own Buwiz confirmation address, so its
+    /// confirmation arrives in this account's feed rather than the email path.
+    pub confirmation_feed: bool,
     /// The worker keeps a relay send it did not see end (`relay_pending`): it
     /// asks Buwiz how it ended.
     pub relay_pending: bool,
@@ -243,9 +256,16 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
         FilingStatus::Submitted if facts.submitted_dry_run => {
             Some(SendState::new("test_sent", TEST_SENT_LINE))
         }
-        FilingStatus::Submitted if facts.has_relay_receipt => {
-            Some(SendState::new("sent", SENT_LINE))
-        }
+        FilingStatus::Submitted if facts.has_relay_receipt => Some(SendState::new(
+            "sent",
+            if facts.confirmation_owner_only {
+                OWNER_SENT_LINE
+            } else if facts.confirmation_feed {
+                FEED_SENT_LINE
+            } else {
+                SENT_LINE
+            },
+        )),
         _ => None,
     }
 }
@@ -295,6 +315,11 @@ pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> S
         next_retry_at: lifecycle.next_retry_at.as_deref(),
         submitted_dry_run: lifecycle.submitted_dry_run,
         has_relay_receipt: lifecycle.relay_receipt.is_some(),
+        confirmation_owner_only: lifecycle.confirmation_owner_only,
+        confirmation_feed: lifecycle
+            .submission_filename
+            .as_deref()
+            .is_some_and(bir_core::confirmations::feed_path_submission_filename),
         relay_pending: lifecycle.relay_pending.is_some(),
         server_left: relay_pending_server_left(lifecycle.relay_pending.as_deref()),
         restored_send_hold: lifecycle.restored_send_hold,
@@ -313,6 +338,11 @@ pub fn facts_of_1601c(draft: &Form1601CDraft, in_flight: bool) -> SendFacts<'_> 
         next_retry_at: draft.next_retry_at.as_deref(),
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
+        confirmation_owner_only: draft.confirmation_owner_only,
+        confirmation_feed: draft
+            .submission_filename
+            .as_deref()
+            .is_some_and(bir_core::confirmations::feed_path_submission_filename),
         relay_pending: draft.relay_pending.is_some(),
         server_left: relay_pending_server_left(draft.relay_pending.as_deref()),
         restored_send_hold: draft.restored_send_hold,
@@ -331,6 +361,11 @@ pub fn facts_of_2551q(draft: &Form2551QDraft, in_flight: bool) -> SendFacts<'_> 
         next_retry_at: draft.next_retry_at.as_deref(),
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
+        confirmation_owner_only: draft.confirmation_owner_only,
+        confirmation_feed: draft
+            .submission_filename
+            .as_deref()
+            .is_some_and(bir_core::confirmations::feed_path_submission_filename),
         relay_pending: draft.relay_pending.is_some(),
         server_left: relay_pending_server_left(draft.relay_pending.as_deref()),
         restored_send_hold: draft.restored_send_hold,
@@ -422,6 +457,12 @@ fn send_of_stored_with_receipts(
         return Ok(None);
     }
     let flying = in_flight(summary);
+    // The owner's letters come here too while their mail is lent.
+    let say = |mut facts: SendFacts<'_>| {
+        facts.confirmation_owner_only =
+            !db.letter_comes_here(&summary.tin, facts.confirmation_owner_only);
+        send_state(&facts)
+    };
     match summary.form_code.as_str() {
         "2551Q" => crate::screen_form_module::out_of_line(|| {
             let Ok(draft) = serde_json::from_str::<Form2551QDraft>(json) else {
@@ -432,7 +473,7 @@ fn send_of_stored_with_receipts(
             {
                 return Ok(Some(state));
             }
-            Ok(send_state(&facts_of_2551q(&draft, flying)))
+            Ok(say(facts_of_2551q(&draft, flying)))
         }),
         "1601C" => crate::screen_form_module::out_of_line(|| {
             let Ok(draft) = serde_json::from_str::<Form1601CDraft>(json) else {
@@ -443,7 +484,7 @@ fn send_of_stored_with_receipts(
             {
                 return Ok(Some(state));
             }
-            Ok(send_state(&facts_of_1601c(&draft, flying)))
+            Ok(say(facts_of_1601c(&draft, flying)))
         }),
         code => {
             let Some(kind) = QueueableKind::from_form_code(code) else {
@@ -460,7 +501,7 @@ fn send_of_stored_with_receipts(
             )? {
                 return Ok(Some(state));
             }
-            Ok(send_state(&facts_of_lifecycle(&lifecycle, flying)))
+            Ok(say(facts_of_lifecycle(&lifecycle, flying)))
         }
     }
 }
@@ -496,6 +537,8 @@ mod tests {
             next_retry_at: None,
             submitted_dry_run: false,
             has_relay_receipt: false,
+            confirmation_owner_only: false,
+            confirmation_feed: false,
             relay_pending: false,
             server_left: false,
             restored_send_hold: false,
@@ -540,6 +583,18 @@ mod tests {
             raw_text: "receipt".to_string(),
             raw_html: None,
         }
+    }
+
+    #[test]
+    fn a_feed_path_send_waits_for_the_buwiz_confirmation_not_an_email() {
+        let mut feed = facts(&FilingStatus::Submitted);
+        feed.has_relay_receipt = true;
+        feed.confirmation_feed = true;
+        assert_eq!(send_state(&feed).unwrap().line, FEED_SENT_LINE);
+
+        let mut email = facts(&FilingStatus::Submitted);
+        email.has_relay_receipt = true;
+        assert_eq!(send_state(&email).unwrap().line, SENT_LINE);
     }
 
     #[test]
@@ -656,6 +711,19 @@ mod tests {
         assert_eq!(state.stage, "held");
         assert_eq!(state.line, RESTORE_HELD_LINE);
         assert!(!state.can_resolve);
+    }
+
+    #[test]
+    fn an_owner_only_sent_return_does_not_wait_for_this_accounts_confirmation() {
+        let mut facts = facts(&FilingStatus::Submitted);
+        facts.has_relay_receipt = true;
+        facts.confirmation_owner_only = true;
+        let state = send_state(&facts).expect("a sent row has a visible state");
+        assert_eq!(state.stage, "sent");
+        assert_eq!(state.line, OWNER_SENT_LINE);
+        assert!(!state.line.contains("confirmation email"));
+        facts.confirmation_owner_only = false;
+        assert_eq!(send_state(&facts).expect("sent").line, SENT_LINE);
     }
 
     #[test]

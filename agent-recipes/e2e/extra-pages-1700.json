@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "A 1700 with a fifth employer, typed on the page, prints a Page 2-A: a grey line under item 37 names the page and stays when the filer types a count; the preview's last page is Page 2-A.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 0,
+  "code": "1700"
+ },
+ "recipes": [
+  {
+   "name": "setup-1700",
+   "file": "extra-pages-1700-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "rows-1700",
+   "file": "extra-pages-1700-rows.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  },
+  {
+   "name": "extra-pages-1700",
+   "file": "extra-pages-1700-steps.json",
+   "required": true,
+   "needs_cli": "0.5.0",
+   "may_scroll": [
+    "count-typed"
+   ]
+  }
+ ]
+}

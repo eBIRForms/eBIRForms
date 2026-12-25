@@ -837,6 +837,17 @@ fn labeled_hex_key() -> &'static Regex {
     })
 }
 
+/// One line as the log keeps it: masked, and on Android with the app's own
+/// part under the app's name, as [`LOG_FILE_PREFIX`] names the files there.
+fn written_line(line: &str, is_android: bool) -> String {
+    let masked = redact_secrets(line);
+    if is_android {
+        masked.replace("nsh_app_ebirforms", "buwiz_forms")
+    } else {
+        masked
+    }
+}
+
 struct RedactingMake<M> {
     inner: M,
 }
@@ -865,7 +876,7 @@ impl<W: Write> RedactingWriter<W> {
                 None => (piece, false),
             };
             let body = body.strip_suffix('\r').unwrap_or(body);
-            redacted.push_str(&redact_secrets(body));
+            redacted.push_str(&written_line(body, cfg!(target_os = "android")));
             if newline {
                 redacted.push('\n');
             }
@@ -2195,6 +2206,19 @@ mod tests {
         // This operator tool reads only the public form-evidence corpus, never
         // taxpayer records; its stderr is command output rather than app logs.
         path.ends_with("crates/bir-rules-codegen/src/main.rs")
+            // The sheet build script reads only the committed blank form sheets
+            // under sheets/, never taxpayer records; its panics are compile
+            // errors naming the sheet file and the validation problem.
+            || path.ends_with("crates/bir-sheet/build.rs")
+            // The fidelity harness reads only the synthetic proof-media
+            // corpus, never taxpayer records; its stderr is CI command output
+            // naming the sample file and the comparison problem.
+            || path.ends_with("crates/bir-pdf-compare/src/bin/fidelity_pixel_batch.rs")
+            // The macOS print gate is a debug-only CI tool. It reads only the
+            // committed blank sheets and the synthetic print-input samples,
+            // never taxpayer records; its stderr is CI command output naming
+            // the sample being printed.
+            || path.ends_with("nsh/src/bin/macos-print-gate.rs")
     }
 
     fn crates_test_path(repo_root: &Path, path: &Path) -> bool {
@@ -3105,6 +3129,20 @@ fn fourth(tin: String) {
             "relay 8.8.8.8 refused",
         ] {
             assert_eq!(redact_secrets(line), line, "{line}");
+        }
+    }
+
+    #[test]
+    fn android_lines_name_the_apps_own_part_and_the_others_keep_the_crate() {
+        let line = "INFO nsh_app_ebirforms::door: sent for 123-456-789-000";
+        for (is_android, written) in [
+            (true, "INFO buwiz_forms::door: sent for ***-***-789-000"),
+            (
+                false,
+                "INFO nsh_app_ebirforms::door: sent for ***-***-789-000",
+            ),
+        ] {
+            assert_eq!(written_line(line, is_android), written);
         }
     }
 

@@ -1093,6 +1093,10 @@ pub struct Form1701MsDraft {
     #[serde(default)]
     pub carry_over_amount: f64,
 
+    /// Item 35, two digits; 0 is written `00`, as the page's box starts.
+    #[serde(default)]
+    pub number_of_attachments: u8,
+
     /// The perjury declaration check box.
     #[serde(default)]
     pub perjury_agreed: bool,
@@ -1142,7 +1146,7 @@ impl Form1701MsDraft {
             filing: Form1701MsFiling::Unanswered,
             rdo_code: profile.rdo_code.clone(),
             taxpayer_name: profile.full_name.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             contact_number: profile.phone.clone(),
             spouse_info: Form1701MsSpouseInfo::default(),
             taxpayer: Form1701MsColumn::default(),
@@ -1156,6 +1160,7 @@ impl Form1701MsDraft {
             tcc_amount: 0.0,
             to_be_carried_over: false,
             carry_over_amount: 0.0,
+            number_of_attachments: 0,
             perjury_agreed: false,
             signatory_name: String::new(),
             authorized_representative: String::new(),
@@ -1376,9 +1381,12 @@ impl Form1701MsDraft {
             "addOtherCreditsPayments",
             self.other_credits_description.trim().to_uppercase(),
         );
-        // Items 32–35 and the payment details are not modelled; they stay as
-        // the page leaves them.
-        text("txtPg1I33NumberOfAttachments", "00".to_string());
+        // Item 35. The payment details are not modelled; they stay as the
+        // page leaves them.
+        text(
+            "txtPg1I33NumberOfAttachments",
+            format!("{:02}", self.number_of_attachments),
+        );
         // init() opens page 1 of 2.
         text("txtCurrentPage", "1".to_string());
         text("txtMaxPage", "2".to_string());
@@ -1482,13 +1490,23 @@ impl Form1701MsDraft {
         };
         put("month", format!("{:02}", self.month));
         put("year", self.taxable_year.to_string());
+        // Item 35's two boxes, as filed; blank until there is a count.
+        if self.number_of_attachments > 0 {
+            put(
+                "attachments_tens",
+                (self.number_of_attachments / 10 % 10).to_string(),
+            );
+            put(
+                "attachments_units",
+                (self.number_of_attachments % 10).to_string(),
+            );
+        }
         put(
             "civil_status",
             self.civil_status.label().to_ascii_uppercase(),
         );
         let (a, b, c, branch) = split_tin(&self.tin);
-        // Page 2's TIN comb has nine inputs; the branch `00000` is preprinted.
-        put("tin_digits", format!("{a}{b}{c}"));
+        put("tin_digits", super::print_map::header_tin(&self.tin));
         put(
             "page2_name",
             self.taxpayer_name
@@ -1711,11 +1729,11 @@ impl Form1701MsDraft {
                 );
             }
             let email = info.email.trim();
-            if email.is_empty() || email.len() > 60 || !email.contains('@') {
-                err(
-                    "spouse_info.email",
-                    "Please enter a valid Email Address for Spouse on Item 9",
-                );
+            if let Some(why) = crate::validation::email_refusal(
+                email,
+                "Please enter a valid Email Address for Spouse on Item 9",
+            ) {
+                err("spouse_info.email", &why);
             }
             let phone = info.contact_number.trim();
             if phone.is_empty() || phone.len() > 20 || !phone.bytes().all(|b| b.is_ascii_digit()) {
@@ -1860,12 +1878,10 @@ impl Form1701MsDraft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter a valid Email Address on Item 9")
         {
-            err("email", "Please enter a valid Email Address on Item 9");
+            err("email", &why);
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() || phone.len() > 50 {
@@ -1970,6 +1986,9 @@ impl Form1701MsDraft {
                     );
                 }
             }
+        }
+        if self.number_of_attachments > 99 {
+            err("number_of_attachments", "Item 35 holds at most two digits.");
         }
         if self.to_be_refunded && self.to_be_issued_tcc {
             err(
@@ -2148,6 +2167,9 @@ impl QueueableForm for Form1701MsDraft {
     fn submission_email(&self) -> &str {
         self.email.trim()
     }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
+    }
     fn compute(&mut self) {
         self.recompute();
     }
@@ -2218,6 +2240,7 @@ mod tests {
             tcc_amount: 0.0,
             to_be_carried_over: false,
             carry_over_amount: 0.0,
+            number_of_attachments: 0,
             perjury_agreed: true,
             signatory_name: String::new(),
             authorized_representative: String::new(),
@@ -2591,7 +2614,7 @@ mod tests {
                 .all(|key| key.starts_with("derived:"))
         );
         assert_eq!(print["derived:tp_tin"], "123-456-788-00000");
-        assert_eq!(print["derived:tin_digits"], "123456788");
+        assert_eq!(print["derived:tin_digits"], "12345678800000");
         assert_eq!(print["derived:sp_name"], "SAMPLE DUMMY SPOUSE");
         assert_eq!(print["derived:tp_atc"], "II013");
         assert_eq!(

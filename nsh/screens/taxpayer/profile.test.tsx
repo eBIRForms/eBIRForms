@@ -31,6 +31,56 @@ test("desktop: the header names the taxpayer, copies the TIN, and the tabs count
   await app.waitFor("id:new-return");
 });
 
+test("phone: each copy state says My TINs' words and shows its button; an absent copy shows nothing", async () => {
+  const phone = { width: 390, height: 844, platform: "ios" as const };
+  const off = await open(ENTRY, { ...phone, ...asking({ copy: "off" }) });
+  await off.waitFor("id:tp-copy-state");
+  expect(off.texts()).toContain("Copy of BIR confirmations");
+  expect(off.texts()).toContain("No copy goes anywhere. Turn it on and every confirmation the BIR mails for this TIN is copied to an address of yours, with the BIR's mail attached as it arrived.");
+  expect(off.enabled("id:tp-copy-my-tins")).toBe(true);
+  expect(off.texts()).toContain("Change on My TINs");
+  await off.press("id:tp-copy-my-tins");
+  expect(off.openedUrls()).toEqual(["http://127.0.0.1:3008/tins"]);
+
+  const on = await open(ENTRY, { ...phone, ...asking({ copy: "on" }) });
+  await on.waitFor("id:tp-copy-state");
+  expect(on.texts()).toContain("Copies go to r***@example.com. The attached mail is the BIR's own, as it arrived.");
+  expect(on.enabled("id:tp-copy-my-tins")).toBe(true);
+
+  const waiting = await open(ENTRY, { ...phone, ...asking({ copy: "waiting" }) });
+  await waiting.waitFor("id:tp-copy-state");
+  const words = waiting.texts().find((text) => text.startsWith("Copies go to n***@example.com from "));
+  expect(words).toBeTruthy();
+  expect(words).toMatch(/ · \d{1,2}:\d{2} [AP]M\. Until then they go to r\*\*\*@example\.com\.$/);
+  expect(waiting.enabled("id:tp-copy-my-tins")).toBe(true);
+
+  const noEmail = await open(ENTRY, { ...phone, ...asking({ copy: "on", copyNoEmail: true }) });
+  await noEmail.waitFor("id:tp-copy-state");
+  expect(noEmail.texts()).toContain("Copies go to r***@example.com. The attached mail is the BIR's own, as it arrived.");
+  expect(noEmail.shows("id:tp-confirmation-email")).toBe(false);
+
+  const unknown = await open(ENTRY, { ...phone, ...asking({ copy: "unknown" }) });
+  await unknown.waitFor("id:tp-page-profile");
+  expect(unknown.shows("id:tp-copy-state")).toBe(false);
+
+  const absent = await open(ENTRY, { ...phone, ...asking() });
+  await absent.waitFor("id:tp-page-profile");
+  expect(absent.shows("id:tp-copy-state")).toBe(false);
+});
+
+test("desktop: a failed verification retry shows only on its own taxpayer", async () => {
+  const app = await desk({ peer: true, verificationFailure: true });
+  await app.waitFor("id:tp-page-profile");
+  await app.waitFor("id:tp-verification-failure");
+  await app.press("id:context-pill");
+  await app.press("id:panel-tp-000111233");
+  await app.waitFor("text:Sample Person");
+  await app.waitFor("id:tp-verification-failure", { state: "gone" });
+  await app.press("id:panel-tp-000123453");
+  await app.waitFor("text:Juana Santos");
+  await app.waitFor("id:tp-verification-failure");
+});
+
 test("desktop: editing the taxpayer saves the name, shows a bad date once left, and moves the TIN", async () => {
   const app = await desk();
   await app.waitFor("id:tp-sec-taxpayer-edit");
@@ -234,9 +284,9 @@ test("desktop: archive, unarchive, and delete after a second press", async () =>
   await app.press("id:tp-archive-btn");
   await app.waitFor("text:Juana Santos is back in new work.");
   await app.press("id:tp-delete-btn");
-  await app.waitFor("text:Every branch and return goes. This cannot be undone");
+  await app.waitFor("text:Every branch and return on this device goes. This cannot be undone. The TIN stays on your Buwiz account");
   await app.press("id:tp-delete-cancel");
-  await app.waitFor("text:Removes it and every branch and return");
+  await app.waitFor("text:Removes it and every branch and return on this device");
   await app.press("id:tp-delete-btn");
   await app.press("id:tp-delete-btn");
   await app.waitFor("text:Juana Santos deleted.");

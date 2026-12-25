@@ -257,7 +257,7 @@ impl Form1800Draft {
             residence_address: profile.registered_address.clone(),
             residence_zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             donees: Vec::new(),
             tax_relief: None,
@@ -722,16 +722,8 @@ impl Form1800Draft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_without_number_sign(email, Some("11")) {
+            err("email", &why);
         }
 
         let mut expected = self.clone();
@@ -857,6 +849,9 @@ impl QueueableForm for Form1800Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

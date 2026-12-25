@@ -12,6 +12,8 @@ fn profile_for_dashboard(
     use bir_core::profile::TaxpayerType;
 
     let mut profile = TaxpayerProfile {
+        confirmation_email: None,
+        copy: None,
         id: Some(1),
         full_name: "Dashboard Test".into(),
         tin: Tin {

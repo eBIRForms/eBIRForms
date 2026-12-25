@@ -8,6 +8,7 @@ not the unscaled capture size that store's pipeline asks for.
 
 import argparse
 import json
+import os
 import shutil
 import struct
 import sys
@@ -73,7 +74,7 @@ def screenshot_path(evidence, recipe, step_id):
             path = shot.get("path")
             if not path:
                 raise ValueError(f"{receipt_file}: step {step_id} has no screenshot")
-            return Path(path)
+            return Path(os.path.expandvars(path))
     raise ValueError(f"{receipt_file}: no step {step_id}")
 
 

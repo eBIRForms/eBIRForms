@@ -20,7 +20,7 @@ async function until(condition: () => boolean, what: string, cap = 5_000): Promi
 
 const QUEUED: ReturnRow = {
   id: 9101, tin: DEMO.tin, tin_root: "000123453", branch_code: "00000", branch_name: "Head office", taxpayer_name: "Juana Santos", branch_count: 1,
-  form_code: "1601C", taxable_year: 2026, period: 10, period_label: "October 2026", status: "Queued", updated_at: "2026-11-14 09:30:00", return_key: 10, submitted_via_relay: false, send: null,
+  form_code: "1601C", taxable_year: 2026, period: 10, period_label: "October 2026", status: "Queued", updated_at: "2026-11-14 09:30:00", return_key: 10, submitted_via_relay: false, confirmation_owner_only: false, send: null, account_confirmation: null,
 };
 
 let filed: ReturnRow[] = [];
@@ -42,6 +42,9 @@ fake.cloud_account_refresh = async () => {
   return { server_url: "", server_url_source: "", account_url: "", signed_in: true, email: null, user_id: null, offline: false, practice: false, detail: "" };
 };
 fake.cloud_account_server_ended_notice = () => serverEnded;
+fake.cloud_account_gate = () => ({ unlocked: serverEnded === 0, offline: false, server_url: "", email: null, detail: "" });
+fake.cloud_account_server_ending_notice = () => 0;
+fake.cloud_account_server_ending_save_done = () => null;
 
 test("account validation has floors, never flushes an edit, survives errors, is single-flight, and locks on every platform", async () => {
   await boot(undefined, { firstRun: false });

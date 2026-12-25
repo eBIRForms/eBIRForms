@@ -19,7 +19,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  APP_NAME: eBIRForms
+  APP_NAME: Buwiz Forms
   # bir-core compiles Google's OAuth client in (option_env!). No build carries it unless the repository variable
   # STORE_GMAIL is exactly 1 (owner, 2026-11-28: 1.0.0 ships no Google client; the name predates it governing every
   # build). Gmail sign-in returns after 1.0.0 with native clients that hold no secret, and this switch's
@@ -86,7 +86,6 @@ jobs:
             libssl-dev \
             libpolkit-gobject-1-dev \
             libgtk-3-dev \
-            libwebkit2gtk-4.1-dev \
             mesa-vulkan-drivers
 
       - name: Install Rust toolchain
@@ -97,13 +96,8 @@ jobs:
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
-
-      - name: Check out formgen scripts from buwiz-forms-html
-        uses: actions/checkout@v4
         with:
-          repository: hexuria/buwiz-forms-html
-          path: .ci-html
-          persist-credentials: false
+          save-if: false
 
       - name: Install Python
         uses: actions/setup-python@v5
@@ -112,6 +106,9 @@ jobs:
 
       - name: Test Python scripts
         run: python -m unittest discover -s scripts/tests -v
+
+      - name: Install Poppler for rendered parity tests
+        uses: ./.github/actions/poppler
 
       - name: Verify Rust workspace
         env:
@@ -125,12 +122,8 @@ jobs:
           cargo clippy --locked --workspace -- -D warnings
           cargo test --locked --workspace
 
-      - name: Verify frozen HTML inventory and TIN name stamps
-        run: |
-          python3 .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-          python3 .ci-html/tools/formgen/stamp_frozen_names.py --self-test
-          python3 .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
-          python3 scripts/audit_no_legacy.py
+      - name: Audit no legacy files
+        run: python3 scripts/audit_no_legacy.py
 
   # ── Windows ──────────────────────────────────────────────────────────────
   build-windows:

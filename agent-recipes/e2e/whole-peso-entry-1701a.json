@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "BIR Form 1701A item 36: the official page takes whole pesos (digits only), so a typed point does nothing and the box shows no centavos; item 37 saved with centavos loads and shows them as saved.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 1,
+  "code": "1701A"
+ },
+ "recipes": [
+  {
+   "name": "setup-1701a",
+   "file": "whole-peso-entry-1701a-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "whole-peso-entry-1701a",
+   "file": "whole-peso-entry-1701a-steps.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}

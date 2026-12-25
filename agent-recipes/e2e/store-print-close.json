@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "name": "store-print-close",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "home",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "home"
+   }
+  }
+ ]
+}

@@ -286,7 +286,7 @@ impl Form1707Draft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             sellers: Vec::new(),
             buyers: Vec::new(),
@@ -996,15 +996,8 @@ impl Form1707Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 50
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        } else if let Some(why) = crate::validation::email_without_number_sign(email, None) {
+            err("email", &why);
         }
 
         // checkPage1BuyerAndSeller, then validatePageOneTIN.
@@ -1377,6 +1370,9 @@ impl QueueableForm for Form1707Draft {
     fn submission_email(&self) -> &str {
         self.email.trim()
     }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
+    }
     fn compute(&mut self) {
         self.recompute();
     }
@@ -1516,6 +1512,26 @@ mod tests {
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1707:txtPg2P4Sch1I6ApplcRate"], "15");
         assert_eq!(fields["frm1707:txtPg1P2I13AppTaxRate"], "");
+    }
+
+    /// Item 16, the tax paid with the return an amended one replaces, comes
+    /// off the tax due; on an original return there is none.
+    #[test]
+    fn the_tax_already_paid_comes_off_an_amended_return() {
+        let mut draft = sample();
+        draft.set_amended(true);
+        draft.tax_paid_previous = 45_000.0;
+        draft.recompute();
+        assert_eq!(draft.tax_payable, 15_000.0);
+        assert_eq!(draft.total_amount_payable, 15_000.0);
+        assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+        let filed = draft.to_bir_field_map();
+        assert_eq!(filed["frm1707:txtPg1P2I15TaxPaidInPrevRtrn"], "45,000.00");
+        assert_eq!(filed["frm1707:txtPg1P2I16TaxPayable"], "15,000.00");
+        draft.set_amended(false);
+        draft.recompute();
+        assert_eq!(draft.tax_paid_previous, 0.0);
+        assert_eq!(draft.tax_payable, 60_000.0);
     }
 
     #[test]

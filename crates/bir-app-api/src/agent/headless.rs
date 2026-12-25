@@ -173,7 +173,7 @@ fn run_cli() -> Result<(), ExitCode> {
 }
 
 /// What `bir-headless serve` answers when there is no saved sign-in, or no room for it.
-pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
+pub const NOT_SIGNED_IN: &str = "Sign in in the Buwiz Forms app first.";
 
 /// The database `bir-headless serve` opens (accounts-and-lock PLAN §A.2, decided), in
 /// `db::app_database_path`'s order:
@@ -874,17 +874,51 @@ fn refuse_waiting_posts(mailbox: &AgentMailbox) {
     }
 }
 
+struct CronWorker {
+    stop: bir_core::background_cron::CronStop,
+    thread: Option<thread::JoinHandle<()>>,
+    done: std::sync::mpsc::Receiver<()>,
+}
+
+const CRON_CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+impl CronWorker {
+    fn stop_and_join(&mut self) {
+        self.stop_and_join_within(CRON_CLOSE_JOIN_TIMEOUT);
+    }
+
+    fn stop_and_join_within(&mut self, timeout: Duration) {
+        self.stop.stop();
+        if let Some(thread) = self.thread.take() {
+            match self.done.recv_timeout(timeout) {
+                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    let _ = thread.join();
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    redacted_eprintln!(
+                        "headless cron worker did not stop within {} ms; closing without waiting for it",
+                        timeout.as_millis()
+                    );
+                    drop(thread);
+                }
+            }
+        }
+    }
+}
+
 fn close_for_account_change(
     host: &Arc<Mutex<Session>>,
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
+    cron_worker: &mut CronWorker,
 ) {
     close_and_stop(
         host,
         room_slot,
         shutdown,
         mailbox,
+        cron_worker,
         "the signed-in account changed; bir serve has stopped",
     );
 }
@@ -897,6 +931,7 @@ fn close_and_stop(
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
+    cron_worker: &mut CronWorker,
     final_line: &str,
 ) {
     // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
@@ -921,8 +956,10 @@ fn close_and_stop(
     // N14: the line says what already happened, so it prints only now that the close is
     // running and the wait for the in-flight send has ended — never before the 30 s wait.
     eprintln!("{final_line}");
-    // 2. mail and the generic jobs stop with the room.
+    // 2. mail and the generic jobs stop with the room. Join the worker before
+    //    the handles drop: its shutdown is what aborts a detached feed read.
     bir_core::background_cron::request_shutdown();
+    cron_worker.stop_and_join();
     // 3. every handle to the room drops.
     host.lock().expect("host").rebuild();
     *room_slot
@@ -1099,11 +1136,15 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         // and a test's device-folder override is thread-local — pass it down, as the session's
         // own claim threads do. In production there is no override and this is a pass-through.
         let cron_device = bir_core::platform::capture_device_dir_override();
-        thread::spawn(move || {
+        let cron_stop = bir_core::background_cron::CronStop::new();
+        let cron_stop_in_thread = cron_stop.clone();
+        let (cron_done, cron_done_rx) = std::sync::mpsc::channel();
+        let cron_thread = thread::spawn(move || {
             cron_device.run(|| {
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
                     rt.block_on(async move {
-                        bir_core::background_cron::start_cron_jobs(cron_source).await;
+                        bir_core::background_cron::run_cron_jobs(cron_source, cron_stop_in_thread)
+                            .await;
                     });
                 } else {
                     redacted_eprintln!(
@@ -1111,7 +1152,13 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                     );
                 }
             });
+            let _ = cron_done.send(());
         });
+        let mut cron_worker = CronWorker {
+            stop: cron_stop,
+            thread: Some(cron_thread),
+            done: cron_done_rx,
+        };
         if let Some((owner, _)) = expected_account.as_ref() {
             spawn_revocation_watch(
                 owner.clone(),
@@ -1191,7 +1238,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             // THE RULING: the first refusal from the worker's tick — or right here below —
             // runs the one shared close and the daemon exits.
             if account_close.load(std::sync::atomic::Ordering::SeqCst) {
-                close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
+                close_for_account_change(&host, &room_slot, &shutdown, &mailbox, &mut cron_worker);
                 // N13: an account-change exit is a failure, never a clean zero.
                 return Err(ExitCode::from(3));
             }
@@ -1201,7 +1248,13 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
                     BatchVerdict::RefusedFatal => {
-                        close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
+                        close_for_account_change(
+                            &host,
+                            &room_slot,
+                            &shutdown,
+                            &mailbox,
+                            &mut cron_worker,
+                        );
                         // N13: an account-change exit is a failure, never a clean zero.
                         return Err(ExitCode::from(3));
                     }
@@ -1219,6 +1272,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                                 &room_slot,
                                 &shutdown,
                                 &mailbox,
+                                &mut cron_worker,
                                 "the saved sign-in cannot be read; bir serve has stopped",
                             );
                             return Err(ExitCode::from(4));
@@ -1339,6 +1393,28 @@ mod tests {
                 assert_eq!(super::test_panic_on_start_armed(), None);
             },
         );
+    }
+
+    #[test]
+    fn the_cron_worker_close_join_has_a_deadline() {
+        let stop = bir_core::background_cron::CronStop::new();
+        let (done, done_rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = done.send(());
+        });
+        let mut worker = super::CronWorker {
+            stop,
+            thread: Some(thread),
+            done: done_rx,
+        };
+        let started = std::time::Instant::now();
+        worker.stop_and_join_within(std::time::Duration::from_millis(20));
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(400),
+            "the close waited for the stuck worker instead of reaching its deadline"
+        );
+        assert!(worker.thread.is_none());
     }
 
     static REVOCATION_WATCH_ENDS: std::sync::atomic::AtomicUsize =
@@ -3083,6 +3159,64 @@ mod tests {
         }
     }
 
+    /// A serve under test is stopped even when the assertion that fails is one of the
+    /// polling waits: dropping the guard asks it to shut down and joins its thread when
+    /// it exits in time. A serve that never exits is detached rather than hanging CI.
+    struct ServeShutdownGuard {
+        client: gpui_agent::AgentClient,
+        serve: Option<std::thread::JoinHandle<()>>,
+        detached: bool,
+    }
+
+    impl ServeShutdownGuard {
+        fn new(addr: std::net::SocketAddr, serve: std::thread::JoinHandle<()>) -> Self {
+            Self {
+                client: gpui_agent::AgentClient::connect(addr)
+                    .with_timeout(std::time::Duration::from_secs(3))
+                    .with_token("proof-token".to_owned()),
+                serve: Some(serve),
+                detached: false,
+            }
+        }
+
+        fn client(&mut self) -> &mut gpui_agent::AgentClient {
+            &mut self.client
+        }
+
+        fn shutdown_and_join(&mut self) {
+            if self.serve.is_none() {
+                return;
+            }
+            let _ = self.client.expect_ok(gpui_agent::Op::Shutdown);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                if self.serve.as_ref().is_some_and(|serve| serve.is_finished()) {
+                    if let Some(serve) = self.serve.take() {
+                        let _ = serve.join();
+                    }
+                    return;
+                }
+                if std::time::Instant::now() >= deadline {
+                    // Dropping the handle detaches the thread. A failed polling assertion must
+                    // still report instead of hanging the whole test binary behind join().
+                    let _ = self.serve.take();
+                    self.detached = true;
+                    eprintln!(
+                        "serve thread did not exit within 10 seconds after Shutdown; detaching it"
+                    );
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+    }
+
+    impl Drop for ServeShutdownGuard {
+        fn drop(&mut self) {
+            self.shutdown_and_join();
+        }
+    }
+
     fn wait_for_serve_exit(
         outcome: &std::sync::Arc<std::sync::Mutex<Option<Result<(), std::process::ExitCode>>>>,
     ) {
@@ -3716,18 +3850,17 @@ mod tests {
             let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
             let outcome_in_thread = outcome.clone();
             let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
+            let serve = std::thread::spawn(move || {
                 tx.send(()).unwrap();
                 *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
             });
+            let serve_addr = serve_addr.parse().unwrap();
+            let mut serve_guard = ServeShutdownGuard::new(serve_addr, serve);
             rx.recv().unwrap();
             let start = std::time::Instant::now();
-            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
-                .with_timeout(std::time::Duration::from_secs(3))
-                .with_token("proof-token".to_owned());
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             loop {
-                if client.expect_ok(Op::Hello).is_ok() {
+                if serve_guard.client().expect_ok(Op::Hello).is_ok() {
                     break;
                 }
                 assert!(
@@ -3736,62 +3869,103 @@ mod tests {
                 );
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
-            let first_at = std::time::Instant::now();
-            // A quiet spell well past the loop's 500 ms fast window, then one more request.
-            std::thread::sleep(std::time::Duration::from_millis(800));
-            assert!(
-                client.expect_ok(Op::Hello).is_ok(),
-                "positive control: the second request is answered"
-            );
-            let second_at = std::time::Instant::now();
-            // Let the fast window run before the shutdown ends the loop, or there is nothing
-            // to measure in it.
-            std::thread::sleep(std::time::Duration::from_millis(400));
-            let _ = client.expect_ok(Op::Shutdown);
-            wait_for_serve_exit(&outcome);
-
             let fast = std::time::Duration::from_millis(1);
             let quiet = std::time::Duration::from_millis(50);
-            let entries: Vec<(
-                std::time::Instant,
-                Option<std::time::Duration>,
-                std::time::Duration,
-            )> = {
-                let all = super::drain_intervals_for_test()
+            let fast_window = crate::agent::DRAIN_BUSY_WINDOW;
+            assert_eq!(
+                fast_window,
+                std::time::Duration::from_millis(500),
+                "the production fast-polling window stays 500 ms"
+            );
+            let entries_since = |since_start: std::time::Instant| {
+                let all = super::recorded_intervals_for_test()
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 all.iter()
-                    .filter(|(at, _, _)| *at >= start)
+                    .filter(|(at, _, _)| *at >= since_start)
                     .cloned()
-                    .collect()
+                    .collect::<Vec<_>>()
             };
+
+            let first_at = std::time::Instant::now();
+            let quiet_deadline = first_at + std::time::Duration::from_secs(10);
+            let quiet_between = loop {
+                if let Some(entry) = entries_since(start).into_iter().find(|(at, since, _)| {
+                    *at >= first_at && since.is_some_and(|since| since >= fast_window)
+                }) {
+                    break entry;
+                }
+                assert!(
+                    std::time::Instant::now() < quiet_deadline,
+                    "the loop never recorded a quiet interval after the first request"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+
             assert!(
-                entries.iter().any(|entry| entry.2 == fast
+                serve_guard.client().expect_ok(Op::Hello).is_ok(),
+                "positive control: the second request is answered"
+            );
+            let second_at = std::time::Instant::now();
+            let fast_deadline = second_at + std::time::Duration::from_secs(10);
+            let fast_after_second = loop {
+                if let Some(entry) = entries_since(start).into_iter().find(|(at, since, _)| {
+                    *at >= second_at && since.is_some_and(|since| since < fast_window)
+                }) {
+                    break entry;
+                }
+                assert!(
+                    std::time::Instant::now() < fast_deadline,
+                    "the loop never recorded a fast interval after the second request"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+
+            serve_guard.shutdown_and_join();
+            wait_for_serve_exit(&outcome);
+            assert!(
+                !serve_guard.detached,
+                "the serve thread exited within the shutdown guard's deadline"
+            );
+
+            // The uniform check starts after the first request; entries recorded while the
+            // client waited for the server to bind are startup records, not request-loop proof.
+            let entries = entries_since(first_at);
+            for (_, since, answer) in &entries {
+                // Production passes None only before the first request, and drain_interval(None)
+                // is the quiet interval. After the first request the same match still states it.
+                if since.is_some_and(|since| since < fast_window) {
+                    assert_eq!(
+                        *answer, fast,
+                        "every entry inside the fast window uses the fast interval: {entries:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        *answer, quiet,
+                        "None is before the first request; it and entries outside the fast window use quiet: {entries:?}"
+                    );
+                }
+            }
+            assert!(
+                entries.iter().any(|entry| *entry == quiet_between
                     && entry.0 >= first_at
-                    && entry.0 <= first_at + std::time::Duration::from_millis(300)),
-                "fast polling right after the first request"
+                    && entry.0 < second_at),
+                "a quiet entry falls between the requests"
             );
             assert!(
-                entries.iter().any(|entry| entry.2 == fast
-                    && entry.0 >= second_at
-                    && entry.0 <= second_at + std::time::Duration::from_millis(300)),
-                "fast polling right after the second request"
-            );
-            let deep_quiet_start = first_at + std::time::Duration::from_millis(600);
-            let deep_quiet: Vec<_> = entries
-                .iter()
-                .filter(|(at, _, _)| {
-                    *at >= deep_quiet_start
-                        && *at <= first_at + std::time::Duration::from_millis(790)
-                })
-                .collect();
-            assert!(
-                !deep_quiet.is_empty(),
-                "the loop kept polling through the quiet spell"
+                entries.iter().any(|(at, since, answer)| {
+                    *at >= first_at
+                        && *at < second_at
+                        && since.is_some_and(|since| since < fast_window)
+                        && *answer == fast
+                }),
+                "a fast entry follows the first request"
             );
             assert!(
-                deep_quiet.iter().all(|(_, _, answer)| *answer == quiet),
-                "deep in the quiet spell every interval is the quiet one: {deep_quiet:?}"
+                entries
+                    .iter()
+                    .any(|entry| *entry == fast_after_second && entry.0 >= second_at),
+                "a fast entry follows the second request"
             );
         });
     }
@@ -3806,7 +3980,7 @@ mod tests {
 fn drain_interval(since_last_request: Option<Duration>) -> Duration {
     let answer = super::drain_interval(since_last_request, Duration::from_millis(50));
     #[cfg(test)]
-    drain_intervals_for_test()
+    recorded_intervals_for_test()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push((std::time::Instant::now(), since_last_request, answer));
@@ -3817,7 +3991,7 @@ fn drain_interval(since_last_request: Option<Duration>) -> Duration {
 /// so a test of the request loop can prove the fast polling right after a request and the
 /// fall back to the quiet interval only after a quiet spell.
 #[cfg(test)]
-fn drain_intervals_for_test()
+fn recorded_intervals_for_test()
 -> &'static Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> {
     static INTERVALS: Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> =
         Mutex::new(Vec::new());

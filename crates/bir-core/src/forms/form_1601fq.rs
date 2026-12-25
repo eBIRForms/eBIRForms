@@ -769,7 +769,7 @@ impl Form1601FqDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             schedule: Vec::new(),
             total_other_tax_withheld: 0.0,
@@ -1051,10 +1051,10 @@ impl Form1601FqDraft {
                 .map_or("", String::as_str),
         )
         .to_string();
-        // Part II rows 1-6: the rate (` 20.0`) over its 2-slot whole comb
-        // and 1-slot tenths box; Schedule 1's dropdowns print blank for the
-        // page's `-` / `NA` placeholders.
-        for n in 1..=6 {
+        // Part II rows 1-6 and the rows added under them: the rate (` 20.0`)
+        // over its 2-slot whole comb and 1-slot tenths box; Schedule 1's
+        // dropdowns print blank for the page's `-` / `NA` placeholders.
+        for n in 1..=self.schedule.len().max(FORM_1601FQ_MAIN_ROWS) {
             let rate = fields
                 .get(&format!("frm1601FQ:txtTaxRate{n}"))
                 .map(|rate| rate.trim().to_string())
@@ -1421,12 +1421,10 @@ impl Form1601FqDraft {
             err("zip_code", "Please enter Taxpayer's Zip Code on Item 9A.");
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter Email Address on Item 12.")
         {
-            err("email", "Please enter Email Address on Item 12.");
+            err("email", &why);
         }
         if self.category.is_none() {
             err("category", "Please select an option for Item 11.");
@@ -1678,6 +1676,9 @@ impl QueueableForm for Form1601FqDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

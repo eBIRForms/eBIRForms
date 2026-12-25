@@ -17,8 +17,10 @@ SPEC.loader.exec_module(E2E)
 # (selector, where the wide layout defines it, where the narrow layout's replacement is defined). The line check below
 # keeps this evidence honest when the shell moves. Add rows here only with the same proof from the code.
 DESKTOP_ONLY_SELECTORS = (
-    ("account-row", ("nsh/shell/Sidebar.tsx", 81), ("nsh/shell/Narrow.tsx", 113, "nb-avatar")),
-    ("menu-lock", ("nsh/shell/Sidebar.tsx", 95), ("nsh/shell/Narrow.tsx", 135, "nb-menu-lock")),
+    ("account-row", ("nsh/shell/Sidebar.tsx", 103), ("nsh/shell/Narrow.tsx", 129, "nb-avatar")),
+    ("menu-lock", ("nsh/shell/Sidebar.tsx", 117), ("nsh/shell/Narrow.tsx", 151, "nb-menu-lock")),
+    ("context-pill", ("nsh/shell/TitleBar.tsx", 52), ("nsh/shell/Narrow.tsx", 54, "nb-search")),
+    ("panel-profile", ("nsh/shell/Panels.tsx", 234), ("nsh/shell/Narrow.tsx", 54, "nb-search")),
 )
 NARROW_TARGETS = {"ios": "phone", "android": "phone", "linux": "desktop"}
 
@@ -119,7 +121,17 @@ def desktop_only_recipe_hits(root):
 # Main's already-present hits when this ratchet was added. They are listed here once so this check stops NEW cases
 # without pretending to repair unrelated suites in the same pull request; remove a row when its recipe is fixed.
 # A hit is (suite, entry, target, recipe, selector). Any new target/recipe/selector combination fails below.
-LEGACY_MAIN_HITS = set()  # every hit fixed: the ratchet now refuses ANY desktop-only selector in a phone or narrow-Linux recipe
+# context-pill/panel-profile joined the list with the server-ending suites' linux entries: these older recipes
+# already used the wide-shell ids in files a narrow host can select, and their repair is out of that pull request.
+LEGACY_MAIN_HITS = {
+    ('agent-recipes/e2e/mbprobe.json', 'sign-up', 'linux', 'sign-up.wants', 'context-pill'),
+    ('agent-recipes/e2e/second-account.json', 'a-sees-a-not-b', 'android', 'second-account-a-only.wants', 'context-pill'),
+    ('agent-recipes/e2e/second-account.json', 'a-sees-a-not-b', 'android', 'second-account-a-only.wants', 'panel-profile'),
+    ('agent-recipes/e2e/second-account.json', 'a-sees-a-not-b', 'ios', 'second-account-a-only.wants', 'context-pill'),
+    ('agent-recipes/e2e/second-account.json', 'a-sees-a-not-b', 'ios', 'second-account-a-only.wants', 'panel-profile'),
+    ('agent-recipes/e2e/store-shots.json', 'sign-up', 'linux', 'store-sign-up-linux.wants', 'context-pill'),
+    ('agent-recipes/e2e/store-trailer.json', 'sign-up', 'linux', 'store-sign-up-linux.wants', 'context-pill'),
+}
 
 
 class DesktopOnlySelectorTests(unittest.TestCase):

@@ -9,6 +9,7 @@
 //   totpSecret an authenticator key (base32) to give the admin before the app starts; the test makes the code with screens/auth/testTotp
 //   pin       the admin PIN to set before the app starts ("1234"); needs solo. With a PIN the app starts at the sign-in screen,
 //             so a test that wants Settings passes signin too
+//   macLogin  true or false: whether the device's own login can prove the admin, whatever computer the test runs on
 //   biometric "windows_hello": the host offers Windows Hello, at first off; the Settings switch flips the fake state
 //   clientpin "on" | "off": fake the client-handoff switch and the owner-gated client-PIN write; the owner PIN is 0817 and calls never record a PIN
 //   signin    true: the admin is signed in (session admin) once the frame is up; "taxpayer": the demo taxpayer is (session taxpayer)
@@ -55,6 +56,7 @@ interface Params {
   helpdesk?: string;
   second?: boolean | "nopin";
   pin?: string;
+  macLogin?: boolean;
   biometric?: "windows_hello";
   clientpin?: "on" | "off";
   totpSecret?: string;
@@ -65,6 +67,7 @@ interface Params {
   jobs?: boolean;
   log?: "mixed" | "long" | "empty" | "error";
   cloud?: "out" | "in" | "practice";
+  tinsfake?: boolean | "error" | "stale" | "sync_error" | "incomplete";
   import?: "database" | "profile" | "invalid" | "cancelled" | "fail";
   ebir?: "found" | "standard" | "empty" | "wrong" | "cancelled" | "fail" | "importfail" | "slow" | "foundonce";
   status?: "refused" | "invalid";
@@ -138,7 +141,7 @@ function logLines(kind: "mixed" | "long"): string {
   const stamp = "2026-11-15T08:00:00Z";
   if (kind === "long") return Array.from({ length: 300 }, (_, i) => `${stamp}  INFO bir::app line ${i + 1}`).join("\n") + "\n";
   return [
-    `${stamp}  INFO bir::app started eBIRForms 0.2.0`,
+    `${stamp}  INFO bir::app started Buwiz Forms 0.2.0`,
     `${stamp}  INFO bir::db opened the database`,
     `${stamp}  WARN bir::inbox the mailbox did not answer`,
     `${stamp} ERROR bir::submit could not reach the BIR server`,
@@ -280,6 +283,7 @@ function fakeGoogle(available: boolean, connected = false, browserFails = false)
     tin: "00012345300000", inbox_email: "juana@example.com", auth_method: "AppPassword", tracking_enabled: false, verification_needed: false, verification_message: "", skipped_too_large: 0, skipped_size_unknown: 0, imap_login: "", imap_host: "imap.gmail.com", imap_port: 993,
     has_app_password: false, oauth_connected: false, google_available: available, oauth_inbox_email: null, oauth_updated_at: null, still_pending: false, matching_tins: ["00012345300000"],
     last_check_at: null, last_check_status: null, last_check_log: null, past_window: false, window_days: 30,
+    feed_pending: false, feed_last_check_at: null, feed_last_check_status: null, feed_last_check_log: null,
   };
   if (connected) state = { ...state, auth_method: "GoogleOAuth", oauth_connected: true, oauth_inbox_email: "juana.inbox@example.com", tracking_enabled: true };
   swap("inbox_state", () => () => state);
@@ -406,9 +410,20 @@ function seed(p: Params): void {
 function Demo() {
   const p = host.params as Params;
   if (p.demo !== false) seed(p);
+  if (p.macLogin !== undefined) swap("auth_state", (real) => () => ({ ...(real() as ReturnType<typeof bir.auth_state>), mac_login_available: p.macLogin }));
   if (p.jobs) fakeJobs();
   if (p.log) fakeLog(p.log);
   if (p.cloud) fakeCloud(p.cloud);
+  if (p.tinsfake) {
+    swap("account_tins", () => async (maxAge) => {
+      note(`account_tins(${maxAge})`);
+      if (p.tinsfake === "error") throw new Error("The account server could not be reached.");
+      const stale = p.tinsfake === "stale";
+      const syncError = p.tinsfake === "sync_error" ? "A synced profile could not be written." : null;
+      const complete = p.tinsfake !== "incomplete";
+      return { rows: [], complete, stale, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false, sync_error: syncError };
+    });
+  }
   if (typeof p.waiting === "number") {
     const count = p.waiting;
     swap("returns_waiting_count", () => () => count);

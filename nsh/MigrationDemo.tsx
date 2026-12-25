@@ -23,6 +23,10 @@ if (page === "unlock" && params.computer === true) {
     migrationKind = "none";
     return { kind: "ok", wait_secs: 0, profiles: 1, restored: 1, kept: 0, skipped: 0 };
   };
+  hostRecord.legacy_unlock_not_now = async () => {
+    legacyCalls.set([...legacyCalls(), "not_now"]);
+    migrationKind = "none";
+  };
   hostRecord.migration_state = () => ({ kind: migrationKind, copy_saved: false, detail: "" });
   const osLogin = OsLogin as unknown as Record<string, unknown>;
   osLogin.ownerCheck = async () => "device_owner";

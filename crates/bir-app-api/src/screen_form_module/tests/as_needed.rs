@@ -547,16 +547,15 @@ fn pr9_2000ot_item_16_shows_the_atcs_rate() {
 }
 
 /// 2000OT's item 1 is the return's identity, bound to /transaction_date
-/// (decision 10): a return opened without a date says what sets it
-/// (`waits`, shown in the box), and one started for a date shows it,
-/// locked.
+/// (decision 10): a return opened without a date takes it in the box, and
+/// one started for a date shows it there, open while it is a Draft.
 #[test]
-fn pr9_2000ot_item_1_date_says_what_sets_it() {
+fn pr9_2000ot_item_1_shows_the_date_the_return_started_for() {
     setup();
     let key = "frm2000OT:txtTransactionDate";
     let blank = open("2000OT", 1);
     assert_eq!(blank["values"][key], "");
-    assert_eq!(blank["waits"][key], rows_as_needed::DATE_FROM_NEW_RETURN);
+    assert_eq!(blank["locks"][key], Value::Null, "typed in the box");
     // A day key the client sends alone writes no date on a trigger form
     // (D8c): the date it names starts the return only when the host offered
     // it for the sample — the page's `new_key_from`.
@@ -575,7 +574,7 @@ fn pr9_2000ot_item_1_date_says_what_sets_it() {
     let started = open_from("2000OT", &opens);
     assert_eq!(started["values"][key], "10/15/2026");
     assert_eq!(started["draft"]["transaction_date"], "10/15/2026");
-    assert!(started["locks"][key].is_string());
+    assert_eq!(started["locks"][key], Value::Null, "put right in the box");
 }
 
 // ------------------------------------------------------------ 1606, 1706
@@ -998,6 +997,45 @@ fn pr9_1606_1706_boxes_wait_for_their_answer() {
         corpus["1706"]["frm1706:selTreaty"],
         "Item 20 indicates tax-treaty relief."
     );
+}
+
+/// A title number of dashes only names no title: the check the page runs
+/// after an edit and at Check puts the message on its box, and a stored
+/// return with one opens as it is. Any letter or digit settles it.
+#[test]
+fn v2018_1606_1706_a_title_number_of_dashes_is_refused_on_its_box() {
+    setup();
+    let why = "The TCT/OCT/CCT No. needs at least one letter or digit.";
+    let on_box = |answer: &Value, key: &str| {
+        answer["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["message"] == why && e["keys"] == json!([key]))
+    };
+    for code in ["1606", "1706"] {
+        let key = format!("frm{code}:txtTCT");
+        let fresh = open(code, 1);
+        assert!(!on_box(&fresh, &key), "{code}: an empty box has its own");
+        let check = |draft: &Value| {
+            call_async(
+                "screen_form_validate",
+                vec![code.into(), json(draft.clone())],
+            )
+            .unwrap()
+        };
+        let typed = fill(code, &fresh["draft"], json!({ &key: "-" }));
+        assert!(
+            on_box(&check(&typed["draft"]), &key),
+            "{code}: after the edit"
+        );
+        save(code, &typed["draft"]);
+        let stored = open(code, 1);
+        assert_eq!(stored["values"][&key], "-", "{code}: kept as typed");
+        assert!(on_box(&check(&stored["draft"]), &key), "{code}: Check");
+        let named = fill(code, &stored["draft"], json!({ &key: "T-1" }));
+        assert!(!on_box(&check(&named["draft"]), &key), "{code}");
+    }
 }
 
 /// Review F6 and fix check 6: 1606's and 1706's item 11 No, or the list's
@@ -2310,8 +2348,7 @@ const ONE_DATE_BOXES: &[(&str, &str, [&str; 3])] = &[
 /// picked, sent as the three parts); the draft keeps them split. A return
 /// not yet dated shows no date, never "00/00/2026". Lesson 13: a blank
 /// clears the parts, anything else must be a MM/DD/YYYY date's parts with a
-/// 4-digit year; 2552's item 1 is the return's identity and says what sets
-/// it.
+/// 4-digit year; 2552's item 1 is the return's identity, typed once.
 #[test]
 fn pr9_dates_over_three_boxes_are_one_date_box() {
     setup();
@@ -2361,8 +2398,8 @@ fn pr9_dates_over_three_boxes_are_one_date_box() {
         .unwrap()
         .2
     {
-        assert_eq!(opened["waits"][key], rows_as_needed::DATE_FROM_NEW_RETURN);
-        assert!(opened["locks"][key].is_string());
+        assert_eq!(opened["waits"][key], Value::Null);
+        assert_eq!(opened["locks"][key], Value::Null, "typed in the box");
     }
     // Review item 7: the host writes 1706's and 1707's date parts itself
     // (rows_as_needed.rs fill), so no "cannot be filled here" lock applies;
@@ -2665,17 +2702,10 @@ fn pr2_registered_date_keys_are_drawn_and_impossible_batches_do_not_land() {
         let edits = json!({ keys[0]: "02", keys[1]: "30", keys[2]: "2026" });
         let filled = fill(code, &opened["draft"], edits);
         let reason = filled["rejected"][keys[0]].as_str().unwrap_or("");
-        if code == "2552" {
-            assert!(
-                reason.contains("picks which return this is"),
-                "{code}: {reason}"
-            );
-        } else {
-            assert!(
-                !reason.is_empty(),
-                "{code} {keys:?}: impossible date not refused"
-            );
-        }
+        assert!(
+            !reason.is_empty(),
+            "{code} {keys:?}: impossible date not refused"
+        );
         for key in keys {
             assert_eq!(filled["values"][key], opened["values"][key], "{code} {key}");
         }
@@ -2800,7 +2830,7 @@ fn pr3_ranges_are_registered_pairs_on_one_item() {
 
 /// The draft a refused batch leaves: `updated_at` moves on every fill
 /// (prepare_for_writes), so it is set aside; everything else is compared.
-fn draft_same(a: &Value, b: &Value) -> bool {
+pub(super) fn draft_same(a: &Value, b: &Value) -> bool {
     let mut a = a.clone();
     let mut b = b.clone();
     for draft in [&mut a, &mut b] {
@@ -3007,32 +3037,40 @@ fn pr3_1600wp_from_day_can_advance_when_to_is_derived() {
     assert_eq!(advanced["values"][to_day], "15");
 }
 
-/// Decision 6 (2552): its item 1 date is the return's identity — every write
-/// is refused by the identity lock, so refuse_dates skips it: an impossible
-/// date gets the lock's reason, never a date sentence that would pre-empt it.
+/// 2552's item 1 date is the return's identity, open while it is a Draft: an
+/// impossible date is refused once, on its first box, and the return keeps
+/// the day it has; another day moves it.
 #[test]
-fn pr9_2552_item_1_date_is_the_identity_lock_not_a_date_check() {
+fn pr9_2552_item_1_refuses_an_impossible_date_once() {
     setup();
-    let opened = open("2552", 1);
+    let started = sample_period(TIN, "2552", json!({"date": "05/02/2026"}));
+    save("2552", &started["sample"]["draft"]);
+    let found = sample_period(TIN, "2552", json!({"date": "05/02/2026"}));
+    let opened = open_from("2552", &found["opens"]);
     let keys = ONE_DATE_BOXES
         .iter()
         .find(|(code, _, _)| *code == "2552")
         .unwrap()
         .2;
-    for bad in [
+    let refused = fill(
+        "2552",
+        &opened["draft"],
         json!({ keys[0]: "02", keys[1]: "30", keys[2]: "2026" }),
-        json!({ keys[0]: "03", keys[1]: "15", keys[2]: "2026" }),
-    ] {
-        let refused = fill("2552", &opened["draft"], bad);
-        for key in keys {
-            let reason = refused["rejected"][key].as_str().unwrap_or("");
-            assert!(
-                reason.contains("picks which return this is"),
-                "2552 {key}: {reason}"
-            );
-            assert_ne!(reason, rows_as_needed::DATE_ERROR);
-        }
+    );
+    assert_eq!(
+        refused["rejected"],
+        json!({ keys[0]: rows_as_needed::DATE_ERROR })
+    );
+    for key in keys {
+        assert_eq!(refused["values"][key], opened["values"][key], "{key}");
     }
+    let moved = fill(
+        "2552",
+        &opened["draft"],
+        json!({ keys[0]: "03", keys[1]: "15", keys[2]: "2026" }),
+    );
+    assert_eq!(moved["rejected"], json!({}));
+    assert_eq!(moved["values"][keys[1]], "15");
 }
 
 /// Lesson 13 and 6 on the one-date boxes: a stored draft from pr0b-push
@@ -3905,4 +3943,188 @@ fn v2018_1601fq_legacy_dormant_schedule_1_is_cleared_on_open_and_said_once() {
         json!([key])
     );
     assert_eq!(open("1601FQ", 1)["notes"], json!([]));
+}
+
+/// 1606 and 1706: a second return with the day and title number of another is
+/// Check's error, on the title's box, while the other party is the same too.
+/// With another one it is Queue's question.
+#[test]
+fn two_returns_for_one_day_and_title_are_refused_or_asked() {
+    setup();
+    for (code, party) in [("1606", "S"), ("1706", "B")] {
+        let title = key_bound_to(code, "/tct_number");
+        let name = if party == "S" {
+            "/seller_name"
+        } else {
+            "/buyer_name"
+        };
+        let sale = |entry: i64, number: &str, person: &str| {
+            let mut draft = open(code, entry)["draft"].clone();
+            for (key, value) in [
+                (key_bound_to(code, "/transaction_month"), "09"),
+                (key_bound_to(code, "/transaction_day"), "18"),
+                (key_bound_to(code, "/transaction_year"), "2026"),
+                (title.clone(), number),
+                (format!("frm{code}:txtTIN{party}1"), "111"),
+                (format!("frm{code}:txtTIN{party}2"), "222"),
+                (format!("frm{code}:txtTIN{party}3"), "333"),
+                (key_bound_to(code, name), person),
+            ] {
+                let filled = fill(code, &draft, json!({ key.clone(): value }));
+                assert_eq!(filled["rejected"], json!({}), "{code}: {key}");
+                draft = filled["draft"].clone();
+            }
+            draft
+        };
+        let told = |draft: &Value| -> Vec<Value> {
+            let args = vec![code.into(), json(draft.clone())];
+            let checked = call_async("screen_form_validate", args).unwrap();
+            let same = |error: &&Value| error.to_string().contains("has title number");
+            let errors = checked["errors"].as_array().unwrap();
+            errors.iter().filter(same).cloned().collect()
+        };
+        let asked = |draft: &Value| {
+            let args = vec![code.into(), json(draft.clone())];
+            let checked = call("screen_form_queue_check", args).unwrap();
+            checked["warns"].to_string().contains("has title number")
+        };
+        let first = save(code, &sale(1, "T-12345", "Ana Reyes"))["draft"].clone();
+        assert!(told(&first).is_empty() && !asked(&first), "{code}: alone");
+        let same = sale(2, "t 12345", "ANA REYES");
+        let errors = told(&same);
+        assert_eq!(errors.len(), 1, "{code}");
+        assert_eq!(errors[0]["keys"], json!([title]), "{code}");
+        let why = errors[0]["message"].as_str().unwrap();
+        assert!(why.contains("09/18/2026"), "{code}: {why}");
+        assert!(!asked(&same), "{code}: Check has told it");
+        // The message carries what opens the other return.
+        let at = &errors[0]["open"];
+        assert_eq!(at["label"], "Open that return", "{code}");
+        let parts = ["year", "period", "key"].map(|part| json(at[part].clone()));
+        let args = [vec![TIN.into(), code.into()], parts.to_vec()].concat();
+        let other = call_async("screen_form_open", args).unwrap();
+        assert_eq!(other["draft"]["id"], first["id"], "{code}");
+        let shared = sale(2, "T-12345", "Ben Cruz");
+        assert!(told(&shared).is_empty() && asked(&shared), "{code}: shared");
+        let own = sale(2, "T-67890", "Ana Reyes");
+        assert!(told(&own).is_empty() && !asked(&own), "{code}: its own");
+    }
+}
+
+/// 1606 and 1706: a BIR mail that fits two sent returns of one file name
+/// confirms neither by itself. Each page asks which one it is for, and the
+/// answer confirms that one alone.
+#[test]
+fn a_bir_mail_two_returns_share_is_answered_on_the_page() {
+    setup();
+    for (code, side, party) in [
+        ("1606", "Seller", "/seller_name"),
+        ("1706", "Buyer", "/buyer_name"),
+    ] {
+        let sent = |entry: i64, person: &str| {
+            let mut draft = open(code, entry)["draft"].clone();
+            for (key, value) in [
+                (key_bound_to(code, "/transaction_month"), "09"),
+                (key_bound_to(code, "/transaction_day"), "18"),
+                (key_bound_to(code, "/transaction_year"), "2025"),
+                (key_bound_to(code, "/tct_number"), "T-12345"),
+                (key_bound_to(code, party), person),
+            ] {
+                draft = fill(code, &draft, json!({ key: value }))["draft"].clone();
+            }
+            store_filed(code, &draft, "Submitted")
+        };
+        let ids = [sent(1, "Ana Reyes"), sent(2, "Ben Cruz")];
+        let file = format!("{TIN}-{code}-09182025.xml");
+        for id in ids {
+            raw_exec(
+                &format!(
+                    "UPDATE form_drafts SET data_json =
+                         json_set(data_json, '$.submission_filename', ?1) WHERE id = {id}"
+                ),
+                &[&file],
+            );
+        }
+        let receipt = with_database(|db| {
+            let pass = || Some("pass".to_string());
+            let domain = || Some("bir.gov.ph".to_string());
+            let verdict = bir_core::receipt_auth::ReceiptAuthenticationVerdict {
+                trusted_header: true,
+                dkim_result: pass(),
+                dkim_domain: domain(),
+                dkim_aligned: true,
+                spf_result: pass(),
+                spf_domain: domain(),
+                spf_aligned: true,
+                dmarc_result: pass(),
+                dmarc_domain: domain(),
+                dmarc_aligned: true,
+            };
+            let day = chrono::NaiveDate::from_ymd_opt(2025, 9, 19).unwrap();
+            let mail = bir_core::receipt::BirReceiptConfirmation {
+                filename: file.clone(),
+                date_received: day,
+                time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".into()),
+                raw_text: "This confirms receipt".into(),
+                raw_html: None,
+            };
+            let (receipt, _) = db
+                .save_submission_receipt_with_email_date_and_authentication(
+                    &mail,
+                    None,
+                    Some(&verdict),
+                )
+                .unwrap();
+            let id = receipt.id.unwrap();
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let inbox = profile.inbox_email();
+            db.persist_google_oauth_for_inbox(inbox, "access-fixture", "refresh-fixture", None)
+                .unwrap();
+            db.save_receipt_mail_message_with_id(id, 1, id as u32, inbox, Some(code))
+                .unwrap();
+            db.confirm_submission_from_receipt(&receipt).unwrap();
+            Ok(id)
+        })
+        .unwrap();
+
+        let page = |entry: i64| open(code, entry);
+        for (entry, people) in [
+            (1, ["Ana Reyes", "Ben Cruz"]),
+            (2, ["Ben Cruz", "Ana Reyes"]),
+        ] {
+            let opened = page(entry);
+            assert_eq!(opened["draft"]["status"], "Submitted", "{code} {entry}");
+            let question = &opened["receipt_question"];
+            assert_eq!(question["receipt_id"], receipt, "{code} {entry}");
+            let returns = question["returns"].as_array().unwrap();
+            assert_eq!(returns.len(), 2, "{code} {entry}");
+            assert_eq!(returns[0]["draft_id"], opened["draft"]["id"], "{code}");
+            for (one, person) in returns.iter().zip(people) {
+                let named = one["party"].as_str().unwrap();
+                assert!(
+                    named.starts_with(side)
+                        && named.to_uppercase().contains(&person.to_uppercase()),
+                    "{code}: {named}"
+                );
+                assert!(one["submitted_at"].is_string() && one["amount"].is_number());
+            }
+        }
+        let answer = |chosen: i64| {
+            let args = vec![
+                code.into(),
+                json(page(1)["draft"].clone()),
+                receipt.into(),
+                chosen.into(),
+            ];
+            call("screen_form_receipt_answer", args).unwrap()
+        };
+        assert_eq!(answer(ids[1] + 1000), false, "{code}: not one of the two");
+        assert_eq!(answer(ids[1]), true, "{code}");
+        assert_eq!(page(2)["draft"]["status"], "Confirmed", "{code}");
+        let other = page(1);
+        assert_eq!(other["draft"]["status"], "Submitted", "{code}");
+        assert_eq!(other["receipt_question"], Value::Null, "{code}: spent");
+        assert_eq!(answer(ids[0]), false, "{code}: spent");
+    }
 }

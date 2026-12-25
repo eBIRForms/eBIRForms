@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "ios-native-print-double-present-4-b-up",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "b-up",
+   "op": "wait_until",
+   "target": "print-native-preview-ios-native-print-double-b",
+   "timeout_ms": 30000
+  }
+ ]
+}

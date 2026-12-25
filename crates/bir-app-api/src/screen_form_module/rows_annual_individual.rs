@@ -1934,8 +1934,9 @@ pub(super) fn fill(
 /// once the TIN is whole), and 1700's display fixes (manual-1): the email as
 /// typed, the spouse RDO and the number of attachments blank until there
 /// is a value (the field map's `000` and `00` stay in the upload and print),
-/// and 1701's spouse RDO blank until there is one, as its print shows it.
-/// Display only.
+/// the whole address (past 127 characters the upload writes the rest in a
+/// second box the page has no place for), and 1701's spouse RDO blank until
+/// there is one, as its print shows it. Display only.
 pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<String, String>) {
     if !is_mine(kind) {
         return;
@@ -2003,10 +2004,21 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
             );
         }
     }
+    // 1701MS Item 35 at its default (the field map writes `00`).
+    if kind.form_code() == "1701MS" && draft["number_of_attachments"].as_u64().unwrap_or(0) == 0 {
+        map.insert(
+            "frm1701MS:txtPg1I33NumberOfAttachments".to_string(),
+            String::new(),
+        );
+    }
     if kind.form_code() == "1700"
         && let Ok(form) = serde_json::from_value::<Form1700Draft>(draft.clone())
     {
         map.insert("frm1700:txtPg1I10Email".to_string(), form.email.clone());
+        map.insert(
+            "frm1700:txtPg1I8Address".to_string(),
+            form.registered_address.trim().to_uppercase(),
+        );
         // Item 18, the spouse's TIN, as the draft holds the digits on a
         // joint return (the field map writes a box only once it is whole).
         if form.is_joint() {
@@ -2362,9 +2374,13 @@ fn typed_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String, String>
             && shown == "true";
         ((bound && !computed) || host_text_box(kind, key)) || gated_answer
     };
-    map.into_iter()
+    let mut typed: BTreeMap<String, String> = map
+        .into_iter()
         .filter(|(key, shown)| typed_box(key, shown))
-        .collect()
+        .collect();
+    // 1701A's added rows, from the draft: the upload leaves a single one out.
+    typed.extend(super::added_rows::row_entries(kind, draft));
+    typed
 }
 
 /// The radio group of a box: its group key, or itself.
@@ -2458,6 +2474,12 @@ pub(super) fn removes(
             Some(now) if answered && now != was => replaced.push(key.clone()),
             Some(_) => {}
         }
+    }
+    if !(cleared.is_empty() && replaced.is_empty()) {
+        // A row that moved (1700's Item 4 to row 4_1) is still in the return.
+        let moved = super::added_rows::moved(kind, before, after, edits);
+        cleared.retain(|key| !moved.contains(key));
+        replaced.retain(|key| !moved.contains(key));
     }
     let lost: Vec<&String> = had
         .keys()

@@ -75,7 +75,7 @@ test("lockOwnerNow runs the session hooks: print previews close and the recovery
   expect(bir.verify_admin_pin("1234")).toBe(true);
   newRecoveryKey();
   expect(security.recoveryKey()).not.toBeNull();
-  nativePrintPreviewShown.set(true);
+  nativePrintPreviewShown.set("lock-test");
 
   const door = bir as unknown as { lock_now: () => boolean };
   const realLockNow = door.lock_now;
@@ -87,7 +87,7 @@ test("lockOwnerNow runs the session hooks: print previews close and the recovery
   }
 
   expect(security.recoveryKey()).toBeNull();
-  expect(nativePrintPreviewShown()).toBe(false);
+  expect(nativePrintPreviewShown()).toBeNull();
 });
 
 
@@ -99,7 +99,7 @@ test("signed-out lockOwnerNow is a no-op: no screen reset and no owner lock", ()
   const door = bir as unknown as { lock_now: () => boolean };
   const realLockNow = door.lock_now;
   door.lock_now = () => {
-    throw new Error("Sign in to Buwiz before using eBIRForms.");
+    throw new Error("Sign in to Buwiz before using Buwiz Forms.");
   };
   try {
     expect(app.lockOwnerNow()).toBe(false);

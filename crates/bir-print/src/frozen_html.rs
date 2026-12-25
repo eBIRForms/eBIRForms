@@ -1176,6 +1176,8 @@ fn fit_two_lines(
     max_size: f64,
     min_size: f64,
 ) -> Option<(String, String, f64)> {
+    // Floor the minimum on the same 0.01 pt grid as fit() so the comparison is like for like for every caller.
+    let min_size = floor_size(min_size);
     let mut best: Option<(String, String, f64, usize)> = None;
     let mut consider = |l1: &str, l2: &str| {
         if l1.is_empty() || l2.is_empty() {
@@ -3556,6 +3558,54 @@ fn apply_replacements(html: &str, replacements: Vec<(usize, usize, String)>) -> 
     apply_replacements_checked(html, replacements).expect("print replacements overlap")
 }
 
+/// Map every frozen HTML cell id (`p1c7`, `p2c15`, …) in `slug`'s
+/// `writer-cells.json` to its writer key (`joins`, both peso and cent
+/// cells of `money_joins`, `peso_joins`, all date cells of `date_joins`,
+/// and `xbox_joins`).
+pub fn cell_writer_map(slug: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Some(json) = writer_cells_json(slug) else {
+        return map;
+    };
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json) else {
+        return map;
+    };
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        for entry in parsed[group].as_array().into_iter().flatten() {
+            if let (Some(id), Some(key)) = (entry["html_id"].as_str(), entry["writer_key"].as_str())
+            {
+                map.insert(id.to_string(), key.to_string());
+            }
+        }
+    }
+    for entry in parsed["money_joins"].as_array().into_iter().flatten() {
+        if let Some(key) = entry["writer_key"].as_str() {
+            for cell in ["peso_html_id", "cent_html_id", "decimal_html_id"] {
+                if let Some(id) = entry[cell].as_str() {
+                    map.insert(id.to_string(), key.to_string());
+                }
+            }
+            for cells in ["peso_html_ids", "cent_html_ids", "decimal_html_ids"] {
+                for id in entry[cells].as_array().into_iter().flatten() {
+                    if let Some(id) = id.as_str() {
+                        map.insert(id.to_string(), key.to_string());
+                    }
+                }
+            }
+        }
+    }
+    for entry in parsed["date_joins"].as_array().into_iter().flatten() {
+        if let Some(key) = entry["writer_key"].as_str() {
+            for cell in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                if let Some(id) = entry[cell].as_str() {
+                    map.insert(id.to_string(), key.to_string());
+                }
+            }
+        }
+    }
+    map
+}
+
 pub(crate) fn writer_cells_json(slug: &str) -> Option<&'static str> {
     match slug {
         "0605-1999" => Some(include_str!(
@@ -3641,6 +3691,9 @@ pub(crate) fn writer_cells_json(slug: &str) -> Option<&'static str> {
         )),
         "1800-2018" => Some(include_str!(
             "../../../html-frozen/1800-2018/writer-cells.json"
+        )),
+        "2307-2018" => Some(include_str!(
+            "../../../html-frozen/2307-2018/writer-cells.json"
         )),
         "1801-2018" => Some(include_str!(
             "../../../html-frozen/1801-2018/writer-cells.json"
@@ -4192,6 +4245,14 @@ fn writer_cells(slug: &str) -> Result<WriterCells, String> {
     };
     merge_sheet_joins(&mut cells, sheet_joins(slug));
     add_donor_estate_joins(slug, &mut cells);
+    for (sheet, key, reason) in NATIVE_NOT_JOINED {
+        if *sheet == slug && !cells.joined_keys().contains(key) {
+            cells
+                .not_joined
+                .entry((*key).to_string())
+                .or_insert_with(|| (*reason).to_string());
+        }
+    }
     let negative = NegativeStyle::of_sheet(slug);
     for join in &mut cells.money_joins {
         join.negative_style = negative;
@@ -4201,6 +4262,28 @@ fn writer_cells(slug: &str) -> Result<WriterCells, String> {
     }
     Ok(cells)
 }
+
+/// Keys the official XML carries that the paper sheet has no box for, beyond
+/// writer-cells.json's own `not_joined`: `(sheet, key, reason)`, the same
+/// list as `bir_sheet::derived::NATIVE_NOT_JOINED` (bir-sheet is only a
+/// dev-dependency here; a test keeps the two equal).
+const NATIVE_NOT_JOINED: &[(&str, &str, &str)] = &[
+    (
+        "1701-2018",
+        "frm1701:txtLineBus",
+        "not on the paper form: the 1701 sheet has no line-of-business box",
+    ),
+    (
+        "1701-2018",
+        "frm1701:txtPg2I1BranchCode",
+        "branch code: the sheet preprints 0 0 0 0 0 beside the page 2 TIN comb",
+    ),
+    (
+        "1701a-2018",
+        "frm1701A:txtSpouseBranchCode",
+        "branch code: the sheet preprints 0 0 0 0 0 beside the spouse's TIN comb",
+    ),
+];
 
 /// `slug`'s [`SHEET_JOINS`].
 fn sheet_joins(slug: &str) -> &'static [SheetJoin] {
@@ -4349,6 +4432,34 @@ enum SheetValue {
     ShortDate(&'static str, &'static str, &'static str),
     /// A tick: `X` in the box while the writer key is `true`.
     Tick(&'static str),
+    /// A rate's whole part, right-aligned in the 2-slot comb before the
+    /// sheet's printed point.
+    Whole(&'static str),
+    /// A rate's first decimal digit, in the one box after the printed point.
+    Tenths(&'static str),
+}
+
+/// The whole part and the tenths digit of a rate such as `25.00` or `12.5%`
+/// (`bir_sheet::derived::rate_parts`); anything else prints nothing, a rate
+/// with a digit other than 0 past the tenths (`12.55`) among them.
+fn rate_parts(value: &str) -> Option<(String, String)> {
+    let text = value.trim();
+    let text = text.strip_suffix('%').unwrap_or(text).trim_end();
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    if whole.is_empty()
+        || !digits(whole)
+        || !digits(fraction)
+        || fraction.bytes().skip(1).any(|byte| byte != b'0')
+    {
+        return None;
+    }
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    Some((
+        whole.to_string(),
+        fraction.get(..1).unwrap_or("0").to_string(),
+    ))
 }
 
 /// PR 10: joins the frozen 1800 and 1801 sheets' writer-cells.json leaves
@@ -4394,6 +4505,12 @@ enum SheetValue {
 ///   mixed: the printed '8A ZIP Code' caption overlaps its slots".
 ///   p1c57: item 13A "If yes, specify", 19 slots. Supersedes "item 13A 'If
 ///   yes, specify': the writer holds an option code, not printable text".
+/// - 1702MX's rate boxes, Schedule 1 item 4 (p2c30/p2c32) and Schedule 2
+///   item 14 columns B (p2c146/p2c148) and C (p2c151/p2c153): a 2-slot comb,
+///   the printed point, one box and the printed "%", so the whole part and
+///   the tenths digit of one rate print in their own cells. Supersedes
+///   "Applicable rate row ...: a 2-slot and a 15-wide box per column with no
+///   single rate key; left blank".
 const DONOR_ESTATE_JOINS: &[(&str, &str, SheetValue)] = &[
     (
         "1801-2018",
@@ -4468,6 +4585,36 @@ const DONOR_ESTATE_JOINS: &[(&str, &str, SheetValue)] = &[
         "p1c57",
         SheetValue::Line("frm1800v2018:TaxTreaty"),
     ),
+    (
+        "1702mx-2018c",
+        "p2c30",
+        SheetValue::Whole("frm1702MX:txtPg2Pt4I34SpecialTaxRate"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c32",
+        SheetValue::Tenths("frm1702MX:txtPg2Pt4I34SpecialTaxRate"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c146",
+        SheetValue::Whole("frm1702MX:txtPg2Sc2It14B"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c148",
+        SheetValue::Tenths("frm1702MX:txtPg2Sc2It14B"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c151",
+        SheetValue::Whole("frm1702MX:txtPg2Sc2It14C"),
+    ),
+    (
+        "1702mx-2018c",
+        "p2c153",
+        SheetValue::Tenths("frm1702MX:txtPg2Sc2It14C"),
+    ),
 ];
 
 /// How a PR 10 sheet prints a writer value (print only; the upload is
@@ -4537,6 +4684,8 @@ fn donor_estate_key(cell: &str, value: SheetValue) -> String {
         SheetValue::Key(key) | SheetValue::Tick(key) => key.to_string(),
         SheetValue::Line(_) => format!("derived:line:pr10:{cell}"),
         SheetValue::Concat(_) | SheetValue::ShortDate(..) => format!("derived:pr10:{cell}"),
+        SheetValue::Whole(_) => format!("derived:rate_whole:{cell}"),
+        SheetValue::Tenths(_) => format!("derived:rate_tenths:{cell}"),
     }
 }
 
@@ -4544,7 +4693,7 @@ fn donor_estate_key(cell: &str, value: SheetValue) -> String {
 fn donor_estate_sources(value: SheetValue) -> Vec<&'static str> {
     match value {
         SheetValue::Key(_) | SheetValue::Tick(_) => Vec::new(),
-        SheetValue::Line(key) => vec![key],
+        SheetValue::Line(key) | SheetValue::Whole(key) | SheetValue::Tenths(key) => vec![key],
         SheetValue::Concat(keys) => keys.to_vec(),
         SheetValue::ShortDate(month, day, year) => vec![month, day, year],
     }
@@ -4623,6 +4772,12 @@ fn with_donor_estate_values(
             SheetValue::Key(_) | SheetValue::Tick(_) | SheetValue::ShortDate(..) => continue,
             SheetValue::Line(key) => get(key).to_string(),
             SheetValue::Concat(keys) => keys.iter().map(|key| get(key)).collect(),
+            SheetValue::Whole(key) => rate_parts(get(key))
+                .map(|(whole, _)| format!(" {whole}"))
+                .unwrap_or_default(),
+            SheetValue::Tenths(key) => rate_parts(get(key))
+                .map(|(_, tenths)| tenths)
+                .unwrap_or_default(),
         };
         if !printed.is_empty() {
             out.insert(donor_estate_key(cell, *value), printed);
@@ -9129,6 +9284,273 @@ fn is_email_key(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// The preview's hit boxes: every join's cell id maps back to its writer key,
+    /// a money join's peso AND cent cells both map, and an unknown slug maps nothing.
+    #[test]
+    fn cell_writer_map_covers_joins_money_and_xbox() {
+        let map = cell_writer_map("2551q-2018");
+        assert!(!map.is_empty());
+        // A split-option charbox (xbox_joins) and a printed schedule row's ATC comb (joins).
+        // Plain input cells (the TIN's) are not here: they carry their own names in the HTML.
+        assert_eq!(
+            map.get("p1c7").map(String::as_str),
+            Some("frm2551Qv2018:forThe_1")
+        );
+        assert_eq!(
+            map.get("p2c14").map(String::as_str),
+            Some("derived:sched1_atc1")
+        );
+        assert!(map.get("p1c20").is_none());
+        // Item 15's money join: the peso and the centavo cell share the one writer key.
+        assert_eq!(
+            map.get("p1c55").map(String::as_str),
+            Some("frm2551Qv2018:txt15")
+        );
+        assert_eq!(
+            map.get("p1c57").map(String::as_str),
+            Some("frm2551Qv2018:txt15")
+        );
+        // A slug without a writer-cells.json maps nothing.
+        assert!(cell_writer_map("no-such-form").is_empty());
+    }
+
+    #[test]
+    fn cell_writer_map_covers_every_mapping_group_on_every_frozen_sheet() {
+        // Keys in writer-cells.json that are by design not cell-to-field mappings.
+        const NON_MAPPING_KEYS: &[(&str, &str)] = &[
+            ("form_id", "metadata naming the form schema id"),
+            ("html_slug", "metadata naming the frozen sheet directory"),
+            ("rule", "documentation describing the file's mapping rule"),
+            (
+                "not_joined",
+                "writer keys intentionally without a printed cell",
+            ),
+            (
+                "not_joined_cells",
+                "printed cells intentionally not mapped to a writer key",
+            ),
+        ];
+
+        // Explicit 1701Q peso_joins and 1606/1706 money_joins *_html_ids spot checks.
+        let q1701 = cell_writer_map("1701q-2018");
+        assert_eq!(
+            q1701.get("p2c14").map(String::as_str),
+            Some("frm1701q:txt36A")
+        );
+        assert_eq!(
+            q1701.get("p1c108").map(String::as_str),
+            Some("frm1701q:txt26A")
+        );
+        let f1606 = cell_writer_map("1606-2018");
+        assert_eq!(
+            f1606.get("p2c131").map(String::as_str),
+            Some("frm1606:txtTax")
+        );
+        assert_eq!(
+            f1606.get("p2c133").map(String::as_str),
+            Some("frm1606:txtTax")
+        );
+        let f1706 = cell_writer_map("1706-2018");
+        assert_eq!(
+            f1706.get("p2c152").map(String::as_str),
+            Some("frm1706:txtTax")
+        );
+        assert_eq!(
+            f1706.get("p2c154").map(String::as_str),
+            Some("frm1706:txtTax")
+        );
+
+        // Collect real form-page field keys per frozen sheet slug:
+        // - `parts[].items[].f[].k` from forms/forms-schema.json,
+        // - `parts[].items[].keys[][]` on schedule-table items (`rows` present, indexed by
+        //   FormSession.keyIndex at nsh/screens/form/session.ts:3778-3793), and
+        // - `add:*` `fields[].k` from forms/schema-overrides.json.
+        // The printed page is not needed because FormSession.keyIndex (session.ts:3768-3775)
+        // and focusPreviewTarget (session.ts:3862-3872) resolve and scroll across all parts/pages.
+        let forms_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../forms");
+        let base_schema: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("forms-schema.json"))
+                .expect("read forms-schema.json"),
+        )
+        .expect("parse forms-schema.json");
+        let overrides: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(forms_dir.join("schema-overrides.json"))
+                .expect("read schema-overrides.json"),
+        )
+        .expect("parse schema-overrides.json");
+        let mut keys_by_slug: std::collections::HashMap<String, std::collections::HashSet<String>> =
+            std::collections::HashMap::new();
+        for form in base_schema.as_array().expect("forms-schema array") {
+            let Some(slug) = form.get("s").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            let code = form.get("c").and_then(|v| v.as_str());
+            let mut ks = std::collections::HashSet::new();
+            for part in form["parts"].as_array().into_iter().flatten() {
+                for item in part["items"].as_array().into_iter().flatten() {
+                    for fld in item["f"].as_array().into_iter().flatten() {
+                        if let Some(k) = fld["k"].as_str() {
+                            ks.insert(k.to_string());
+                        }
+                    }
+                    if item.get("rows").is_some() {
+                        for row in item["keys"].as_array().into_iter().flatten() {
+                            for cell in row.as_array().into_iter().flatten() {
+                                if let Some(k) = cell.as_str() {
+                                    ks.insert(k.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(ov_obj) = code
+                .and_then(|c| overrides.get(c))
+                .and_then(|v| v.as_object())
+            {
+                for (k, v) in ov_obj {
+                    if k.starts_with("add:") {
+                        for fld in v["fields"].as_array().into_iter().flatten() {
+                            if let Some(fk) = fld["k"].as_str() {
+                                ks.insert(fk.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            keys_by_slug.insert(slug.to_string(), ks);
+        }
+
+        // Pre-existing legacy `joins` / `xbox_joins` writer keys that are not in the extracted
+        // form-page schema (e.g. 1700-2018 v2013 writer keys vs v2018 schema, dynamic modal
+        // schedule rows on 1801/2200S/2550M, page-2 header copies translated in session.ts:3764,
+        // and hidden secondary address/contact boxes). Bounded here so no new unmapped key can
+        // enter any group.
+        let is_known_legacy_non_schema = |slug: &str, group: &str, key: &str| -> bool {
+            if group != "joins" && group != "xbox_joins" {
+                return false;
+            }
+            match slug {
+                "1700-2018" => key.starts_with("frm1700:"),
+                "1801-2018" => key.starts_with("frm1801v2018:sched"),
+                "2200s-2018" => key.starts_with("frm2200S:txtsched1"),
+                "2550m-2007" => true,
+                "1701q-2018" => key == "frm1701q:txtAddress2",
+                "1702q-2018" => key == "frm1702q:txtTelNum",
+                "1800-2018" => {
+                    // The page lists five items in Schedules A and B and adds
+                    // the sixth to the tenth, which print in the form's rows.
+                    let added_item = key.starts_with("frm1800v2018:sched")
+                        && key.ends_with(['5', '6', '7', '8', '9']);
+                    added_item
+                        || key == "frm1800v2018:txtRegAddress2"
+                        || key == "frm1800v2018:txtResAddress2"
+                }
+                "2000-dst-2018" => key == "frm2000:txtAddress2",
+                "2000-ot-2018" => key == "frm2000OT:txtAddress2",
+                "2551q-2018" => key == "txtEmail" || key == "frm2551Qv2018:txtPg2TaxpayerName",
+                _ => false,
+            }
+        };
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../html-frozen");
+        let mut sheet_count = 0usize;
+        let mut checked_cells = 0usize;
+
+        for entry in std::fs::read_dir(&root).expect("read html-frozen dir") {
+            let dir = entry.expect("dir entry").path();
+            let path = dir.join("writer-cells.json");
+            if !path.is_file() {
+                continue;
+            }
+            let slug = dir.file_name().and_then(|s| s.to_str()).expect("slug");
+            let map = cell_writer_map(slug);
+            let form_keys = keys_by_slug.get(slug);
+            let parsed: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(&path).expect("read writer-cells.json"),
+            )
+            .expect("parse writer-cells.json");
+            let obj = parsed.as_object().expect("writer-cells.json root object");
+            sheet_count += 1;
+
+            for (group, value) in obj {
+                if NON_MAPPING_KEYS.iter().any(|(k, _)| *k == group.as_str()) {
+                    continue;
+                }
+                let arr = value.as_array().unwrap_or_else(|| {
+                    panic!("{slug}: unexpected non-array group `{group}` in writer-cells.json")
+                });
+                for item in arr {
+                    let row = item
+                        .as_object()
+                        .unwrap_or_else(|| panic!("{slug}: `{group}` entry is not an object"));
+                    let expected_key = row
+                        .get("writer_key")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_else(|| {
+                            panic!("{slug}: `{group}` entry missing writer_key: {item}")
+                        });
+                    let mut saw_cell = false;
+                    let mut check_cell = |cell_id: &str| {
+                        saw_cell = true;
+                        checked_cells += 1;
+                        assert_eq!(
+                            map.get(cell_id).map(String::as_str),
+                            Some(expected_key),
+                            "{slug}: `{group}` cell `{cell_id}` should map to `{expected_key}`"
+                        );
+                        // Check EVERY mapping group against the form's real field keys.
+                        // Exception: `derived:*` keys are not schema fields. In SheetCanvas
+                        // (SheetCanvas.tsx:287-294 -> focusBridge.ts:81-83 ->
+                        // session.ts:3747-3771), known derived keys (`derived:tin_digits`,
+                        // `derived:address_line1`, `derived:line:address_line2`,
+                        // `derived:line:tax_relief_specify`, `derived:sched1_atcN`,
+                        // `derived:sched1_rateN`) translate to their source field and jump
+                        // to it; all other `derived:*` keys return `null` so hover/press
+                        // does nothing.
+                        if expected_key.starts_with("derived:")
+                            || is_known_legacy_non_schema(slug, group, expected_key)
+                        {
+                            return;
+                        }
+                        let ks = form_keys.unwrap_or_else(|| {
+                            panic!("{slug}: missing form schema entry for `{group}`")
+                        });
+                        assert!(
+                            ks.contains(expected_key),
+                            "{slug}: `{group}` cell `{cell_id}` maps to `{expected_key}` which is not a field on that form's page"
+                        );
+                    };
+                    for (field, fv) in row {
+                        if field == "html_id" || field.ends_with("_html_id") {
+                            if let Some(cell_id) = fv.as_str() {
+                                check_cell(cell_id);
+                            }
+                        } else if field.ends_with("_html_ids") {
+                            if let Some(ids) = fv.as_array() {
+                                for id_val in ids {
+                                    let cell_id = id_val.as_str().unwrap_or_else(|| {
+                                        panic!("{slug}: `{group}.{field}` entry is not a string: {id_val}")
+                                    });
+                                    check_cell(cell_id);
+                                }
+                            }
+                        }
+                    }
+                    assert!(
+                        saw_cell,
+                        "{slug}: `{group}` entry had no html_id / *_html_id field: {item}"
+                    );
+                }
+            }
+        }
+        assert!(
+            sheet_count >= 43,
+            "expected all frozen sheets, got {sheet_count}"
+        );
+        assert!(checked_cells > 0, "expected to check mapped cells");
+    }
+
     /// Writes the (section, column) amount groups of every sheet as a
     /// Markdown table for review: `cargo test -p bir-print uniform_amount_group_table -- --ignored --nocapture`.
     #[test]
@@ -10010,7 +10432,7 @@ no bundle
             }
         }
         assert_eq!(classed, pinned);
-        assert_eq!(pinned.len(), 272);
+        assert_eq!(pinned.len(), 300);
     }
 
     /// The capitals rule wants `TIN` or `ATC` as a word of its own, and no
@@ -10774,6 +11196,13 @@ no bundle
     }
 
     use super::*;
+
+    /// The frozen writer leaves out the same keys as the native sheets, for
+    /// the same reasons.
+    #[test]
+    fn native_not_joined_matches_bir_sheet() {
+        assert_eq!(NATIVE_NOT_JOINED, bir_sheet::derived::NATIVE_NOT_JOINED);
+    }
     use serde_json::json;
 
     fn sample_draft() -> Form2551QDraft {
@@ -11624,7 +12053,7 @@ no bundle
             comb_text(&html, "p1c24"),
             "UNIT 1 FIXTURE TOWER, 123 SAMPLE STREET,"
         );
-        assert!(comb_text(&html, "p1c25").starts_with(" BARANGAY EXAMPLE, QUEZON CITY"));
+        assert!(comb_text(&html, "p1c25").starts_with("BARANGAY EXAMPLE, QUEZON CITY"));
         assert!(comb_text(&html, "p1c25").ends_with("1100"));
         assert_eq!(comb_text(&html, "p2c5"), "12345678800000");
         assert_eq!(named_values(&html, "p1c96"), vec!["TRA-9".to_string()]);
@@ -11698,7 +12127,7 @@ no bundle
         draft.recompute();
         let html = filled_document("1604e-2018", &draft.to_print_field_map()).unwrap();
         assert_eq!(comb_text(&html, "p1c22"), "ANNUAL FIXTURE CORP");
-        assert_eq!(comb_text(&html, "p1c25"), " BARANGAY EXAMPLE, QUEZON CITY");
+        assert_eq!(comb_text(&html, "p1c25"), "BARANGAY EXAMPLE, QUEZON CITY");
         assert_eq!(named_values(&html, "p1c71"), vec!["TRA4".to_string()]);
         assert_eq!(named_values(&html, "p1c72"), vec!["250,000.00".to_string()]);
         assert_eq!(named_values(&html, "p1c78"), vec!["250,000.00".to_string()]);
@@ -12005,11 +12434,9 @@ no bundle
         let html = filled_document("2200a-2020", &draft.to_print_field_map()).unwrap();
         // Items 8-9 share comb p1c34: contact from slot 0, email (as typed) from slot 12.
         assert_eq!(comb_text(&html, "p1c34"), "09171234567 Me@Example.ph");
-        // Item 10 comb p1c39: region from slot 0, province from 10, city from 24.
-        assert_eq!(
-            comb_text(&html, "p1c39"),
-            "010000000 012800000     012801000"
-        );
+        // Item 10 comb p1c39: province from slot 5, city from 24. The region,
+        // longer than its five slots, is a value of its own.
+        assert_eq!(comb_text(&html, "p1c39"), "     ILOCOS NORTE       ADAMS");
         assert_eq!(comb_text(&html, "p1c44"), "");
         // Others row 2: ATC p3c103, description p3c104, bracket p3c105, rate p3c106
         // (the sheet prints in capitals; only the email stays as typed).
@@ -12112,11 +12539,10 @@ no bundle
             named_values(&html, "p2c126"),
             vec![fields["frm2200C:ACexciseTotal"].clone()]
         );
-        // Item 11 shares comb p1c41: region from slot 0, province from 10, city from 24.
-        assert_eq!(
-            comb_text(&html, "p1c41"),
-            "010000000 012800000     012801000"
-        );
+        // Item 11 shares comb p1c41: province from slot 5, city from 24. The
+        // region, longer than its five slots, is a value of its own.
+        assert_eq!(comb_text(&html, "p1c41"), "     ILOCOS NORTE       ADAMS");
+        assert_eq!(fields["derived:place@0-4"], "REGION I");
     }
 
     fn withholding_profile(code: &str) -> bir_core::profile::TaxpayerProfile {
@@ -12358,9 +12784,9 @@ no bundle
         assert_eq!(comb_text(&html, "p1c37"), "SAMPLE DUMMY CORPORATION");
         assert_eq!(
             comb_text(&html, "p1c40"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
+            "123 SAMPLE STREET, BARANGAY EXAMPLE,"
         );
-        assert_eq!(comb_text(&html, "p1c41"), "UEZON CITY");
+        assert_eq!(comb_text(&html, "p1c41"), "QUEZON CITY");
         assert_eq!(comb_text(&html, "p1c47"), "sample@example.com");
         assert_eq!(comb_text(&html, "p2c5"), "123456788");
         assert_eq!(comb_text(&html, "p2c55"), "     5000001");
@@ -14450,6 +14876,87 @@ no bundle
         assert!(fit.text.ends_with("..."), "{:?}", fit.text);
     }
 
+    #[test]
+    fn two_line_box_splits_long_value_at_class_type_size() {
+        let loaded = super::bundle("1600wp-2010").expect("1600wp bundle");
+        let sheet = super::SheetType::of_sheet("1600wp-2010", loaded.css);
+        let classes = "fi fh19";
+        let size = sheet.size_for(classes).expect("fh19 size");
+        assert!((size - 8.064).abs() < 1e-6, "got {size}");
+        let letter = sheet.letter_for(classes);
+        let tag =
+            r#"<input type="text" class="fi fh19" style="inset:0.75pt 0.75pt 0.75pt 0.75pt">"#;
+        let name = "METROPOLITAN MANILA RACE TRACK OPERATORS AND CONSOLIDATED GAMING ENTERTAINMENT CORPORATION OF THE PHILIPPINES INCORPORATED";
+        let (l1, l2, sz) = super::fit_two_lines(&sheet, letter, 538.58, name, size, size)
+            .expect("long name splits onto two lines at class type size");
+        assert!(!l1.is_empty() && !l2.is_empty());
+        assert!((sz - 8.06).abs() < 1e-6, "got {sz}");
+
+        let fit = super::fit_plain_text(&sheet, 541.08, 17.4, tag, name, true, false)
+            .expect("long name wraps in Item 8 box");
+        assert!(fit.two_lines, "{:?}", fit.text);
+        assert!(!fit.truncated, "{:?}", fit.text);
+        assert!(
+            (fit.font_size_pt - 8.06).abs() < 1e-6,
+            "got {}",
+            fit.font_size_pt
+        );
+        assert!(fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(!fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    #[test]
+    fn two_line_box_overflows_when_value_exceeds_two_lines_at_class_type_size() {
+        let loaded = super::bundle("1600wp-2010").expect("1600wp bundle");
+        let sheet = super::SheetType::of_sheet("1600wp-2010", loaded.css);
+        let classes = "fi fh19";
+        let size = sheet.size_for(classes).expect("fh19 size");
+        let letter = sheet.letter_for(classes);
+        let tag =
+            r#"<input type="text" class="fi fh19" style="inset:0.75pt 0.75pt 0.75pt 0.75pt">"#;
+        let overlong = "METROPOLITAN MANILA RACE TRACK OPERATORS AND CONSOLIDATED GAMING ENTERTAINMENT CORPORATION OF THE PHILIPPINES INCORPORATED OPERATING AT UNIT 1408 TOWER TWO ORTIGAS CENTER BARANGAY SAN ANTONIO PASIG CITY METRO MANILA PHILIPPINES NATIONAL CAPITAL REGION";
+        assert!(
+            super::fit_two_lines(&sheet, letter, 538.58, overlong, size, size).is_none(),
+            "overlong value does not fit in two lines"
+        );
+
+        let fit = super::fit_plain_text(&sheet, 541.08, 17.4, tag, overlong, true, false)
+            .expect("overlong value overflows Item 8 box");
+        assert!(fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    #[test]
+    fn two_line_box_splits_2550_cell_at_legal_floor() {
+        let loaded = super::bundle("2550q-2024").expect("2550q bundle");
+        let sheet = super::SheetType::of_sheet("2550q-2024", loaded.css);
+        assert!(
+            (sheet.print_floor_pt - 9.2).abs() < 1e-6,
+            "got {}",
+            sheet.print_floor_pt
+        );
+        let tag = r#"<input type="text" class="fi fh35" style="inset:0.5pt 1.5pt 0.5pt 0.5pt">"#;
+        let fit = super::fit_plain_text(
+            &sheet,
+            141.43,
+            27.5,
+            tag,
+            "UNIT 1203 TWELFTH FLOOR CU",
+            true,
+            false,
+        )
+        .expect("2550Q p2c210 splits onto two lines at Legal floor");
+        assert!(fit.two_lines, "{:?}", fit.text);
+        assert!(!fit.truncated, "{:?}", fit.text);
+        assert_eq!(fit.text, "UNIT 1203 TWELFTH FLOOR\nCU");
+        assert!(
+            (fit.font_size_pt - 9.19).abs() < 1e-6,
+            "got {}",
+            fit.font_size_pt
+        );
+    }
+
     /// A trailing no-break space is not worth a line of its own.
     #[test]
     fn wrap_drops_a_trailing_no_break_space_remainder() {
@@ -15316,7 +15823,7 @@ no bundle
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
-        assert_eq!(total, 1433, "band boxes");
+        assert_eq!(total, 1563, "band boxes");
         if bir_core::test_env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
             || bir_core::test_env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
         {
@@ -15777,16 +16284,21 @@ mod donor_estate_print_tests {
             ),
             (
                 "1800-2018",
-                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
+                "d36b83adb691939b921f8f13b946f741a56cfcb897c006f588ff3092a29ef9ed",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
             assert_eq!(digest(&html), golden, "{slug}");
         }
-        // Only 1800 and 1801 have PR 10 joins.
+        // Only 1800 and 1801 have PR 10 joins; 1702MX has its rate parts.
         assert!(DONOR_ESTATE_JOINS
             .iter()
-            .all(|(slug, _, _)| matches!(*slug, "1800-2018" | "1801-2018")));
+            .all(|(slug, _, value)| match *slug {
+                "1800-2018" | "1801-2018" =>
+                    !matches!(value, SheetValue::Whole(_) | SheetValue::Tenths(_)),
+                "1702mx-2018c" => matches!(value, SheetValue::Whole(_) | SheetValue::Tenths(_)),
+                _ => false,
+            }));
     }
 
     #[test]
@@ -16388,7 +16900,7 @@ mod donor_estate_print_tests {
             })
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43);
+        assert_eq!(slugs.len(), 44);
         for slug in slugs {
             let html = bundle(&slug).unwrap().html;
             let cells = writer_cells(&slug).unwrap();
@@ -16403,6 +16915,69 @@ mod donor_estate_print_tests {
                 );
             }
         }
+    }
+
+    fn plain_join_multi_input_violations(html: &str, cells: &WriterCells) -> Vec<(String, String)> {
+        let tags = input_tags(html);
+        let grouped = grouped_input_indices(&tags);
+        let mut violations = Vec::new();
+        for (writer_key, html_ids) in &cells.joins {
+            for cell_id in html_ids {
+                let Some(indices) = grouped.get(cell_id.as_str()) else {
+                    continue;
+                };
+                if indices.len() < 2 {
+                    continue;
+                }
+                let is_comb = indices.iter().all(|&index| tags[index].slot.is_some());
+                if !is_comb && !splits(&tags, indices) {
+                    violations.push((cell_id.clone(), writer_key.clone()));
+                }
+            }
+        }
+        violations
+    }
+
+    #[test]
+    fn plain_join_multi_input_cells_are_combs_or_one_char_splits() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../html-frozen");
+        let mut slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                entry
+                    .path()
+                    .join("writer-cells.json")
+                    .exists()
+                    .then(|| entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect();
+        slugs.sort();
+        assert_eq!(slugs.len(), 44);
+        for slug in slugs {
+            let html = bundle(&slug).unwrap().html;
+            let cells = writer_cells(&slug).unwrap();
+            let violations = plain_join_multi_input_violations(html, &cells);
+            if let Some((cell_id, writer_key)) = violations.first() {
+                panic!(
+                    "{slug}: plain join cell {cell_id} (writer key {writer_key}) has 2+ inputs that are neither a comb nor a one-character split"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn two_input_text_cell_with_maxlength_over_one_fails_plain_join_shape_check() {
+        let html = r#"<input type="text" id="p1c1-a" name="p1c1" maxlength="2"><input type="text" id="p1c1-b" name="p1c1" maxlength="2">"#;
+        let mut cells = WriterCells::empty();
+        cells
+            .joins
+            .insert("writer.one".to_string(), vec!["p1c1".to_string()]);
+        let violations = plain_join_multi_input_violations(html, &cells);
+        assert_eq!(
+            violations,
+            vec![("p1c1".to_string(), "writer.one".to_string())]
+        );
     }
 
     #[test]
@@ -17309,7 +17884,52 @@ mod donor_estate_print_tests {
             })
             .collect();
         slugs.sort();
-        assert_eq!(slugs.len(), 43, "expected all 43 frozen sheets");
+        assert!(
+            slugs.len() >= 43,
+            "html-frozen must list at least the 43 frozen sheets"
+        );
+        let mut cell_slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                entry
+                    .path()
+                    .join("writer-cells.json")
+                    .exists()
+                    .then(|| entry.file_name().to_string_lossy().into_owned())
+            })
+            .collect();
+        cell_slugs.sort();
+        let inventory_text = std::fs::read_to_string(format!("{root}/inventory.json")).unwrap();
+        let inventory: serde_json::Value = serde_json::from_str(&inventory_text).unwrap();
+        let mut inventory_slugs: Vec<String> = inventory
+            .get("bundles")
+            .and_then(serde_json::Value::as_array)
+            .expect("html-frozen inventory.json must list bundles")
+            .iter()
+            .filter_map(|bundle| {
+                bundle
+                    .get("frozen_slug")
+                    .and_then(serde_json::Value::as_str)
+            })
+            .map(str::to_owned)
+            .collect();
+        inventory_slugs.sort();
+        inventory_slugs.dedup();
+        let sheets_without_cells: Vec<String> = inventory_slugs
+            .iter()
+            .filter(|slug| !cell_slugs.contains(slug))
+            .cloned()
+            .collect();
+        let cells_without_sheets: Vec<String> = cell_slugs
+            .iter()
+            .filter(|slug| !inventory_slugs.contains(slug))
+            .cloned()
+            .collect();
+        assert!(
+            sheets_without_cells.is_empty() && cells_without_sheets.is_empty(),
+            "html-frozen writer-cells.json files must match inventory.json; sheets without cells: {sheets_without_cells:?}; cells without sheets: {cells_without_sheets:?}"
+        );
         let empty = BTreeMap::new();
         let mut offenders = Vec::new();
         for slug in &slugs {
@@ -19216,9 +19836,9 @@ mod donor_estate_print_tests {
                 );
             }
             assert_eq!(
-            joined, whole,
-            "{slug} {cell_id}: cell + band must reconstruct the whole value exactly:\njoined: {joined}\nwhole: {whole}"
-        );
+                joined, whole,
+                "{slug} {cell_id}: cell + band must reconstruct the whole value exactly:\njoined: {joined}\nwhole: {whole}"
+            );
         }
     }
 

@@ -738,7 +738,7 @@ impl Form2200TDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             place_of_production: Form2200TPlace::default(),
             place_of_removal: Form2200TPlace::default(),
             tax_relief: false,
@@ -1153,15 +1153,13 @@ impl Form2200TDraft {
         // Not checked by validateForm, but needed for a meaningful return
         // and for the submission filename.
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.chars().count() > 60
-        {
+        if email.is_empty() {
             err(
                 "email",
                 "Enter the email address BIR sends the filing confirmation to (Item 9).",
             );
+        } else if let Some(why) = crate::validation::email_asked(email, Some("9")) {
+            err("email", &why);
         }
         if self.schedule.len() > FORM_2200T_FIXED_ROW_COUNT {
             err("schedule", "Schedule 1 has 59 fixed rows.");
@@ -1247,6 +1245,7 @@ impl Form2200TDraft {
                 "Totals are out of date. Recompute the return.",
             );
         }
+        errors.extend(self.payment.amount_errors());
         errors
     }
 }
@@ -1355,6 +1354,9 @@ impl QueueableForm for Form2200TDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

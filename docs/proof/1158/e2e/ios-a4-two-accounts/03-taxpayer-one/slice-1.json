@@ -1,0 +1,39 @@
+{
+ "v": 1,
+ "name": "e2e-sign-up-phone",
+ "app": "bir-shell",
+ "params": [
+  "start_option"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "new-tp-start-trigger"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "$start_option",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "$start_option"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "$start_option",
+   "timeout_ms": 5000,
+   "exists": false
+  }
+ ]
+}

@@ -879,6 +879,123 @@ fn form_1700_shows_what_was_typed_and_blank_defaults() {
     assert_eq!(typed["values"]["frm1700:txtPg1I37NumberOfAttachments"], "3");
 }
 
+/// 1701MS Item 34, "TIN of Authorized Representative", is an item of its own
+/// beside the printed name, and a whole TIN: the official page lets only digits
+/// in it. A text a draft holds there opens, shows and files as it is.
+#[test]
+fn form_1701ms_item_34_is_the_tin_of_the_representative() {
+    setup();
+    let key = "frm1701MS:authorizeRepresentative";
+    let caption = "TIN of Authorized Representative";
+    let item_of = |key: &str| {
+        let has = |item: &Value| {
+            let fields = item["f"].as_array();
+            fields.into_iter().flatten().any(|field| field["k"] == key)
+        };
+        let found = items("1701MS").into_iter().find(|(_, item)| has(item));
+        found.expect("a drawn box").1
+    };
+    let item = item_of(key);
+    assert_eq!(item["no"], "34");
+    assert_eq!(item["l"], caption);
+    let fields = item["f"].as_array().unwrap();
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields[0]["l"], caption);
+    assert_eq!(fields[0]["t"], "text");
+    assert_eq!(fields[0]["m"], 14);
+    assert_eq!(item_of("frm1701MS:printedName")["no"], "33");
+    assert!(sheet_text("1701ms-2024").contains(&normal(caption)));
+    let assistant = kind_of("1701MS").unwrap().definition();
+    assert_eq!(assistant.box_def(key).unwrap().label, caption);
+
+    let mut page = opened("1701MS");
+    for text in ["TO FOLLOW", "123-456-789-000", "12345678900000"] {
+        let typed = take("1701MS", &page["draft"], json!({ key: text }));
+        save("1701MS", &typed["draft"]);
+        page = opened("1701MS");
+        assert_eq!(page["values"][key], text);
+        assert_eq!(field_map("1701MS", &page["draft"])[key], text);
+    }
+}
+
+/// 1701MS Item 35 takes typing as the official page's box does (two digits,
+/// open, `00` until typed): the page and the paper are blank until then, and
+/// the return files and prints what is typed, one digit in each box.
+#[test]
+fn form_1701ms_number_of_attachments_takes_typing() {
+    setup();
+    let key = "frm1701MS:txtPg1I33NumberOfAttachments";
+    let kind = kind_of("1701MS").unwrap();
+    // Item 35's tens and units box on the sheet.
+    let printed = |draft: &Value| {
+        let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).unwrap();
+        let sheet = bir_sheet::embedded_sheet("1701ms-2024").unwrap();
+        let filled = bir_sheet::fill_sheet(&sheet, &fields).unwrap();
+        ["p1c154", "p1c155"].map(|id| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .filter(|cell| cell.cell.id == id)
+                .flat_map(|cell| &cell.runs)
+                .map(|run| run.text.text.trim().to_string())
+                .collect::<String>()
+        })
+    };
+    let opened = opened("1701MS");
+    assert_eq!(opened["locks"][key], Value::Null);
+    assert_eq!(opened["values"][key], "");
+    assert_eq!(field_map("1701MS", &opened["draft"])[key], "00");
+    assert_eq!(printed(&opened["draft"]), ["", ""]);
+    let mut draft = opened["draft"].clone();
+    // The page sends 0 for a number box the filer empties.
+    for (typed, filed, boxes) in [
+        ("3", "03", ["0", "3"]),
+        ("12", "12", ["1", "2"]),
+        ("0", "00", ["", ""]),
+        ("99", "99", ["9", "9"]),
+    ] {
+        let answer = take("1701MS", &draft, json!({ key: typed }));
+        assert_eq!(answer["rejected"], json!({}), "{typed:?}");
+        draft = answer["draft"].clone();
+        assert_eq!(field_map("1701MS", &draft)[key], filed);
+        assert_eq!(printed(&draft), boxes, "{typed:?} on paper");
+    }
+    let why = "Item 35 holds at most two digits.";
+    let refuses = |draft: &Value| {
+        let checked = call_async(
+            "screen_form_validate",
+            vec!["1701MS".into(), json(draft.clone())],
+        )
+        .unwrap();
+        checked["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["message"] == why && e["keys"] == json!([key]))
+    };
+    assert!(!refuses(&draft), "99 is taken");
+    let mut over = draft.clone();
+    over["number_of_attachments"] = json!(100);
+    assert!(refuses(&over), "100 is refused at Check");
+
+    // An amended copy keeps the count; one of a return filed before the box
+    // took typing files 00.
+    draft["status"] = json!("Submitted");
+    draft["submitted_at"] = json!("2026-04-10T01:02:03+00:00");
+    let amended = agent::amended_copy(kind, &draft).unwrap();
+    assert_eq!(field_map("1701MS", &amended)[key], "99");
+    draft
+        .as_object_mut()
+        .unwrap()
+        .remove("number_of_attachments");
+    assert_eq!(field_map("1701MS", &draft)[key], "00");
+    let amended = agent::amended_copy(kind, &draft).unwrap();
+    assert_eq!(field_map("1701MS", &amended)[key], "00");
+    assert_eq!(printed(&amended), ["", ""]);
+}
+
 /// 1700 preview.0: Schedule 1 rows 3 and 4 mark the Taxpayer or the Spouse
 /// from the draft's employers (rows_1700): page and print agree on each.
 #[test]
@@ -4065,4 +4182,49 @@ fn form_1701_schedule_boxes_match_the_official_table_in_every_state() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// 1701A: a joint return's first "(add more...)" row shows its spouse
+/// amount, and the rows after it are added, one box at a time.
+#[test]
+fn a_joint_1701a_adds_rows_after_one_with_a_spouse_amount() {
+    setup();
+    let opened = open("1701A", 0);
+    for (answers, part, rows) in super::minus_entry::openings("1701A")
+        .into_iter()
+        .zip([
+            ("IVA", "other_income_more"),
+            ("IVB", "eight_other_income_more"),
+        ])
+        .map(|(answers, (part, rows))| (answers, part, rows))
+    {
+        let mut draft = opened["draft"].clone();
+        for (path, value) in answers {
+            *draft.pointer_mut(path).unwrap() = value;
+        }
+        for n in 1..=3 {
+            let spouse = format!("frm1701A:txtmodalPart{part}_{n}C3");
+            for (key, value) in [
+                (
+                    format!("frm1701A:txtmodalPart{part}Desc_{n}C1"),
+                    format!("Income {n}"),
+                ),
+                (
+                    format!("frm1701A:txtmodalPart{part}_{n}C2"),
+                    format!("{n}000"),
+                ),
+                (spouse.clone(), format!("{n}00")),
+            ] {
+                let answer = fill("1701A", &draft, json!({ key.clone(): value }));
+                assert_eq!(answer["rejected"], json!({}), "{key}");
+                if key == spouse {
+                    let shown = amount(&answer["values"], &key);
+                    assert_eq!(shown, 100.0 * f64::from(n), "{key}");
+                }
+                draft = answer["draft"].clone();
+            }
+        }
+        assert_eq!(draft[rows].as_array().unwrap().len(), 3, "{part}");
+        assert_eq!(draft[rows][0]["spouse"].as_f64(), Some(100.0), "{part}");
+    }
 }

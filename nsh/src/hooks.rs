@@ -12,8 +12,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use bir_app_api::hooks::{
-    BiometricCheck, BiometricKind, Hooks, OwnerProofResult, PathAnswer, PathChoice, PreviewProducer,
-    UpdateStatus,
+    BiometricCheck, BiometricKind, Hooks, OwnerProofResult, PathAnswer, PathChoice, UpdateStatus,
 };
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
@@ -60,16 +59,16 @@ impl Hooks for NshHooks {
 
     // The print preview window (D3) is `print.rs` with the TSX host in `screens/print`: the hooks only delegate. With
     // no host listening, no preview counts as open.
-    fn print_preview_request(&self, path: PathBuf, title: String, key: String) {
-        crate::print::request(path, title, key);
+    fn print_preview_request(&self, state: bir_sheet::PrintState, title: String, key: String, form_code: &str) {
+        crate::print::request(state, title, key, form_code);
     }
 
     fn print_preview_has_live(&self, key: &str) -> bool {
         crate::print::has_live(key)
     }
 
-    fn print_preview_live_update(&self, key: &str, produce: PreviewProducer, started: Instant) {
-        crate::print::live_update(key, produce, started);
+    fn print_preview_live_update(&self, key: &str, state: bir_sheet::PrintState, started: Instant) {
+        crate::print::live_update(key, state, started);
     }
 
     // Agent remote control (D6, `agent.rs`): the same validate-and-queue as the UI, and the commands the

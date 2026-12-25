@@ -6,20 +6,24 @@ import { signal, untracked, windowSize } from "nsh";
 import { formatLongDate, formatMoney, parseTypedDate, TOUCH } from "../../../ui";
 import { BREAK } from "../../../theme/tokens";
 import type { BoxState, ChoiceOption, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "../contract";
+import { rowNumber, shownPesos } from "./model";
 import type { FieldInput } from "./types";
 
-/** What a box was told, per key: the last text it reported, how many blurs and focuses it reported. */
+/** What a box was told, per key: the last text it reported, how many blurs, focuses and picks (a press or a typed key) it reported. */
 export function reports() {
   const edits = signal<Record<string, string>>({});
   const blurs = signal<Record<string, number>>({});
   const focuses = signal<Record<string, number>>({});
+  const picks = signal<Record<string, number>>({});
   return {
     edits,
     blurs,
     focuses,
+    picks,
     edit: (k: string, text: string) => edits.set({ ...edits(), [k]: text }),
     blur: (k: string) => blurs.set({ ...blurs(), [k]: (blurs()[k] ?? 0) + 1 }),
     focus: (k: string) => focuses.set({ ...focuses(), [k]: (focuses()[k] ?? 0) + 1 }),
+    pick: (k: string) => picks.set({ ...picks(), [k]: (picks()[k] ?? 0) + 1 }),
   };
 }
 export type Reports = ReturnType<typeof reports>;
@@ -59,7 +63,7 @@ export function mockBox(init: BoxInit = {}): MockBox {
 
 /** What the session shows for a box after typing in it ends. */
 function shownAfterBlur(f: SchemaField, raw: string): string {
-  if (f.t === "money") return formatMoney(raw, !!f.w);
+  if (f.t === "money") return shownPesos(raw, f);
   if (f.t === "date") {
     const d = parseTypedDate(raw);
     return d ? formatLongDate(d) : raw;
@@ -82,6 +86,7 @@ export function mockField(log: Reports, f: SchemaField, init: BoxInit = {}, over
       mock.value.set(text);
     },
     onFocus: () => log.focus(f.k),
+    onPicked: () => log.pick(f.k),
     onBlur: () => {
       log.blur(f.k);
       if (!mock.locked()) mock.value.set(shownAfterBlur(f, mock.value()));
@@ -125,7 +130,7 @@ export function mockSchedule(log: Reports, item: SchemaItem, init: Record<string
   for (const row of keys) for (const k of row) boxes[k] = mockBox({ value: init[k] ?? "" });
   const openRow = signal<number | null>(null);
   const cleared = signal<number[]>([]);
-  const rowName = (r: number) => String((item.start ?? 1) + r);
+  const rowName = (r: number) => rowNumber(item, r);
   const summary = (r: number) => () =>
     columns
       .map((c) => {
@@ -158,7 +163,7 @@ export function mockSchedule(log: Reports, item: SchemaItem, init: Record<string
     cell: (r, c) => {
       const col = cols[c];
       const k = keys[r][c];
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : col.t, c: col.c, w: col.w, o: col.o };
+      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o };
       const mock = boxes[k];
       return {
         field: f,

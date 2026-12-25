@@ -137,6 +137,123 @@ test("desktop: New branch suggests the next code, follows the head office, and o
   expect(app.shows("id:new-branch-card")).toBe(false);
 });
 
+test("desktop: Create and verify still follows the chosen copy start", async () => {
+  const app = await desk({ peer: true, verificationPapers: true, verifyCreateOk: true });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111274");
+  await app.type("id:new-tp-name", "Verified Copy");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-start-trigger");
+  await app.press("text:Same as a taxpayer I have…");
+  await app.press("id:new-tp-from-trigger");
+  await app.press("text:Sample Person");
+  expect(app.texts()).toContain("Create and verify");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-form-1701Q");
+  await app.waitFor("text:Verified Copy added and sent for review.");
+  expect(app.texts()).toContain("Verified Copy");
+  expect(app.texts()).toContain("verify-create-calls:1");
+});
+
+test("desktop: Create and verify with no start says the review and add-year sentences once", async () => {
+  const app = await desk({ verificationPapers: true, verifyCreateOk: true });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111266");
+  await app.type("id:new-tp-name", "Verified Plain");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-add-year");
+  await app.waitFor("text:Verified Plain added and sent for review. Add a tax year to choose its forms.");
+  expect(app.texts()).not.toContain("Verified Plain added. Add a tax year to choose its forms.");
+});
+
+test("desktop: a successful send stays successful when the review list cannot be read", async () => {
+  const app = await desk({ verificationPapers: true, verifyCreateOk: true, tins: "error" });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111291");
+  await app.type("id:new-tp-name", "Verified Offline List");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-add-year");
+  await app.waitFor("text:Verified Offline List added and sent for review. Add a tax year to choose its forms.");
+  expect(app.texts()).not.toContain("Couldn't send for review. Try again.");
+});
+
+test("desktop: a successful send does not wait for the review list before Start from runs", async () => {
+  const app = await desk({ peer: true, verificationPapers: true, verifyCreateOk: true, tins: "error", tinsNeverAnswer: true });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111320");
+  await app.type("id:new-tp-name", "Verified Immediate Copy");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-start-trigger");
+  await app.press("text:Same as a taxpayer I have…");
+  await app.press("id:new-tp-from-trigger");
+  await app.press("text:Sample Person");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-form-1701Q");
+  await app.waitFor("text:Verified Immediate Copy added and sent for review.");
+  expect(app.texts()).toContain("verify-create-calls:1");
+  expect(app.texts()).toContain("tins account_tins(0)");
+});
+
+test("desktop: a failed copy start after a verified create is one toast", async () => {
+  const app = await desk({ peer: true, verificationPapers: true, verifyCreateOk: true, startFromError: "The copy could not be applied." });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111304");
+  await app.type("id:new-tp-name", "Verified Copy Failure");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-start-trigger");
+  await app.press("text:Same as a taxpayer I have…");
+  await app.press("id:new-tp-from-trigger");
+  await app.press("text:Sample Person");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-add-year");
+  const expected = "Verified Copy Failure added and sent for review, but it did not start from your choice: The copy could not be applied.";
+  await app.waitFor(`text:${expected}`);
+  expect(app.texts().filter((line) => line === expected).length).toBe(1);
+  expect(app.texts()).not.toContain("Verified Copy Failure added and sent for review. Add a tax year to choose its forms.");
+});
+
+test("desktop: a failed send with a copy start says the tax year was not added", async () => {
+  const app = await desk({ peer: true, verificationPapers: true, verifyCreateError: "Buwiz can't be reached." });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111312");
+  await app.type("id:new-tp-name", "Verified Send Failure");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.waitFor("id:verify-tile-selfie-remove");
+  await app.press("id:new-tp-start-trigger");
+  await app.press("text:Same as a taxpayer I have…");
+  await app.press("id:new-tp-from-trigger");
+  await app.press("text:Sample Person");
+  await app.press("id:new-tp-save");
+  await app.waitFor("id:tp-page-profile");
+  const expected = "Couldn't send for review. Try again. The tax year was not added.";
+  await app.waitFor(`text:${expected}`);
+  expect(app.texts().filter((line) => line === expected).length).toBe(1);
+});
+
+test("desktop: a refused remote kind switch can be retried and then applies", async () => {
+  const app = await desk({ verificationPapers: true, verificationProfileId: "row-1", replaceProfileRetry: true });
+  await app.waitFor("id:new-tp-card");
+  await app.type("id:new-tp-tin", "000111282");
+  await app.type("id:new-tp-name", "Switch Retry");
+  await app.waitFor("id:verify-tile-tin_id-remove");
+  await app.press("id:new-tp-type-trigger");
+  await app.press("text:Corporation");
+  await app.press("id:verify-switch-confirm");
+  await app.waitFor("text:Remove the old TIN row on My TINs, then switch again.");
+  expect(app.shows("id:verify-kind")).toBe(true);
+  await app.press("id:new-tp-type-trigger");
+  await app.press("text:Corporation");
+  await app.press("id:verify-switch-confirm");
+  await app.waitFor("id:verify-kind-fixed");
+});
+
 test("desktop: Export this profile asks for the PIN first, then calls the host's save dialog", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { card: "export", pin: true } } });
   await app.waitFor("id:tp-export-btn");

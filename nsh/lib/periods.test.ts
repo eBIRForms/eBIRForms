@@ -46,6 +46,16 @@ describe("periodOptions", () => {
     expect(options.length).toBe(12);
     expect(options[0]).toEqual({ value: 12, label: "December 2026" });
   });
+  test("0619E and 0619F: the first two months of each quarter, the last of them up to now first", () => {
+    for (const code of ["0619E", "0619F"]) {
+      const months = (year: number, now: Date) => periodOptions(code, "Monthly", year, now).map((o) => o.label.split(" ")[0]);
+      expect(months(2025, MARCH_2026)).toEqual(["November", "October", "August", "July", "May", "April", "February", "January"]);
+      expect(months(2026, MARCH_2026)).toEqual(["February", "January"]);
+      expect(months(2026, new Date(2026, 11, 24))[0]).toBe("November");
+      expect(months(2026, new Date(2026, 3, 1))[0]).toBe("April");
+      expect(months(2027, MARCH_2026)).toEqual(["January"]);
+    }
+  });
   test("quarterly: the quarter a month falls in is the last one offered (quarter boundary)", () => {
     expect(periodOptions("2550Q", "Quarterly", 2026, MARCH_2026)).toEqual([{ value: 1, label: "Q1 2026" }]);
     expect(periodOptions("2550Q", "Quarterly", 2026, new Date(2026, 5, 30))).toEqual([
@@ -66,6 +76,19 @@ describe("periodOptions", () => {
       "Q1 2025",
     ]);
     expect(periodOptions("2550Q", "Quarterly", 2027, MARCH_2026)).toEqual([{ value: 1, label: "Q1 2027" }]);
+  });
+  test("quarterly income tax: a past year offers the first three quarters, Q3 first", () => {
+    for (const code of ["1701Q", "1702Q"]) {
+      expect(periodOptions(code, "Quarterly", 2025, MARCH_2026)).toEqual([
+        { value: 3, label: "Q3 2025" },
+        { value: 2, label: "Q2 2025" },
+        { value: 1, label: "Q1 2025" },
+      ]);
+    }
+  });
+  test("quarterly income tax: October to December offer the third quarter first, the months before their own", () => {
+    const first = (month: number) => periodOptions("1702Q", "Quarterly", 2026, new Date(2026, month - 1, 15))[0]!.label;
+    expect([1, 4, 7, 9, 10, 11, 12].map(first)).toEqual(["Q1 2026", "Q2 2026", "Q3 2026", "Q3 2026", "Q3 2026", "Q3 2026", "Q3 2026"]);
   });
   test("as needed: one open slot; annual: TY (period 0)", () => {
     expect(periodOptions("1800", "As needed", 2026, MARCH_2026)).toEqual([{ value: 1, label: "2026, first return" }]);

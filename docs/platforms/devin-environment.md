@@ -57,8 +57,9 @@ add it to your shell profile.
 
 ## Prebuilt tools
 
-The setup scripts use `scripts/lib/prebuilt.sh` (Linux/macOS) or `scripts/lib/Prebuilt.ps1` (Windows) for exactly two
-crate tools: `gpui-agent-cli` from `hexuria/gpui-agent` and `impeccable` from `hexuria/impeccable-rust`. For those two,
+The setup scripts use `scripts/lib/prebuilt.sh` (Linux/macOS) or `scripts/lib/Prebuilt.ps1` (Windows) for
+`gpui-agent-cli` from `hexuria/gpui-agent` and `impeccable` from `hexuria/impeccable-rust`; CI uses the same helpers
+for those and for `just` from `casey/just`. For those tools,
 the helper downloads the release archive directly from the release's `releases/download` URL over plain HTTPS (no
 GitHub API and no token), compares the archive's sha256 with the digest pinned in `scripts/impeccable.pin`, then
 unpacks the binary into Cargo's install bin directory and writes a `.buwiz-installed` stamp beside it. The stamp holds
@@ -72,10 +73,12 @@ the prebuilt route when that generation line differs from the tool's version pin
 no valid pin, or when the downloaded bytes do not match the pin. The sibling `<archive>.sha256` release file is not
 downloaded or trusted: whoever can replace the archive can replace that file too.
 
-Any failure — no table entry, no archive for the machine's target, a download error, a pin mismatch, or an archive
-layout the helper does not expect — removes the download and falls back to one pinned `cargo install <crate> --version
-=<version>` source build. Set `BUWIZ_SETUP_NO_PREBUILT=1` before running a setup script to skip prebuilt downloads and
-force every crate tool to build from source. `just`, `cargo-audit`, `cargo-outdated` and `cargo-machete` never take the
+In `install_pinned_tool`, any failure — no table entry, no archive for the machine's target, a download error, a pin
+mismatch, or an archive layout the helper does not expect — removes the download and falls back to one pinned
+`cargo install <crate> --version=<version>` source build. CI instead calls `install_pinned_prebuilt_tool` or
+`Install-PinnedPrebuiltTool`, which fails closed with no source fallback, so a digest mismatch never installs or
+compiles anything else. Set `BUWIZ_SETUP_NO_PREBUILT=1` before running a setup script to skip prebuilt downloads and
+force every crate tool to build from source. `cargo-audit`, `cargo-outdated` and `cargo-machete` never take the
 download route; they are plain pinned cargo installs.
 
 On Windows a running `gpui-agent.exe` cannot be replaced: close anything that uses it before a setup run that moves
@@ -88,12 +91,12 @@ prebuilt pins live in `scripts/impeccable.pin`: `IMPECCABLE_VERSION` and `IMPECC
 and `CARGO_BINSTALL_VERSION` plus the two `CARGO_BINSTALL_SHA256_*_linux_musl` digests for the Linux blueprint's
 impeccable host setup. macOS and Windows do not download cargo-binstall.
 
-To bump `gpui-agent-cli` or `impeccable` after its release is published, run `scripts/update-prebuilt-pins.py` with
+To bump `gpui-agent-cli`, `impeccable` or `just` after its release is published, run `scripts/update-prebuilt-pins.py` with
 the tool and version, for example `python3 scripts/update-prebuilt-pins.py gpui-agent-cli 0.4.2`. The script reads the
 release assets' `digest` fields through `gh api`, rewrites that tool's version, `_SHA256_FOR` line and every target
 digest, and refuses to touch the pin file when any target in the helper table has no asset or no usable digest. Review
 the resulting pin diff like a lock-file change. If a release changed after the bump, the pinned digest no longer
-matches and setup falls back to the source build instead of installing the changed archive.
+matches and setup falls back to the source build instead of installing the changed archive; CI fails the step.
 
 ## Local account server (all platforms)
 

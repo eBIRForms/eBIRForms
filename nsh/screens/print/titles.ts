@@ -1,5 +1,5 @@
-// What the preview window says and does with the form page, in pure functions (no UI): its id and title, which return it
-// belongs to, and the script the toolbar runs in the sheet's page (the desk color and the zoom).
+// What the preview window says and does with the form page, in pure functions (no UI): its id, title, which return it
+// belongs to, and its zoom math.
 import type { FormTarget } from "../form/FormPage";
 
 /** What a device with no second window says (a phone). */
@@ -48,28 +48,17 @@ export function formIdentity(route: RouteLike): string | null {
   return [target.formCode, target.tin, target.year, target.period, target.mode === "sample" ? "sample" : "return"].join("|");
 }
 
-/** The two ways to size the sheet. */
-export type ZoomMode = "fit" | "100";
+/** Fit width in the sheet's page: the page's width less this much (24 each side), within these factors of the sheet. */
+const FIT_GUTTER = 48;
+const FIT_MIN = 0.3;
+const FIT_MAX = 2.5;
 
 /**
- * The script that paints the page's desk (the grey behind the sheets) in `desk` and sizes the sheets: "100" is their size,
- * "fit" the page's width less 48 (24 each side), between 0.3 and 2.5 times. The sheets themselves stay white; their
- * shadow is lighter on a light desk.
+ * The zoom factor Fit width gives a sheet `sheetWidth` wide in a page `pageWidth` wide (both in CSS pixels),
+ * so the toolbar says the zoom the page shows and steps from it.
  */
-export function chromeScript(mode: ZoomMode, desk: string, dark: boolean): string {
-  const shadow = dark ? "0 6px 22px rgba(0,0,0,.6)" : "0 1px 3px rgba(0,0,0,.2),0 6px 18px rgba(0,0,0,.16)";
-  const css = `html{background:${desk} !important}.sheet{box-shadow:${shadow} !important}`;
-  return (
-    '(function(m,css){var d=document.documentElement;var s=document.getElementById("preview-chrome");' +
-    'if(!s){s=document.createElement("style");s.id="preview-chrome";document.head.appendChild(s);}' +
-    's.textContent=css;d.style.zoom="1";var sh=document.querySelector(".sheet");' +
-    'if(m==="fit"&&sh){var w=sh.getBoundingClientRect().width;if(w>0){d.style.zoom=String(Math.max(0.3,Math.min(2.5,(window.innerWidth-48)/w)));}}' +
-    'return "chrome";})(' +
-    JSON.stringify(mode) +
-    "," +
-    JSON.stringify(css) +
-    ");"
-  );
+export function fitZoom(pageWidth: number, sheetWidth: number): number {
+  return Math.max(FIT_MIN, Math.min(FIT_MAX, (pageWidth - FIT_GUTTER) / sheetWidth));
 }
 
 /** The file name of a path, for "Saved Juana.pdf". */

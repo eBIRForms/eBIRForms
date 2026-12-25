@@ -1,7 +1,7 @@
 // The print preview, end to end against the real Rust side (src/print.rs) in headless runs: Print preview on a 2551Q opens ONE
 // second window with the sheet's toolbar, pressing it again focuses that window, edits reach it, leaving the form or closing
-// the window ends it, and a phone has no second window. The web view itself draws only in a real window
-// (shots/print.test.tsx); here the windows, their titles and what the Rust side sent are what is checked.
+// the window ends it, and a phone has no second window. Here the windows, their titles and what the Rust side sent
+// are what is checked.
 import { type App, expect, open, test } from "nsh/test";
 
 const DEMO = "../../PrintDemo.tsx";
@@ -23,13 +23,24 @@ async function previewWindowId(app: App): Promise<string> {
   return `print:${key.replace(/[^A-Za-z0-9]+/g, "-")}`;
 }
 
+function shownRevision(app: App): number | null {
+  const line = app.texts().find((t) => /^preview 2551Q: revision \d+$/.test(t));
+  return line ? Number(line.replace(/^preview 2551Q: revision /, "")) : null;
+}
+
+/** Wait for the preview line to pass `after`, then answer its revision. Revisions are process-global, never test-local. */
+async function waitRevision(app: App, after = 0): Promise<number> {
+  await app.waitUntil(() => (shownRevision(app) ?? 0) > after, { timeout: 20_000 });
+  return shownRevision(app)!;
+}
+
 test("desktop: Print preview opens one window, again focuses it, edits follow, leaving the form closes it", async () => {
   const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: START } });
   await ready(app);
   expect(app.shows("text:no preview of 2551Q")).toBe(true);
 
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  const firstRevision = await waitRevision(app);
   const win = await previewWindowId(app);
   const first = app.window(win).state();
   expect(first).not.toBeNull();
@@ -39,17 +50,19 @@ test("desktop: Print preview opens one window, again focuses it, edits follow, l
   await app.waitFor("id:print-window");
   expect(app.shows("id:print-print")).toBe(true);
   expect(app.shows("id:print-save-pdf")).toBe(true);
+  await app.press("id:print-info");
+  await app.waitFor("id:print-info-summary");
   expect(app.texts().some((t) => /^A4 · \d+ pages? · Folio sheet at \d+%$/.test(t))).toBe(true);
 
   // Pressing it again refreshes the same window (a newer revision), never a second one.
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 2");
+  const secondRevision = await waitRevision(app, firstRevision);
   expect(app.window(win).state()).not.toBeNull();
 
   // An edit in the form reaches the open preview within about a second.
   await app.clear("id:fp-frm2551Qv2018:txtSheets");
   await app.type("id:fp-frm2551Qv2018:txtSheets", "2");
-  await app.waitFor("text:/^preview 2551Q: revision [3-9]/", { timeout: 5000 });
+  await waitRevision(app, secondRevision);
 
   // Leaving the form ends its preview. The move first waits for the form page to save the edit just typed (flushNow, up to
   // LEAVE_HOOKS_CAP_MS = 3 s in shell/app.ts), then Home renders and the window closes: 15 s, so a slow runner has room.
@@ -62,7 +75,7 @@ test("desktop: the person closing the window ends the preview, and the next pres
   const app = await open(DEMO, { width: 1440, height: 900, platform: "macos", host: { params: START } });
   await ready(app);
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  const closedRevision = await waitRevision(app);
   const win = await previewWindowId(app);
   await app.window(win).pressClose();
   await app.waitFor("text:no preview of 2551Q");
@@ -72,8 +85,40 @@ test("desktop: the person closing the window ends the preview, and the next pres
   await app.wait(600);
   expect(app.window(win).state()).toBeNull();
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1");
+  await waitRevision(app, closedRevision);
   expect(app.window(win).state()).not.toBeNull();
+}, 120_000);
+
+test("Form guide: the form page made again beside its open preview answers it at once, with no second Print", async () => {
+  const app = await open(DEMO, { ...WIDE, host: { params: START } });
+  await ready(app);
+  const move = () => app.texts().find((t) => /^move \d+$/.test(t)) ?? "";
+  /** What the form page answers to the preview's hover and click of the TIN's first box: this press, this move's page. */
+  let asked = 0;
+  const guide = async () => {
+    const at = `guide ${++asked} at ${move()}: `;
+    await app.press("id:px-guide");
+    await app.waitUntil(() => app.texts().some((t) => t.startsWith(at)));
+    return app.texts().find((t) => t.startsWith(at))?.slice(at.length) ?? "";
+  };
+  // No preview is open: there is nothing to ask about.
+  expect(await guide()).toBe("no page answers");
+
+  await app.press("id:fp-print");
+  await waitRevision(app);
+  const win = await previewWindowId(app);
+  const first = await guide();
+  expect(/^hover \d+:\d+, click true$/.test(first)).toBe(true);
+
+  // The same return by another route (its first part asked open) is a new move: the page and its session are made
+  // again, and the preview, which is this return's, stays open.
+  const before = move();
+  await app.press("id:px-reopen");
+  await app.waitUntil(() => move() !== "" && move() !== before, { timeout: 15_000 });
+  await ready(app);
+  expect(app.window(win).state()).not.toBeNull();
+  // The new page pressed no Print. The preview's key is its stored return's, so the hover and the click find it.
+  expect(await guide()).toBe(first);
 }, 120_000);
 
 test("phone: there is no second window, and the form page's button says so", async () => {
@@ -98,7 +143,7 @@ test("F8-1 desktop: Lock app closes the preview window, and signing in again doe
   await app.press("id:px-open");
   await ready(app);
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  await waitRevision(app);
   const win = await previewWindowId(app);
   expect(app.window(win).state()).not.toBeNull();
 
@@ -117,7 +162,7 @@ test("desktop: switching to another taxpayer closes the preview window, so nothi
   const app = await open(DEMO, { ...WIDE, host: { params: START } });
   await ready(app);
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  await waitRevision(app);
   const win = await previewWindowId(app);
   expect(app.window(win).state()).not.toBeNull();
 
@@ -130,7 +175,7 @@ test("F8-10 desktop: a quick switch to another return of the same form gets its 
   const app = await open(DEMO, { ...WIDE, host: { params: START } });
   await ready(app);
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  const firstRevision = await waitRevision(app);
   const firstWin = await previewWindowId(app);
   expect(app.window(firstWin).state()).not.toBeNull();
 
@@ -146,8 +191,8 @@ test("F8-10 desktop: a quick switch to another return of the same form gets its 
   // The first window is long gone: the new preview is still the one Rust holds, and still follows an edit.
   await app.wait(800);
   expect(app.window(secondWin).state()).not.toBeNull();
-  await app.waitFor("text:/^preview 2551Q: revision 1$/");
+  const secondRevision = await waitRevision(app, firstRevision);
   await app.clear("id:fp-frm2551Qv2018:txtSheets");
   await app.type("id:fp-frm2551Qv2018:txtSheets", "2");
-  await app.waitFor("text:/^preview 2551Q: revision [2-9]/", { timeout: 5000 });
+  await waitRevision(app, secondRevision);
 }, 120_000);

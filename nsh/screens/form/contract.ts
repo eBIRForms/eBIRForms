@@ -9,7 +9,7 @@
 //
 // Shared helpers for controls (masks, date text, money text) live in nsh/ui (applyMask, formatMoney, shownDate,
 // parseTypedDate, formatMDY, DATE_ERROR ...): import them from "../../../ui", never re-implement them here.
-import type { Accessor, JSX } from "nsh";
+import type { Accessor, JSX, ViewRef } from "nsh";
 
 // ---------------------------------------------------------------- what controls/index.tsx exports (B2)
 //
@@ -47,8 +47,14 @@ export interface SchemaField {
   o?: string[];
   /** Filled from the tax profile by the extractor's guess (the host's ScreenFormOpened.profile is the truth). */
   a?: 1;
-  /** A peso box over a whole-number field: no centavos. */
+  /** A peso box over a whole-number field, or one the official page makes whole pesos in: no centavos. */
   w?: 1;
+  /** A peso box of a form that files whole pesos: shown without centavos. Every other form's show two decimals. */
+  wp?: 1;
+  /** How the official box takes a decimal point: its keys take digits only, or leaving it rounds to whole pesos or cuts the centavos. */
+  e?: "digits" | "round" | "cut";
+  /** An amount the official page takes no minus in (its keys let none in, or leaving the box makes it 0): none is typed or pasted. */
+  n?: 1;
   /** A radio's one-answer group (host). */
   grp?: string;
   /** How many boxes the radio's group has (host). */
@@ -63,6 +69,9 @@ export interface SchemaColumn {
   t: FieldType | "hidden";
   c?: 1;
   w?: 1;
+  wp?: 1;
+  e?: SchemaField["e"];
+  n?: 1;
   o?: string[];
 }
 
@@ -96,6 +105,8 @@ export interface SchemaItem {
   /** A schedule's preprinted row captions. */
   row_labels?: { caption: string; rows: string[] };
   numbered?: boolean;
+  /** An added rows' table: each row's number as the paper prints it ("4.1", "D.1"). */
+  row_numbers?: string[];
   start?: number;
   calendar?: boolean | 1;
   typed_tin?: boolean | 1;
@@ -122,7 +133,20 @@ export interface FormSchema {
   /** Layout quality 0..1. Kept in the data; no screen shows it. */
   q: number;
   parts: SchemaPart[];
+  /**
+   * The editor field each printed box shows when the box's own key is not that field's: a print-only `derived:` key
+   * (an address split over two lines, a TIN's digits on page 2, an amount's whole-peso comb) or a later page's copy of a
+   * header field. From `forms/print-key-sources.json` and `forms/print-key-joins.json`; the form guide resolves
+   * printed boxes through it. A list names every field the box prints (the first takes a click); a `{k, when}` entry
+   * holds only while each `when` box has its value (1600WP prints a row on the fixed line of the ATC it picked).
+   */
+  print_keys?: Record<string, PrintKeyJoin>;
+  /** Printed key -> the note a printed box no editor field shows gives on hover (forms/print-box-notes.json). */
+  print_notes?: Record<string, string>;
 }
+
+/** One printed box's field, several fields, or fields that hold only while other boxes have given values. */
+export type PrintKeyJoin = string | (string | { k: string; when?: Record<string, string> })[];
 
 // ---------------------------------------------------------------- what a control gets
 
@@ -184,6 +208,8 @@ export interface FieldControlProps {
   onEdit(text: string): void;
   /** The box gained focus (the session tracks the focused box for the profile Edit look). */
   onFocus(): void;
+  /** The filer pressed the box or edited its text, whether or not it had the keyboard already (it reports no new focus then). */
+  onPicked?(): void;
   /** The box lost focus: the session marks it touched (its error may show now) and flushes. */
   onBlur(): void;
   /** Register the focusable view so a pill step can put the keyboard in this box. Call with the Input's ref. */
@@ -192,6 +218,8 @@ export interface FieldControlProps {
   blurRef?(blur: (() => void) | null): void;
   /** Register how an amount box leaves at once, in this turn, without writing to its native box (quit and the page going leave it first); null when the box goes away. */
   leaveRef?(leave: (() => void) | null): void;
+  /** Register how an amount box reports its focused text without leaving it (a server-ending pre-close save); null when the box goes away. */
+  readRef?(read: (() => void) | null): void;
   /** Whether a zero amount in this box is stored content (a schedule row that exists), rather than a host zero shown for a row nothing stores yet. */
   amountStored?(): boolean;
   /** The control's focused edit state changed: true when its unreported text differs from the value this focus began with. */
@@ -266,4 +294,8 @@ export interface ScheduleProps {
   onDeleteRow(row: number): void;
   /** The whole table takes no typing (read-only return). */
   locked: Accessor<boolean>;
+  /** The row a print-preview click lit up (its pulse sequence restarts the fade), or null. */
+  highlightedRow?: Accessor<{ row: number; seq: number } | null>;
+  /** Add row's control, for a print-preview click on a box of a row not added yet (it takes the keyboard). */
+  addRowRef?: (ref: ViewRef) => void;
 }

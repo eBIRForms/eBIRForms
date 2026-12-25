@@ -91,7 +91,6 @@ export interface ProfileAuth {
 }
 export interface TotpSecret {
     secret: string;
-    qr_path: string;
 }
 export interface RecoveryKey {
     /** Shown once, e.g. "7K3M-Q9TB-0XWD-H2RE"; only its hash is kept. */
@@ -209,9 +208,9 @@ export interface ExportResult {
 /** The taxpayer's profile archive under the host's save dialog. A taxpayer with a PIN needs it as `pin`; the page never passes a path — the host chooses the file. */
 export function export_profile(tin: string, pin?: string | null): Promise<ExportResult>;
 export interface PrintPreview {
-    path: string;
+    render_key: string;
+    preview_key: string;
 }
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;
@@ -249,6 +248,135 @@ export function pull_device_filings(): { message: string; icon: string } | null;
 /** True once the main window is up. False through the gate, first launch, and sign-in. */
 export function shell_set_chrome(open: boolean): null;
 
+export interface AccountConfirmationRow {
+    id: string;
+    tin: string;
+    file_name: string | null;
+    form_type: string | null;
+    period: string | null;
+    /** Unix seconds of the BIR's filing time; null when the feed item did not carry it. */
+    bir_received_at: number | null;
+    /** Unix seconds when the account server received the mail. */
+    received_at: number;
+    /** Unix seconds when the account server stored the item. */
+    stored_at: number;
+    size_bytes: number;
+    sent_through_share: boolean;
+    match_state: "pending" | "matched" | "missing_time" | "unmatched" | "shared";
+    receipt_id: number | null;
+    raw_fetched: boolean;
+}
+export function list_account_confirmations(): AccountConfirmationRow[];
+/** Fetches the original mail the first time and keeps it on this device. */
+export function fetch_account_confirmation(id: string): Promise<{ ready: boolean }>;
+/** Opens the original mail already kept on this device. */
+export function open_account_confirmation(id: string): void;
+
+export interface MailBranch {
+    /** This account's own row for the TIN and branch. */
+    profile_id: string;
+    /** The branch code, five digits. */
+    code: string;
+    /** What this account's row calls it; the page shows its own name where it has one. */
+    name: string;
+    /** The branch in one short name: "Head office", its own name, or "Branch 00003". */
+    label: string;
+    access: "own" | "lent";
+}
+/** The mail box of one TIN; its branches are a filter inside it. */
+export interface MailBox {
+    /** The nine digits, as 000-123-453. */
+    tin: string;
+    /** The head office's name, else the first branch's. */
+    name: string;
+    address: string;
+    /** A test TIN: test letters only. */
+    test: boolean;
+    branches: MailBranch[];
+}
+export interface MailState {
+    /** False: the page shows no Mail anywhere. */
+    on: boolean;
+    /** The first letters are here; until then an empty box says that they are on their way. */
+    ready: boolean;
+    /** Letters nobody of this account has read. */
+    new_count: number;
+    /** Another number whenever boxes, letters, read marks or waiting returns differ from before. */
+    revision: number;
+    boxes: MailBox[];
+    /** Unix seconds of the server's last complete answer; null before the first. */
+    checked_at: number | null;
+    /** The last try failed: what is here is from the time before. */
+    stale: boolean;
+}
+/** What a letter or a waiting return is for; month, quarter and day only where the kind has them. */
+export interface MailPeriod {
+    kind: "month" | "quarter" | "year" | "day";
+    year: number;
+    month: number | null;
+    quarter: number | null;
+    day: number | null;
+}
+export interface MailLetter {
+    id: string;
+    profile_id: string;
+    /** With the branch, as 000-123-453-00000. */
+    tin: string;
+    file_name: string | null;
+    /** The form's code, as "1601C"; null when the letter names none. */
+    form: string | null;
+    /** Its title in the app's form library. */
+    form_name: string | null;
+    /** Null when the letter names none, or one that does not read. */
+    period: MailPeriod | null;
+    /** The letter is for an amended return. */
+    amended: boolean;
+    /** Unix seconds when the BIR got the return; null when the letter does not say it. */
+    bir_received_at: number | null;
+    /** Unix seconds when the letter came in. */
+    received_at: number;
+    stored_at: number;
+    access: "own" | "lent";
+    /** A test letter, not from the BIR. */
+    test: boolean;
+    is_new: boolean;
+    /** The text is on this device: it opens without a connection. */
+    text_here: boolean;
+}
+export interface MailLetterText {
+    from: string | null;
+    to: string | null;
+    date: string | null;
+    subject: string | null;
+    /** The letter as plain text, without links and pictures. */
+    text: string;
+}
+/** A sent return whose letter has not come yet, as long as the app waits for it. */
+export interface MailWaiting {
+    /** With the branch, as 000-123-453-00000. */
+    tin: string;
+    form: string;
+    /** The form's title in the app's form library. */
+    form_name: string | null;
+    period: MailPeriod | null;
+    amended: boolean;
+    /** Unix seconds; null when the return does not say it. */
+    sent_at: number | null;
+    /** As in ReturnRow: opens exactly this return. */
+    return_key: number | null;
+}
+export function mail_state(): MailState;
+/** Every letter in a box, the newest first: by the time the BIR got the return, else by the time the letter came in. */
+export function list_mail(): MailLetter[];
+/** Sent returns without a letter, only of branches with a box, the last sent first. */
+export function mail_waiting(): MailWaiting[];
+/** Fetches the letter the first time and keeps it on this device. Does not mark it read. Throws the sentence to show. */
+export function open_mail_letter(id: string): Promise<MailLetterText>;
+/** Read at once on this device; the account hears it with the next check. */
+export function mark_mail_read(ids: string[]): void;
+/** Asks the server for new letters, at most once a minute. A failed try is no error: `stale` says it. */
+export function check_mail(): Promise<void>;
+
 export interface CloudAccountStatus {
     server_url: string;
     server_url_source: string;
@@ -276,14 +404,24 @@ export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
 /** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
 export function cloud_account_server_ended_notice(): number;
+/** Counts server-ended sign-ins after the end is known but before the room closes. Reading it under a watcher key is that shell watch's heartbeat for the bounded pre-close save wait. */
+export function cloud_account_server_ending_notice(watcher: string): number;
+/** The shell finished its non-blurring pre-close save for exactly one server-ending generation. */
+export function cloud_account_server_ending_save_done(watcher: string, generation: number): null;
+/** The shell's server-ending watch unmounted: its watcher registration goes with it. */
+export function cloud_account_server_ending_unwatch(watcher: string): null;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 
 export interface CloudEmailStep {
-    step: "code" | "refused" | "restart";
+    /** "expired" comes from cloud_account_email_pending alone: the kept request's code ran out while the app was closed. */
+    step: "code" | "refused" | "restart" | "expired";
     email: string;
     code_length: number;
+    /** What is left of the newest code's time, in seconds. */
     expires_in: number;
+    /** How long the newest code works in all, in seconds, as the server said when it was sent. */
+    code_life: number;
     resend_in: number;
     message: string | null;
     retry_after: number | null;
@@ -332,6 +470,10 @@ export interface BranchFacts {
     phone: string;
     email: string;
 }
+export type TinCopyState =
+    | { state: "off" }
+    | { state: "on"; hint: string }
+    | { state: "waiting"; hint: string; effective_at: number; current_hint: string | null };
 export interface Branch {
     tin: string;
     tin_display: string;
@@ -339,6 +481,12 @@ export interface Branch {
     code: string;
     name: string;
     is_head_office: boolean;
+    /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
+    confirmation_email: string | null;
+    /** The account row's confirmation-copy state, masked hints only; null where the account row omits it. */
+    copy: TinCopyState | null;
+    /** My TINs on the account site, where the copy is set; null when copy is absent. */
+    copy_my_tins_url: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -347,6 +495,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */
@@ -540,21 +690,28 @@ export interface InboxState {
     verification_needed: boolean;
     /** Empty unless verification is needed; person-facing, with no mailbox address. */
     verification_message: string;
-    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
-    skipped_too_large: number;
-    /** Count of receipt mail skipped because the mail server did not report its size. */
-    skipped_size_unknown: number;
-    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_too_large?: number;
+    /** Count of receipt mail skipped because the mail server did not report its size; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_size_unknown?: number;
+    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. In a taxpayer client session only that session's TIN is counted. */
     still_pending: boolean;
-    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
+    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. In a taxpayer client session only that session's TIN is counted. */
     past_window: boolean;
     /** How far back the inbox is searched for the BIR's emails (bir_core::email::BIR_EMAIL_WINDOW_DAYS). */
     window_days: number;
+    /** TINs sharing this inbox; in a taxpayer client session only that session's own TINs. */
     matching_tins: string[];
     /** Last run of this inbox's `bir_poll_email` job, when one exists. */
     last_check_at: string | null;
     last_check_status: string | null;
     last_check_log: string | null;
+    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed; omitted in a taxpayer client session. */
+    feed_pending?: boolean;
+    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists; omitted in a taxpayer client session. */
+    feed_last_check_at?: string | null;
+    feed_last_check_status?: string | null;
+    feed_last_check_log?: string | null;
 }
 export interface InboxCredentialsInput {
     imap_email: string;
@@ -566,12 +723,24 @@ export interface InboxCredentialsInput {
     app_password?: string | null;
 }
 export interface InboxVerifyResult { ok: boolean; message: string; state: InboxState; }
+export interface AccountFeedCheckState {
+    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "partial" | "synced";
+    pages?: number;
+    items?: number;
+    confirmed?: number;
+    missing_time?: number;
+    unmatched?: number;
+    retry_after_unix?: number | null;
+    error?: string;
+}
 export interface InboxCheckResult {
     ok: boolean;
     still_pending: boolean;
     /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
     looked: boolean;
     error: string | null;
+    /** The account feed leg of this manual check; omitted in a taxpayer client session. */
+    feed?: AccountFeedCheckState;
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
@@ -589,22 +758,61 @@ export function check_inbox_now(tin: string): Promise<InboxCheckResult>;
 /** Standing OK for an assistant to file one form for this branch. The Queue button does not use it. */
 export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
+/** One details field the account sync marked: a merge the account won (the device's dropped value can be put back), or a value the account refuses. */
+export interface DetailsNoticeEntry {
+    kind: string;
+    dropped: string | null;
+    kept: string | null;
+    reason: string | null;
+}
+/** How one profile's details stand with the Buwiz account. */
+export interface ProfileDetailsState {
+    /** The account lists this TIN: its details save to the account and read back. */
+    on_account: boolean;
+    /** A write is queued, waiting for the drain (offline, backing off or in flight). */
+    pending_write: boolean;
+    /** Merge and refusal notices keyed by field, each until seen. */
+    notice: Record<string, DetailsNoticeEntry>;
+}
+export function profile_details_state(tin: string): ProfileDetailsState;
+/** The person opened the profile: the notice has been seen. */
+export function profile_details_notice_seen(tin: string): ProfileDetailsState;
+/** One tap puts the device's dropped value back for a merged field and queues its write. */
+export function profile_details_merge_apply(tin: string, field: string): ProfileDetailsState;
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
-/** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
+/** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
+    /** The account server's row id; null for a local not_activated row. */
+    profile_id: string | null;
     /** 9 digits. */
     tin_root: string;
     /** 5 digits. */
     branch: string;
     state: TinState;
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected` or a newer word); null for a local not_activated row. */
+    server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
     /** The row's Verify or Fix page, only on the account site and only for "fix"; open it as it is. */
     action_url: string | null;
     /** A test TIN: its sends are dry runs, never sent to the BIR. */
     test_only: boolean;
+    /** Whether the account server says this row may send now. Queue reads this answer, not the lifecycle state. */
+    can_send: boolean;
+    /** Another account holds this TIN verified, as the row says. */
+    owned_elsewhere: boolean;
+    /** The live share on this row, or null. */
+    shared: { role: string; since: number | null } | null;
+    /** The row's latest Ask-to-file request, or null. */
+    access_request: { state: string; asked_at: number | null; answered_at: number | null } | null;
+    /** The sharing state the gate and screens use. `full` is role file with can_send true; `held` is role file with can_send false. */
+    share: "none" | "can_ask" | "asked" | "declined" | "view" | "full" | "held" | "ended";
+    /** When a declined row may be asked again, in seconds since the epoch. */
+    ask_again_at: number | null;
+    /** The sharing sentence Queue uses for view, held or ended rows; null otherwise. */
+    share_note: string | null;
     /** Answered from an earlier read (offline, or the server asked to wait). */
     stale: boolean;
     /** When the list was read, in seconds since the epoch. */
@@ -617,11 +825,142 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer changed the room's synced account profiles or details. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
-/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from that button, never when a profile is created. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
+/** "Activate this TIN to send": adds the tax profile's TIN and branch (14 digits) to the account as not verified, with the profile's kind and registered name. Only from an explicit activate or verify choice, never as a side effect of a plain profile creation. The added row (null when the answer could not be read), or throws the refusal's sentence; after one saying the account already holds the TIN, the next account_tins asks the server. */
 export function activate_tin(tin_full: string): Promise<TinStatusRow | null>;
+export interface VerificationPaperInput {
+    kind: string;
+    filename: string;
+    content_type: string;
+    /** Standard base64 of the photo or PDF bytes. They stay in memory only. */
+    data_base64: string;
+}
+export interface VerificationInput {
+    /** The account row made by the desktop's phone hand-off, when there is one. */
+    profile_id?: string | null;
+    /** The form's registered name. A hand-off can be made before the local profile exists; create-and-verify ignores this and uses the created profile's own name. */
+    registered_name?: string;
+    /** Personal TIN verification unless true; an individual with Form 2303 chooses true. */
+    business?: boolean;
+    papers?: VerificationPaperInput[];
+}
+export interface VerificationDocument {
+    kind: string;
+    filename: string;
+    content_type: string;
+    size_bytes: number;
+    sha256: string | null;
+}
+export interface VerificationFixReason {
+    code: string;
+    label: string;
+    message: string;
+}
+export interface VerificationProfile {
+    profile_id: string;
+    tin_root: string;
+    branch: string;
+    state: TinState;
+    status: string;
+    message: string | null;
+    required: string[];
+    required_if_company: string[];
+    documents: VerificationDocument[];
+    fix_reasons: VerificationFixReason[];
+    fix_note: string | null;
+}
+export interface VerificationHandoff {
+    url: string | null;
+    state: string | null;
+    expires_at: number | null;
+    received: string[];
+}
+export interface VerificationProfileReplacement {
+    /** The old account row was deleted. */
+    deleted: boolean;
+    /** The replacement row's id when it was made; null when deletion failed or the replacement create did. */
+    profile_id: string | null;
+    /** The row could not be deleted through the API: remove it on My TINs, then switch again. */
+    needs_website: boolean;
+    my_tins_url: string | null;
+    /** The server's sentence, or the local failure sentence. */
+    error: string | null;
+}
+export interface AccountInvite {
+    id: string;
+    tin_masked: string;
+    registered_name: string;
+    role: string;
+    inviter_email: string;
+    created_at: number;
+    expires_at: number;
+}
+export interface AccountInviteList {
+    /** The readable open invites. */
+    invites: AccountInvite[];
+    /** Rows the server sent that this app could not read. */
+    unreadable_count: number;
+    /** The sentence the invites screen shows when unreadable rows were left out; null when every row read. */
+    unreadable_notice: string | null;
+}
+/** Create the account row when needed, add every paper, send it for review and answer the row's detailed verification state. The profile itself has already been created locally; a failure never removes it. Throws the server's sentence. */
+export function create_verify_tin(tin_full: string, input: VerificationInput): Promise<VerificationProfile>;
+/** Delete the account row named by input.profile_id and add it again with input's employee/business kind. 404, 405 and 409 deletion answers are a My TINs website fallback, never an unhandled error. */
+export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
+/** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
+export function account_invites(): Promise<AccountInviteList>;
+export interface TinShareRequest {
+    id: string;
+    tax_profile_id: string;
+    state: string;
+    asked_at: number;
+    answered_at: number | null;
+}
+export interface AskToFileResult {
+    state_changed: boolean;
+    request: TinShareRequest | null;
+}
+export interface AccountAccessRequest {
+    id: string;
+    requester_email: string;
+    tax_profile_id: string;
+    tin_masked: string;
+    state: string;
+    asked_at: number;
+    /** The one own row whose digits match the masked TIN, or null when none or more than one matches. */
+    tin_root: string | null;
+    branch: string | null;
+    registered_name: string | null;
+}
+export interface AccountAccessRequestList { requests: AccountAccessRequest[]; }
+/** Ask the owner of this account row for filing access, then read the TIN list fresh. */
+export function ask_to_file(profile_id: string): Promise<AskToFileResult>;
+/** Open Ask-to-file requests on the signed-in account's own rows. */
+export function account_access_requests(): Promise<AccountAccessRequestList>;
+/** Answer one open Ask-to-file request. */
+export function answer_access_request(id: string, answer: "decline" | "view" | "file"): Promise<TinShareRequest>;
+/** Test-only loopback sharing control; production has no such route. */
+export function test_sharing(tin: string, act: string, value: string): Promise<null>;
+/** Read one tax profile's detailed verification state. Throws the server's sentence. */
+export function verification_profile(profile_id: string): Promise<VerificationProfile>;
+/** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
+export function test_set_verification_state(profile_id: string, state: string, message: string): Promise<VerificationProfile>;
+/** Remove one draft paper. On pending and needs-fix rows a required paper is refused with the server's sentence. */
+export function delete_verification_paper(profile_id: string, kind: string): Promise<null>;
+/** Create the desktop-to-phone hand-off for this TIN, creating the account row first when this TIN does not have one yet. */
+export function create_verification_handoff(tin_full: string, input: VerificationInput & { kinds?: string[] }): Promise<{ profile_id: string; handoff: VerificationHandoff }>;
+/** Poll only this call while the QR is shown. It has the server's hand-off rate limit. */
+export function poll_verification_handoff(profile_id: string): Promise<VerificationHandoff>;
+/** Test-only loopback phone upload through a hand-off link; refuses outside EBIR_TEST_ENV and non-loopback links. */
+export function test_handoff_upload(url: string, kind: string, content_type: string, data_base64: string): Promise<null>;
+/** SVG markup of the QR for text, rendered in Rust because the kit has no QR generator. */
+export function verification_qr_svg(text: string): string;
 
 export interface ScreenFormIndexEntry {
     c: string;
@@ -631,6 +970,16 @@ export interface ScreenFormIndexEntry {
     pages: number;
     n: number;
     q: number;
+    /** What New return asks first: the return's date, the month or quarter it names itself, or (`form`) nothing, since the form asks for its period. Absent or null: one of the year's periods. */
+    asks?: { what: "date" | "month" | "quarter" | "form"; label: string } | null;
+}
+/** A BIR confirmation whose file name two or more Submitted returns share: the filer says which one it is for. */
+export interface ReceiptQuestion {
+    receipt_id: number;
+    /** When the BIR received the file, as its mail says. */
+    received: string;
+    /** The returns it fits, this one first, each by what tells it from the others: the buyer or seller, the amount to pay, when it was sent. */
+    returns: { draft_id: number; party: string | null; amount: number | null; submitted_at: string | null }[];
 }
 export interface ScreenFormError {
     field: string;
@@ -639,6 +988,8 @@ export interface ScreenFormError {
     /** A notice the filer may mark checked without changing anything: the token `screen_form_check_notice` takes, and its button's label. */
     dismiss?: string;
     dismiss_label?: string;
+    /** The stored return the message is about (`screen_form_open`'s year, period and key), and its button's label. */
+    open?: { year: number; period: number; key: number; label: string };
 }
 export type ScreenFormStatus = "Draft" | "Queued" | "Submitted" | "Confirmed" | "Paid";
 export interface ScreenFormProfilePrerequisite {
@@ -652,6 +1003,8 @@ export interface ScreenFormOpened {
     period: number;
     status: ScreenFormStatus;
     editable: boolean;
+    /** A certificate never filed with the BIR (2307): the page draws no queue or submit control. */
+    never_filed?: boolean;
     /** Missing profile context, decided by the form's own rules; advisory, not new Queue blocks. */
     profile_prerequisites?: ScreenFormProfilePrerequisite[];
     /** The period column the draft is stored under: pass it to queue and print. */
@@ -692,9 +1045,15 @@ export interface ScreenFormOpened {
     submitted_dry_run: boolean;
     /** That send went to the local mock relay (docs/relay.md), not to BIR. False for every other send. */
     submitted_via_relay: boolean;
+    /** That send went feed-path through a file grant: the BIR's confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation?: AccountConfirmationRow | null;
+    /** A Submitted return: a BIR confirmation that fits it and another return alike (`screen_form_receipt_answer`); null when there is none. */
+    receipt_question?: ReceiptQuestion | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -703,6 +1062,12 @@ export interface ScreenFormOpened {
     penalties: ScreenFormPenalties[];
     /** Each pooled address (by its first line) as the draft holds it: the page shows this, never the field map's cut lines. */
     pools: Record<string, string>;
+    /** The lettered pages this Draft's added rows print on ("Page 2-A"), and the box where the filer counts attachments; null when there are none. For the line under that box only. */
+    extra_pages?: ScreenFormExtraPages | null;
+    /** Rows the return holds past a table's last row on the page: the table's first box -> what the page says under it. Empty when every row shows. */
+    held_rows?: Record<string, string>;
+    /** Open boxes the form put an amount in and the filer may type over: what the page says under each (2000's Schedule 1 tax due). */
+    tips?: Record<string, string>;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -724,7 +1089,7 @@ export interface ScreenFormOpened {
     asks?: ScreenFormAsk[];
     /** The filled profile boxes Edit may open, and the boxes that answer a fact with a writable box of its own (Q1 P1b), that "Save to profile" can write back, with the field, a note for the row, and `profile`: the value the profile makes for the box (the page asks only when the answer differs). */
     profile_save?: Record<string, { field: "name" | "rdo_code" | "registered_address" | "zip_code" | "phone" | "email" | "line_of_business" | ScreenFormFact; label: string; note: string; profile?: string }>;
-    /** The profile field ids (`profile_save`'s `field`) whose "Save to profile?" answer is already remembered for this return's taxpayer and tax year (Q1·a): the page does not ask them again. */
+    /** The profile field ids (`profile_save`'s `field`) answered "Only this return" for this return's taxpayer and tax year (Q1·a): the page does not ask them again. A saved field is asked about again once its box differs from the profile. */
     profile_asked?: string[];
     /** The host could not read remembered profile asks; the page does not ask again in this session. */
     profile_ask_unknown?: boolean;
@@ -760,8 +1125,8 @@ export interface ScreenFormExisting {
     status: ScreenFormStatus;
     updated_at: string;
     total_payable: number | null;
-    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `keep`. */
-    actions: ("load" | "view" | "amend" | "keep")[];
+    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `another` (one more return for the same day: 1606 and 1706), `keep`. */
+    actions: ("load" | "view" | "amend" | "another" | "keep")[];
     submitted_at: string | null;
     /** The send `submitted_at` names was only simulated (a dry run): nothing reached BIR. */
     submitted_dry_run: boolean;
@@ -769,6 +1134,8 @@ export interface ScreenFormExisting {
 }
 export interface ScreenFormSamplePeriod {
     complete: boolean;
+    /** New return's date is one the form's own item 1 check refuses: its message. */
+    refused?: string;
     /** A stored return of the form already has this period. */
     existing?: ScreenFormExisting;
     /** No stored return: a fresh sample built for exactly this period. */
@@ -805,6 +1172,12 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The lines under the open boxes the filer may type over, as this fill leaves them (see `ScreenFormOpened.tips`). */
+    tips?: Record<string, string>;
+    /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
+    moved_rows?: Record<string, string>;
+    /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */
+    rows_resorted?: boolean;
 }
 export interface ScreenFormValidated {
     draft: object;
@@ -818,8 +1191,20 @@ export interface ScreenFormValidated {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
+    /** The lettered pages the added rows print on (see `ScreenFormOpened.extra_pages`). */
+    extra_pages?: ScreenFormExtraPages | null;
+    /** Rows held past what a table shows (see `ScreenFormOpened.held_rows`). */
+    held_rows?: Record<string, string>;
+    /** The blank boxes' reasons that move with an answer (see `ScreenFormOpened.waits`): a rate its row's ATC has none of. */
+    waits?: Record<string, string>;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
+}
+export interface ScreenFormExtraPages {
+    /** The box where the filer types how many sheets are attached. */
+    key: string;
+    /** Each extra page as it prints, in order: "Page 2-A", "Page 2-B". */
+    labels: string[];
 }
 export interface ScreenFormOption {
     value: string;
@@ -831,8 +1216,8 @@ export interface ScreenFormSaved {
     /** A Form library sample: false when its period already has a stored return (nothing saved; `existing` and `opens` are the offer). */
     saved?: boolean;
     existing?: ScreenFormExisting;
-    /** A saved sample: open the return it became with these (`screen_form_open`'s year, period and key). */
-    opens?: { year: number; period: number; key: number | null };
+    /** What opens the saved return now (`screen_form_open`'s year, period and key): the return a sample became, or a Draft its item 1 date names, which moves with that date; null for every other return. */
+    opens?: { year: number; period: number; key: number | null } | null;
     id?: number;
     status?: ScreenFormStatus;
     stored_period?: number | null;
@@ -842,14 +1227,15 @@ export function screen_form_schema(form_code: string): object;
 export function screen_forms_index(): ScreenFormIndexEntry[];
 /** `key`: the exact stored return (a transaction's MMDD, 2553's quarter; gone, the open fails), else the latest of the period. `new_key`: no stored return, a new one started under that key (the typed date); `new_key_from`: the sample the host offered `new_key` for (its `created_at`). */
 export function screen_form_open(tin: string, form_code: string, year: number, period: number, key?: number | null, new_key?: number | null, new_key_from?: string | null): Promise<ScreenFormOpened>;
-/** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. */
-export function screen_form_sample(tin: string, form_code: string): Promise<ScreenFormOpened>;
-/** A sample's typed period parts (key -> value): incomplete, an existing stored return, or a fresh sample for that period. */
+/** The Form library's blank sample of a form for this taxpayer: reads no stored return and computes no penalty (its draft is marked). Saved once its period is set, it becomes that period's return; queue and print take the saved return. `started`: New return starts it, with the template's or the last return's answers. */
+export function screen_form_sample(tin: string, form_code: string, started?: boolean): Promise<ScreenFormOpened>;
+/** A sample's typed period parts (key -> value), or New return's answer (`{date: "MM/DD/YYYY"}`, `{year, month}` or `{year, quarter}`): incomplete, refused, an existing stored return, or a fresh sample for that period. `started`: New return starts it, with the template's or the last return's answers. */
 /** A NEW amended return copied from a stored one that reached BIR; nothing is stored until it is saved. The filed version is kept in this return's history. */
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string>): Promise<ScreenFormSamplePeriod>;
+/** `parts.another: true`: one more return for a day that has one, where `existing` offers `another`. */
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number | boolean>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */
@@ -860,16 +1246,16 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string };
+export function screen_form_print(form_code: string, draft: object): { render_key: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { render_key: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
 export function screen_form_queue_check(form_code: string, draft: object): { blocks: ScreenFormError[]; warns: string[] };
-/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile.") and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
+/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile."), an empty box too ("Email is empty on this return, so the tax profile keeps what it has."), and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
 export function screen_form_save_to_profile(form_code: string, year: number, period: number, draft: object, keys: string[]): { draft: object; values: Record<string, string>; pools: Record<string, string>; saved: string[]; notes: string[] };
-/** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks each field once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
+/** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks a field that was kept on the return only once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
 export function screen_form_profile_asked(tin: string, year: number, field: string, answer: "save" | "only"): null;
 /** Queue a saved draft; 1601C and 2551Q use queue_form_draft instead. */
 export function screen_form_queue(form_code: string, draft: object): number;
@@ -879,6 +1265,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** The filer's answer to `ScreenFormOpened.receipt_question`: the confirmation is for the stored return draft_id. False when it no longer fits (nothing confirmed). */
+export function screen_form_receipt_answer(form_code: string, draft: object, receipt_id: number, draft_id: number): boolean;
 /** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
 export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 
@@ -951,8 +1339,12 @@ export interface ReturnRow {
     return_key: number | null;
     /** The worker sent it to the local mock relay, not to BIR (stored at submission; false for drafts and real sends). */
     submitted_via_relay: boolean;
+    /** The worker sent it feed-path through a file grant: its BIR confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     /** What the screens say about its send (refused, held, waiting, needs attention ...); null where they keep the status alone. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation: AccountConfirmationRow | null;
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
@@ -1129,6 +1521,13 @@ export function migration_state(): {
 };
 /** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
 export function migration_try_again(): void;
+/** "Look again for the first app's data" (the palette action): clears a recorded keychain refusal and
+ *  retries the staging with the person present (the store may prompt, bounded), then re-runs the account
+ *  open so a staged database is claimed or offered. kind: staged (the first app's data was decrypted
+ *  now), present (a legacy file already waits there — nothing of the first app's was staged), none
+ *  (nothing to stage), refused (the key read failed again), error. opened says the account open was
+ *  asked again because evidence waits at the legacy path. */
+export function legacy_first_app_retry(): Promise<{ kind: "staged" | "present" | "none" | "refused" | "busy" | "error"; detail: string; opened: boolean }>;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
@@ -1139,6 +1538,9 @@ export function legacy_unlock_state(): { offered: boolean; pin: boolean; authent
 export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
+/** Not now: leave the older file exactly where it is and answer nothing — the page is dismissed for
+ *  this open and comes back on a later one, because nothing is written and the note is recomputed at every open. */
+export function legacy_unlock_not_now(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until

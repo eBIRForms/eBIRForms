@@ -6,18 +6,19 @@ If a file named `AGENTS.local.md` sits next to this one in a checkout you are wo
 
 ## The project
 
-eBIRForms (E-BIRForms) is an offline-first app to prepare, validate, print and file Philippine BIR returns. It covers the 43 forms of the official eBIRForms package. A Rust back end runs under screens built on NSH (Native Shell, our fork hexuria/nsh). It ships on macOS, Windows, Linux, iPhone, iPad and Android. Filing goes through the Buwiz relay; sign-in goes to the Buwiz account server (buwiz-com/buwiz-com). `README.md` is the user's view; `docs/DEVELOPMENT.md` the developer's.
+Buwiz Forms is an offline-first app to prepare, validate, print and file Philippine BIR returns. It covers the 43 forms of the official eBIRForms package. A Rust back end runs under screens built on NSH (Native Shell, our fork hexuria/nsh). It ships on macOS, Windows, Linux, iPhone, iPad and Android. Filing goes through the Buwiz relay; sign-in goes to the Buwiz account server (buwiz-com/buwiz-com). `README.md` is the user's view; `docs/DEVELOPMENT.md` the developer's.
 
 ## Layout
 
 ```
 crates/bir-core          forms, validation, filing, the database
-crates/bir-print         the frozen-sheet print engine
-crates/bir-app-api       the API the screens call; the print path (static_html.rs, print_sheet.rs)
+crates/bir-sheet         native committed-sheet layout, canvas PageOps, raster, and PDF painter
+crates/bir-print         native PDF validation/stamping; frozen-HTML oracle helpers under `print-oracle`
+crates/bir-app-api       the API the screens call; native print coordination (native_print.rs)
 crates/bir-rules*        the validation-rules corpus tooling
 nsh/                     the app: TSX screens over a Rust crate. Read nsh/AGENTS.md before changing it.
 forms/, rules/           form definitions and the official form's rules, with evidence
-html-frozen/             the frozen printed sheets
+html-frozen/             reference HTML sheets for the `print-oracle` dev tool (not embedded in shipped builds)
 agent-recipes/           gpui-agent recipes; agent-recipes/e2e/ holds the e2e suites
 scripts/                 setup, CI planning, the batch tool, the e2e runner; scripts/tests/ tests them
 docs/                    platform pages, CI (docs/CI.md), proof (docs/proof/E2E.md), versioning

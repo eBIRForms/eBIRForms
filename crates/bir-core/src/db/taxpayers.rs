@@ -40,6 +40,119 @@ type Result<T> = std::result::Result<T, TaxProfileError>;
 /// Reason recorded on a yearly-form entry the user removed from the list.
 const REMOVED_FROM_YEARLY_LIST: &str = "Removed from the yearly form list";
 
+const DELETED_TAXPAYER_ROOT_PREFIX: &str = "deleted_taxpayer_root:";
+const DELETED_TAXPAYER_BRANCH_PREFIX: &str = "deleted_taxpayer_branch:";
+
+fn deleted_taxpayer_root_key(root: &str) -> String {
+    format!("{DELETED_TAXPAYER_ROOT_PREFIX}{root}")
+}
+
+fn deleted_taxpayer_branch_key(root: &str, branch: &str) -> String {
+    format!("{DELETED_TAXPAYER_BRANCH_PREFIX}{root}:{branch}")
+}
+
+/// Whether this device deliberately deleted `root`. Account sync must never
+/// recreate such a root; only a taxpayer created again on this device clears
+/// this record.
+pub(crate) fn taxpayer_root_deleted(
+    conn: &Connection,
+    root: &str,
+) -> std::result::Result<bool, DbError> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            [deleted_taxpayer_root_key(root)],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// Whether this device deliberately deleted one branch of `root`. Account
+/// sync must never recreate that branch; only creating the branch again on
+/// this device clears this record.
+pub(crate) fn taxpayer_branch_deleted(
+    conn: &Connection,
+    root: &str,
+    branch: &str,
+) -> std::result::Result<bool, DbError> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM settings WHERE key = ?1",
+            [deleted_taxpayer_branch_key(root, branch)],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// Record a branch deleted on this device. `delete_taxpayer` deletes branch
+/// rows itself and records the covering root instead. A TIN whose suffix is
+/// not a branch code records nothing rather than refusing the delete.
+pub(crate) fn record_deleted_taxpayer_branch(
+    conn: &Connection,
+    tin: &str,
+) -> std::result::Result<(), DbError> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(());
+    };
+    let Some(raw_branch) = tin.get(9..) else {
+        return Ok(());
+    };
+    let Ok(branch) = normalize_branch_code(raw_branch) else {
+        return Ok(());
+    };
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, '1')",
+        [deleted_taxpayer_branch_key(root, &branch)],
+    )?;
+    Ok(())
+}
+
+/// Clear the device-local deletion record when a branch is created here again.
+fn clear_deleted_taxpayer_branch(
+    conn: &Connection,
+    root: &str,
+    branch: &str,
+) -> std::result::Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM settings WHERE key = ?1",
+        [deleted_taxpayer_branch_key(root, branch)],
+    )?;
+    Ok(())
+}
+
+/// Clear a branch deletion record from a full TIN when that TIN is created
+/// here again. Like the deletion write, an unusable suffix is not an error.
+pub(crate) fn clear_deleted_taxpayer_branch_for_tin(
+    conn: &Connection,
+    tin: &str,
+) -> std::result::Result<(), DbError> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(());
+    };
+    let Some(raw_branch) = tin.get(9..) else {
+        return Ok(());
+    };
+    let Ok(branch) = normalize_branch_code(raw_branch) else {
+        return Ok(());
+    };
+    clear_deleted_taxpayer_branch(conn, root, &branch)
+}
+
+/// Creating a taxpayer again on purpose retires every branch-deletion record
+/// under its root; the root's own recreation is the deliberate local choice.
+fn clear_deleted_taxpayer_branches(
+    conn: &Connection,
+    root: &str,
+) -> std::result::Result<(), DbError> {
+    conn.execute(
+        "DELETE FROM settings WHERE key LIKE ?1",
+        [format!("{DELETED_TAXPAYER_BRANCH_PREFIX}{root}:%")],
+    )?;
+    Ok(())
+}
+
 /// D16 conflict policy: the target branch already has a template for the form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TemplateConflictPolicy {
@@ -157,6 +270,11 @@ pub(crate) fn sync_taxpayer_rows(conn: &Connection) -> std::result::Result<(), D
                 .and_then(|value| serde_json::from_value(value.clone()).ok())
                 .flatten(),
             grouping_review: review.needs_review().then_some(review),
+            taxpayer_type_confirmed: source
+                .data
+                .get("taxpayer_type_confirmed")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
         };
         let taxpayer_type = match str_field(&source.data, "taxpayer_type") {
             "" => "Individual",
@@ -224,6 +342,17 @@ fn profile_key(field: BranchField) -> &'static str {
     }
 }
 
+fn branch_field_for_profile_key(key: &str) -> Option<BranchField> {
+    match key {
+        "rdo_code" => Some(BranchField::RdoCode),
+        "registered_address" => Some(BranchField::RegisteredAddress),
+        "zip_code" => Some(BranchField::ZipCode),
+        "phone" => Some(BranchField::Phone),
+        "email" => Some(BranchField::Email),
+        _ => None,
+    }
+}
+
 fn parse_branch_row(
     id: i64,
     tin: String,
@@ -285,6 +414,17 @@ fn resolve_branch(row: &BranchRow, head: Option<&BranchRow>) -> ResolvedBranch {
             &row.settings.inherited,
             head_facts.as_ref(),
         ),
+        confirmation_email: row
+            .data
+            .get("confirmation_email")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|address| !address.is_empty())
+            .map(str::to_owned),
+        copy: row
+            .data
+            .get("copy")
+            .and_then(bir_submit::TinCopy::parse_wire),
     }
 }
 
@@ -353,6 +493,7 @@ fn load_taxpayer(conn: &Connection, root: &str) -> Result<Option<Taxpayer>> {
                 tin_root,
                 name,
                 taxpayer_type: parse_taxpayer_type(&taxpayer_type),
+                taxpayer_type_confirmed: data.taxpayer_type_confirmed,
                 birth_date: data.birth_date,
                 grouping_review: data.grouping_review,
                 created_at,
@@ -403,6 +544,268 @@ fn write_profile_keys(conn: &Connection, tin: &str, updates: &[(&str, Value)]) -
     Ok(())
 }
 
+// ---------------------------------------------------------------------
+// Account details sync (#1247) helpers. The merge lives in
+// crate::account_details_sync; these are the reads and writes of the
+// local values it compares, kept beside the rows they touch.
+// ---------------------------------------------------------------------
+
+/// The branch facts as the person sees them, inheritance resolved: what the
+/// account row for this branch must carry so every device shows the same.
+pub(crate) fn resolved_facts_on(conn: &Connection, tin: &str) -> Result<Option<BranchFacts>> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(None);
+    };
+    let rows = load_branch_rows(conn, root)?;
+    let head = head_office(&rows);
+    let Some(row) = rows.iter().find(|row| row.tin == tin) else {
+        return Ok(None);
+    };
+    let resolved = resolve_branch(row, head);
+    let mut facts = BranchFacts::default();
+    for field in BranchField::ALL {
+        facts.set(field, resolved.value(field).to_string());
+    }
+    Ok(Some(facts))
+}
+
+/// [`write_profile_keys`] for the details-merge write-back.
+pub(crate) fn write_profile_keys_pub(
+    conn: &Connection,
+    tin: &str,
+    updates: &[(&str, Value)],
+) -> Result<()> {
+    write_profile_keys(conn, tin, updates)
+}
+
+/// Write branch facts as the branch's own answers. Any updated inheritable
+/// key leaves the inherited set in the same row write, so an account-carried
+/// override cannot be applied to `data_json` while the branch still inherits
+/// that key from the head office.
+pub(crate) fn write_owned_profile_keys_pub(
+    conn: &Connection,
+    tin: &str,
+    updates: &[(&str, Value)],
+) -> Result<()> {
+    let (json, branch_json): (String, Option<String>) = conn.query_row(
+        "SELECT data_json, branch_json FROM profiles WHERE tin = ?1",
+        [tin],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let mut data: Value = serde_json::from_str(&json)?;
+    let Some(object) = data.as_object_mut() else {
+        return Err(TaxProfileError::Invalid(format!(
+            "Profile {tin} is not a JSON object"
+        )));
+    };
+    let mut data_changed = false;
+    for (key, value) in updates {
+        if object.get(*key) != Some(value) {
+            object.insert((*key).to_string(), value.clone());
+            data_changed = true;
+        }
+    }
+
+    let mut settings: BranchSettings = branch_json
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()?
+        .unwrap_or_default();
+    let mut settings_changed = false;
+    for (key, _) in updates {
+        if let Some(field) = branch_field_for_profile_key(key) {
+            settings_changed |= settings.inherited.remove(&field);
+            settings_changed |= settings.explicit_inherited.remove(&field);
+        }
+    }
+    if data_changed || settings_changed {
+        let branch_value = if settings == BranchSettings::default() {
+            None
+        } else {
+            Some(serde_json::to_string(&settings)?)
+        };
+        conn.execute(
+            "UPDATE profiles SET data_json = ?2, branch_json = ?3 WHERE tin = ?1",
+            params![tin, serde_json::to_string(&data)?, branch_value],
+        )?;
+    }
+    Ok(())
+}
+
+/// Mark branch facts as inherited without a person choosing Inherit:
+/// inferred inheritance. The visible cache takes the head office's current
+/// value, exactly as a typed Inherit would write it. The details merge uses
+/// this when the account carries no value for the key: absent on the account
+/// is inheritance, never an owned blank.
+pub(crate) fn write_inherited_profile_keys_pub(
+    conn: &Connection,
+    tin: &str,
+    keys: &[&str],
+) -> Result<()> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(());
+    };
+    let rows = load_branch_rows(conn, root)?;
+    let head_facts = head_office(&rows).map(|head| head.own_facts());
+    let mut settings = load_branch_settings(conn, tin)?;
+    let mut updates = Vec::new();
+    for key in keys {
+        let Some(field) = branch_field_for_profile_key(key) else {
+            continue;
+        };
+        settings.inherited.insert(field);
+        let value = head_facts
+            .as_ref()
+            .map(|facts| facts.get(field).to_string())
+            .unwrap_or_default();
+        updates.push((*key, Value::from(value)));
+    }
+    if updates.is_empty() {
+        return Ok(());
+    }
+    write_profile_keys(conn, tin, &updates)?;
+    let branch_value = if settings == BranchSettings::default() {
+        None
+    } else {
+        Some(serde_json::to_string(&settings)?)
+    };
+    conn.execute(
+        "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
+        params![tin, branch_value],
+    )?;
+    Ok(())
+}
+
+/// [`refresh_inherited_caches`] for the details merge: an account-driven
+/// write onto a head-office row must reach every inheriting branch's cache,
+/// or the branch's `data_json` keeps the stale value the safety copy exports.
+pub(crate) fn refresh_inherited_caches_pub(conn: &Connection, root: &str) -> Result<()> {
+    refresh_inherited_caches(conn, root)
+}
+
+/// The taxpayer's type and birth date as the details fields carry them.
+pub(crate) fn type_birth_on(
+    conn: &Connection,
+    root: &str,
+) -> Result<(Option<TaxpayerType>, Option<chrono::NaiveDate>)> {
+    let row: Option<(String, String)> = conn
+        .query_row(
+            "SELECT taxpayer_type, data_json FROM taxpayers WHERE tin_root = ?1",
+            [root],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((raw_type, data_json)) = row else {
+        return Ok((None, None));
+    };
+    let taxpayer_type = serde_json::from_value::<TaxpayerType>(Value::String(raw_type)).ok();
+    let birth_date = serde_json::from_str::<Value>(&data_json)
+        .ok()
+        .and_then(|data| {
+            data.get("birth_date")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .and_then(|raw| chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d").ok());
+    Ok((taxpayer_type, birth_date))
+}
+
+/// Write a merged type and birth date onto the taxpayer row and propagate
+/// them to every branch profile of the root, exactly as a typed edit does.
+/// `None` type leaves the type untouched (the device never holds no type);
+/// `None` birth clears the birth date, which is what the merge means by it.
+pub(crate) fn write_type_birth_on(
+    conn: &Connection,
+    root: &str,
+    taxpayer_type: Option<&TaxpayerType>,
+    birth_date: Option<chrono::NaiveDate>,
+) -> Result<()> {
+    let Some(mut taxpayer) = load_taxpayer(conn, root)? else {
+        return Ok(());
+    };
+    if let Some(taxpayer_type) = taxpayer_type {
+        taxpayer.taxpayer_type = taxpayer_type.clone();
+        taxpayer.taxpayer_type_confirmed = true;
+    }
+    taxpayer.birth_date = birth_date;
+    let mut data = load_taxpayer_data(conn, root)?;
+    data.birth_date = taxpayer.birth_date;
+    data.taxpayer_type_confirmed = taxpayer.taxpayer_type_confirmed;
+    conn.execute(
+        "UPDATE taxpayers
+         SET taxpayer_type = ?2, data_json = ?3, updated_at = datetime('now')
+         WHERE tin_root = ?1",
+        params![
+            root,
+            taxpayer_type_str(&taxpayer.taxpayer_type)?,
+            serde_json::to_string(&data)?
+        ],
+    )?;
+    let updates = [
+        (
+            "taxpayer_type",
+            serde_json::to_value(&taxpayer.taxpayer_type)?,
+        ),
+        ("birth_date", serde_json::to_value(taxpayer.birth_date)?),
+        (
+            "taxpayer_type_confirmed",
+            Value::from(taxpayer.taxpayer_type_confirmed),
+        ),
+    ];
+    for row in load_branch_rows(conn, root)? {
+        write_profile_keys(conn, &row.tin, &updates)?;
+    }
+    Ok(())
+}
+
+/// Write the line of business the account and the device agreed on, by the
+/// account's rule: a value goes to the newest year that has one, and the
+/// current calendar year when none does. Clearing is different: every year
+/// that still carries one must clear, or an older year becomes effective
+/// again and the device sends the cleared value back.
+pub(crate) fn write_account_line_of_business_on(
+    conn: &Connection,
+    tin: &str,
+    value: Option<&str>,
+) -> Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT taxable_year, facts_json FROM year_facts WHERE tin = ?1 ORDER BY taxable_year DESC",
+    )?;
+    let rows: Vec<(u16, String)> = stmt
+        .query_map([tin], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<std::result::Result<Vec<(u16, String)>, rusqlite::Error>>()?;
+    let has_line = |raw: &str| {
+        serde_json::from_str::<Value>(raw)
+            .ok()
+            .and_then(|facts| {
+                facts
+                    .get("line_of_business")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            })
+            .is_some_and(|lob| !lob.trim().is_empty())
+    };
+    if value.is_none() {
+        for (year, _) in rows.iter().filter(|(_, raw)| has_line(raw)) {
+            let year = *year;
+            let mut facts = ensure_year_facts(conn, tin, year)?;
+            facts.line_of_business = None;
+            write_year_facts(conn, tin, year, &facts)?;
+        }
+        return Ok(());
+    }
+    let target = rows
+        .iter()
+        .find(|(_, raw)| has_line(raw))
+        .map(|(year, _)| *year);
+    use chrono::Datelike as _;
+    let year = target.unwrap_or_else(|| chrono::Utc::now().date_naive().year() as u16);
+    let mut facts = ensure_year_facts(conn, tin, year)?;
+    facts.line_of_business = value.map(str::to_owned);
+    write_year_facts(conn, tin, year, &facts)?;
+    Ok(())
+}
+
 /// Refresh the cached value of every inherited field under `root`.
 fn refresh_inherited_caches(conn: &Connection, root: &str) -> Result<()> {
     let rows = load_branch_rows(conn, root)?;
@@ -449,7 +852,9 @@ fn new_profile_json(
         "taxpayer_type": taxpayer.taxpayer_type,
         "birth_date": taxpayer.birth_date,
     }))?;
-    Ok(serde_json::to_string(&profile)?)
+    let mut value = serde_json::to_value(&profile)?;
+    value["taxpayer_type_confirmed"] = Value::from(taxpayer.taxpayer_type_confirmed);
+    Ok(serde_json::to_string(&value)?)
 }
 
 fn branch_exists(conn: &Connection, tin: &str) -> Result<()> {
@@ -649,6 +1054,77 @@ fn load_branch_settings(conn: &Connection, tin: &str) -> Result<BranchSettings> 
         .unwrap_or_default())
 }
 
+/// The profile keys this branch inherits from its head office, split into
+/// every inherited key and the subset whose inheritance was explicitly
+/// chosen. Legacy rows with no branch settings inherit nothing: every key is
+/// their own.
+pub(crate) fn inheritance_profile_keys_on(
+    conn: &Connection,
+    tin: &str,
+) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
+    let settings = load_branch_settings(conn, tin)?;
+    let key = |field: &BranchField| profile_key(*field).to_owned();
+    Ok((
+        settings.inherited.iter().map(key).collect(),
+        settings.explicit_inherited.iter().map(key).collect(),
+    ))
+}
+
+/// The profile keys this branch inherits from its head office. Legacy rows
+/// with no branch settings inherit nothing: every key is their own.
+pub(crate) fn inherited_profile_keys_on(conn: &Connection, tin: &str) -> Result<BTreeSet<String>> {
+    Ok(inheritance_profile_keys_on(conn, tin)?.0)
+}
+
+/// The branch's local display label, when the branch settings carry one.
+/// `profiles.data_json.full_name` is not this: taxpayer-level saves copy the
+/// taxpayer's name into every row, so only the branch settings can say what
+/// label the branch screen uses.
+pub(crate) fn branch_settings_name_on(conn: &Connection, tin: &str) -> Result<Option<String>> {
+    Ok(load_branch_settings(conn, tin)?.name)
+}
+
+/// Whether the visible branch label is an edit the account has not yet
+/// agreed. Only that provenance may be offered as an account rename.
+pub(crate) fn branch_settings_name_edit_pending_on(conn: &Connection, tin: &str) -> Result<bool> {
+    Ok(load_branch_settings(conn, tin)?.name_edit_pending)
+}
+
+/// Adopt the account row's current registered name as this branch's visible
+/// label. Sync calls this only when the branch has no local label to preserve;
+/// the adopted value is a baseline, not a rename the user typed.
+pub(crate) fn adopt_branch_settings_name_on(
+    conn: &Connection,
+    tin: &str,
+    name: &str,
+) -> Result<()> {
+    let mut settings = load_branch_settings(conn, tin)?;
+    if settings.name.as_deref() == Some(name) && !settings.name_edit_pending {
+        return Ok(());
+    }
+    settings.name = Some(name.to_owned());
+    settings.name_edit_pending = false;
+    conn.execute(
+        "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
+        params![tin, serde_json::to_string(&settings)?],
+    )?;
+    Ok(())
+}
+
+/// Clear the pending rename once the visible label is the account-agreed name.
+pub(crate) fn clear_branch_settings_name_edit_on(conn: &Connection, tin: &str) -> Result<()> {
+    let mut settings = load_branch_settings(conn, tin)?;
+    if !settings.name_edit_pending {
+        return Ok(());
+    }
+    settings.name_edit_pending = false;
+    conn.execute(
+        "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
+        params![tin, serde_json::to_string(&settings)?],
+    )?;
+    Ok(())
+}
+
 /// Remember `year` as one of the branch's tax years (idempotent).
 fn record_tax_year(conn: &Connection, tin: &str, year: u16) -> Result<()> {
     let mut settings = load_branch_settings(conn, tin)?;
@@ -805,8 +1281,10 @@ fn ensure_nothing_queued(conn: &Connection, mv: &KeyMove, what: &str) -> Result<
 }
 
 /// Re-key every TIN-keyed row (not `profiles` / `taxpayers`). Editable
-/// Draft returns also get the `tin` inside their data rewritten; filed
-/// history (returns, submissions, receipts, snapshots) keeps its content.
+/// Draft returns also get the `tin` inside their data rewritten and lose only
+/// their email-box edit provenance, because a lent address belonged to the old
+/// row; every other typed profile box keeps its provenance. Filed history
+/// (returns, submissions, receipts, snapshots) keeps its content.
 fn move_keyed_rows(conn: &Connection, mv: &KeyMove) -> Result<()> {
     let drafts: Vec<(i64, String, String)> = {
         let mut stmt = conn.prepare(&format!(
@@ -829,8 +1307,13 @@ fn move_keyed_rows(conn: &Connection, mv: &KeyMove) -> Result<()> {
             .get("tin")
             .and_then(Value::as_str)
             .and_then(|text| mv.moved_text(text));
+        let mut dirty = false;
         if let (Some(moved), Some(object)) = (moved, data.as_object_mut()) {
             object.insert("tin".into(), Value::from(moved));
+            dirty = true;
+        }
+        dirty |= super::drafts::clear_email_profile_edit_provenance_in_data(&mut data);
+        if dirty {
             conn.execute(
                 "UPDATE form_drafts SET data_json = ?2 WHERE id = ?1",
                 params![id, serde_json::to_string(&data)?],
@@ -1774,6 +2257,7 @@ impl Database {
         let data = TaxpayerData {
             birth_date: new.birth_date,
             grouping_review: None,
+            taxpayer_type_confirmed: true,
         };
         tx.execute(
             "INSERT INTO taxpayers (tin_root, name, taxpayer_type, data_json)
@@ -1785,6 +2269,11 @@ impl Database {
                 serde_json::to_string(&data)?
             ],
         )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            [deleted_taxpayer_root_key(&root)],
+        )?;
+        clear_deleted_taxpayer_branches(&tx, &root)?;
         let taxpayer = load_taxpayer(&tx, &root)?.expect("inserted above");
         let head_tin = format!("{root}00000");
         tx.execute(
@@ -1811,12 +2300,14 @@ impl Database {
         }
         if let Some(taxpayer_type) = update.taxpayer_type {
             taxpayer.taxpayer_type = taxpayer_type;
+            taxpayer.taxpayer_type_confirmed = true;
         }
         if let Some(birth_date) = update.birth_date {
             taxpayer.birth_date = birth_date;
         }
         let mut data = load_taxpayer_data(&tx, &root)?;
         data.birth_date = taxpayer.birth_date;
+        data.taxpayer_type_confirmed = taxpayer.taxpayer_type_confirmed;
         tx.execute(
             "UPDATE taxpayers
              SET name = ?2, taxpayer_type = ?3, data_json = ?4, updated_at = datetime('now')
@@ -1835,6 +2326,10 @@ impl Database {
                 serde_json::to_value(&taxpayer.taxpayer_type)?,
             ),
             ("birth_date", serde_json::to_value(taxpayer.birth_date)?),
+            (
+                "taxpayer_type_confirmed",
+                Value::from(taxpayer.taxpayer_type_confirmed),
+            ),
         ];
         for row in load_branch_rows(&tx, &root)? {
             write_profile_keys(&tx, &row.tin, &updates)?;
@@ -2056,8 +2551,10 @@ impl Database {
         Ok(())
     }
 
-    /// Delete a taxpayer and every branch (each branch exactly as
-    /// [`Database::delete_profile`] deletes it), in one transaction.
+    /// Delete a taxpayer and every branch in one transaction. The root
+    /// stays recorded on this device so an account sync never recreates it;
+    /// creating the TIN again on this device clears that record. The TIN
+    /// itself stays on the Buwiz account.
     pub fn delete_taxpayer(&self, tin_root: &str) -> Result<()> {
         let root = parse_tin_root(tin_root)?;
         if load_taxpayer(&self.conn, &root)?.is_none() {
@@ -2083,6 +2580,10 @@ impl Database {
             super::profiles::delete_profile_rows(&tx, tin)?;
         }
         tx.execute("DELETE FROM taxpayers WHERE tin_root = ?1", [&root])?;
+        tx.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, '1')",
+            [deleted_taxpayer_root_key(&root)],
+        )?;
         sync_taxpayer_rows(&tx)?;
         tx.commit()?;
         Ok(())
@@ -2171,24 +2672,33 @@ impl Database {
 
         let mut facts = BranchFacts::default();
         let mut inherited = BTreeSet::new();
+        let mut explicit_inherited = BTreeSet::new();
         for field in BranchField::ALL {
-            match new.fields.get(&field).unwrap_or(&FieldSetting::Inherit) {
-                FieldSetting::Override(value) => facts.set(field, value.clone()),
-                FieldSetting::Inherit => {
-                    let head = head_facts.as_ref().ok_or_else(|| {
-                        TaxProfileError::Invalid(format!(
-                            "{field:?} needs a value: there is no head office to inherit from"
-                        ))
-                    })?;
-                    facts.set(field, head.get(field).to_string());
-                    inherited.insert(field);
-                }
+            let setting = new.fields.get(&field);
+            if let Some(FieldSetting::Override(value)) = setting {
+                facts.set(field, value.clone());
+                continue;
+            }
+            let head = head_facts.as_ref().ok_or_else(|| {
+                TaxProfileError::Invalid(format!(
+                    "{field:?} needs a value: there is no head office to inherit from"
+                ))
+            })?;
+            facts.set(field, head.get(field).to_string());
+            inherited.insert(field);
+            if setting == Some(&FieldSetting::Inherit) {
+                explicit_inherited.insert(field);
             }
         }
         let tin = format!("{root}{code}");
+        clear_deleted_taxpayer_branch(&tx, &root, &code)?;
         let settings = BranchSettings {
             name: Some(name),
+            // Creation supplies the display label, but it is not a branch
+            // edit, so it cannot by itself be a registered-name write.
+            name_edit_pending: false,
             inherited,
+            explicit_inherited,
             tax_years: BTreeSet::new(),
         };
         tx.execute(
@@ -2220,13 +2730,26 @@ impl Database {
 
         let mut settings = row.settings.clone();
         if let Some(name) = &update.name {
-            settings.name = Some(non_empty(name, "Branch name")?);
+            let name = non_empty(name, "Branch name")?;
+            let current = row
+                .settings
+                .name
+                .clone()
+                .unwrap_or_else(|| default_branch_name(&row.code()));
+            // Branch edit forms post the visible name with every save. Only a
+            // different one is a name the person changed; rewriting the same
+            // visible name must not manufacture a rename for the account.
+            if name != current {
+                settings.name = Some(name);
+                settings.name_edit_pending = true;
+            }
         }
         let mut writes = Vec::new();
         for (field, setting) in &update.fields {
             match setting {
                 FieldSetting::Override(value) => {
                     settings.inherited.remove(field);
+                    settings.explicit_inherited.remove(field);
                     writes.push((profile_key(*field), Value::from(value.clone())));
                 }
                 FieldSetting::Inherit => {
@@ -2237,7 +2760,14 @@ impl Database {
                             "There is no head office to inherit from".to_string()
                         })
                     })?;
+                    // Re-saving an already inherited field is not a new
+                    // Inherit choice: an inferred field stays inferred, while
+                    // switching back from an override is explicit.
+                    let was_inherited = settings.inherited.contains(field);
                     settings.inherited.insert(*field);
+                    if !was_inherited {
+                        settings.explicit_inherited.insert(*field);
+                    }
                     writes.push((profile_key(*field), Value::from(head.get(*field))));
                 }
             }
@@ -2551,19 +3081,22 @@ impl Database {
             params![old, new],
         )?;
 
-        // Branch profiles: the key and the top-level `tin` record. Nothing
-        // else in `data_json` (COR versions included) is touched.
+        // Branch profiles: the key and the top-level `tin` record. Apart from
+        // the lent account facts called out below, nothing else in `data_json`
+        // (COR versions included) is touched.
         for row in load_branch_rows(&tx, &old)? {
             let new_tin = format!("{new}{}", &row.tin[9..]);
-            // `json_set` edits only the three segments in place, so every
-            // other stored byte (COR versions included) stays as it was.
+            // `json_set` edits only the three segments in place; COR versions
+            // stay as they were. The old row's lent address and copy do not
+            // move: they belong to the old TIN's account row, and the next
+            // account read fills the new row's own.
             let has_tin_record = row.data.get("tin").is_some_and(Value::is_object);
             tx.execute(
                 "UPDATE profiles
                  SET tin = ?2,
-                     data_json = CASE WHEN ?6 THEN json_set(data_json,
+                     data_json = json_remove(CASE WHEN ?6 THEN json_set(data_json,
                          '$.tin.segment1', ?3, '$.tin.segment2', ?4, '$.tin.segment3', ?5)
-                       ELSE data_json END
+                       ELSE data_json END, '$.confirmation_email', '$.copy')
                  WHERE id = ?1",
                 params![
                     row.id,
@@ -2627,13 +3160,14 @@ impl Database {
         ensure_target_is_free(&tx, &mv, &format!("{}-{new_code}", format_tin_root(&root)))?;
         ensure_nothing_queued(&tx, &mv, "branch code")?;
 
-        // The key and `$.tin.branch` only; COR versions stay as stored.
+        // The key and `$.tin.branch`, with the old row's lent account facts
+        // cleared; COR versions stay as stored.
         let has_tin_record = row.data.get("tin").is_some_and(Value::is_object);
         tx.execute(
             "UPDATE profiles
              SET tin = ?2,
-                 data_json = CASE WHEN ?4 THEN json_set(data_json, '$.tin.branch', ?3)
-                   ELSE data_json END
+                 data_json = json_remove(CASE WHEN ?4 THEN json_set(data_json, '$.tin.branch', ?3)
+                   ELSE data_json END, '$.confirmation_email', '$.copy')
              WHERE id = ?1",
             params![row.id, new_tin, new_code, has_tin_record],
         )?;
@@ -2915,6 +3449,26 @@ mod tests {
     }
 
     #[test]
+    fn clearing_the_account_line_of_business_clears_every_year_that_carries_one() {
+        let db = db_with_taxpayer(TaxpayerType::Individual);
+        for year in [2023, 2025] {
+            let mut facts = YearFacts::default();
+            facts.line_of_business = Some(format!("Shop {year}"));
+            write_year_facts(&db.conn, HEAD, year, &facts).unwrap();
+        }
+        write_account_line_of_business_on(&db.conn, HEAD, None).unwrap();
+        for year in [2023, 2025] {
+            assert_eq!(
+                ensure_year_facts(&db.conn, HEAD, year)
+                    .unwrap()
+                    .line_of_business,
+                None,
+                "year {year} must not become effective again"
+            );
+        }
+    }
+
+    #[test]
     fn the_help_desk_admin_root_can_never_be_a_taxpayer() {
         let db = db_with_taxpayer(TaxpayerType::Individual);
         let created = db.create_taxpayer(NewTaxpayer {
@@ -3081,6 +3635,37 @@ mod tests {
             },
         );
         assert!(matches!(head_inherit, Err(TaxProfileError::Invalid(_))));
+    }
+
+    #[test]
+    fn an_unchanged_branch_name_does_not_become_an_explicit_rename() {
+        let db = db_with_taxpayer(TaxpayerType::Individual);
+        let branch = add_branch(&db, "00001", &[]);
+        db.connection()
+            .execute(
+                "UPDATE profiles SET branch_json = NULL WHERE tin = ?1",
+                [&branch],
+            )
+            .unwrap();
+        assert_eq!(
+            db.get_branch(&branch).unwrap().unwrap().name,
+            "Branch 00001"
+        );
+
+        db.update_branch(
+            &branch,
+            BranchUpdate {
+                name: Some("Branch 00001".into()),
+                fields: BTreeMap::new(),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            branch_settings_name_on(db.connection(), &branch).unwrap(),
+            None,
+            "a branch form saving its unchanged visible name is not a rename"
+        );
     }
 
     #[test]
@@ -3933,6 +4518,47 @@ mod tests {
     }
 
     #[test]
+    fn moving_clears_the_old_rows_lent_address_and_copy_and_queue_email_recovers_the_own_email() {
+        let db = db_with_taxpayer(TaxpayerType::Individual);
+        let branch = add_branch(&db, "00001", &[]);
+        db.conn
+            .execute_batch(
+                "UPDATE profiles
+                 SET data_json = json_set(data_json,
+                     '$.confirmation_email', '123456789@buwiz.com',
+                     '$.copy', json('{\"state\":\"on\",\"hint\":\"r***@example.com\"}'))
+                 WHERE tin IN ('12345678900000', '12345678900001')",
+            )
+            .unwrap();
+
+        db.move_taxpayer_tin(ROOT, NEW_ROOT).unwrap();
+        let new_branch = format!("{NEW_ROOT}{}", &branch[9..]);
+        for tin in [NEW_HEAD, new_branch.as_str()] {
+            let (email_kind, copy_kind): (Option<String>, Option<String>) = db
+                .conn
+                .query_row(
+                    "SELECT json_type(data_json, '$.confirmation_email'),
+                            json_type(data_json, '$.copy')
+                     FROM profiles WHERE tin = ?1",
+                    [tin],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(email_kind, None, "{tin} kept the old row's lent address");
+            assert_eq!(copy_kind, None, "{tin} kept the old row's copy state");
+        }
+
+        let profile = db.get_profile(NEW_HEAD).unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        assert_eq!(profile.copy, None);
+        assert_eq!(
+            profile.reresolve_confirmation_email("123456789@buwiz.com", false),
+            "head@example.com",
+            "an old root's lent address on a queueing draft re-resolves to the person's own email"
+        );
+    }
+
+    #[test]
     fn moving_to_the_same_root_is_a_no_op() {
         let (db, _, draft, _) = populated_taxpayer();
         let before = rows_under(&db, ROOT);
@@ -4112,6 +4738,16 @@ mod tests {
         let cor_before = cor(&branch);
         let head_before = rows_at(&db, HEAD);
         let branch_before = rows_at(&db, &branch);
+        db.conn
+            .execute(
+                "UPDATE profiles
+                 SET data_json = json_set(data_json,
+                     '$.confirmation_email', '123456789@buwiz.com',
+                     '$.copy', json('{\"state\":\"off\"}'))
+                 WHERE tin = ?1",
+                [&branch],
+            )
+            .unwrap();
 
         let moved = db.move_branch_code(&branch, "00007").unwrap();
         let new_tin = "12345678900007";
@@ -4149,6 +4785,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(branch_field, "00007");
+        let (email_kind, copy_kind): (Option<String>, Option<String>) = db
+            .conn
+            .query_row(
+                "SELECT json_type(data_json, '$.confirmation_email'),
+                        json_type(data_json, '$.copy')
+                 FROM profiles WHERE tin = ?1",
+                [new_tin],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(email_kind, None);
+        assert_eq!(copy_kind, None);
         assert!(
             db.get_setting(&format!("google_calendar_form_selection:{new_tin}"))
                 .unwrap()

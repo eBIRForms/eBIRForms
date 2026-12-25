@@ -18,13 +18,14 @@ export function ListGroup(props: { children?: JSX.Element; testID?: string }) {
 
 const ROW = "w-full flex-row items-center gap-3 border-t border-border px-4 py-2 first:border-t-0";
 
-/** A list row: at least 52 tall, 8 by 16 padding, items centred 12 apart; with `onPress` it is a button (hover fill). */
-export function ListRow(props: { children?: JSX.Element; onPress?: () => void; accessibilityLabel?: string; testID?: string }) {
+/** A list row: at least 52 tall, 8 by 16 padding, items centred 12 apart; with `onPress` it is a button (hover fill).
+ *  `class` adds to its look: a row in the corner of a card with no clipping rounds its own fill. */
+export function ListRow(props: { children?: JSX.Element; onPress?: () => void; accessibilityLabel?: string; testID?: string; class?: string }) {
   return (
     <If
       when={props.onPress}
       else={
-        <View testID={props.testID} class={ROW} style={{ minHeight: 52 }}>
+        <View testID={props.testID} class={cx(ROW, props.class)} style={{ minHeight: 52 }}>
           {props.children}
         </View>
       }
@@ -32,7 +33,7 @@ export function ListRow(props: { children?: JSX.Element; onPress?: () => void; a
       <Button
         testID={props.testID}
         accessibilityLabel={props.accessibilityLabel}
-        class={cx(ROW, "enabled:hover:bg-hover active:bg-selected focus-visible:bg-hover")}
+        class={cx(ROW, "enabled:hover:bg-hover active:bg-selected focus-visible:bg-hover", props.class)}
         style={{ minHeight: 52 }}
         onPress={props.onPress}
       >
@@ -196,7 +197,7 @@ export function PageHeader(props: PageHeaderProps) {
         </If>
       </View>
       <If when={props.actions}>
-        <View class="shrink-0 flex-row gap-2">{props.actions}</View>
+        <View class="max-w-full shrink-0 flex-row flex-wrap gap-2">{props.actions}</View>
       </If>
     </View>
   );

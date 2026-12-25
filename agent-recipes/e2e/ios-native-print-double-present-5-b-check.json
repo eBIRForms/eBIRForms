@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "name": "ios-native-print-double-present-5-b-check",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "b-exact",
+   "op": "invoke",
+   "name": "test.assert_native_print_handoff",
+   "args": {
+    "key": "ios-native-print-double-b"
+   }
+  },
+  {
+   "id": "one-panel",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   },
+   "needs": [
+    "b-exact"
+   ]
+  }
+ ]
+}

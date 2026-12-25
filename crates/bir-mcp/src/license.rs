@@ -150,7 +150,7 @@ impl License {
                 Ok(session) => session,
                 Err(crate::signin::RefreshError::Rejected) => {
                     if persist {
-                        crate::signin::clear_desktop_session();
+                        crate::signin::clear_desktop_session()?;
                     }
                     return Err(UNAUTHENTICATED.to_string());
                 }
@@ -173,7 +173,7 @@ impl License {
         }
         match check_desktop(base, &session.access_token) {
             Err(message) if message == UNAUTHENTICATED && persist => {
-                crate::signin::clear_desktop_session();
+                crate::signin::clear_desktop_session()?;
                 Err(message)
             }
             other => other,

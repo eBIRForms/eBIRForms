@@ -4,7 +4,6 @@ import type { ImageAsset } from "nsh";
 import i_archive from "../assets/icons/archive.svg";
 import i_arrow_left from "../assets/icons/arrow-left.svg";
 import i_arrow_right from "../assets/icons/arrow-right.svg";
-import i_bagong_pilipinas from "../assets/icons/bagong-pilipinas.svg";
 import i_bell from "../assets/icons/bell.svg";
 import i_building from "../assets/icons/building.svg";
 import i_calendar from "../assets/icons/calendar.svg";
@@ -15,15 +14,18 @@ import i_chevron_right from "../assets/icons/chevron-right.svg";
 import i_chevrons_down_up from "../assets/icons/chevrons-down-up.svg";
 import i_chevrons_up_down from "../assets/icons/chevrons-up-down.svg";
 import i_circle_check from "../assets/icons/circle-check.svg";
+import i_clock from "../assets/icons/clock.svg";
 import i_copy from "../assets/icons/copy.svg";
 import i_eye_off from "../assets/icons/eye-off.svg";
 import i_eye from "../assets/icons/eye.svg";
 import i_file_text from "../assets/icons/file-text.svg";
+import i_flask_conical from "../assets/icons/flask-conical.svg";
 import i_git_branch from "../assets/icons/git-branch.svg";
 import i_hard_drive from "../assets/icons/hard-drive.svg";
 import i_hash from "../assets/icons/hash.svg";
 import i_history from "../assets/icons/history.svg";
 import i_house from "../assets/icons/house.svg";
+import i_inbox from "../assets/icons/inbox.svg";
 import i_info from "../assets/icons/info.svg";
 import i_key_round from "../assets/icons/key-round.svg";
 import i_keyboard from "../assets/icons/keyboard.svg";
@@ -49,6 +51,8 @@ import i_save from "../assets/icons/save.svg";
 import i_search from "../assets/icons/search.svg";
 import i_send from "../assets/icons/send.svg";
 import i_settings from "../assets/icons/settings.svg";
+import i_share from "../assets/icons/share.svg";
+import i_shield_check from "../assets/icons/shield-check.svg";
 import i_square_terminal from "../assets/icons/square-terminal.svg";
 import i_square from "../assets/icons/square.svg";
 import i_sun from "../assets/icons/sun.svg";
@@ -58,13 +62,15 @@ import i_upload from "../assets/icons/upload.svg";
 import i_user from "../assets/icons/user.svg";
 import i_users from "../assets/icons/users.svg";
 import i_x from "../assets/icons/x.svg";
+import i_unfold_horizontal from "../assets/icons/unfold-horizontal.svg";
+import i_zoom_in from "../assets/icons/zoom-in.svg";
+import i_zoom_out from "../assets/icons/zoom-out.svg";
 
 /** Every icon by its file name. */
 export const ICONS = {
   archive: i_archive,
   "arrow-left": i_arrow_left,
   "arrow-right": i_arrow_right,
-  "bagong-pilipinas": i_bagong_pilipinas,
   bell: i_bell,
   building: i_building,
   calendar: i_calendar,
@@ -75,15 +81,18 @@ export const ICONS = {
   "chevrons-down-up": i_chevrons_down_up,
   "chevrons-up-down": i_chevrons_up_down,
   "circle-check": i_circle_check,
+  clock: i_clock,
   copy: i_copy,
   "eye-off": i_eye_off,
   eye: i_eye,
   "file-text": i_file_text,
+  "flask-conical": i_flask_conical,
   "git-branch": i_git_branch,
   "hard-drive": i_hard_drive,
   hash: i_hash,
   history: i_history,
   house: i_house,
+  inbox: i_inbox,
   info: i_info,
   "key-round": i_key_round,
   keyboard: i_keyboard,
@@ -109,15 +118,20 @@ export const ICONS = {
   search: i_search,
   send: i_send,
   settings: i_settings,
+  "shield-check": i_shield_check,
   "square-terminal": i_square_terminal,
   square: i_square,
   sun: i_sun,
   trash: i_trash,
   "triangle-alert": i_triangle_alert,
+  share: i_share,
   upload: i_upload,
   user: i_user,
   users: i_users,
+  "unfold-horizontal": i_unfold_horizontal,
   x: i_x,
+  "zoom-in": i_zoom_in,
+  "zoom-out": i_zoom_out,
 } satisfies Record<string, ImageAsset>;
 
 /** An icon's name: its file name in assets/icons without ".svg". */

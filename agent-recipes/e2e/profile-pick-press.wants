@@ -192,28 +192,28 @@ assert tp-address-zip_code-search value="1200 — Makati CPO + Buendia Ave"
 # The ZIP click-aways press the Registered address box above it: in the macOS window the ZIP list opens downward over
 # the Phone box (gpui-agent refuses: occluded_by, macOS run of #486 at 2281b5ea, s163); the full-width box above is clear
 # in every layout.
-# Click away 1/3: "makati" fits several choices; a press on another box closes the list, the box keeps 1200 and says so.
+# Click away 1/3: "ermita" fits exactly two choices, so the list stays short and opens downward as it did on main ("makati" now fits 52 with the Makati CPO P.O. boxes, and that list opens upward over the Registered address box). A press on another box closes the list, the box keeps 1200 and says so.
 click tp-address-zip_code-search
 key tp-address-zip_code-search mod+a
-type tp-address-zip_code-search makati --key-delay-ms 80
+type tp-address-zip_code-search ermita --key-delay-ms 80
 wait_until tp-address-zip_code-list --timeout-ms 3000
 click tp-address-registered_address
 wait_until tp-address-zip_code-list --absent --timeout-ms 3000
 assert tp-address-zip_code-search value="1200 — Makati CPO + Buendia Ave"
 wait_until tp-address-zip_code-note --timeout-ms 2000
-# Click away 2/3: "makati" fits several choices; a press on another box closes the list, the box keeps 1200 and says so.
+# Click away 2/3: "ermita" fits exactly two choices, so the list stays short and opens downward as it did on main ("makati" now fits 52 with the Makati CPO P.O. boxes, and that list opens upward over the Registered address box). A press on another box closes the list, the box keeps 1200 and says so.
 click tp-address-zip_code-search
 key tp-address-zip_code-search mod+a
-type tp-address-zip_code-search makati --key-delay-ms 80
+type tp-address-zip_code-search ermita --key-delay-ms 80
 wait_until tp-address-zip_code-list --timeout-ms 3000
 click tp-address-registered_address
 wait_until tp-address-zip_code-list --absent --timeout-ms 3000
 assert tp-address-zip_code-search value="1200 — Makati CPO + Buendia Ave"
 wait_until tp-address-zip_code-note --timeout-ms 2000
-# Click away 3/3: "makati" fits several choices; a press on another box closes the list, the box keeps 1200 and says so.
+# Click away 3/3: "ermita" fits exactly two choices, so the list stays short and opens downward as it did on main ("makati" now fits 52 with the Makati CPO P.O. boxes, and that list opens upward over the Registered address box). A press on another box closes the list, the box keeps 1200 and says so.
 click tp-address-zip_code-search
 key tp-address-zip_code-search mod+a
-type tp-address-zip_code-search makati --key-delay-ms 80
+type tp-address-zip_code-search ermita --key-delay-ms 80
 wait_until tp-address-zip_code-list --timeout-ms 3000
 click tp-address-registered_address
 wait_until tp-address-zip_code-list --absent --timeout-ms 3000

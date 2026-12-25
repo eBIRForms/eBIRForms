@@ -10,11 +10,12 @@ import { AppButton } from "./buttons";
 import type { IconName } from "./icons";
 import { cx, T_H, T_MIN_H, T_MIN_W, T_PX, T_SIZE, TOUCH } from "./look";
 import {
-  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, intMask, isZeroAmount, type Mask, moneyEntryMask,
-  parseTypedDate, PERCENT_MASK, readAmount, readAmountWithCommas, reconcile, sameAmount, shownMoney, TIN_LENGTH, TIN_MASK, type CommaState, initialCommaState, nextCommaState, validAmountWithCommas, type TextSelection, validAmountText,
+  DATE_ERROR, digitsOnly, editBase, formatIso, formatLongDate, formatMDY, formatMoney, formatTinDigits, insertOnly, intMask, isPlainAmount, isZeroAmount, type Mask, insertedText, minusEntryNote, moneyEntryMask, moneyPlain,
+  parseTypedDate, PERCENT_MASK, settleWhole, WHOLE_PERCENT_MASK, type WholeEntry, wholeEntryMask, wholeEntryNote, readAmount, readAmountWithCommas, reconcile, sameAmount, shownMoney, TIN_LENGTH, TIN_MASK, type CommaState, initialCommaState, nextCommaState, validAmountWithCommas, type TextSelection, validAmountText,
 } from "./mask";
 import { Chip } from "./status";
 import { Icon, Text } from "./text";
+import { PressCard } from "./press";
 
 // ---------------------------------------------------------------- text field
 
@@ -59,6 +60,8 @@ export interface TextFieldProps {
   prefix?: string;
   /** A unit after the text (%). */
   suffix?: string;
+  /** Text right behind the box's own, in its size and colour, that is no part of it: a whole amount's ".00". */
+  tail?: string;
   /** Something at the end of the box (a calendar button). */
   trailing?: JSX.Element;
   /** Hidden text (passwords, PINs). */
@@ -73,6 +76,8 @@ export interface TextFieldProps {
   returnKeyType?: "default" | "done" | "go" | "next" | "search" | "send";
   onFocus?: () => void;
   onBlur?: () => void;
+  /** The box was pressed or its text edited (a paste too), whether or not it had the keyboard already (it reports no new focus then). */
+  onPicked?: () => void;
   onSubmit?: () => void;
   /** The caret or selection moved (UTF-16 units). */
   onSelectionChange?: (e: { start: number; end: number }) => void;
@@ -95,6 +100,7 @@ export function TextField(props: TextFieldProps) {
         <Text variant={props.large ? "body" : "meta"} tone="fg2">{props.label}</Text>
       </If>
       <View
+        onTouchStart={props.onPicked ? () => props.onPicked?.() : undefined}
         class={cx(
           "flex-row items-center gap-1.5",
           props.bare
@@ -122,14 +128,19 @@ export function TextField(props: TextFieldProps) {
           ref={(r: InputRef) => props.inputRef?.(r)}
           testID={props.testID}
           value={props.value}
-          onChange={(e) => props.onChange(e.value)}
+          onChange={(e) => {
+            // A paste, a cut or an undo from the menu presses no key: the edit itself is the pick.
+            props.onPicked?.();
+            props.onChange(e.value);
+          }}
           placeholder={props.placeholder}
           readonly={props.locked}
           disabled={props.disabled}
           masked={props.masked}
           keyboardType={props.keyboardType}
           autoCapitalize={props.autoCapitalize}
-          autoCorrect={props.keyboardType ? false : undefined}
+          // Names and addresses are filed as typed: no autocorrection, smart quotes or text replacement, in any box.
+          autoCorrect={false}
           autoComplete={props.autoComplete as never}
           maxLength={props.maxLength}
           autoFocus={props.autoFocus}
@@ -141,7 +152,14 @@ export function TextField(props: TextFieldProps) {
           onBlur={() => props.onBlur?.()}
           onSubmit={() => props.onSubmit?.()}
           onSelectionChange={props.onSelectionChange}
-          onKeyPress={props.onKeyPress}
+          onKeyPress={
+            props.onPicked
+              ? (e) => {
+                  props.onPicked?.();
+                  props.onKeyPress?.(e);
+                }
+              : props.onKeyPress
+          }
           class={cx(
             "h-full min-w-0 flex-1 bg-transparent caret-accent-blue placeholder:text-subtle-foreground selection:bg-accent-blue-soft",
             props.bare || props.large ? "text-emph font-normal" : "text-body",
@@ -153,6 +171,9 @@ export function TextField(props: TextFieldProps) {
             props.tabular && "tabular-nums",
           )}
         />
+        <If when={props.tail}>
+          <Text testID={props.testID ? `${props.testID}-tail` : undefined} class="-ml-1.5 text-body tabular-nums" tone={flat() ? "fg2" : "fg"}>{props.tail}</Text>
+        </If>
         <If when={props.suffix}>
           <Text variant="meta" tone="fg3">{props.suffix}</Text>
         </If>
@@ -191,6 +212,8 @@ export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyb
   onOutsideKept?: (typed: string, shown: string) => void;
   /** Receives how to leave the box at once, in this turn, as unmount does (no write to the native box): a page that saves before quit or navigation. */
   leaveRef?: (leave: () => void) => void;
+  /** Receives how to report the focused box's current text without leaving it: no blur, no rewrite, no focus or edit-state change. */
+  readRef?: (read: () => void) => void;
 };
 
 interface MaskedProps {
@@ -201,6 +224,8 @@ interface MaskedProps {
   mask: Mask;
   /** The text shown for a value, while the box has the keys and while it does not. */
   shown: (value: string, focused: boolean) => string;
+  /** The text of the value the filer just typed, before it settles; unset: the shown one. */
+  shownTyped?: (value: string) => string;
   /** The value of a shown text. */
   valueOf: (text: string) => string;
   /** Two values mean the same (no reformat from outside, no report on leaving the box). */
@@ -210,6 +235,12 @@ interface MaskedProps {
   keyboardType: KeyboardType;
   /** No live formatting: focused text is left exactly as the box holds it. */
   noLiveFormat?: boolean;
+  /** The box takes digits only, whole pesos or plain numbers: what is typed or pasted goes through the mask's insert rule (with
+   *  noLiveFormat too), and a line under the box says when a point did nothing or a paste was refused. */
+  digitsOnly?: "pesos" | "numbers";
+  /** The official box takes no minus, an amount or a plain number: what is typed or pasted goes through the mask's insert rule, and
+   *  a line under the box names a refused negative. */
+  noMinus?: "amount" | "number";
   /** Whether focused text reads as a value; when false nothing is reported and the error state shows. */
   valid?: (text: string) => boolean;
   /** Money comma attribution is tracked for this box. */
@@ -224,6 +255,9 @@ interface MaskedProps {
   placeholder?: string;
   prefix?: string;
   suffix?: string;
+  /** The ".00" of a whole amount, behind the digits (never among them: a digit typed at the end is a peso). It comes when the
+   *  box is left, and stays while the box has the keys only if it was there before, so nothing moves under the caret. */
+  tail?: string;
   align?: "left" | "right" | "center";
 }
 
@@ -276,6 +310,9 @@ function MaskedField(props: MaskedProps) {
   const shownUnfocused = (value: string) => (zeroAmount(value) ? "" : props.shown(value, false));
   const displayShown = (shown: string) => (zeroRule() && isZeroAmount(shown) ? "" : shown);
   const text = signal(shownUnfocused(props.value ?? ""));
+  const tailFits = () => /^-?\d[\d,]*$/.test(text());
+  const tailAtFocus = signal(false);
+  const tail = () => (props.tail && tailFits() && (!focused() || tailAtFocus()) ? props.tail : undefined);
   const same = (a: string, b: string) => (props.same ? props.same(a, b) : a === b);
   const zeroSame = (a: string, b: string) => zeroRule() && isZeroAmount(a) && isZeroAmount(b);
   const sameLiveReport = (a: string, b: string) => a === b || zeroSame(a, b);
@@ -311,6 +348,21 @@ function MaskedField(props: MaskedProps) {
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
   const leftUnreadable = signal<string | null>(null);
+  // The line a box draws after a point that did nothing (digits only) or a refused paste, until the box takes the keys again.
+  const entryNote = signal<{ text: string; refused: boolean } | null>(null);
+  // The digits typed since a comma that did nothing: one or two of them on leaving were meant as centavos.
+  let sinceComma: number | undefined;
+  /** Sets that line for one edit that leaves `held` in the box; the line about a point stays while the digits it tells of do. */
+  const noteEntry = (inserted: string, typed: boolean, held: string) => {
+    if (!props.digitsOnly && !props.noMinus) return;
+    const minus = props.noMinus ? minusEntryNote(inserted, typed, props.noMinus) : null;
+    const said = minus ?? (props.digitsOnly ? wholeEntryNote(inserted, props.mask, typed, props.digitsOnly) : null);
+    if (said) entryNote.set({ text: said, refused: !typed });
+    else if (held === "" || untracked(entryNote)?.refused) entryNote.set(null);
+    if (!props.digitsOnly) return;
+    if (!typed || inserted === "") sinceComma = undefined;
+    else for (const ch of inserted) sinceComma = ch === "," ? 0 : sinceComma === undefined ? undefined : sinceComma + 1;
+  };
   // The value held outside when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
   // Whether this box held stored content when the current edit session began; a tentative schedule row does not.
@@ -377,6 +429,7 @@ function MaskedField(props: MaskedProps) {
     if (!untracked(focused)) {
       // A forced leave can blur away the logical edit session while the platform keeps or restores the keys without
       // another focus event. The next edit is a new session measured from the text it actually starts from.
+      tailAtFocus.set(untracked(tailFits));
       focused.set(true);
       boxText = undefined;
       overLimitValue = undefined;
@@ -397,16 +450,33 @@ function MaskedField(props: MaskedProps) {
     editTyped = false;
     if (props.noLiveFormat) {
       // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
-      // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
-      text.set(raw);
-      if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
+      // box holds and reports once. No mask rewrite is computed for focused text; a digits-only box and one that
+      // takes no minus only refuse what their mask's insert rule refuses (a typed point or minus does nothing, a pasted
+      // fraction or negative is refused).
+      let held = raw;
+      if (props.digitsOnly || props.noMinus) {
+        const taken = insertOnly(prev, raw, props.mask, typed, from);
+        noteEntry(insertedText(prev, raw, from), typed, taken.text);
+        if (taken.text !== raw) {
+          if (taken.text === prev) writeText(raw);
+          writeText(taken.text);
+          writeCaret(taken.caret, taken.end);
+          if (taken.text === prev) return;
+          held = taken.text;
+        }
+      }
+      text.set(held);
+      // An emptied box starts a new amount: its tail comes back when the box is left, not under the keys.
+      if (!untracked(tailFits)) tailAtFocus.set(false);
+      if (props.commaStates) commaState = nextCommaState(commaState, prev, held);
       // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
       // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
-      setEdited(!same(commaValueOf(raw, true), focusValue));
+      setEdited(!same(commaValueOf(held, true), focusValue));
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
     const next = reconcile(on, raw, props.mask, undefined, at, typed);
+    noteEntry(insertedText(on, raw, at), typed, next.text);
     // An edit that changes nothing is taken back: what the box holds after it is the text shown.
     boxText = next.rejected || next.text === prev ? next.text : raw;
     // The native box holds `raw`. A signal that already holds the answer would send nothing: show `raw` first so the
@@ -415,7 +485,7 @@ function MaskedField(props: MaskedProps) {
     writeText(next.text);
     // The box puts the caret at the end of a text it takes, so a caret that belongs there is not sent: sent, it would
     // arrive after the keys typed since this edit and put the next ones inside the number.
-    if (next.rejected || (next.text !== raw && next.caret !== next.text.length)) writeCaret(next.caret);
+    if (next.rejected || (next.text !== raw && next.caret !== next.text.length)) writeCaret(next.caret, next.end);
     if (next.overLimit) {
       let sig = "";
       for (const ch of raw) if (props.mask.significant(ch)) sig += ch;
@@ -429,6 +499,27 @@ function MaskedField(props: MaskedProps) {
     if (sameLiveReport(value, last)) return;
     report(value);
   };
+  // The value a leave would report for this reading, with no write, blur or edit-state change. readRef uses exactly
+  // these rules so the pre-close save cannot invent an edit the ordinary leave would not report.
+  const settledRead = (reading: string) => {
+    const refillWins = outsideAfterEmpty && reading.trim() === "";
+    const filerEdited = edited && !refillWins;
+    const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+    const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
+    const given = outsideValue ?? props.value ?? "";
+    const laidOut = filerEdited ? (props.shownTyped ?? ((v: string) => props.shown(v, false)))(heldZero) : props.shown(given, false);
+    const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
+    // Left unedited, a masked box stands for the value it was given, also one its mask would write otherwise (letters in a TIN box).
+    const keepsGiven = !filerEdited && !props.noLiveFormat;
+    const parsed = keepsGiven ? given : commaValueOf(props.reportUnrounded && filerEdited ? reading : semanticShown, true);
+    const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+    const value = overLimitValue ?? parsed;
+    const shouldReport = overLimitValue !== undefined
+      ? !sameReported(overLimitValue, last)
+      : !sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank));
+    return { refillWins, filerEdited, semanticShown, value, shouldReport };
+  };
+
   // Blur and unmount are the same leave. Unmount cannot write the native box away, but the value, unreadable-note
   // callback and the box's blur callback are exactly the blur ones.
   const finishLeave = (write: boolean) => {
@@ -450,34 +541,26 @@ function MaskedField(props: MaskedProps) {
           if (props.field.onLeftUnreadable) props.field.onLeftUnreadable(held, kept);
           else leftUnreadable.set(`${held} is not an amount. ${kept === "" ? "The box was left blank." : `The box kept ${kept}.`}${hint}`);
         } else {
-          const refillWins = outsideAfterEmpty && reading.trim() === "";
-          const filerEdited = edited && !refillWins;
-          if (write && !filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
-          const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
-          const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
-          const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
+          const settled = settledRead(reading);
+          if (write && !settled.filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
-          const shownText = displayShown(semanticShown);
+          const shownText = displayShown(settled.semanticShown);
           if (write && shownText !== text()) writeText(shownText);
-          const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
-          const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          if (overLimitValue !== undefined) {
-            if (!sameReported(overLimitValue, last)) report(overLimitValue);
-          } else if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
-            report(parsed);
-          }
+          if (settled.shouldReport) report(settled.value);
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
           // reading (no outside value won): the caller may say so under the box.
           const commaRead = props.commaStates && commaState === "filer" && reading.includes(",") && readAmountWithCommas(reading, commaState, props.commaNegative, false) === null;
-          if (commaRead && (filerEdited || outsideValue === undefined)) props.field.onCommaRead?.(held, semanticShown);
+          if (commaRead && (settled.filerEdited || outsideValue === undefined)) props.field.onCommaRead?.(held, settled.semanticShown);
           // B3: the filer typed during this focus but came to the amount the box showed (a key and its Backspace, the same amount
           // typed again), so a value set from outside meanwhile wins: the number changes under the filer's keys, and the caller may
           // say what the return holds now.
-          if (!filerEdited && !refillWins && outsideValue !== undefined && typedThisFocus && !sameReported(commaValueOf(reading, true), outsideValue)) {
-            props.field.onOutsideKept?.(held, semanticShown);
+          if (!settled.filerEdited && !settled.refillWins && outsideValue !== undefined && typedThisFocus && !sameReported(commaValueOf(reading, true), outsideValue)) {
+            props.field.onOutsideKept?.(held, settled.semanticShown);
           }
         }
+        // "1234,50" typed is 123450 here: the comma did nothing, and the line says so.
+        if (sinceComma === 1 || sinceComma === 2) entryNote.set({ text: `Whole ${props.digitsOnly} only.`, refused: false });
+        sinceComma = undefined;
         outsideValue = undefined;
         focused.set(false);
         editFrom = undefined;
@@ -498,6 +581,15 @@ function MaskedField(props: MaskedProps) {
   // The same leave, asked for by the page (its flush before quit or navigation, its going) while the box has the keys.
   props.field.leaveRef?.(() => {
     if (untracked(focused)) finishLeave(false);
+  });
+  // A pre-close save reads the focused text as a value only. It is not a leave: the keys, the caret, the text and the
+  // edit session stay exactly where they are; the blur later still settles and reports whatever the box holds then.
+  props.field.readRef?.(() => {
+    if (!untracked(focused)) return;
+    const reading = untracked(text);
+    if (!commaValid(reading, true)) return;
+    const settled = settledRead(reading);
+    if (settled.shouldReport) report(settled.value);
   });
 
   return (
@@ -532,8 +624,8 @@ function MaskedField(props: MaskedProps) {
       tabular
       label={props.field.label}
       accessibilityLabel={props.field.accessibilityLabel}
-      hint={props.field.hint}
-      error={leftUnreadable() ?? props.field.error}
+      hint={entryNote()?.text ?? props.field.hint}
+      error={leftUnreadable() ?? (entryNote()?.refused ? entryNote()!.text : props.field.error)}
       placeholder={zeroAmount(props.value ?? "") ? props.zeroPlaceholder : (props.field.placeholder ?? props.placeholder)}
       disabled={props.field.disabled}
       locked={props.field.locked}
@@ -543,10 +635,12 @@ function MaskedField(props: MaskedProps) {
       icon={props.field.icon}
       prefix={props.field.prefix ?? props.prefix}
       suffix={props.field.suffix ?? props.suffix}
+      tail={tail()}
       trailing={props.field.trailing}
       autoFocus={props.field.autoFocus}
       returnKeyType={props.field.returnKeyType}
       onSubmit={props.field.onSubmit}
+      onPicked={props.field.onPicked}
       testID={props.field.testID}
       onSelectionChange={(e) => {
         if (RECOMPUTE_RESELECT && armWindowsReselect && !windowsReselectDone) {
@@ -577,6 +671,7 @@ function MaskedField(props: MaskedProps) {
           programmaticFocusToken++;
           return;
         }
+        tailAtFocus.set(untracked(tailFits));
         focused.set(true);
         keySeen = false;
         boxText = undefined;
@@ -586,6 +681,8 @@ function MaskedField(props: MaskedProps) {
         focusValue = props.value ?? "";
         storedAtFocus = props.field.amountStored?.() ?? true;
         leftUnreadable.set(null);
+        entryNote.set(null);
+        sinceComma = undefined;
         lastReportEmpty = false;
         outsideAfterEmpty = false;
         if (RECOMPUTE_RESELECT && outsideWriteAt > 0 && Date.now() - outsideWriteAt <= RESELECT_WRITE_MS && !windowsReselectDone) {
@@ -645,12 +742,21 @@ export interface MoneyInputProps extends MaskedFieldProps {
    * centavos is reported as settled ("1.255" reports "1.26") unless unroundedOnLeave is set.
    */
   onChange: (plain: string) => void;
-  /** Whole pesos: leaving the box shows "1,234" rather than "1,234.00". */
+  /** The box takes and reports whole pesos. */
   whole?: boolean;
+  /** How an amount without centavos reads: "whole" 1,234, "centavos" 1,234.00 (behind a whole box's digits, once it is left).
+   *  Centavos that are there always show. Unset: whole for a whole box. */
+  reads?: "whole" | "centavos";
+  /** How a whole box takes a point: "digits" lets none in, "round" and "cut" make whole pesos when the box is left. Unset: a fraction
+   *  is reported as typed, for the host to refuse. */
+  entry?: WholeEntry;
   /** What precedes the digits; "" for a bare number (an excise volume in metric tons, a count of shares). Default ₱. */
   prefix?: string;
   /** A minus may be typed or pasted; unset, a pasted negative is refused and a typed minus does nothing (a negative value that is there stays negative). */
   negative?: boolean;
+  /** The official box takes no minus: a typed one does nothing and a pasted negative is refused with a line. A negative that is there
+   *  still shows, can be edited and is reported as it is. */
+  noMinus?: boolean;
   /** Leave reports the typed reading without centavo rounding (for a host that must refuse it itself). */
   unroundedOnLeave?: boolean;
 }
@@ -662,6 +768,10 @@ export interface MoneyInputProps extends MaskedFieldProps {
  * Nothing is reported while the box has the keys: the value is written once, when the box is left.
  */
 export function MoneyInput(props: MoneyInputProps) {
+  // A box that takes no minus still reads one that is there.
+  const negative = () => props.negative || props.noMinus;
+  const mask = () => ({ negative: negative(), noMinus: props.noMinus });
+  const readsWhole = () => (props.reads ? props.reads === "whole" : !!props.whole);
   return (
     <MaskedField
       field={props}
@@ -669,17 +779,26 @@ export function MoneyInput(props: MoneyInputProps) {
       onChange={props.onChange}
       prefix={props.prefix ?? "₱"}
       align="right"
-      mask={moneyEntryMask({ negative: props.negative })}
-      shown={(v) => shownMoney(v, props.whole)}
-      zeroPlaceholder={props.whole ? "0" : "0.00"}
-      settle={(t) => formatMoney(t, props.whole)}
-      valueOf={(t) => readAmount(t, props.negative) ?? ""}
-      valid={(t) => validAmountText(t, props.negative)}
+      mask={props.entry === "digits" ? wholeEntryMask(mask()) : moneyEntryMask(mask())}
+      shown={(v) => shownMoney(v, props.whole || readsWhole())}
+      shownTyped={props.whole ? (v) => (isPlainAmount(v) ? formatMoney(v, true, false) : v) : undefined}
+      zeroPlaceholder={readsWhole() ? "0" : "0.00"}
+      tail={props.whole && !readsWhole() ? ".00" : undefined}
+      settle={(t) => {
+        if (!props.whole) return readsWhole() ? shownMoney(moneyPlain(formatMoney(t)), true) : formatMoney(t);
+        const settled = settleWhole(t, props.entry);
+        // Centavos saved in a box that takes digits only stay, grouped; a fraction the host is to refuse stays as typed.
+        return props.entry ? shownMoney(moneyPlain(settled), true) : settled;
+      }}
+      valueOf={(t) => readAmount(t, negative()) ?? ""}
+      valid={(t) => validAmountText(t, negative())}
       same={sameAmount}
-      keyboardType="decimal-pad"
+      keyboardType={props.entry === "digits" ? "number-pad" : "decimal-pad"}
       noLiveFormat
+      digitsOnly={props.entry === "digits" ? (props.prefix === "" ? "numbers" : "pesos") : undefined}
+      noMinus={props.noMinus ? (props.prefix === "" ? "number" : "amount") : undefined}
       commaStates
-      commaNegative={props.negative}
+      commaNegative={negative()}
       reportUnrounded={props.unroundedOnLeave}
     />
   );
@@ -692,7 +811,7 @@ export interface NumberTextProps extends MaskedFieldProps {
 }
 
 /** A percent: digits and one decimal point, right-aligned in tabular figures, a % after it. Reports the text as typed ("12.5"). */
-export function PercentInput(props: NumberTextProps) {
+export function PercentInput(props: NumberTextProps & { whole?: boolean }) {
   return (
     <MaskedField
       field={props}
@@ -700,11 +819,12 @@ export function PercentInput(props: NumberTextProps) {
       onChange={props.onChange}
       suffix="%"
       align="right"
-      mask={PERCENT_MASK}
+      mask={props.whole ? WHOLE_PERCENT_MASK : PERCENT_MASK}
+      digitsOnly={props.whole ? "numbers" : undefined}
       shown={(v) => v}
       zeroPlaceholder="0"
       valueOf={(t) => t}
-      keyboardType="decimal-pad"
+      keyboardType={props.whole ? "number-pad" : "decimal-pad"}
     />
   );
 }
@@ -929,6 +1049,7 @@ export function DateField(props: DateFieldProps) {
       autoFocus={props.autoFocus}
       returnKeyType={props.returnKeyType}
       onSubmit={props.onSubmit}
+      onPicked={props.onPicked}
       inputRef={(r) => {
         box = r;
         props.inputRef?.({
@@ -1528,6 +1649,8 @@ export interface FieldProps {
   inherited?: boolean;
   /** Edit mode: a Switch "Same as head office" in place of the chip. */
   inheritSwitch?: JSX.Element;
+  /** Read mode: the test id the value text carries, so a recipe reads the value itself and not its row. */
+  valueTestID?: string;
   width?: number;
 }
 
@@ -1550,7 +1673,7 @@ export function Field(props: FieldProps) {
       </View>
       <If
         when={props.children}
-        else={<Text tone={empty() ? "fg3" : props.inherited ? "fg2" : "fg"}>{empty() ? "Not set" : String(props.value)}</Text>}
+        else={<Text testID={props.valueTestID} tone={empty() ? "fg3" : props.inherited ? "fg2" : "fg"}>{empty() ? "Not set" : String(props.value)}</Text>}
       >
         {props.children}
         <If when={props.error}>
@@ -1579,18 +1702,28 @@ export function FieldCell(props: { full?: boolean; children?: JSX.Element }) {
 }
 
 /** Cancel (ghost) and a primary save at the bottom right of a section. */
-export function FormActions(props: { onCancel: () => void; onSave: () => void; saveLabel?: string; saveDisabled?: boolean; testID?: string }) {
+export function FormActions(props: { onCancel: () => void; onSave: () => void; saveLabel?: string; saveDisabled?: boolean; onSaveDisabledPress?: () => void; testID?: string }) {
   return (
     <View class="mt-5 flex-row justify-end gap-2">
       <AppButton label="Cancel" variant="ghost" size="sm" testID={props.testID ? `${props.testID}-cancel` : undefined} onPress={props.onCancel} />
-      <AppButton
-        label={props.saveLabel ?? "Save changes"}
-        variant="primary"
-        size="sm"
-        disabled={props.saveDisabled}
-        testID={props.testID ? `${props.testID}-save` : undefined}
-        onPress={props.onSave}
-      />
+      <View class="relative">
+        <AppButton
+          label={props.saveLabel ?? "Save changes"}
+          variant="primary"
+          size="sm"
+          disabled={props.saveDisabled}
+          testID={props.testID ? `${props.testID}-save` : undefined}
+          onPress={props.onSave}
+        />
+        <If when={props.saveDisabled && props.onSaveDisabledPress}>
+          <PressCard
+            label="Show what is missing"
+            testID={props.testID ? `${props.testID}-save-disabled` : undefined}
+            onPress={props.onSaveDisabledPress}
+            class="absolute inset-0 rounded-none border-transparent bg-transparent px-0 py-0"
+          />
+        </If>
+      </View>
     </View>
   );
 }

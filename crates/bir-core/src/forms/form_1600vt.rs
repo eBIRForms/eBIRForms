@@ -428,7 +428,7 @@ impl Form1600VtDraft {
             zip_code: profile.zip_code.clone().into(),
             contact_number: profile.phone.clone().into(),
             agent_category: None,
-            email: profile.email.clone().into(),
+            email: profile.confirmation_email().to_owned().into(),
             tax_relief: false,
             tax_relief_specify: String::new(),
             line_of_business: profile.line_of_business.clone(),
@@ -728,7 +728,7 @@ impl Form1600VtDraft {
         let mut fields = self.to_bir_field_map();
         let (a, b, c, d) = split_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), format!("{a}{b}{c}{d}"));
-        for (index, row) in self.atc_rows.iter().enumerate().take(FORM_1600VT_ATC_ROWS) {
+        for (index, row) in self.atc_rows.iter().enumerate() {
             let rate = row.rate_text.trim_end_matches(".0");
             let rate = rate
                 .strip_prefix('0')
@@ -736,6 +736,11 @@ impl Form1600VtDraft {
                 .unwrap_or(rate);
             fields.insert(format!("derived:rate{}", index + 1), rate.to_string());
         }
+        super::print_map::whole_address(
+            &mut fields,
+            "frm1600VT:txtPg1Pt1I8RegisteredAddress2",
+            &capitalized(&self.registered_address),
+        );
         super::print_map::match_upload_case("1600vt-v2018", &mut fields, None);
         fields
     }
@@ -875,11 +880,11 @@ impl FormValidator for Form1600VtDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 11 is required.");
-        } else if email.len() > 112 || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if self.tax_relief && self.tax_relief_specify.trim().is_empty() {
             err(
@@ -1131,6 +1136,9 @@ impl QueueableForm for Form1600VtDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

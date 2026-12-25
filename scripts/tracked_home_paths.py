@@ -16,9 +16,9 @@ WINDOWS_PATH_BODY_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW
 ASCII_ALNUM = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
 
 POSIX_HOME_PATTERN = re.compile(r"(?P<root>/Users/|/home/|/var/home/)(?P<name>[A-Za-z0-9._-]+)(?![A-Za-z0-9._-])")
-WINDOWS_MOUNT_HOME_PATTERN = re.compile(r"(?:/c/Users/|/mnt/c/Users/|/cygdrive/c/Users/)(?P<name>[A-Za-z0-9._-]+)(?![A-Za-z0-9._-])", re.IGNORECASE)
-WINDOWS_HOME_PATTERN = re.compile(r"(?:\\\\\?\\)?c:\\Users\\(?P<name>[A-Za-z0-9._ -]+)(?=\\|$)", re.IGNORECASE)
-WINDOWS_FORWARD_HOME_PATTERN = re.compile(r"c:/Users/(?P<name>[A-Za-z0-9._ -]+)(?=/|$)", re.IGNORECASE)
+WINDOWS_MOUNT_HOME_PATTERN = re.compile(r"(?:/c/Users/|/mnt/c/Users/|/cygdrive/c/Users/)(?P<name>[A-Za-z0-9._~-]+)(?![A-Za-z0-9._~-])", re.IGNORECASE)
+WINDOWS_HOME_PATTERN = re.compile(r"(?:\\\\\?\\)?c:\\Users\\(?P<name>[A-Za-z0-9._~ -]+)(?=\\|$)", re.IGNORECASE)
+WINDOWS_FORWARD_HOME_PATTERN = re.compile(r"c:/Users/(?P<name>[A-Za-z0-9._~ -]+)(?=/|$)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -130,7 +130,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{hit.path}: {hit.kind}", file=sys.stderr)
         print("Use %USERPROFILE%, $HOME, a relative evidence path, or an angle-bracketed placeholder.", file=sys.stderr)
         return 1
-    print("no absolute user-home paths in tracked files")
     return 0
 
 

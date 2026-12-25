@@ -107,13 +107,21 @@ export function mdy(text: string): string {
 export function readText(p: Pick<FieldControlProps, "field" | "box">): string {
   const v = p.box.value();
   const f = p.field;
-  if (f.t === "money") return formatMoney(v || (p.box.zeroWhenBlank ? "0" : ""), !!f.w);
+  if (f.t === "money") return shownPesos(v || (p.box.zeroWhenBlank ? "0" : ""), f);
   if (f.t === "date") return shownDate(v);
   if (f.t === "sel") {
     const { options, shown } = selectModel(listedOptions(f, p.box.options()), v);
     return shown ? (options.find((o) => o.value === shown)?.label ?? shown) : "";
   }
   return v;
+}
+
+/**
+ * A peso amount as the whole form writes it: two decimals, or none on a form that files whole pesos (`wp`). Centavos that are
+ * there always show, and a whole box (`w`) never rounds them.
+ */
+export function shownPesos(text: string, f: Pick<SchemaField, "w" | "wp"> | undefined): string {
+  return formatMoney(text, !!f?.wp && !/\.\d*[1-9]/.test(text), !f?.w);
 }
 
 /** An option's code and its words: "WI010 — Professional fees" -> ["WI010", "Professional fees"]; one run of text -> [text, ""]. */
@@ -194,13 +202,18 @@ export function resolveTyped(options: readonly ChoiceOption[], text: string, val
   return { kind: "revert", note: `“${t}” fits ${fits.length} choices. Pick one from the list. ${kept}` };
 }
 
+/** A schedule row's number as the paper prints it: "3", an added row's "4.1". */
+export function rowNumber(item: Pick<SchemaItem, "start" | "row_numbers">, row: number): string {
+  return item.row_numbers?.[row] ?? String((item.start ?? 1) + row);
+}
+
 /** A schedule row's number as printed, and its preprinted caption ("" when it has none). */
-export function rowParts(item: Pick<SchemaItem, "start" | "row_labels">, row: number): { n: number; caption: string } {
-  return { n: (item.start ?? 1) + row, caption: item.row_labels?.rows[row] ?? "" };
+export function rowParts(item: Pick<SchemaItem, "start" | "row_labels" | "row_numbers">, row: number): { n: string; caption: string } {
+  return { n: rowNumber(item, row), caption: item.row_labels?.rows[row] ?? "" };
 }
 
 /** The drawer's title of a row: "Row 3", with its caption after a dot where the sheet prints one. */
-export function rowTitleOf(item: Pick<SchemaItem, "start" | "row_labels">, row: number): string {
+export function rowTitleOf(item: Pick<SchemaItem, "start" | "row_labels" | "row_numbers">, row: number): string {
   const { n, caption } = rowParts(item, row);
   return caption ? `Row ${n} · ${caption}` : `Row ${n}`;
 }

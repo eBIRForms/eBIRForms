@@ -65,9 +65,16 @@ test("desktop: Forgot PIN shows the plain note when the owner proof is not verif
   expect(app.shows("id:lock-forgot-note")).toBe(false);
   await app.press("id:lock-forgot");
   await app.waitFor("id:lock-forgot-note");
-  expect(app.texts()).toContain("PIN reset is not available yet. Try again later.");
+  expect(app.texts()).toContain("The PIN reset did not go through. Try again.");
 });
 
+
+test("desktop: a reset that never started says so and asks to try again", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetFails: true } } });
+  await app.press("id:lock-forgot");
+  await app.waitFor("id:lock-forgot-note");
+  expect(app.texts()).toContain("The PIN reset did not go through. Try again.");
+});
 
 test("desktop: a started email reset reuses the code boxes and only verified opens the reset", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "none", forgotVerified: false, resetCode: true } } });
@@ -137,7 +144,7 @@ test("desktop: a refused set clears both entries and shows the store's sentence"
 
 test("desktop: the biometric offer uses the issue's warning and answers Yes or Not now", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "offer", biometric: "touch_id" } } });
-  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms.");
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock Buwiz Forms.");
   expect(app.texts()).not.toContain("000-123-453");
   expect(app.texts()).not.toContain("an@example.com");
   await app.press("id:biometric-offer-yes");
@@ -149,7 +156,7 @@ test("desktop: the biometric offer uses the issue's warning and answers Yes or N
 
 test("desktop: the Windows Hello offer says Hello may accept its own PIN", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "offer", biometric: "windows_hello" } } });
-  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. Windows Hello may accept its own PIN.");
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock Buwiz Forms. Windows Hello may accept its own PIN.");
 });
 
 test("desktop: the lock page asks for an available biometric once by itself, with the PIN still shown", async () => {

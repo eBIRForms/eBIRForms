@@ -560,39 +560,12 @@ impl<'de> Deserialize<'de> for PenaltySlot {
     }
 }
 
-fn split_employer_name_lines(raw: &str, line1_max: usize, line2_max: usize) -> (String, String) {
-    let trimmed = raw.trim();
-    let chars: Vec<char> = trimmed.chars().collect();
-    if chars.len() <= line1_max {
-        return (trimmed.to_string(), String::new());
-    }
-    // Prefer splitting at the last whitespace within line1_max so words aren't broken
-    // and line 2 never starts with a leading space.
-    let split_at = chars[..=line1_max.min(chars.len() - 1)]
-        .iter()
-        .rposition(|c| c.is_whitespace())
-        .filter(|&idx| idx > 0)
-        .unwrap_or(line1_max);
-    let line1: String = chars[..split_at]
-        .iter()
-        .collect::<String>()
-        .trim_end()
-        .to_string();
-    let rest: String = chars[split_at..]
-        .iter()
-        .collect::<String>()
-        .trim_start()
-        .to_string();
-    let line2: String = rest.chars().take(line2_max).collect();
-    (line1, line2)
-}
-
 impl Form1701Draft {
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
-    /// - `derived:tin_digits`: the nine TIN digits of the page 2-4 header
-    ///   combs (the sheet preprints the branch 00000 after them).
+    /// - `derived:tin_digits`: the TIN and branch of the page 2-4 header
+    ///   combs.
     /// - `derived:attachments_tens` / `derived:attachments_units`: Item 33
     ///   over its two digit boxes.
     ///
@@ -600,15 +573,7 @@ impl Form1701Draft {
     /// ([`Self::page_header_name`]), not the upload map's full name.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
-        let tin_digits = super::print_map::digits_of(
-            &fields,
-            &[
-                "frm1701:txtPg2TIN1",
-                "frm1701:txtPg2TIN2",
-                "frm1701:txtPg2TIN3",
-                "frm1701:txtPg2BranchCode",
-            ],
-        );
+        let tin_digits = super::print_map::header_tin(&self.tin);
         let attachments: Vec<char> = fields
             .get("frm1701:txtPg1I33NumberOfAttachments")
             .map(|count| format!("{:0>2}", count.trim()).chars().collect())
@@ -628,15 +593,34 @@ impl Form1701Draft {
         ] {
             fields.insert(format!("derived:{key}"), value);
         }
-        // Item 6 (and the spouse's Part IV Item 3) and Item 7 print what the
-        // page shows: the official map ticks Compensation Earner beside a
-        // business type for mixed income, which the upload map cannot.
+        // Items 6 and 7 print what the page shows: the official map ticks
+        // Compensation Earner beside a business type for mixed income, which
+        // the upload map cannot. Items 17 and 18, the spouse's Part IV
+        // (page 2, Items 1 to 12) and the words of Schedule 3 Items 19 and 20
+        // and Schedule 4 Item 17d are on the paper only while the answers
+        // before them ask for them; the draft keeps them for a filer who
+        // changes back.
+        let as_filed = |tail: &str| {
+            let part_iv = tail
+                .strip_prefix("txtPg2I")
+                .or_else(|| tail.strip_prefix("rdoPg2I"))
+                .is_some_and(|item| item.starts_with(|first: char| first.is_ascii_digit()));
+            part_iv
+                || [
+                    "rdoPg1I6TaxpayerType",
+                    "rdoPg1I7ATC_",
+                    "rdoPg1I17SpouseIncome",
+                    "rdoPg1I18FilingStatus",
+                    "txtPg2IShed3_19Desc",
+                    "txtPg2IShed3_20Desc",
+                    "txtPg3IShed4_17dDesc",
+                ]
+                .iter()
+                .any(|item| tail.starts_with(item))
+        };
         for (key, value) in super::queueable::QueueableForm::field_map(self) {
             let tail = key.rsplit(':').next().unwrap_or(&key);
-            if tail.starts_with("rdoPg1I6TaxpayerType")
-                || tail.starts_with("rdoPg2I3SpouseType")
-                || tail.starts_with("rdoPg1I7ATC_")
-            {
+            if as_filed(tail) {
                 let key = if key.contains(':') {
                     key.clone()
                 } else {
@@ -672,7 +656,7 @@ impl Form1701Draft {
                 })
                 .map(|s| s.trim().to_string())
                 .unwrap_or_default();
-            let (line1, line2) = split_employer_name_lines(&raw_name, 35, 16);
+            let name_lines = super::print_map::split_print_lines(&raw_name, &[35, 16]);
             let tin = super::print_map::digits_of(
                 &fields,
                 &[
@@ -682,8 +666,9 @@ impl Form1701Draft {
                     &format!("{base}_BranchCode"),
                 ],
             );
-            fields.insert(format!("derived:sched1_row{n}_name_line1"), line1);
-            fields.insert(format!("derived:sched1_row{n}_name_line2"), line2);
+            for (line, text) in (1..).zip(name_lines) {
+                fields.insert(format!("derived:sched1_row{n}_name_line{line}"), text);
+            }
             fields.insert(format!("derived:sched1_row{n}_tin"), tin);
         }
         let official = self.to_official_field_map();
@@ -717,7 +702,7 @@ impl Form1701Draft {
                 .birth_date
                 .map(|date| date.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             contact_number: profile.phone.clone(),
             line_of_business: profile.line_of_business.clone(),
             penalty: PenaltySlot::new(PenaltyState::for_profile(profile)),

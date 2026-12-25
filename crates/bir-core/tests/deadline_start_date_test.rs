@@ -145,6 +145,8 @@ use bir_core::profile::{TaxpayerProfile, TaxpayerType};
 
 fn profile_with_start(business_start_date: Option<NaiveDate>) -> TaxpayerProfile {
     TaxpayerProfile {
+        confirmation_email: None,
+        copy: None,
         id: Some(1),
         full_name: "Start Test".into(),
         tin: Tin {
@@ -347,4 +349,63 @@ fn a_saved_return_of_another_form_keeps_the_filter() {
 fn no_start_lists_everything_regardless_of_filings() {
     let listed = DeadlineResolver::filter_deadlines_for_listing(all_quarters_2551q(), None, &[]);
     assert_eq!(listed.len(), 4);
+}
+
+/// The months or quarters of 2026 a listing shows of one form.
+fn listed_periods(code: &str, since: Option<NaiveDate>, filings: &[FormDraftSummary]) -> Vec<u8> {
+    DeadlineResolver::filter_deadlines_for_listing(
+        DeadlineResolver::deadlines_for_forms(&[code.to_string()], 2026, &[]),
+        since,
+        filings,
+    )
+    .iter()
+    .filter_map(|d| match d.period {
+        DeadlinePeriod::Monthly { month, .. } => Some(month),
+        DeadlinePeriod::Quarterly { quarter, .. } => Some(quarter),
+        _ => None,
+    })
+    .collect()
+}
+
+/// A listing shows the periods a form is filed for, with a business start and
+/// without one: the first two months of each quarter (0619E, 0619F), the
+/// first three quarters (1701Q, 1702Q), else every month or quarter.
+#[test]
+fn a_listing_shows_the_periods_a_form_is_filed_for() {
+    for code in ["0619E", "0619F"] {
+        assert_eq!(
+            listed_periods(code, None, &[]),
+            [1, 2, 4, 5, 7, 8, 10, 11],
+            "{code}"
+        );
+        assert_eq!(
+            listed_periods(code, start(2026, 6, 15), &[]),
+            [7, 8, 10, 11],
+            "{code}"
+        );
+    }
+    for code in ["1701Q", "1702Q"] {
+        assert_eq!(listed_periods(code, None, &[]), [1, 2, 3], "{code}");
+        assert_eq!(listed_periods(code, start(2026, 8, 1), &[]), [3], "{code}");
+    }
+    assert_eq!(listed_periods("1601C", None, &[]).len(), 12);
+    assert_eq!(listed_periods("1601EQ", None, &[]), [1, 2, 3, 4]);
+}
+
+/// A saved return for a third month keeps its row, beside the eight.
+#[test]
+fn a_saved_return_for_a_third_month_stays_listed() {
+    for code in ["0619E", "0619F"] {
+        let march = [filing(code, None, Some(3))];
+        let with_march = [1, 2, 3, 4, 5, 7, 8, 10, 11];
+        assert_eq!(listed_periods(code, None, &march), with_march, "{code}");
+        assert_eq!(
+            listed_periods(code, start(2026, 6, 15), &march),
+            with_march,
+            "{code}: a return before the start lifts the start"
+        );
+        // Another form's March return adds nothing.
+        let other = [filing("1601C", None, Some(3))];
+        assert_eq!(listed_periods(code, None, &other).len(), 8, "{code}");
+    }
 }

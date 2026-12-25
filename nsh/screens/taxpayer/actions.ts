@@ -4,6 +4,7 @@
 import { batch, platform, signal } from "nsh";
 import { revealInFolder, type Setup } from "../../bir";
 import { errorText } from "../../lib/errors";
+import { firstOwnerTaxpayer } from "../auth/logic";
 import { app, go, store, toast } from "../../shell";
 import { afterApply, checkText, templateErrorText, type ReplaceAsk, type SectionId } from "./logic";
 
@@ -174,7 +175,7 @@ export function deleteTaxpayer(): boolean {
     fail(e);
     return false;
   }
-  const next = store.taxpayers()[0];
+  const next = firstOwnerTaxpayer(store.taxpayers());
   if (next) app.selectTaxpayer(next.tin_root, { quiet: true });
   go("home");
   toast(`${t.name} deleted.`, "trash");
@@ -203,7 +204,7 @@ export async function exportProfile(pin: string | null): Promise<void> {
     if (r.kind === "exported") {
       const path = r.path;
       const fileName = path?.split(/[\\/]/).pop();
-      const action = path && platform.desktop && !path.startsWith("Downloads/eBIRForms/")
+      const action = path && platform.desktop && !path.startsWith("Downloads/Buwiz Forms/")
         ? {
             label: "Open folder",
             onPress: () => {
@@ -215,7 +216,7 @@ export async function exportProfile(pin: string | null): Promise<void> {
             },
           }
         : undefined;
-      toast(path?.startsWith("Downloads/eBIRForms/") ? `Saved to ${path}` : `Saved ${fileName ?? "the profile archive"}.`, "circle-check", action);
+      toast(path?.startsWith("Downloads/Buwiz Forms/") ? `Saved to ${path}` : `Saved ${fileName ?? "the profile archive"}.`, "circle-check", action);
     }
   } catch (e) {
     fail(e);

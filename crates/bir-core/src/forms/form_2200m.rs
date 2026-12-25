@@ -363,17 +363,6 @@ fn last_day_of_month(year: u16, month: u8) -> u8 {
         .unwrap_or(28)
 }
 
-/// `validateEmail`'s pattern, searched (not anchored) like `String.match`.
-fn email_matches_official_pattern(email: &str) -> bool {
-    static PATTERN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    PATTERN
-        .get_or_init(|| {
-            regex::Regex::new(r"\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b")
-                .expect("official email pattern")
-        })
-        .is_match(email)
-}
-
 impl Form2200MDraft {
     pub const FORM_CODE: &'static str = "2200M";
 
@@ -401,7 +390,7 @@ impl Form2200MDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             place_of_production: Form2200MPlace::default(),
             place_of_removal: Form2200MPlace::default(),
@@ -536,6 +525,11 @@ impl Form2200MDraft {
                 "frm2200M:txtPg1I1Day",
                 "frm2200M:txtPg1I1Year",
             ],
+        );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2200M:txtPg1Pt1I7RegisteredAddress2",
+            &capitalize(&self.registered_address),
         );
         super::print_map::match_upload_case("2200m-v2018", &mut fields, None);
         fields
@@ -921,11 +915,11 @@ impl Form2200MDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 10 is required.");
-        } else if !email_matches_official_pattern(email) || email.chars().count() > 50 {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if let Some(message) =
             Self::place_errors(&self.place_of_production, "10", "Place of Production")
@@ -1207,6 +1201,9 @@ impl QueueableForm for Form2200MDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

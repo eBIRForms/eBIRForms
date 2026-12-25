@@ -19,6 +19,8 @@
 //!   where the official TIN has them (`123-456-788-000`): `AAA-BBB-CCC-rest`,
 //!   or the upload's own dash positions when the upload is dashed.
 //! - A rate printed with its percent sign (`5 %`) compares as the number.
+//! - A date prints two digits a month and a day: `1/5/2021` in the upload is
+//!   `01/05/2021` on paper, and no other day.
 //! - Any other text compares exactly, except for case (the print writes BIR
 //!   capital letters, as the official `capital()` does, and keeps an e-mail
 //!   as typed) and line breaks (a long text takes two lines).
@@ -38,7 +40,7 @@
 
 use crate::{
     frozen_slug_for_sample, is_currency_text, norm_numeric, official_amount_keys, official_samples,
-    parse_official_xml_fields, samples_dir,
+    parse_official_xml_fields, prints_the_date, samples_dir,
 };
 use bir_print::frozen_html::{
     filled_document_with_report, merged_writer_cells_json, stacked_lines,
@@ -818,7 +820,9 @@ struct Check<'a> {
 impl Check<'_> {
     fn compare(&mut self, what: &str, key: &str, official: &str, printed: &str, kind: Kind) {
         self.checked += 1;
-        let ok = shows(official, printed, kind) || allowed(self.slug, key, official, printed);
+        let ok = shows(official, printed, kind)
+            || prints_the_date(key, official, printed)
+            || allowed(self.slug, key, official, printed);
         if self.dump || !ok {
             let line = format!(
                 "{} ({}) {what} {key}: official={official:?} printed={printed:?}",
@@ -1220,6 +1224,29 @@ fn every_official_sample_prints_its_upload_on_the_rendered_sheet() {
             cent_of.extend(pesos.into_iter().zip(cents));
             decimal_cells.extend(ids(&row, "decimal_html_id", "decimal_html_ids"));
         }
+        // A value in an amount column of a table's rows is that number,
+        // however the upload punctuates it.
+        let row_amounts: BTreeSet<&String> = rendered
+            .overflow
+            .schedules
+            .iter()
+            .flat_map(|schedule| {
+                schedule.rows.iter().flat_map(|row| {
+                    row.keys
+                        .iter()
+                        .zip(&schedule.columns)
+                        .filter(|(_, column)| column.is_amount)
+                        .map(|(key, _)| key)
+                })
+            })
+            .collect();
+        let row_kind = |key: &String, off: &str| {
+            if row_amounts.contains(key) && norm_numeric(off).is_some() {
+                Kind::Amount
+            } else {
+                kind_of(key, off, &amounts)
+            }
+        };
         let upload_keys = upload_keys(&band);
         let cents: BTreeSet<String> = cent_of.values().cloned().collect();
         let cloned = band_printed.writers.iter().map(|(cell, _)| cell);
@@ -1269,12 +1296,18 @@ fn every_official_sample_prints_its_upload_on_the_rendered_sheet() {
             }
             if let Some(key) = upload_keys.get(cell) {
                 let off = get(key);
+                // As on the form's own pages, a text shortened with "..."
+                // counts when the additional sheet carries it whole.
+                let shown = match band_printed.truncated.get(cell) {
+                    Some(full) if plain_cells.iter().any(|c| c == full.trim()) => full.clone(),
+                    _ => shown,
+                };
                 check.compare(
                     &format!("continuation -> {cell}"),
                     key,
                     off,
                     &shown,
-                    kind_of(key, off, &amounts),
+                    row_kind(key, off),
                 );
             }
         }
@@ -1298,7 +1331,7 @@ fn every_official_sample_prints_its_upload_on_the_rendered_sheet() {
                     {
                         continue;
                     }
-                    let kind = kind_of(key, off, &amounts);
+                    let kind = row_kind(key, off);
                     let value = row.values.get(index).map(String::as_str).unwrap_or("");
                     check.compare("continued row: print map", key, off, value, kind);
                     if on_band.contains(key) {

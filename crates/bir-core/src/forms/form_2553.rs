@@ -276,7 +276,7 @@ impl Form2553Draft {
             contact_number: profile.phone.clone(),
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_treaty: Form2553TaxTreaty::No,
             schedule: Vec::new(),
             total_tax_due: 0.0,
@@ -692,11 +692,8 @@ impl FormValidator for Form2553Draft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, None) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -805,6 +802,9 @@ impl QueueableForm for Form2553Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

@@ -15,8 +15,9 @@ description: >
 inputs:
   cache:
     description: >
-      The cache's name, one per job (and matrix entry) that builds a different
-      set of dependencies, so jobs never overwrite each other's caches.
+      The cache's name, one per job that builds a different set of
+      dependencies. Matrix entries may share one name when they restore the
+      same cache; only one of them may pass save=true.
     required: true
   lockfiles:
     description: >
@@ -26,6 +27,13 @@ inputs:
       every job save its cache again.
     required: false
     default: Cargo.lock
+  save:
+    description: >
+      Whether main's run may save this cache after the job. Jobs sharing one
+      cache key pass true only on the job whose build is complete; release
+      package jobs pass false because their caches crowd out the CI caches.
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -159,6 +167,37 @@ runs:
         rustc=$(rustc -vV | sha256sum 2>/dev/null || rustc -vV | shasum -a 256)
         echo "prefix=cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${rustc:0:12}-" >> "$GITHUB_OUTPUT"
 
+    # GitHub's hosted Windows runners have limited free space on C: while D:
+    # holds the larger workspace volume. huacnlee/cargo ignores CARGO_TARGET_DIR
+    # and writes both shared-deps and per-workspace targets under
+    # $CARGO_HOME/targets, which filled C: in NSH app (Windows, build).
+    # Junction $CARGO_HOME/targets onto D:\cargo-targets before cache
+    # restore/save so every build and cached target lives on D: without
+    # changing any cache path or key.
+    - name: Put cargo targets on D
+      if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+      shell: pwsh
+      run: |
+        if (Test-Path D:\) {
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+          $targets = Join-Path $cargoHome 'targets'
+          $dest = 'D:\cargo-targets'
+          New-Item -ItemType Directory -Force -Path $cargoHome, $dest | Out-Null
+          if (Test-Path -LiteralPath $targets) {
+            $item = Get-Item -LiteralPath $targets -Force
+            if (-not $item.LinkType) {
+              Get-ChildItem -LiteralPath $targets -Force | Move-Item -Destination $dest -Force
+              Remove-Item -LiteralPath $targets -Recurse -Force
+            }
+          }
+          if (-not (Test-Path -LiteralPath $targets)) {
+            New-Item -ItemType Junction -Path $targets -Target $dest | Out-Null
+          }
+          $cFree = [math]::Round((Get-PSDrive C).Free / 1GB, 2)
+          $dFree = [math]::Round((Get-PSDrive D).Free / 1GB, 2)
+          Write-Host "cargo targets: $targets -> $dest (free: C: ${cFree} GiB, D: ${dFree} GiB)"
+        }
+
     # The registry's index and the fork's builds of the dependencies
     # (`~/.cargo/targets/shared-deps`, shared by every workspace on the
     # machine). The workspace's own crates are built on each run. The
@@ -168,7 +207,7 @@ runs:
     # A self-hosted runner keeps its own: the fork's builds stay on the
     # machine between jobs, which the cache would only download again.
     - name: Cache dependencies
-      if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+      if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && inputs.save == 'true'
       uses: actions/cache@v4
       with:
         path: |
@@ -178,7 +217,7 @@ runs:
         key: ${{ steps.key.outputs.prefix }}${{ hashFiles(inputs.lockfiles) }}
         restore-keys: ${{ steps.key.outputs.prefix }}
     - name: Restore dependencies
-      if: github.ref != 'refs/heads/main' && runner.environment == 'github-hosted'
+      if: runner.environment == 'github-hosted' && (github.ref != 'refs/heads/main' || inputs.save != 'true')
       uses: actions/cache/restore@v4
       with:
         path: |

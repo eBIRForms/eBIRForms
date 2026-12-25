@@ -1183,7 +1183,7 @@
     },
     {
      "no": "4",
-     "l": "Item 4 (add more...): more than four employers. Row 4_1 is the employer in Item 4; Item 4 then reads OTHERS with these rows' subtotal",
+     "l": "Item 4 (add more...): more than four employers. Row 4.1 is the employer in Item 4; Item 4 then reads OTHERS with these rows' subtotal",
      "p": 2,
      "cols": [
       {

@@ -25,7 +25,7 @@ use crate::penalties::{ComputedPenalties, PenaltyComponent, PenaltyProfile, Taxp
 use crate::profile::TaxpayerProfile;
 use crate::validation::{
     OFFICIAL_INVALID_RDO_MESSAGE, OFFICIAL_MIN_FORM_YEAR, OFFICIAL_OLD_VERSION_MESSAGE,
-    fits_official_maxlength, official_tax_relief_code, rdo_code_is_official_option, validate_email,
+    email_refusal, fits_official_maxlength, official_tax_relief_code, rdo_code_is_official_option,
     validate_ph_phone, validate_zip,
 };
 use chrono::{Datelike, NaiveDate};
@@ -277,6 +277,17 @@ pub struct Form1601CDraft {
     /// it. Absent (false) on every other send.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub submitted_via_relay: bool,
+    /// This send went feed-path through a live file grant, so its BIR
+    /// confirmation belongs to the TIN owner's Buwiz account, never this
+    /// account's feed or mailbox. Written by the worker at submission from
+    /// the TIN-list row then in use; cleared when the return is queued again
+    /// or goes back to Draft.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_only: bool,
+    /// The send is feed-path but the account TIN list could not be read at
+    /// send time; a later successful list read resolves `confirmation_owner_only`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_unknown: bool,
     /// The signed receipt (a compact JWS) the Buwiz relay gave for the send
     /// that made this return Submitted. Written by the worker alone, at that
     /// moment; cleared when the return goes back to Draft or is queued again.
@@ -284,6 +295,13 @@ pub struct Form1601CDraft {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
+    /// The ticket of the Buwiz send, in plaintext: the account confirmation
+    /// feed finds this return by it. Written with `relay_receipt`, whose `jti`
+    /// it is, or from the note in `relay_pending` when that is dropped before
+    /// a receipt came. Cleared when the return goes back to Draft or is queued
+    /// again; never filed, printed or part of the queued fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
     /// way, or whose end this app did not see: the client's
     /// `bir_submit::PendingSend` as JSON (a submission id, a ticket id, the
@@ -477,7 +495,7 @@ impl Form1601CDraft {
             registered_address_2: String::new(),
             zip_code: profile.zip_code.clone(),
             category_of_agent: "P".to_string(), // Default Private
-            email_address: profile.email.clone(),
+            email_address: profile.confirmation_email().to_owned(),
             tax_relief: false,
             tax_relief_specification: String::new(),
 
@@ -518,7 +536,10 @@ impl Form1601CDraft {
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,
@@ -598,7 +619,10 @@ impl Form1601CDraft {
         ));
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.submission_claim_token = None;
         self.submission_claimed_at = None;
         self.submission_claim_lease_until = None;
@@ -633,7 +657,10 @@ impl Form1601CDraft {
         self.submission_filename = Some(filename);
         self.submitted_dry_run = dry_run;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.submission_attempts = 0;
         self.submission_error = None;
         self.next_retry_at = None;
@@ -686,7 +713,10 @@ impl Form1601CDraft {
         self.submitted_at = None;
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.confirmed_at = None;
         self.receipt_id = None;
         self.submission_filename = None;
@@ -993,6 +1023,27 @@ impl Form1601CDraft {
 
     /// Recalculate computed fields based on user inputs.
     pub fn compute(&mut self) {
+        // Item 9 is one address, whole on line 1: a Draft keeps nothing else
+        // under the tax profile's, and a text typed over both lines is one.
+        // With no baseline the page joins them (`profile_lines::one_text`).
+        if self.is_editable() && !self.profile_baseline.is_empty() {
+            let later = [&mut self.registered_address_2];
+            if super::profile_lines::is_the_profiles(
+                &self.profile_baseline,
+                &self.profile_edits,
+                super::profile_lines::ADDRESS_1601C,
+                "/registered_address",
+                &self.registered_address,
+            ) {
+                super::profile_lines::clear(later);
+            } else {
+                let typed = super::profile_lines::typed(
+                    &self.profile_edits,
+                    super::profile_lines::ADDRESS_1601C,
+                );
+                super::profile_lines::keep_one(&mut self.registered_address, typed, later);
+            }
+        }
         // Official Schedule I Item 7 = Item 6 less Item 5. The Schedule I
         // total feeds Part II Item 26.
         for row in &mut self.schedule_1 {
@@ -1121,11 +1172,8 @@ impl FormValidator for Form1601CDraft {
                 "email_address".to_string(),
                 "Email address is required for the reviewed IAF filename".to_string(),
             ));
-        } else if !validate_email(&self.email_address) {
-            errors.push((
-                "email_address".to_string(),
-                "Email address is invalid".to_string(),
-            ));
+        } else if let Some(why) = email_refusal(&self.email_address, "Email address is invalid") {
+            errors.push(("email_address".to_string(), why));
         }
 
         if self.rdo_code.trim().is_empty() {
@@ -1149,18 +1197,20 @@ impl FormValidator for Form1601CDraft {
             ));
         }
 
+        let [line_1, line_2] =
+            super::profile_lines::filed([&self.registered_address, &self.registered_address_2]);
         if self.registered_address.trim().is_empty() {
             errors.push((
                 "registered_address".to_string(),
                 "Address is required".to_string(),
             ));
-        } else if !fits_official_maxlength(&self.registered_address, 100) {
+        } else if !fits_official_maxlength(&line_1, 100) {
             errors.push((
                 "registered_address".to_string(),
                 "Address exceeds the official 100-character field".to_string(),
             ));
         }
-        if !fits_official_maxlength(&self.registered_address_2, 50) {
+        if !fits_official_maxlength(&line_2, 50) {
             errors.push((
                 "registered_address_2".to_string(),
                 "Address (line 2) exceeds the official 50-character field".to_string(),
@@ -1190,13 +1240,6 @@ impl FormValidator for Form1601CDraft {
             errors.push((
                 "line_of_business".to_string(),
                 "Line of business exceeds the official 60-character field".to_string(),
-            ));
-        }
-
-        if !fits_official_maxlength(&self.email_address, 60) {
-            errors.push((
-                "email_address".to_string(),
-                "Email address exceeds the official 60-character field".to_string(),
             ));
         }
 

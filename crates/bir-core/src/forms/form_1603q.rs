@@ -237,7 +237,7 @@ impl Form1603QDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             monetary_value: [0.0; 2],
             grossed_up_value: [0.0; 2],
@@ -562,15 +562,8 @@ impl Form1603QDraft {
 
         // Limits the page enforces while typing, and what the submission needs.
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("12")) {
+            err("email", &why);
         }
         if self.number_of_attached_sheets > 99 {
             err(
@@ -719,6 +712,9 @@ impl QueueableForm for Form1603QDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

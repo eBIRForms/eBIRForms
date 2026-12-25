@@ -68,6 +68,7 @@ SCRIPT_INPUT_DOCS = (
     "docs/CI.md",
     "docs/platforms/devin-environment.md",
     "docs/proof/E2E.md",
+    "docs/stores/apple/privacy-answers.md",
     "docs/form-findings/",
 )
 
@@ -87,7 +88,7 @@ WINDOWS_PKG = re.compile(
     r"|scripts/audit_installer_sources\.py$|\.github/workflows/(nsh|release-windows)\.yml$)"
 )
 # App files the installer also packs: they stay app code, and they also ask for the installer audit.
-WINDOWS_PKG_INPUTS = re.compile(r"^(nsh/nsh\.json$|print-overrides/|assets/icon[^/]*\.png$|scripts/audit_no_legacy\.py$)")
+WINDOWS_PKG_INPUTS = re.compile(r"^(nsh/nsh\.json$|assets/icon[^/]*\.png$|scripts/audit_no_legacy\.py$)")
 MACOS_PKG = re.compile(r"^(assets/macos/|scripts/(package_macos_release|setup_macos_release_secrets)\.sh$|[^/]*entitlements[^/]*\.plist$)")
 LINUX_PKG = re.compile(r"^packaging/linux/")
 # Files only the Python script tests read (and workflows nothing here runs).
@@ -104,9 +105,11 @@ SCREEN_TEST = re.compile(r"^nsh/.*\.test\.tsx?$")
 # What the NSH app's jobs read (nsh.yml's path filter before the fast lane): the app, the crates it is built on, the
 # workspace it builds in, and the files that run it.
 NSH_INPUTS = re.compile(
-    r"^(nsh/|forms/|crates/bir-(app-api|core|host-shim|print|rules)/|Cargo\.(toml|lock)$|justfile$"
+    r"^(nsh/|forms/|html-frozen/|sheets/|docs/proof/print-oracle/blank-v2-manifest\.json$"
+    r"|crates/bir-(app-api|core|host-shim|print|rules|sheet)/|Cargo\.(toml|lock)$|justfile$"
     r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh|nsh_screen_shards\.py|nsh_screen_test_times\.json)$)"
 )
+PRINT_ORACLE_BLANK_V2_MANIFEST = "docs/proof/print-oracle/blank-v2-manifest.json"
 # The quick NSH type check lives in ci.yml.
 NSH_CHECK_INPUTS = re.compile(NSH_INPUTS.pattern + r"|^\.github/workflows/ci\.yml$")
 # The plug pin, plus every nsh source or test file whose text carries `feature = "agent"` gates. The policy test in
@@ -147,15 +150,19 @@ def classify(path: str) -> str:
 def what_changed(changed: list[str] | None) -> dict[str, bool]:
     """What the change can affect. None (unknown range) and an empty list mean everything."""
     if not changed:
-        return dict(app=True, windows_pkg=True, other=True, nsh=True, nsh_check=True, nsh_agent_check=True,
+        return dict(app=True, windows_pkg=True, other=True, nsh_ui=True, nsh=True, nsh_check=True, nsh_agent_check=True,
                     nsh_beyond_tests=True, core_inputs=True, validation_paths=False, known=False, docs_only=False,
                     scripts_windows=True)
     classes = [classify(path) for path in changed]
-    nsh_paths = [path for path in changed if NSH_INPUTS.match(path) and not DOCS.match(path)]
+    nsh_paths = [
+        path for path in changed
+        if NSH_INPUTS.match(path) and (not DOCS.match(path) or path == PRINT_ORACLE_BLANK_V2_MANIFEST)
+    ]
     return dict(
         app="app" in classes,
         windows_pkg="windows_pkg" in classes or any(WINDOWS_PKG_INPUTS.match(path) for path in changed),
         other=bool({"windows_pkg", "macos_pkg", "linux_pkg", "scripts"} & set(classes)),
+        nsh_ui="nsh_ui" in classes,
         nsh=bool(nsh_paths),
         nsh_check=any(NSH_CHECK_INPUTS.match(path) and not DOCS.match(path) for path in changed),
         nsh_agent_check=any(NSH_AGENT_CHECK_INPUTS.match(path) for path in changed),
@@ -202,7 +209,8 @@ def plan_quick_checks(plan: dict, *, event: str, branch: str, labels: tuple[str,
     # test lane already have the complete NSH suite's agent build.
     plan["nsh_agent_check"] = event == "pull_request" and seen["nsh_agent_check"]
     # `check` runs the Python script tests itself.
-    plan["scripts"] = not seen["app"] and (seen["other"] or seen["windows_pkg"])
+    # Script tests read the screens' sources too (test_typed_text_stays.py), so a change of screens alone asks for them.
+    plan["scripts"] = not seen["app"] and (seen["other"] or seen["windows_pkg"] or seen["nsh_ui"])
     plan["scripts_windows"] = event == "pull_request" and seen["scripts_windows"]
     # The validation-rules audits: Linux only, and only when asked for by a path, the label or the branch. An
     # unknown range does not start them (a new branch or a force push must not start six jobs).
@@ -312,11 +320,11 @@ def decide(
     elif lane == "manual":
         chosen = parse_names(systems, SYSTEMS, "linux,windows", "system")
         wanted = parse_names(suites, SUITES, "all", "suite")
-        if on_main and (wanted != list(SUITES) or screens or shard != "all"):
-            # Only main's runs save the caches every branch restores, and the first run to save a cache entry defines
-            # it for good: a partial run on main could save a cache missing what the full jobs need.
-            reasons.append("main: suites, screen filter and shard ignored, so the caches main saves stay complete")
-            wanted, screens, shard = list(SUITES), "", "all"
+        if on_main and (chosen != list(SYSTEMS) or wanted != list(SUITES) or screens or shard != "all"):
+            # Only main's lead shard saves the dependency cache every branch restores: a run narrowed by hand must
+            # not be able to leave out one system's cache or one lead-shard build.
+            reasons.append("main: systems, suites, screen filter and shard ignored, so the caches main saves stay complete")
+            chosen, wanted, screens, shard = list(SYSTEMS), list(SUITES), "", "all"
         plan["chosen_systems"] = list(chosen)
         plan["check_systems"] = chosen if "rust" in wanted else []
         plan["check_tests"] = True
@@ -330,16 +338,15 @@ def decide(
         plan["screens_filter"] = screens.strip()
         if shard not in ("all", *map(str, range(SHARDS))):
             raise PlanError(f"unknown shard {shard}: use all or 0 to {SHARDS - 1}")
-        # main runs each system's screen tests on one runner, so the cache it saves holds what every shard needs.
-        if not on_main:
-            plan["shards"] = list(range(SHARDS)) if shard == "all" else [int(shard)]
-            plan["shard_count"] = SHARDS
+        # Main's lead shard is the only one that saves dependencies, so the shard cut is safe there too.
+        plan["shards"] = list(range(SHARDS)) if shard == "all" else [int(shard)]
+        plan["shard_count"] = SHARDS
         reasons.append(f"manual run: systems {', '.join(chosen)}; suites {', '.join(wanted)}")
 
     elif lane == "nightly":
         plan.update(chosen_systems=list(SYSTEMS), check_systems=list(SYSTEMS), check_tests=True, installer=True,
                     validation_systems=list(SYSTEMS), screens=True, build=True, nsh_rust=True, core_plain=True,
-                    nsh_systems=list(SYSTEMS), shards=[0])
+                    nsh_systems=list(SYSTEMS), shards=list(range(SHARDS)), shard_count=SHARDS)
         reasons.append("nightly run: everything on all three systems")
 
     plan["legacy_in_changes"] = lane in ("quick", "suite") and plan["docs_only"]

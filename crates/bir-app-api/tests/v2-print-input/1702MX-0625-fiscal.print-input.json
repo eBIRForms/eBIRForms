@@ -1,0 +1,3202 @@
+{
+  "stem": "1702MX-0625-fiscal",
+  "form_code": "1702MX",
+  "slug": "1702mx-2018c",
+  "writer": "screen_form_module::print_map + bir_module::preview_document",
+  "print_map_fields": {
+    "attachmentCurrent": "0",
+    "attachmentTotal": "0",
+    "derived:tin_digits": "12345678800000",
+    "derived:year_end_mm1": "0",
+    "derived:year_end_mm2": "6",
+    "derived:year_end_yy1": "2",
+    "derived:year_end_yy2": "5",
+    "driveSelectTPExport": "0",
+    "ebirOnlineConfirmUsername": "",
+    "ebirOnlineSecret": "",
+    "ebirOnlineUsername": "",
+    "frm1702MX:InstAPg2Part4": "true",
+    "frm1702MX:InstBPg2Part4": "false",
+    "frm1702MX:chkPg1I5ATCR1": "false",
+    "frm1702MX:chkPg1I5ATCR2": "true",
+    "frm1702MX:ddlPg1I2Date": "06",
+    "frm1702MX:drpPg1I5ATCR2": "IC030",
+    "frm1702MX:drpPg1Pt1I7RDO": "039",
+    "frm1702MX:drpPg3Sc1I11CB": "",
+    "frm1702MX:rdoPg1AttMExempt": "false",
+    "frm1702MX:rdoPg1AttMSpecialRate": "false",
+    "frm1702MX:rdoPg1I1Calendar": "false",
+    "frm1702MX:rdoPg1I1Fiscal": "true",
+    "frm1702MX:rdoPg1I3AmendedNo": "false",
+    "frm1702MX:rdoPg1I3AmendedYes": "true",
+    "frm1702MX:rdoPg1I4ShortPeriodNo": "true",
+    "frm1702MX:rdoPg1I4ShortPeriodYes": "false",
+    "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized": "false",
+    "frm1702MX:rdoPg1Pt1I13MethodOfDeducOptional": "true",
+    "frm1702MX:rdoPg1Pt2I21CarriedOver": "true",
+    "frm1702MX:rdoPg1Pt2I21IssueTCC": "false",
+    "frm1702MX:rdoPg1Pt2I21Refund": "false",
+    "frm1702MX:totalEXAttach": "0",
+    "frm1702MX:totalSPAttach": "0",
+    "frm1702MX:txtCtrmodalPg3Sc5I17i": "0",
+    "frm1702MX:txtCtrmodalPg6Sc6": "0",
+    "frm1702MX:txtCtrmodalPg7Sc10I3": "0",
+    "frm1702MX:txtCtrmodalPg7Sc10I6": "0",
+    "frm1702MX:txtCtrmodalPg7Sc10I8": "0",
+    "frm1702MX:txtCtrmodalPg7Sc8": "0",
+    "frm1702MX:txtCurrentPage": "1",
+    "frm1702MX:txtMaxPage": "4",
+    "frm1702MX:txtPg1AttMPt5ScAIt5": "",
+    "frm1702MX:txtPg1AttMPt5ScAIt6": "",
+    "frm1702MX:txtPg1AttMTIN1": "123",
+    "frm1702MX:txtPg1AttMTIN2": "456",
+    "frm1702MX:txtPg1AttMTIN3": "788",
+    "frm1702MX:txtPg1AttMTIN4": "00000",
+    "frm1702MX:txtPg1AttMTINMASK": "",
+    "frm1702MX:txtPg1I2YearEnd": "25",
+    "frm1702MX:txtPg1P2I23NumOfAttachments": "00",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress2": "",
+    "frm1702MX:txtPg1Pt1I10RegisteredAddress3": "",
+    "frm1702MX:txtPg1Pt1I11ContactNumber": "09170000000",
+    "frm1702MX:txtPg1Pt1I12Email": "sample.taxpayer@example.com",
+    "frm1702MX:txtPg1Pt1I26CashC1": "",
+    "frm1702MX:txtPg1Pt1I26CashC2": "",
+    "frm1702MX:txtPg1Pt1I26CashC3": "",
+    "frm1702MX:txtPg1Pt1I27CheckC1": "",
+    "frm1702MX:txtPg1Pt1I27CheckC2": "",
+    "frm1702MX:txtPg1Pt1I27CheckC3": "",
+    "frm1702MX:txtPg1Pt1I28TaxDebitC2": "",
+    "frm1702MX:txtPg1Pt1I28TaxDebitC3": "",
+    "frm1702MX:txtPg1Pt1I29Others": "",
+    "frm1702MX:txtPg1Pt1I29OthersC1": "",
+    "frm1702MX:txtPg1Pt1I29OthersC2": "",
+    "frm1702MX:txtPg1Pt1I29OthersC3": "",
+    "frm1702MX:txtPg1Pt1I6TINC1": "123",
+    "frm1702MX:txtPg1Pt1I6TINC2": "456",
+    "frm1702MX:txtPg1Pt1I6TINC3": "788",
+    "frm1702MX:txtPg1Pt1I6TINC4": "00000",
+    "frm1702MX:txtPg1Pt1I7RDO": "039",
+    "frm1702MX:txtPg1Pt1I8": "03/10/2023",
+    "frm1702MX:txtPg1Pt1I9RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg1Pt1I9RegisteredName2": "",
+    "frm1702MX:txtPg1Pt1I9RegisteredName3": "",
+    "frm1702MX:txtPg1Pt2AuthorizedRepresentative": "",
+    "frm1702MX:txtPg1Pt2I14TotalIncome": "150000",
+    "frm1702MX:txtPg1Pt2I15LessTotalTax": "210000",
+    "frm1702MX:txtPg1Pt2I16NetTaxPayable": "-60000",
+    "frm1702MX:txtPg1Pt2I17": "",
+    "frm1702MX:txtPg1Pt2I18": "",
+    "frm1702MX:txtPg1Pt2I19": "",
+    "frm1702MX:txtPg1Pt2I20TotalPenalties": "0",
+    "frm1702MX:txtPg1Pt2I21TotalAmount": "-60000",
+    "frm1702MX:txtPg1Pt2TINofSignatory": "",
+    "frm1702MX:txtPg1Pt2TINofSignatory2": "",
+    "frm1702MX:txtPg1Pt2TitleofSignatory": "",
+    "frm1702MX:txtPg1Pt2TitleofSignatory2": "",
+    "frm1702MX:txtPg1Pt2Treasurer": "",
+    "frm1702MX:txtPg1TINMASK": "00000",
+    "frm1702MX:txtPg2AttMDesc20": "",
+    "frm1702MX:txtPg2AttMDesc21": "",
+    "frm1702MX:txtPg2AttMDesc22": "",
+    "frm1702MX:txtPg2AttMDesc23": "",
+    "frm1702MX:txtPg2AttMDesc24": "",
+    "frm1702MX:txtPg2AttMScDI17iother": "",
+    "frm1702MX:txtPg2AttMScF1I4year": "",
+    "frm1702MX:txtPg2AttMTIN1": "123",
+    "frm1702MX:txtPg2AttMTIN2": "456",
+    "frm1702MX:txtPg2AttMTIN3": "788",
+    "frm1702MX:txtPg2AttMTIN4": "00000",
+    "frm1702MX:txtPg2AttMTINMASK": "",
+    "frm1702MX:txtPg2Pt4I31CA": "",
+    "frm1702MX:txtPg2Pt4I31CB": "BOI",
+    "frm1702MX:txtPg2Pt4I31CC": "",
+    "frm1702MX:txtPg2Pt4I32CA": "",
+    "frm1702MX:txtPg2Pt4I32CB": "EO 226",
+    "frm1702MX:txtPg2Pt4I32CC": "",
+    "frm1702MX:txtPg2Pt4I33CA": "",
+    "frm1702MX:txtPg2Pt4I33CB": "TOURISM",
+    "frm1702MX:txtPg2Pt4I33CC": "",
+    "frm1702MX:txtPg2Pt4I34SpecialTaxRate": "7.5",
+    "frm1702MX:txtPg2Pt4I35CA": "",
+    "frm1702MX:txtPg2Pt4I35CB": "01/01/2021",
+    "frm1702MX:txtPg2Pt4I35CC": "",
+    "frm1702MX:txtPg2Pt4I36CA": "",
+    "frm1702MX:txtPg2Pt4I36CB": "12/31/2027",
+    "frm1702MX:txtPg2Pt4I36CC": "",
+    "frm1702MX:txtPg2RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg2Sc2It10B": "0",
+    "frm1702MX:txtPg2Sc2It10C": "0",
+    "frm1702MX:txtPg2Sc2It10D": "0",
+    "frm1702MX:txtPg2Sc2It11A": "0",
+    "frm1702MX:txtPg2Sc2It11B": "900000",
+    "frm1702MX:txtPg2Sc2It11C": "0",
+    "frm1702MX:txtPg2Sc2It11D": "900000",
+    "frm1702MX:txtPg2Sc2It12C": "200000",
+    "frm1702MX:txtPg2Sc2It12D": "200000",
+    "frm1702MX:txtPg2Sc2It13A": "0",
+    "frm1702MX:txtPg2Sc2It13B": "-200000",
+    "frm1702MX:txtPg2Sc2It13C": "300000",
+    "frm1702MX:txtPg2Sc2It13D": "100000",
+    "frm1702MX:txtPg2Sc2It14B": "7.50",
+    "frm1702MX:txtPg2Sc2It14C": "25.00",
+    "frm1702MX:txtPg2Sc2It15B": "75000",
+    "frm1702MX:txtPg2Sc2It15C": "75000",
+    "frm1702MX:txtPg2Sc2It15D": "150000",
+    "frm1702MX:txtPg2Sc2It16B": "0",
+    "frm1702MX:txtPg2Sc2It16D": "0",
+    "frm1702MX:txtPg2Sc2It17B": "75000",
+    "frm1702MX:txtPg2Sc2It17C": "75000",
+    "frm1702MX:txtPg2Sc2It17D": "150000",
+    "frm1702MX:txtPg2Sc2It18C": "0",
+    "frm1702MX:txtPg2Sc2It18D": "0",
+    "frm1702MX:txtPg2Sc2It19B": "75000",
+    "frm1702MX:txtPg2Sc2It19C": "75000",
+    "frm1702MX:txtPg2Sc2It19D": "150000",
+    "frm1702MX:txtPg2Sc2Itm10A": "0",
+    "frm1702MX:txtPg2Sc2Itm10B": "-200000",
+    "frm1702MX:txtPg2Sc2Itm10C": "300000",
+    "frm1702MX:txtPg2Sc2Itm10D": "100000",
+    "frm1702MX:txtPg2Sc2Itm1A": "0",
+    "frm1702MX:txtPg2Sc2Itm1B": "1000000",
+    "frm1702MX:txtPg2Sc2Itm1C": "2000000",
+    "frm1702MX:txtPg2Sc2Itm1D": "3000000",
+    "frm1702MX:txtPg2Sc2Itm2A": "0",
+    "frm1702MX:txtPg2Sc2Itm2B": "300000",
+    "frm1702MX:txtPg2Sc2Itm2C": "1500000",
+    "frm1702MX:txtPg2Sc2Itm2D": "1800000",
+    "frm1702MX:txtPg2Sc2Itm3A": "0",
+    "frm1702MX:txtPg2Sc2Itm3B": "700000",
+    "frm1702MX:txtPg2Sc2Itm3C": "500000",
+    "frm1702MX:txtPg2Sc2Itm3D": "1200000",
+    "frm1702MX:txtPg2Sc2Itm4A": "0",
+    "frm1702MX:txtPg2Sc2Itm4B": "0",
+    "frm1702MX:txtPg2Sc2Itm4C": "0",
+    "frm1702MX:txtPg2Sc2Itm4D": "0",
+    "frm1702MX:txtPg2Sc2Itm5A": "0",
+    "frm1702MX:txtPg2Sc2Itm5B": "700000",
+    "frm1702MX:txtPg2Sc2Itm5C": "500000",
+    "frm1702MX:txtPg2Sc2Itm5D": "1200000",
+    "frm1702MX:txtPg2Sc2Itm6A": "0",
+    "frm1702MX:txtPg2Sc2Itm6B": "0",
+    "frm1702MX:txtPg2Sc2Itm6C": "0",
+    "frm1702MX:txtPg2Sc2Itm6D": "0",
+    "frm1702MX:txtPg2Sc2Itm7A": "0",
+    "frm1702MX:txtPg2Sc2Itm7B": "700000",
+    "frm1702MX:txtPg2Sc2Itm7C": "500000",
+    "frm1702MX:txtPg2Sc2Itm7D": "1200000",
+    "frm1702MX:txtPg2Sc2Itm8A": "0",
+    "frm1702MX:txtPg2Sc2Itm8B": "900000",
+    "frm1702MX:txtPg2Sc2Itm8C": "0",
+    "frm1702MX:txtPg2Sc2Itm8D": "900000",
+    "frm1702MX:txtPg2Sc2Itm9A": "0",
+    "frm1702MX:txtPg2Sc2Itm9B": "0",
+    "frm1702MX:txtPg2Sc2Itm9C": "0",
+    "frm1702MX:txtPg2Sc2Itm9D": "0",
+    "frm1702MX:txtPg2Sc3It20A": "0",
+    "frm1702MX:txtPg2Sc3It20B": "100000",
+    "frm1702MX:txtPg2Sc3It20C": "100000",
+    "frm1702MX:txtPg2Sc3It20D": "200000",
+    "frm1702MX:txtPg2Sc3It21C": "0",
+    "frm1702MX:txtPg2Sc3It21D": "0",
+    "frm1702MX:txtPg2Sc3It22A": "0",
+    "frm1702MX:txtPg2Sc3It22B": "0",
+    "frm1702MX:txtPg2Sc3It22C": "0",
+    "frm1702MX:txtPg2Sc3It22D": "0",
+    "frm1702MX:txtPg2Sc3It23C": "0",
+    "frm1702MX:txtPg2Sc3It23D": "0",
+    "frm1702MX:txtPg2Sc3It24A": "0",
+    "frm1702MX:txtPg2Sc3It24B": "0",
+    "frm1702MX:txtPg2Sc3It24C": "0",
+    "frm1702MX:txtPg2Sc3It24D": "0",
+    "frm1702MX:txtPg2Sc3It25A": "0",
+    "frm1702MX:txtPg2Sc3It25B": "0",
+    "frm1702MX:txtPg2Sc3It25C": "0",
+    "frm1702MX:txtPg2Sc3It25D": "0",
+    "frm1702MX:txtPg2Sc3It26A": "0",
+    "frm1702MX:txtPg2Sc3It26B": "0",
+    "frm1702MX:txtPg2Sc3It26C": "0",
+    "frm1702MX:txtPg2Sc3It26D": "0",
+    "frm1702MX:txtPg2Sc3It27A": "0",
+    "frm1702MX:txtPg2Sc3It27B": "0",
+    "frm1702MX:txtPg2Sc3It27C": "10000",
+    "frm1702MX:txtPg2Sc3It27D": "10000",
+    "frm1702MX:txtPg2Sc3It28A": "0",
+    "frm1702MX:txtPg2Sc3It28B": "0",
+    "frm1702MX:txtPg2Sc3It28C": "0",
+    "frm1702MX:txtPg2Sc3It28D": "0",
+    "frm1702MX:txtPg2Sc3It29A": "0",
+    "frm1702MX:txtPg2Sc3It29B": "0",
+    "frm1702MX:txtPg2Sc3It29C": "0",
+    "frm1702MX:txtPg2Sc3It29D": "0",
+    "frm1702MX:txtPg2Sc3It30": "",
+    "frm1702MX:txtPg2Sc3It30A": "0",
+    "frm1702MX:txtPg2Sc3It30B": "0",
+    "frm1702MX:txtPg2Sc3It30C": "0",
+    "frm1702MX:txtPg2Sc3It30D": "0",
+    "frm1702MX:txtPg2Sc3It31": "",
+    "frm1702MX:txtPg2Sc3It31A": "0",
+    "frm1702MX:txtPg2Sc3It31B": "0",
+    "frm1702MX:txtPg2Sc3It31C": "0",
+    "frm1702MX:txtPg2Sc3It31D": "0",
+    "frm1702MX:txtPg2Sc3It32A": "0",
+    "frm1702MX:txtPg2Sc3It32B": "100000",
+    "frm1702MX:txtPg2Sc3It32C": "110000",
+    "frm1702MX:txtPg2Sc3It32D": "210000",
+    "frm1702MX:txtPg2Sc3It33A": "0",
+    "frm1702MX:txtPg2Sc3It33B": "-25000",
+    "frm1702MX:txtPg2Sc3It33C": "-35000",
+    "frm1702MX:txtPg2Sc3It33D": "-60000",
+    "frm1702MX:txtPg2Sc4Itm2A": "0",
+    "frm1702MX:txtPg2Sc4Itm2B": "0",
+    "frm1702MX:txtPg2Sc4Itm2C": "0",
+    "frm1702MX:txtPg2Sc4Itm2D": "0",
+    "frm1702MX:txtPg2Sc4Itm3A": "0",
+    "frm1702MX:txtPg2Sc4Itm3B": "0",
+    "frm1702MX:txtPg2Sc4Itm3C": "0",
+    "frm1702MX:txtPg2Sc4Itm3D": "0",
+    "frm1702MX:txtPg2Sc4Itm4B": "75000",
+    "frm1702MX:txtPg2Sc4Itm4D": "75000",
+    "frm1702MX:txtPg2Sc4Itm5A": "0",
+    "frm1702MX:txtPg2Sc4Itm5B": "-75000",
+    "frm1702MX:txtPg2Sc4Itm5C": "0",
+    "frm1702MX:txtPg2Sc4Itm5D": "-75000",
+    "frm1702MX:txtPg2Sc4Itm6A": "0",
+    "frm1702MX:txtPg2Sc4Itm6B": "0",
+    "frm1702MX:txtPg2Sc4Itm6C": "0",
+    "frm1702MX:txtPg2Sc4Itm6D": "0",
+    "frm1702MX:txtPg2Sc4Itm7A": "0",
+    "frm1702MX:txtPg2Sc4Itm7B": "-75000",
+    "frm1702MX:txtPg2Sc4Itm7C": "0",
+    "frm1702MX:txtPg2Sc4Itm7D": "-75000",
+    "frm1702MX:txtPg2TIN1": "123",
+    "frm1702MX:txtPg2TIN2": "456",
+    "frm1702MX:txtPg2TIN3": "788",
+    "frm1702MX:txtPg2TIN4": "00000",
+    "frm1702MX:txtPg2TINMASK": "00000",
+    "frm1702MX:txtPg3IShed78D": "0",
+    "frm1702MX:txtPg3IShed7_4A": "0",
+    "frm1702MX:txtPg3IShed7_4B": "0",
+    "frm1702MX:txtPg3IShed7_4C": "0",
+    "frm1702MX:txtPg3IShed7_4D": "0",
+    "frm1702MX:txtPg3IShed7_4E": "0",
+    "frm1702MX:txtPg3IShed7_4Year": "",
+    "frm1702MX:txtPg3IShed7_5A": "0",
+    "frm1702MX:txtPg3IShed7_5B": "0",
+    "frm1702MX:txtPg3IShed7_5C": "0",
+    "frm1702MX:txtPg3IShed7_5D": "0",
+    "frm1702MX:txtPg3IShed7_5E": "0",
+    "frm1702MX:txtPg3IShed7_5Year": "",
+    "frm1702MX:txtPg3IShed7_6A": "0",
+    "frm1702MX:txtPg3IShed7_6B": "0",
+    "frm1702MX:txtPg3IShed7_6C": "0",
+    "frm1702MX:txtPg3IShed7_6D": "0",
+    "frm1702MX:txtPg3IShed7_6E": "0",
+    "frm1702MX:txtPg3IShed7_6Year": "",
+    "frm1702MX:txtPg3IShed7_7A": "0",
+    "frm1702MX:txtPg3IShed7_7B": "0",
+    "frm1702MX:txtPg3IShed7_7C": "0",
+    "frm1702MX:txtPg3IShed7_7D": "0",
+    "frm1702MX:txtPg3IShed7_7E": "0",
+    "frm1702MX:txtPg3IShed7_7Year": " ",
+    "frm1702MX:txtPg3IShed88D": "0",
+    "frm1702MX:txtPg3IShed8_4Year": "",
+    "frm1702MX:txtPg3IShed8_5Year": "",
+    "frm1702MX:txtPg3IShed8_6C": "0",
+    "frm1702MX:txtPg3IShed8_6Year": "",
+    "frm1702MX:txtPg3RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg3Sc4Itm1A": "0",
+    "frm1702MX:txtPg3Sc4Itm1B": "0",
+    "frm1702MX:txtPg3Sc4Itm1D": "0",
+    "frm1702MX:txtPg3Sc5It17d": "",
+    "frm1702MX:txtPg3Sc5It17e": "",
+    "frm1702MX:txtPg3Sc5It17f": "",
+    "frm1702MX:txtPg3Sc5It17g": "",
+    "frm1702MX:txtPg3Sc5It17h": "",
+    "frm1702MX:txtPg3Sc5It17i": "",
+    "frm1702MX:txtPg3Sc5Itm10A": "0",
+    "frm1702MX:txtPg3Sc5Itm10B": "0",
+    "frm1702MX:txtPg3Sc5Itm10C": "0",
+    "frm1702MX:txtPg3Sc5Itm10D": "0",
+    "frm1702MX:txtPg3Sc5Itm11A": "0",
+    "frm1702MX:txtPg3Sc5Itm11B": "0",
+    "frm1702MX:txtPg3Sc5Itm11C": "0",
+    "frm1702MX:txtPg3Sc5Itm11D": "0",
+    "frm1702MX:txtPg3Sc5Itm12A": "0",
+    "frm1702MX:txtPg3Sc5Itm12B": "0",
+    "frm1702MX:txtPg3Sc5Itm12C": "0",
+    "frm1702MX:txtPg3Sc5Itm12D": "0",
+    "frm1702MX:txtPg3Sc5Itm13A": "0",
+    "frm1702MX:txtPg3Sc5Itm13B": "0",
+    "frm1702MX:txtPg3Sc5Itm13C": "0",
+    "frm1702MX:txtPg3Sc5Itm13D": "0",
+    "frm1702MX:txtPg3Sc5Itm14A": "0",
+    "frm1702MX:txtPg3Sc5Itm14B": "0",
+    "frm1702MX:txtPg3Sc5Itm14C": "0",
+    "frm1702MX:txtPg3Sc5Itm14D": "0",
+    "frm1702MX:txtPg3Sc5Itm15A": "0",
+    "frm1702MX:txtPg3Sc5Itm15B": "0",
+    "frm1702MX:txtPg3Sc5Itm15C": "0",
+    "frm1702MX:txtPg3Sc5Itm15D": "0",
+    "frm1702MX:txtPg3Sc5Itm16A": "0",
+    "frm1702MX:txtPg3Sc5Itm16B": "0",
+    "frm1702MX:txtPg3Sc5Itm16C": "0",
+    "frm1702MX:txtPg3Sc5Itm16D": "0",
+    "frm1702MX:txtPg3Sc5Itm17aA": "0",
+    "frm1702MX:txtPg3Sc5Itm17aB": "0",
+    "frm1702MX:txtPg3Sc5Itm17aC": "0",
+    "frm1702MX:txtPg3Sc5Itm17aD": "0",
+    "frm1702MX:txtPg3Sc5Itm17bA": "0",
+    "frm1702MX:txtPg3Sc5Itm17bB": "0",
+    "frm1702MX:txtPg3Sc5Itm17bC": "0",
+    "frm1702MX:txtPg3Sc5Itm17bD": "0",
+    "frm1702MX:txtPg3Sc5Itm17cA": "0",
+    "frm1702MX:txtPg3Sc5Itm17cB": "0",
+    "frm1702MX:txtPg3Sc5Itm17cC": "0",
+    "frm1702MX:txtPg3Sc5Itm17cD": "0",
+    "frm1702MX:txtPg3Sc5Itm17dA": "0",
+    "frm1702MX:txtPg3Sc5Itm17dB": "0",
+    "frm1702MX:txtPg3Sc5Itm17dC": "0",
+    "frm1702MX:txtPg3Sc5Itm17dD": "0",
+    "frm1702MX:txtPg3Sc5Itm17eA": "0",
+    "frm1702MX:txtPg3Sc5Itm17eB": "0",
+    "frm1702MX:txtPg3Sc5Itm17eC": "0",
+    "frm1702MX:txtPg3Sc5Itm17eD": "0",
+    "frm1702MX:txtPg3Sc5Itm17fA": "0",
+    "frm1702MX:txtPg3Sc5Itm17fB": "0",
+    "frm1702MX:txtPg3Sc5Itm17fC": "0",
+    "frm1702MX:txtPg3Sc5Itm17fD": "0",
+    "frm1702MX:txtPg3Sc5Itm17gA": "0",
+    "frm1702MX:txtPg3Sc5Itm17gB": "0",
+    "frm1702MX:txtPg3Sc5Itm17gC": "0",
+    "frm1702MX:txtPg3Sc5Itm17gD": "0",
+    "frm1702MX:txtPg3Sc5Itm17hA": "0",
+    "frm1702MX:txtPg3Sc5Itm17hB": "0",
+    "frm1702MX:txtPg3Sc5Itm17hC": "0",
+    "frm1702MX:txtPg3Sc5Itm17hD": "0",
+    "frm1702MX:txtPg3Sc5Itm17iA": "0",
+    "frm1702MX:txtPg3Sc5Itm17iB": "0",
+    "frm1702MX:txtPg3Sc5Itm17iC": "0",
+    "frm1702MX:txtPg3Sc5Itm17iD": "0",
+    "frm1702MX:txtPg3Sc5Itm18A": "0",
+    "frm1702MX:txtPg3Sc5Itm18B": "900000",
+    "frm1702MX:txtPg3Sc5Itm18C": "0",
+    "frm1702MX:txtPg3Sc5Itm18D": "900000",
+    "frm1702MX:txtPg3Sc5Itm1A": "0",
+    "frm1702MX:txtPg3Sc5Itm1B": "900000",
+    "frm1702MX:txtPg3Sc5Itm1C": "0",
+    "frm1702MX:txtPg3Sc5Itm1D": "900000",
+    "frm1702MX:txtPg3Sc5Itm2A": "0",
+    "frm1702MX:txtPg3Sc5Itm2B": "0",
+    "frm1702MX:txtPg3Sc5Itm2C": "0",
+    "frm1702MX:txtPg3Sc5Itm2D": "0",
+    "frm1702MX:txtPg3Sc5Itm3A": "0",
+    "frm1702MX:txtPg3Sc5Itm3B": "0",
+    "frm1702MX:txtPg3Sc5Itm3C": "0",
+    "frm1702MX:txtPg3Sc5Itm3D": "0",
+    "frm1702MX:txtPg3Sc5Itm4A": "0",
+    "frm1702MX:txtPg3Sc5Itm4B": "0",
+    "frm1702MX:txtPg3Sc5Itm4C": "0",
+    "frm1702MX:txtPg3Sc5Itm4D": "0",
+    "frm1702MX:txtPg3Sc5Itm5A": "0",
+    "frm1702MX:txtPg3Sc5Itm5B": "0",
+    "frm1702MX:txtPg3Sc5Itm5C": "0",
+    "frm1702MX:txtPg3Sc5Itm5D": "0",
+    "frm1702MX:txtPg3Sc5Itm6A": "0",
+    "frm1702MX:txtPg3Sc5Itm6B": "0",
+    "frm1702MX:txtPg3Sc5Itm6C": "0",
+    "frm1702MX:txtPg3Sc5Itm6D": "0",
+    "frm1702MX:txtPg3Sc5Itm7A": "0",
+    "frm1702MX:txtPg3Sc5Itm7B": "0",
+    "frm1702MX:txtPg3Sc5Itm7C": "0",
+    "frm1702MX:txtPg3Sc5Itm7D": "0",
+    "frm1702MX:txtPg3Sc5Itm8A": "0",
+    "frm1702MX:txtPg3Sc5Itm8B": "0",
+    "frm1702MX:txtPg3Sc5Itm8C": "0",
+    "frm1702MX:txtPg3Sc5Itm8D": "0",
+    "frm1702MX:txtPg3Sc5Itm9A": "0",
+    "frm1702MX:txtPg3Sc5Itm9B": "0",
+    "frm1702MX:txtPg3Sc5Itm9C": "0",
+    "frm1702MX:txtPg3Sc5Itm9D": "0",
+    "frm1702MX:txtPg3Sc6I4description": "",
+    "frm1702MX:txtPg3Sc6I4legal": "",
+    "frm1702MX:txtPg3TIN1": "123",
+    "frm1702MX:txtPg3TIN2": "456",
+    "frm1702MX:txtPg3TIN3": "788",
+    "frm1702MX:txtPg3TIN4": "00000",
+    "frm1702MX:txtPg3TINMASK": "00000",
+    "frm1702MX:txtPg4IShed8_4A": "0",
+    "frm1702MX:txtPg4IShed8_4B": "0",
+    "frm1702MX:txtPg4IShed8_4C": "0",
+    "frm1702MX:txtPg4IShed8_4D": "0",
+    "frm1702MX:txtPg4IShed8_4E": "0",
+    "frm1702MX:txtPg4IShed8_5A": "0",
+    "frm1702MX:txtPg4IShed8_5B": "0",
+    "frm1702MX:txtPg4IShed8_5C": "0",
+    "frm1702MX:txtPg4IShed8_5D": "0",
+    "frm1702MX:txtPg4IShed8_5E": "0",
+    "frm1702MX:txtPg4IShed8_6A": "0",
+    "frm1702MX:txtPg4IShed8_6B": "0",
+    "frm1702MX:txtPg4IShed8_6D": "0",
+    "frm1702MX:txtPg4IShed8_6E": "0",
+    "frm1702MX:txtPg4IShed8_7A": "200,000",
+    "frm1702MX:txtPg4IShed8_7B": "0",
+    "frm1702MX:txtPg4IShed8_7C": "0",
+    "frm1702MX:txtPg4IShed8_7D": "0",
+    "frm1702MX:txtPg4IShed8_7E": "200,000",
+    "frm1702MX:txtPg4IShed8_7Year": "2025",
+    "frm1702MX:txtPg4RegisteredName": "SAMPLE DUMMY TAXPAYER",
+    "frm1702MX:txtPg4Sc10Itm1A": "0",
+    "frm1702MX:txtPg4Sc10Itm1B": "-200000",
+    "frm1702MX:txtPg4Sc10Itm1C": "300000",
+    "frm1702MX:txtPg4Sc10Itm1D": "100000",
+    "frm1702MX:txtPg4Sc10Itm2": "",
+    "frm1702MX:txtPg4Sc10Itm2A": "0",
+    "frm1702MX:txtPg4Sc10Itm2B": "0",
+    "frm1702MX:txtPg4Sc10Itm2C": "0",
+    "frm1702MX:txtPg4Sc10Itm2D": "0",
+    "frm1702MX:txtPg4Sc10Itm3": "",
+    "frm1702MX:txtPg4Sc10Itm3A": "0",
+    "frm1702MX:txtPg4Sc10Itm3B": "0",
+    "frm1702MX:txtPg4Sc10Itm3C": "0",
+    "frm1702MX:txtPg4Sc10Itm3D": "0",
+    "frm1702MX:txtPg4Sc10Itm4A": "0",
+    "frm1702MX:txtPg4Sc10Itm4B": "-200000",
+    "frm1702MX:txtPg4Sc10Itm4C": "300000",
+    "frm1702MX:txtPg4Sc10Itm4D": "100000",
+    "frm1702MX:txtPg4Sc10Itm5": "",
+    "frm1702MX:txtPg4Sc10Itm5A": "0",
+    "frm1702MX:txtPg4Sc10Itm5B": "0",
+    "frm1702MX:txtPg4Sc10Itm5C": "0",
+    "frm1702MX:txtPg4Sc10Itm5D": "0",
+    "frm1702MX:txtPg4Sc10Itm6": "",
+    "frm1702MX:txtPg4Sc10Itm6A": "0",
+    "frm1702MX:txtPg4Sc10Itm6B": "0",
+    "frm1702MX:txtPg4Sc10Itm6C": "0",
+    "frm1702MX:txtPg4Sc10Itm6D": "0",
+    "frm1702MX:txtPg4Sc10Itm7": "",
+    "frm1702MX:txtPg4Sc10Itm7A": "0",
+    "frm1702MX:txtPg4Sc10Itm7B": "0",
+    "frm1702MX:txtPg4Sc10Itm7C": "0",
+    "frm1702MX:txtPg4Sc10Itm7D": "0",
+    "frm1702MX:txtPg4Sc10Itm8": "",
+    "frm1702MX:txtPg4Sc10Itm8A": "0",
+    "frm1702MX:txtPg4Sc10Itm8B": "0",
+    "frm1702MX:txtPg4Sc10Itm8C": "0",
+    "frm1702MX:txtPg4Sc10Itm8D": "0",
+    "frm1702MX:txtPg4Sc10Itm9A": "0",
+    "frm1702MX:txtPg4Sc10Itm9B": "0",
+    "frm1702MX:txtPg4Sc10Itm9C": "0",
+    "frm1702MX:txtPg4Sc10Itm9D": "0",
+    "frm1702MX:txtPg4Sc8It1": "700000",
+    "frm1702MX:txtPg4Sc8It2": "900000",
+    "frm1702MX:txtPg4Sc8It3": "-200000",
+    "frm1702MX:txtPg4TIN1": "123",
+    "frm1702MX:txtPg4TIN2": "456",
+    "frm1702MX:txtPg4TIN3": "788",
+    "frm1702MX:txtPg4TIN4": "00000",
+    "frm1702MX:txtPg4TINMASK": "00000",
+    "frm1702MX:txtPg6Sc6I1description": "",
+    "frm1702MX:txtPg6Sc6I1legal": "",
+    "frm1702MX:txtPg6Sc6I2description": "",
+    "frm1702MX:txtPg6Sc6I2legal": "",
+    "frm1702MX:txtPg6Sc6I3description": "",
+    "frm1702MX:txtPg6Sc6I3legal": "",
+    "frm1702MX:txtPg6Sc6I5CA": "0",
+    "frm1702MX:txtPg6Sc6I5CB": "0",
+    "frm1702MX:txtPg6Sc6I5CC": "0",
+    "frm1702MX:txtPg6Sc6I5CD": "0",
+    "frm1702MX:txtPg6Sc7I1": "0",
+    "frm1702MX:txtPg6Sc7I2": "0",
+    "frm1702MX:txtPg6Sc7I3": "0",
+    "frm1702MX:txtPg7Sc9I1": "",
+    "frm1702MX:txtPg7Sc9I1CA": "0",
+    "frm1702MX:txtPg7Sc9I1CB": "0",
+    "frm1702MX:txtPg7Sc9I1CC": "0",
+    "frm1702MX:txtPg7Sc9I2": "",
+    "frm1702MX:txtPg7Sc9I2CA": "0",
+    "frm1702MX:txtPg7Sc9I2CB": "0",
+    "frm1702MX:txtPg7Sc9I2CC": "0",
+    "frm1702MX:txtPg7Sc9I3": "",
+    "frm1702MX:txtPg7Sc9I3CA": "0",
+    "frm1702MX:txtPg7Sc9I3CB": "0",
+    "frm1702MX:txtPg7Sc9I3CC": "0",
+    "frm1702MX:txtPg7Sc9I4": "0",
+    "frm1702MX:txtZIP": "1100",
+    "txtEnroll": "Y",
+    "txtFinalFlag": "1",
+    "frm1702MX:txtPg3Sc6I1CB": "0",
+    "frm1702MX:txtPg3Sc6I2CB": "0",
+    "frm1702MX:txtPg3Sc6I4CA": "0",
+    "frm1702MX:txtPg3Sc6I4CB": "0",
+    "frm1702MX:txtPg3Sc6I4CC": "0",
+    "frm1702MX:txtPg3Sc6I4CD": "0",
+    "frm1702MX:txtPg4Sc6I3CB": "0",
+    "frm1702MX:txtPg6Sc6I1CA": "0",
+    "frm1702MX:txtPg6Sc6I1CC": "0",
+    "frm1702MX:txtPg6Sc6I1CD": "0",
+    "frm1702MX:txtPg6Sc6I2CA": "0",
+    "frm1702MX:txtPg6Sc6I2CC": "0",
+    "frm1702MX:txtPg6Sc6I2CD": "0",
+    "frm1702MX:txtPg6Sc6I3CA": "0",
+    "frm1702MX:txtPg6Sc6I3CC": "0",
+    "frm1702MX:txtPg6Sc6I3CD": "0",
+    "frm1702MX:txtPg7Sc9I1CD": "0",
+    "frm1702MX:txtPg7Sc9I1CE": "0",
+    "frm1702MX:txtPg7Sc9I1CF": "0",
+    "frm1702MX:txtPg7Sc9I1CG": "0",
+    "frm1702MX:txtPg7Sc9I2CD": "0",
+    "frm1702MX:txtPg7Sc9I2CE": "0",
+    "frm1702MX:txtPg7Sc9I2CF": "0",
+    "frm1702MX:txtPg7Sc9I2CG": "0",
+    "frm1702MX:txtPg7Sc9I3CD": "0",
+    "frm1702MX:txtPg7Sc9I3CE": "0",
+    "frm1702MX:txtPg7Sc9I3CF": "0",
+    "frm1702MX:txtPg7Sc9I3CG": "0",
+    "derived:atc_description": "Proprietary Educational Institutions"
+  },
+  "receipt_page": false,
+  "test_send": false,
+  "draft": {
+    "id": null,
+    "tin": "12345678800000",
+    "taxable_year": 625,
+    "month": 6,
+    "filing_basis": "Fiscal",
+    "is_amended": true,
+    "is_short_period": false,
+    "atc": {
+      "mcit_selected": false,
+      "other_selected": true,
+      "other_code": "IC030"
+    },
+    "rdo_code": "039",
+    "taxpayer_name": "SAMPLE DUMMY TAXPAYER",
+    "registered_name_lines": [
+      "Sample Dummy Taxpayer",
+      "",
+      ""
+    ],
+    "registered_address": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+    "registered_address_lines": [
+      "123 Sample Street, Barangay Example, Quezon City",
+      "",
+      ""
+    ],
+    "zip_code": "1100",
+    "incorporation_date": "03/10/2023",
+    "contact_number": "09170000000",
+    "email": "sample.taxpayer@example.com",
+    "deduction_method": "OptionalStandard",
+    "part_ii": {
+      "item_14_total_tax_due_or_overpayment": 150000,
+      "item_15_total_tax_credits": 210000,
+      "item_16_net_tax_payable_or_overpayment": -60000,
+      "item_17_surcharge": {
+        "amount": null,
+        "raw": ""
+      },
+      "item_18_interest": {
+        "amount": null,
+        "raw": ""
+      },
+      "item_19_compromise": {
+        "amount": null,
+        "raw": ""
+      },
+      "item_20_total_penalties": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_21_total_amount_payable_or_overpayment": {
+        "amount": -60000,
+        "raw": "-60000"
+      },
+      "overpayment_disposition": "CarryOver"
+    },
+    "penalty_model_version": 1,
+    "penalty_due_date": "0626-04-17",
+    "computed_penalties": {
+      "surcharge": 0.0,
+      "interest": 0.0,
+      "compromise": 0.0,
+      "inputs": {
+        "due_date": "0626-04-17",
+        "filing_date": "2026-12-13",
+        "payment_date": "2026-12-13",
+        "days_late": 511580,
+        "basic_tax_due": 0.0,
+        "taxpayer_class": "Regular",
+        "class_from_profile": false,
+        "schedule": "StandardFiling"
+      }
+    },
+    "penalty_overrides": {
+      "surcharge": 0.0,
+      "interest": 0.0,
+      "compromise": 0.0
+    },
+    "relief_basis": {
+      "instruction_single_activity": false,
+      "instruction_multiple_activities": false,
+      "special_tax_rate": {
+        "hundredths": 750,
+        "raw": "7.5"
+      }
+    },
+    "schedule_2": {
+      "items": [
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 1000000,
+            "raw": "1,000,000.00"
+          },
+          "regular": {
+            "amount": 2000000,
+            "raw": "2,000,000.00"
+          },
+          "total": {
+            "amount": 3000000,
+            "raw": "3000000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 300000,
+            "raw": "300,000.00"
+          },
+          "regular": {
+            "amount": 1500000,
+            "raw": "1,500,000.00"
+          },
+          "total": {
+            "amount": 1800000,
+            "raw": "1800000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 700000,
+            "raw": "700000"
+          },
+          "regular": {
+            "amount": 500000,
+            "raw": "500000"
+          },
+          "total": {
+            "amount": 1200000,
+            "raw": "1200000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 700000,
+            "raw": "700000"
+          },
+          "regular": {
+            "amount": 500000,
+            "raw": "500000"
+          },
+          "total": {
+            "amount": 1200000,
+            "raw": "1200000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 700000,
+            "raw": "700000"
+          },
+          "regular": {
+            "amount": 500000,
+            "raw": "500000"
+          },
+          "total": {
+            "amount": 1200000,
+            "raw": "1200000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 900000,
+            "raw": "900000"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 900000,
+            "raw": "900000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 900000,
+            "raw": "900000"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 900000,
+            "raw": "900000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 200000,
+            "raw": "200000"
+          },
+          "total": {
+            "amount": 200000,
+            "raw": "200000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -200000,
+            "raw": "-200000"
+          },
+          "regular": {
+            "amount": 300000,
+            "raw": "300000"
+          },
+          "total": {
+            "amount": 100000,
+            "raw": "100000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": null,
+            "raw": ""
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "regular": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "total": {
+            "amount": 150000,
+            "raw": "150000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "regular": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "total": {
+            "amount": 150000,
+            "raw": "150000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "regular": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "total": {
+            "amount": 150000,
+            "raw": "150000"
+          }
+        }
+      ],
+      "item_14_special_rate": {
+        "hundredths": 750,
+        "raw": "7.50"
+      },
+      "item_14_regular_rate": {
+        "hundredths": 2500,
+        "raw": "25.00"
+      }
+    },
+    "schedule_3": {
+      "items_20_to_33": [
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 100000,
+            "raw": "100,000.00"
+          },
+          "regular": {
+            "amount": 100000,
+            "raw": "100,000.00"
+          },
+          "total": {
+            "amount": 200000,
+            "raw": "200000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 10000,
+            "raw": "10,000.00"
+          },
+          "total": {
+            "amount": 10000,
+            "raw": "10000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 100000,
+            "raw": "100000"
+          },
+          "regular": {
+            "amount": 110000,
+            "raw": "110000"
+          },
+          "total": {
+            "amount": 210000,
+            "raw": "210000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -25000,
+            "raw": "-25000"
+          },
+          "regular": {
+            "amount": -35000,
+            "raw": "-35000"
+          },
+          "total": {
+            "amount": -60000,
+            "raw": "-60000"
+          }
+        }
+      ],
+      "item_30_description": "",
+      "item_31_description": ""
+    },
+    "schedule_4": {
+      "items": [
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 75000,
+            "raw": "75000"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 75000,
+            "raw": "75000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -75000,
+            "raw": "-75000"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": -75000,
+            "raw": "-75000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -75000,
+            "raw": "-75000"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": -75000,
+            "raw": "-75000"
+          }
+        }
+      ]
+    },
+    "schedule_5": {
+      "amounts": [
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 900000,
+            "raw": "900,000.00"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 900000,
+            "raw": "900000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 900000,
+            "raw": "900000"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 900000,
+            "raw": "900000"
+          }
+        }
+      ],
+      "other_descriptions_17d_to_17i": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "schedule_6": {
+      "rows": [
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": 0,
+              "raw": "0"
+            },
+            "special": {
+              "amount": 0,
+              "raw": "0"
+            },
+            "regular": {
+              "amount": 0,
+              "raw": "0"
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        },
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": 0,
+              "raw": "0"
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        },
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": 0,
+              "raw": "0"
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        },
+        {
+          "description": "",
+          "legal_basis": "",
+          "amounts": {
+            "exempt": {
+              "amount": null,
+              "raw": ""
+            },
+            "special": {
+              "amount": null,
+              "raw": ""
+            },
+            "regular": {
+              "amount": 0,
+              "raw": "0"
+            },
+            "total": {
+              "amount": 0,
+              "raw": "0"
+            }
+          }
+        }
+      ],
+      "item_5_total": {
+        "exempt": {
+          "amount": 0,
+          "raw": "0"
+        },
+        "special": {
+          "amount": 0,
+          "raw": "0"
+        },
+        "regular": {
+          "amount": 0,
+          "raw": "0"
+        },
+        "total": {
+          "amount": 0,
+          "raw": "0"
+        }
+      },
+      "more_rows": []
+    },
+    "regular_nolco": {
+      "item_1_gross_income": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_2_ordinary_itemized_deductions": {
+        "amount": 0,
+        "raw": "0"
+      },
+      "item_3_net_operating_loss": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_7_1": {
+      "rows": [
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": " ",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": null,
+            "raw": ""
+          },
+          "expired": {
+            "amount": null,
+            "raw": ""
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_8_total_applied_current_year": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "special_nolco": {
+      "item_1_gross_income": {
+        "amount": 700000,
+        "raw": "700000"
+      },
+      "item_2_ordinary_itemized_deductions": {
+        "amount": 900000,
+        "raw": "900000"
+      },
+      "item_3_net_operating_loss": {
+        "amount": -200000,
+        "raw": "-200000"
+      }
+    },
+    "schedule_8_1": {
+      "rows": [
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "",
+          "amount": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year_incurred": "2025",
+          "amount": {
+            "amount": 200000,
+            "raw": "200,000"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "unapplied": {
+            "amount": 200000,
+            "raw": "200,000"
+          }
+        }
+      ],
+      "item_8_total_applied_current_year": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_9": {
+      "rows": [
+        {
+          "year": "",
+          "normal_income_tax": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "excess_mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "balance": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year": "",
+          "normal_income_tax": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "excess_mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "balance": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "year": "",
+          "normal_income_tax": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "excess_mcit": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_previous_years": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "expired": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "applied_current_year": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "balance": {
+            "amount": 0,
+            "raw": "0"
+          }
+        }
+      ],
+      "item_4_total_applied_current_year": {
+        "amount": 0,
+        "raw": "0"
+      }
+    },
+    "schedule_10": {
+      "items": [
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -200000,
+            "raw": "-200,000.00"
+          },
+          "regular": {
+            "amount": 300000,
+            "raw": "300,000.00"
+          },
+          "total": {
+            "amount": 100000,
+            "raw": "100000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -200000,
+            "raw": "-200000"
+          },
+          "regular": {
+            "amount": 300000,
+            "raw": "300000"
+          },
+          "total": {
+            "amount": 100000,
+            "raw": "100000"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": null,
+            "raw": ""
+          },
+          "special": {
+            "amount": null,
+            "raw": ""
+          },
+          "regular": {
+            "amount": null,
+            "raw": ""
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "regular": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "total": {
+            "amount": 0,
+            "raw": "0"
+          }
+        },
+        {
+          "exempt": {
+            "amount": 0,
+            "raw": "0"
+          },
+          "special": {
+            "amount": -200000,
+            "raw": "-200000"
+          },
+          "regular": {
+            "amount": 300000,
+            "raw": "300000"
+          },
+          "total": {
+            "amount": 100000,
+            "raw": "100000"
+          }
+        }
+      ],
+      "descriptions": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "mandatory_attachment": {
+      "current_index": "",
+      "total_count": "",
+      "exempt_activity": false,
+      "special_rate_activity": false,
+      "schedule_a_effectivity_from": "",
+      "schedule_a_effectivity_until": "",
+      "schedule_d_other_description": "",
+      "schedule_f_year": "",
+      "descriptions_20_to_24": [
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "authorized_representative": "",
+    "treasurer": "",
+    "number_of_attachments": "00",
+    "president_title": "",
+    "president_tin": "",
+    "treasurer_title": "",
+    "treasurer_tin": "",
+    "payment_details": [
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      },
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      },
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      },
+      {
+        "particulars": "",
+        "drawee": "",
+        "number": "",
+        "date_or_amount": ""
+      }
+    ],
+    "xml_final_flag": "1",
+    "preserved_xml_fields": {},
+    "calculation_issues": [],
+    "relief_details": {
+      "investment_promotion_agency": [
+        "",
+        "BOI",
+        ""
+      ],
+      "legal_basis": [
+        "",
+        "EO 226",
+        ""
+      ],
+      "registered_activity": [
+        "",
+        "TOURISM",
+        ""
+      ],
+      "effectivity_from": [
+        "",
+        "01/01/2021",
+        ""
+      ],
+      "effectivity_until": [
+        "",
+        "12/31/2027",
+        ""
+      ]
+    },
+    "last_error": null,
+    "status": "Draft",
+    "created_at": "2026-12-13T21:28:37.587281+00:00",
+    "updated_at": "2026-12-13T21:28:37.587281+00:00",
+    "submission_attempts": 0,
+    "profile_edits": [
+      "frm1702MX:drpPg1Pt1I7RDO",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+      "frm1702MX:txtPg1Pt1I11ContactNumber",
+      "frm1702MX:txtPg1Pt1I12Email",
+      "frm1702MX:txtPg1Pt1I7RDO",
+      "frm1702MX:txtPg1Pt1I9RegisteredName",
+      "frm1702MX:txtPg2RegisteredName",
+      "frm1702MX:txtPg3RegisteredName",
+      "frm1702MX:txtPg4RegisteredName",
+      "frm1702MX:txtZIP"
+    ]
+  },
+  "import": {
+    "importer": "screen fill after official-xml importer refusal",
+    "applied_keys": [
+      "frm1702MX:InstAPg2Part4",
+      "frm1702MX:chkPg1I5ATCR2",
+      "frm1702MX:ddlPg1I2Date",
+      "frm1702MX:drpPg1I5ATCR2",
+      "frm1702MX:drpPg1Pt1I7RDO",
+      "frm1702MX:rdoPg1I1Fiscal",
+      "frm1702MX:rdoPg1I3AmendedYes",
+      "frm1702MX:rdoPg1I4ShortPeriodNo",
+      "frm1702MX:rdoPg1Pt1I13MethodOfDeducOptional",
+      "frm1702MX:rdoPg1Pt2I21CarriedOver",
+      "frm1702MX:txtPg1P2I23NumOfAttachments",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress2",
+      "frm1702MX:txtPg1Pt1I10RegisteredAddress3",
+      "frm1702MX:txtPg1Pt1I11ContactNumber",
+      "frm1702MX:txtPg1Pt1I12Email",
+      "frm1702MX:txtPg1Pt1I7RDO",
+      "frm1702MX:txtPg1Pt1I8",
+      "frm1702MX:txtPg1Pt1I9RegisteredName",
+      "frm1702MX:txtPg1Pt2I17",
+      "frm1702MX:txtPg1Pt2I18",
+      "frm1702MX:txtPg1Pt2I19",
+      "frm1702MX:txtPg2Pt4I31CA",
+      "frm1702MX:txtPg2Pt4I31CB",
+      "frm1702MX:txtPg2Pt4I31CC",
+      "frm1702MX:txtPg2Pt4I32CA",
+      "frm1702MX:txtPg2Pt4I32CB",
+      "frm1702MX:txtPg2Pt4I32CC",
+      "frm1702MX:txtPg2Pt4I33CA",
+      "frm1702MX:txtPg2Pt4I33CB",
+      "frm1702MX:txtPg2Pt4I33CC",
+      "frm1702MX:txtPg2Pt4I34SpecialTaxRate",
+      "frm1702MX:txtPg2Pt4I35CA",
+      "frm1702MX:txtPg2Pt4I35CB",
+      "frm1702MX:txtPg2Pt4I35CC",
+      "frm1702MX:txtPg2Pt4I36CA",
+      "frm1702MX:txtPg2Pt4I36CB",
+      "frm1702MX:txtPg2Pt4I36CC",
+      "frm1702MX:txtPg2RegisteredName",
+      "frm1702MX:txtPg2Sc2It14B",
+      "frm1702MX:txtPg2Sc2It14C",
+      "frm1702MX:txtPg2Sc2It16B",
+      "frm1702MX:txtPg2Sc2Itm1A",
+      "frm1702MX:txtPg2Sc2Itm1B",
+      "frm1702MX:txtPg2Sc2Itm1C",
+      "frm1702MX:txtPg2Sc2Itm2A",
+      "frm1702MX:txtPg2Sc2Itm2B",
+      "frm1702MX:txtPg2Sc2Itm2C",
+      "frm1702MX:txtPg2Sc2Itm4A",
+      "frm1702MX:txtPg2Sc2Itm4B",
+      "frm1702MX:txtPg2Sc2Itm4C",
+      "frm1702MX:txtPg2Sc2Itm6A",
+      "frm1702MX:txtPg2Sc2Itm6B",
+      "frm1702MX:txtPg2Sc2Itm6C",
+      "frm1702MX:txtPg2Sc3It20A",
+      "frm1702MX:txtPg2Sc3It20B",
+      "frm1702MX:txtPg2Sc3It20C",
+      "frm1702MX:txtPg2Sc3It21C",
+      "frm1702MX:txtPg2Sc3It22A",
+      "frm1702MX:txtPg2Sc3It22B",
+      "frm1702MX:txtPg2Sc3It22C",
+      "frm1702MX:txtPg2Sc3It24A",
+      "frm1702MX:txtPg2Sc3It24B",
+      "frm1702MX:txtPg2Sc3It24C",
+      "frm1702MX:txtPg2Sc3It25A",
+      "frm1702MX:txtPg2Sc3It25B",
+      "frm1702MX:txtPg2Sc3It25C",
+      "frm1702MX:txtPg2Sc3It26A",
+      "frm1702MX:txtPg2Sc3It26B",
+      "frm1702MX:txtPg2Sc3It26C",
+      "frm1702MX:txtPg2Sc3It27A",
+      "frm1702MX:txtPg2Sc3It27B",
+      "frm1702MX:txtPg2Sc3It27C",
+      "frm1702MX:txtPg2Sc3It28A",
+      "frm1702MX:txtPg2Sc3It28B",
+      "frm1702MX:txtPg2Sc3It28C",
+      "frm1702MX:txtPg2Sc3It29A",
+      "frm1702MX:txtPg2Sc3It29B",
+      "frm1702MX:txtPg2Sc3It29C",
+      "frm1702MX:txtPg2Sc3It30",
+      "frm1702MX:txtPg2Sc4Itm2A",
+      "frm1702MX:txtPg2Sc4Itm2B",
+      "frm1702MX:txtPg2Sc4Itm2C",
+      "frm1702MX:txtPg3IShed7_4A",
+      "frm1702MX:txtPg3IShed7_4B",
+      "frm1702MX:txtPg3IShed7_4C",
+      "frm1702MX:txtPg3IShed7_4D",
+      "frm1702MX:txtPg3IShed7_4Year",
+      "frm1702MX:txtPg3IShed7_5A",
+      "frm1702MX:txtPg3IShed7_5B",
+      "frm1702MX:txtPg3IShed7_5C",
+      "frm1702MX:txtPg3IShed7_5D",
+      "frm1702MX:txtPg3IShed7_5Year",
+      "frm1702MX:txtPg3IShed7_6A",
+      "frm1702MX:txtPg3IShed7_6B",
+      "frm1702MX:txtPg3IShed7_6C",
+      "frm1702MX:txtPg3IShed7_6D",
+      "frm1702MX:txtPg3IShed7_6Year",
+      "frm1702MX:txtPg3IShed8_4Year",
+      "frm1702MX:txtPg3IShed8_5Year",
+      "frm1702MX:txtPg3IShed8_6C",
+      "frm1702MX:txtPg3IShed8_6Year",
+      "frm1702MX:txtPg3RegisteredName",
+      "frm1702MX:txtPg3Sc4Itm1A",
+      "frm1702MX:txtPg3Sc4Itm1B",
+      "frm1702MX:txtPg3Sc5It17d",
+      "frm1702MX:txtPg3Sc5Itm10A",
+      "frm1702MX:txtPg3Sc5Itm10B",
+      "frm1702MX:txtPg3Sc5Itm10C",
+      "frm1702MX:txtPg3Sc5Itm11A",
+      "frm1702MX:txtPg3Sc5Itm11B",
+      "frm1702MX:txtPg3Sc5Itm11C",
+      "frm1702MX:txtPg3Sc5Itm12A",
+      "frm1702MX:txtPg3Sc5Itm12B",
+      "frm1702MX:txtPg3Sc5Itm12C",
+      "frm1702MX:txtPg3Sc5Itm13A",
+      "frm1702MX:txtPg3Sc5Itm13B",
+      "frm1702MX:txtPg3Sc5Itm13C",
+      "frm1702MX:txtPg3Sc5Itm14A",
+      "frm1702MX:txtPg3Sc5Itm14B",
+      "frm1702MX:txtPg3Sc5Itm14C",
+      "frm1702MX:txtPg3Sc5Itm15A",
+      "frm1702MX:txtPg3Sc5Itm15B",
+      "frm1702MX:txtPg3Sc5Itm15C",
+      "frm1702MX:txtPg3Sc5Itm16A",
+      "frm1702MX:txtPg3Sc5Itm16B",
+      "frm1702MX:txtPg3Sc5Itm16C",
+      "frm1702MX:txtPg3Sc5Itm17aA",
+      "frm1702MX:txtPg3Sc5Itm17aB",
+      "frm1702MX:txtPg3Sc5Itm17aC",
+      "frm1702MX:txtPg3Sc5Itm17bA",
+      "frm1702MX:txtPg3Sc5Itm17bB",
+      "frm1702MX:txtPg3Sc5Itm17bC",
+      "frm1702MX:txtPg3Sc5Itm17cA",
+      "frm1702MX:txtPg3Sc5Itm17cB",
+      "frm1702MX:txtPg3Sc5Itm17cC",
+      "frm1702MX:txtPg3Sc5Itm1A",
+      "frm1702MX:txtPg3Sc5Itm1B",
+      "frm1702MX:txtPg3Sc5Itm1C",
+      "frm1702MX:txtPg3Sc5Itm2A",
+      "frm1702MX:txtPg3Sc5Itm2B",
+      "frm1702MX:txtPg3Sc5Itm2C",
+      "frm1702MX:txtPg3Sc5Itm3A",
+      "frm1702MX:txtPg3Sc5Itm3B",
+      "frm1702MX:txtPg3Sc5Itm3C",
+      "frm1702MX:txtPg3Sc5Itm4A",
+      "frm1702MX:txtPg3Sc5Itm4B",
+      "frm1702MX:txtPg3Sc5Itm4C",
+      "frm1702MX:txtPg3Sc5Itm5A",
+      "frm1702MX:txtPg3Sc5Itm5B",
+      "frm1702MX:txtPg3Sc5Itm5C",
+      "frm1702MX:txtPg3Sc5Itm6A",
+      "frm1702MX:txtPg3Sc5Itm6B",
+      "frm1702MX:txtPg3Sc5Itm6C",
+      "frm1702MX:txtPg3Sc5Itm7A",
+      "frm1702MX:txtPg3Sc5Itm7B",
+      "frm1702MX:txtPg3Sc5Itm7C",
+      "frm1702MX:txtPg3Sc5Itm8A",
+      "frm1702MX:txtPg3Sc5Itm8B",
+      "frm1702MX:txtPg3Sc5Itm8C",
+      "frm1702MX:txtPg3Sc5Itm9A",
+      "frm1702MX:txtPg3Sc5Itm9B",
+      "frm1702MX:txtPg3Sc5Itm9C",
+      "frm1702MX:txtPg3Sc6I1CB",
+      "frm1702MX:txtPg3Sc6I4description",
+      "frm1702MX:txtPg3Sc6I4legal",
+      "frm1702MX:txtPg4IShed8_4A",
+      "frm1702MX:txtPg4IShed8_4B",
+      "frm1702MX:txtPg4IShed8_4C",
+      "frm1702MX:txtPg4IShed8_4D",
+      "frm1702MX:txtPg4IShed8_5A",
+      "frm1702MX:txtPg4IShed8_5B",
+      "frm1702MX:txtPg4IShed8_5C",
+      "frm1702MX:txtPg4IShed8_5D",
+      "frm1702MX:txtPg4IShed8_6A",
+      "frm1702MX:txtPg4IShed8_6B",
+      "frm1702MX:txtPg4IShed8_6D",
+      "frm1702MX:txtPg4RegisteredName",
+      "frm1702MX:txtPg4Sc10Itm1A",
+      "frm1702MX:txtPg4Sc10Itm1B",
+      "frm1702MX:txtPg4Sc10Itm1C",
+      "frm1702MX:txtPg4Sc10Itm2",
+      "frm1702MX:txtPg4Sc10Itm5",
+      "frm1702MX:txtPg4Sc10Itm7",
+      "frm1702MX:txtPg6Sc6I1CA",
+      "frm1702MX:txtPg6Sc6I1CC",
+      "frm1702MX:txtPg6Sc6I1description",
+      "frm1702MX:txtPg6Sc6I1legal",
+      "frm1702MX:txtPg6Sc6I2description",
+      "frm1702MX:txtPg6Sc6I2legal",
+      "frm1702MX:txtPg6Sc6I3description",
+      "frm1702MX:txtPg6Sc6I3legal",
+      "frm1702MX:txtPg7Sc9I1",
+      "frm1702MX:txtPg7Sc9I1CA",
+      "frm1702MX:txtPg7Sc9I1CB",
+      "frm1702MX:txtPg7Sc9I1CD",
+      "frm1702MX:txtPg7Sc9I1CE",
+      "frm1702MX:txtPg7Sc9I1CF",
+      "frm1702MX:txtPg7Sc9I2",
+      "frm1702MX:txtPg7Sc9I2CA",
+      "frm1702MX:txtPg7Sc9I2CB",
+      "frm1702MX:txtPg7Sc9I2CD",
+      "frm1702MX:txtPg7Sc9I2CE",
+      "frm1702MX:txtPg7Sc9I2CF",
+      "frm1702MX:txtPg7Sc9I3",
+      "frm1702MX:txtPg7Sc9I3CA",
+      "frm1702MX:txtPg7Sc9I3CB",
+      "frm1702MX:txtPg7Sc9I3CD",
+      "frm1702MX:txtPg7Sc9I3CE",
+      "frm1702MX:txtPg7Sc9I3CF",
+      "frm1702MX:txtZIP"
+    ],
+    "skipped_keys": {
+      "driveSelectTPExport": "upload metadata",
+      "ebirOnlineConfirmUsername": "upload metadata",
+      "ebirOnlineSecret": "upload metadata",
+      "ebirOnlineUsername": "upload metadata",
+      "frm1702MX:InstBPg2Part4": "unchosen radio",
+      "frm1702MX:chkPg1I5ATCR1": "unchosen radio",
+      "frm1702MX:rdoPg1AttMExempt": "unchosen radio",
+      "frm1702MX:rdoPg1AttMSpecialRate": "unchosen radio",
+      "frm1702MX:rdoPg1I1Calendar": "unchosen radio",
+      "frm1702MX:rdoPg1I3AmendedNo": "unchosen radio",
+      "frm1702MX:rdoPg1I4ShortPeriodYes": "unchosen radio",
+      "frm1702MX:rdoPg1Pt1I13MethodOfDeducItemized": "unchosen radio",
+      "frm1702MX:rdoPg1Pt2I21IssueTCC": "unchosen radio",
+      "frm1702MX:rdoPg1Pt2I21Refund": "unchosen radio",
+      "frm1702MX:txtPg1Pt2I14TotalIncome": "computed output",
+      "frm1702MX:txtPg1Pt2I15LessTotalTax": "computed output",
+      "frm1702MX:txtPg1Pt2I16NetTaxPayable": "computed output",
+      "frm1702MX:txtPg1Pt2I20TotalPenalties": "computed output",
+      "frm1702MX:txtPg1Pt2I21TotalAmount": "computed output",
+      "frm1702MX:txtPg2Sc2It10B": "computed output",
+      "frm1702MX:txtPg2Sc2It10C": "computed output",
+      "frm1702MX:txtPg2Sc2It10D": "computed output",
+      "frm1702MX:txtPg2Sc2It11A": "computed output",
+      "frm1702MX:txtPg2Sc2It11B": "computed output",
+      "frm1702MX:txtPg2Sc2It11C": "computed output",
+      "frm1702MX:txtPg2Sc2It11D": "computed output",
+      "frm1702MX:txtPg2Sc2It12C": "computed output",
+      "frm1702MX:txtPg2Sc2It12D": "computed output",
+      "frm1702MX:txtPg2Sc2It13A": "computed output",
+      "frm1702MX:txtPg2Sc2It13B": "computed output",
+      "frm1702MX:txtPg2Sc2It13C": "computed output",
+      "frm1702MX:txtPg2Sc2It13D": "computed output",
+      "frm1702MX:txtPg2Sc2It15D": "computed output",
+      "frm1702MX:txtPg2Sc2It16D": "computed output",
+      "frm1702MX:txtPg2Sc2It17B": "computed output",
+      "frm1702MX:txtPg2Sc2It17C": "computed output",
+      "frm1702MX:txtPg2Sc2It17D": "computed output",
+      "frm1702MX:txtPg2Sc2It18C": "computed output",
+      "frm1702MX:txtPg2Sc2It18D": "computed output",
+      "frm1702MX:txtPg2Sc2It19B": "computed output",
+      "frm1702MX:txtPg2Sc2It19C": "computed output",
+      "frm1702MX:txtPg2Sc2It19D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm10A": "computed output",
+      "frm1702MX:txtPg2Sc2Itm10B": "computed output",
+      "frm1702MX:txtPg2Sc2Itm10C": "computed output",
+      "frm1702MX:txtPg2Sc2Itm10D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm1D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm2D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm3A": "computed output",
+      "frm1702MX:txtPg2Sc2Itm3B": "computed output",
+      "frm1702MX:txtPg2Sc2Itm3C": "computed output",
+      "frm1702MX:txtPg2Sc2Itm3D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm4D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm5A": "computed output",
+      "frm1702MX:txtPg2Sc2Itm5B": "computed output",
+      "frm1702MX:txtPg2Sc2Itm5C": "computed output",
+      "frm1702MX:txtPg2Sc2Itm5D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm6D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm7A": "computed output",
+      "frm1702MX:txtPg2Sc2Itm7B": "computed output",
+      "frm1702MX:txtPg2Sc2Itm7C": "computed output",
+      "frm1702MX:txtPg2Sc2Itm7D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm8A": "computed output",
+      "frm1702MX:txtPg2Sc2Itm8B": "computed output",
+      "frm1702MX:txtPg2Sc2Itm8C": "computed output",
+      "frm1702MX:txtPg2Sc2Itm8D": "computed output",
+      "frm1702MX:txtPg2Sc2Itm9A": "computed output",
+      "frm1702MX:txtPg2Sc2Itm9B": "computed output",
+      "frm1702MX:txtPg2Sc2Itm9C": "computed output",
+      "frm1702MX:txtPg2Sc2Itm9D": "computed output",
+      "frm1702MX:txtPg2Sc3It20D": "computed output",
+      "frm1702MX:txtPg2Sc3It21D": "computed output",
+      "frm1702MX:txtPg2Sc3It22D": "computed output",
+      "frm1702MX:txtPg2Sc3It23C": "computed output",
+      "frm1702MX:txtPg2Sc3It23D": "computed output",
+      "frm1702MX:txtPg2Sc3It24D": "computed output",
+      "frm1702MX:txtPg2Sc3It25D": "computed output",
+      "frm1702MX:txtPg2Sc3It26D": "computed output",
+      "frm1702MX:txtPg2Sc3It27D": "computed output",
+      "frm1702MX:txtPg2Sc3It28D": "computed output",
+      "frm1702MX:txtPg2Sc3It29D": "computed output",
+      "frm1702MX:txtPg2Sc3It30A": "computed output",
+      "frm1702MX:txtPg2Sc3It30B": "computed output",
+      "frm1702MX:txtPg2Sc3It30C": "computed output",
+      "frm1702MX:txtPg2Sc3It30D": "computed output",
+      "frm1702MX:txtPg2Sc3It31": "computed output",
+      "frm1702MX:txtPg2Sc3It31A": "computed output",
+      "frm1702MX:txtPg2Sc3It31B": "computed output",
+      "frm1702MX:txtPg2Sc3It31C": "computed output",
+      "frm1702MX:txtPg2Sc3It31D": "computed output",
+      "frm1702MX:txtPg2Sc3It32A": "computed output",
+      "frm1702MX:txtPg2Sc3It32B": "computed output",
+      "frm1702MX:txtPg2Sc3It32C": "computed output",
+      "frm1702MX:txtPg2Sc3It32D": "computed output",
+      "frm1702MX:txtPg2Sc3It33A": "computed output",
+      "frm1702MX:txtPg2Sc3It33B": "computed output",
+      "frm1702MX:txtPg2Sc3It33C": "computed output",
+      "frm1702MX:txtPg2Sc3It33D": "computed output",
+      "frm1702MX:txtPg2Sc3_SubTotalCA": "computed output",
+      "frm1702MX:txtPg2Sc3_SubTotalCB": "computed output",
+      "frm1702MX:txtPg2Sc3_SubTotalCC": "computed output",
+      "frm1702MX:txtPg2Sc3_SubTotalCD": "computed output",
+      "frm1702MX:txtPg2Sc4Itm2D": "computed output",
+      "frm1702MX:txtPg2Sc4Itm3A": "computed output",
+      "frm1702MX:txtPg2Sc4Itm3B": "computed output",
+      "frm1702MX:txtPg2Sc4Itm3C": "computed output",
+      "frm1702MX:txtPg2Sc4Itm3D": "computed output",
+      "frm1702MX:txtPg2Sc4Itm4B": "computed output",
+      "frm1702MX:txtPg2Sc4Itm4D": "computed output",
+      "frm1702MX:txtPg2Sc4Itm5A": "computed output",
+      "frm1702MX:txtPg2Sc4Itm5B": "computed output",
+      "frm1702MX:txtPg2Sc4Itm5C": "computed output",
+      "frm1702MX:txtPg2Sc4Itm5D": "computed output",
+      "frm1702MX:txtPg2Sc4Itm6A": "computed output",
+      "frm1702MX:txtPg2Sc4Itm6B": "computed output",
+      "frm1702MX:txtPg2Sc4Itm6C": "computed output",
+      "frm1702MX:txtPg2Sc4Itm6D": "computed output",
+      "frm1702MX:txtPg2Sc4Itm7A": "computed output",
+      "frm1702MX:txtPg2Sc4Itm7B": "computed output",
+      "frm1702MX:txtPg2Sc4Itm7C": "computed output",
+      "frm1702MX:txtPg2Sc4Itm7D": "computed output",
+      "frm1702MX:txtPg3IShed78D": "computed output",
+      "frm1702MX:txtPg3IShed7_4E": "computed output",
+      "frm1702MX:txtPg3IShed7_5E": "computed output",
+      "frm1702MX:txtPg3IShed7_6E": "computed output",
+      "frm1702MX:txtPg3IShed7_7A": "computed output",
+      "frm1702MX:txtPg3IShed7_7B": "computed output",
+      "frm1702MX:txtPg3IShed7_7C": "computed output",
+      "frm1702MX:txtPg3IShed7_7D": "computed output",
+      "frm1702MX:txtPg3IShed7_7E": "computed output",
+      "frm1702MX:txtPg3IShed88D": "computed output",
+      "frm1702MX:txtPg3Sc4Itm1D": "computed output",
+      "frm1702MX:txtPg3Sc5It17e": "computed output",
+      "frm1702MX:txtPg3Sc5It17f": "computed output",
+      "frm1702MX:txtPg3Sc5It17g": "computed output",
+      "frm1702MX:txtPg3Sc5It17h": "computed output",
+      "frm1702MX:txtPg3Sc5It17i": "computed output",
+      "frm1702MX:txtPg3Sc5Itm10D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm11D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm12D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm13D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm14D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm15D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm16D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17aD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17bD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17cD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17dA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17dB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17dC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17dD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17eA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17eB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17eC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17eD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17fA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17fB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17fC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17fD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17gA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17gB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17gC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17gD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17hA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17hB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17hC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17hD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iD_SubTotalA": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iD_SubTotalB": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iD_SubTotalC": "computed output",
+      "frm1702MX:txtPg3Sc5Itm17iD_SubTotalD": "computed output",
+      "frm1702MX:txtPg3Sc5Itm18A": "computed output",
+      "frm1702MX:txtPg3Sc5Itm18B": "computed output",
+      "frm1702MX:txtPg3Sc5Itm18C": "computed output",
+      "frm1702MX:txtPg3Sc5Itm18D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm1D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm2D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm3D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm4D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm5D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm6D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm7D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm8D": "computed output",
+      "frm1702MX:txtPg3Sc5Itm9D": "computed output",
+      "frm1702MX:txtPg3Sc6I2CB": "computed output",
+      "frm1702MX:txtPg3Sc6I4CA": "computed output",
+      "frm1702MX:txtPg3Sc6I4CB": "computed output",
+      "frm1702MX:txtPg3Sc6I4CC": "computed output",
+      "frm1702MX:txtPg3Sc6I4CD": "computed output",
+      "frm1702MX:txtPg4IShed8_4E": "computed output",
+      "frm1702MX:txtPg4IShed8_5E": "computed output",
+      "frm1702MX:txtPg4IShed8_6E": "computed output",
+      "frm1702MX:txtPg4IShed8_7A": "computed output",
+      "frm1702MX:txtPg4IShed8_7B": "computed output",
+      "frm1702MX:txtPg4IShed8_7C": "computed output",
+      "frm1702MX:txtPg4IShed8_7D": "computed output",
+      "frm1702MX:txtPg4IShed8_7E": "computed output",
+      "frm1702MX:txtPg4Sc10Itm1D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm2A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm2B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm2C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm2D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3_SubTotalCA": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3_SubTotalCB": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3_SubTotalCC": "computed output",
+      "frm1702MX:txtPg4Sc10Itm3_SubTotalCD": "computed output",
+      "frm1702MX:txtPg4Sc10Itm4A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm4B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm4C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm4D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm5A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm5B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm5C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm5D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6_SubTotalCA": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6_SubTotalCB": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6_SubTotalCC": "computed output",
+      "frm1702MX:txtPg4Sc10Itm6_SubTotalCD": "computed output",
+      "frm1702MX:txtPg4Sc10Itm7A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm7B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm7C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm7D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8D": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8_SubTotalCA": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8_SubTotalCB": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8_SubTotalCC": "computed output",
+      "frm1702MX:txtPg4Sc10Itm8_SubTotalCD": "computed output",
+      "frm1702MX:txtPg4Sc10Itm9A": "computed output",
+      "frm1702MX:txtPg4Sc10Itm9B": "computed output",
+      "frm1702MX:txtPg4Sc10Itm9C": "computed output",
+      "frm1702MX:txtPg4Sc10Itm9D": "computed output",
+      "frm1702MX:txtPg4Sc6I3CB": "computed output",
+      "frm1702MX:txtPg4Sc8It1": "computed output",
+      "frm1702MX:txtPg4Sc8It2": "computed output",
+      "frm1702MX:txtPg4Sc8It3": "computed output",
+      "frm1702MX:txtPg5Sc4I3_SubTotalCA": "computed output",
+      "frm1702MX:txtPg5Sc4I3_SubTotalCB": "computed output",
+      "frm1702MX:txtPg5Sc4I3_SubTotalCC": "computed output",
+      "frm1702MX:txtPg5Sc4I3_SubTotalCD": "computed output",
+      "frm1702MX:txtPg5Sc5I4_SubTotalCA": "computed output",
+      "frm1702MX:txtPg5Sc5I4_SubTotalCB": "computed output",
+      "frm1702MX:txtPg5Sc5I4_SubTotalCC": "computed output",
+      "frm1702MX:txtPg5Sc5I4_SubTotalCD": "computed output",
+      "frm1702MX:txtPg6Sc5I39_SubTotalCA": "computed output",
+      "frm1702MX:txtPg6Sc5I39_SubTotalCB": "computed output",
+      "frm1702MX:txtPg6Sc5I39_SubTotalCC": "computed output",
+      "frm1702MX:txtPg6Sc5I39_SubTotalCD": "computed output",
+      "frm1702MX:txtPg6Sc6I1CD": "computed output",
+      "frm1702MX:txtPg6Sc6I2CA": "computed output",
+      "frm1702MX:txtPg6Sc6I2CC": "computed output",
+      "frm1702MX:txtPg6Sc6I2CD": "computed output",
+      "frm1702MX:txtPg6Sc6I3CA": "computed output",
+      "frm1702MX:txtPg6Sc6I3CC": "computed output",
+      "frm1702MX:txtPg6Sc6I3CD": "computed output",
+      "frm1702MX:txtPg6Sc6I5CA": "computed output",
+      "frm1702MX:txtPg6Sc6I5CB": "computed output",
+      "frm1702MX:txtPg6Sc6I5CC": "computed output",
+      "frm1702MX:txtPg6Sc6I5CD": "computed output",
+      "frm1702MX:txtPg6Sc6_SubTotalCA": "computed output",
+      "frm1702MX:txtPg6Sc6_SubTotalCB": "computed output",
+      "frm1702MX:txtPg6Sc6_SubTotalCC": "computed output",
+      "frm1702MX:txtPg6Sc6_SubTotalCD": "computed output",
+      "frm1702MX:txtPg6Sc7I1": "computed output",
+      "frm1702MX:txtPg6Sc7I2": "computed output",
+      "frm1702MX:txtPg6Sc7I3": "computed output",
+      "frm1702MX:txtPg7Sc9I1CC": "computed output",
+      "frm1702MX:txtPg7Sc9I1CG": "computed output",
+      "frm1702MX:txtPg7Sc9I2CC": "computed output",
+      "frm1702MX:txtPg7Sc9I2CG": "computed output",
+      "frm1702MX:txtPg7Sc9I3CC": "computed output",
+      "frm1702MX:txtPg7Sc9I3CG": "computed output",
+      "frm1702MX:txtPg7Sc9I4": "computed output",
+      "frm1702MX:txtPg9Sc13I_SubTotal": "computed output",
+      "txtEnroll": "upload metadata",
+      "txtFinalFlag": "upload metadata"
+    },
+    "refused_keys": {
+      "attachmentCurrent": "`attachmentCurrent` cannot be filled from here: not written by this app's field map for any sample draft",
+      "attachmentTotal": "`attachmentTotal` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:drpPg3Sc1I11CB": "`frm1702MX:drpPg3Sc1I11CB` cannot be filled from here: derived by the app: changes with /relief_basis/special_tax_rate/hundredths but never shows one field's value",
+      "frm1702MX:totalEXAttach": "`frm1702MX:totalEXAttach` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:totalSPAttach": "`frm1702MX:totalSPAttach` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtCtrmodalPg3Sc5I17i": "`frm1702MX:txtCtrmodalPg3Sc5I17i` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtCtrmodalPg6Sc6": "`frm1702MX:txtCtrmodalPg6Sc6` cannot be filled from here: written by the app without a draft field (a constant or the period)",
+      "frm1702MX:txtCtrmodalPg7Sc10I3": "`frm1702MX:txtCtrmodalPg7Sc10I3` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtCtrmodalPg7Sc10I6": "`frm1702MX:txtCtrmodalPg7Sc10I6` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtCtrmodalPg7Sc10I8": "`frm1702MX:txtCtrmodalPg7Sc10I8` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtCtrmodalPg7Sc8": "`frm1702MX:txtCtrmodalPg7Sc8` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtCurrentPage": "`frm1702MX:txtCurrentPage` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtMaxPage": "`frm1702MX:txtMaxPage` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1AttMPt5ScAIt5": "`frm1702MX:txtPg1AttMPt5ScAIt5` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1AttMPt5ScAIt6": "`frm1702MX:txtPg1AttMPt5ScAIt6` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1AttMScBI1": "`frm1702MX:txtPg1AttMScBI1` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1AttMScBI2": "`frm1702MX:txtPg1AttMScBI2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1AttMScBI3": "`frm1702MX:txtPg1AttMScBI3` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1AttMTIN1": "`frm1702MX:txtPg1AttMTIN1` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1AttMTIN2": "`frm1702MX:txtPg1AttMTIN2` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1AttMTIN3": "`frm1702MX:txtPg1AttMTIN3` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1AttMTIN4": "`frm1702MX:txtPg1AttMTIN4` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1AttMTINMASK": "`frm1702MX:txtPg1AttMTINMASK` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1I2YearEnd": "`frm1702MX:txtPg1I2YearEnd` picks which return this is; reopen the form for another TIN or period",
+      "frm1702MX:txtPg1Pt1I26CashC1": "`frm1702MX:txtPg1Pt1I26CashC1` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I26CashC2": "`frm1702MX:txtPg1Pt1I26CashC2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I26CashC3": "`frm1702MX:txtPg1Pt1I26CashC3` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I26CashC4": "`frm1702MX:txtPg1Pt1I26CashC4` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I27CheckC1": "`frm1702MX:txtPg1Pt1I27CheckC1` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I27CheckC2": "`frm1702MX:txtPg1Pt1I27CheckC2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I27CheckC3": "`frm1702MX:txtPg1Pt1I27CheckC3` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I27CheckC4": "`frm1702MX:txtPg1Pt1I27CheckC4` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I28TaxDebitC2": "`frm1702MX:txtPg1Pt1I28TaxDebitC2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I28TaxDebitC3": "`frm1702MX:txtPg1Pt1I28TaxDebitC3` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I28TaxDebitC4": "`frm1702MX:txtPg1Pt1I28TaxDebitC4` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I29Others": "`frm1702MX:txtPg1Pt1I29Others` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I29OthersC1": "`frm1702MX:txtPg1Pt1I29OthersC1` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I29OthersC2": "`frm1702MX:txtPg1Pt1I29OthersC2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I29OthersC3": "`frm1702MX:txtPg1Pt1I29OthersC3` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I29OthersC4": "`frm1702MX:txtPg1Pt1I29OthersC4` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt1I6TINC1": "`frm1702MX:txtPg1Pt1I6TINC1` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1Pt1I6TINC2": "`frm1702MX:txtPg1Pt1I6TINC2` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1Pt1I6TINC3": "`frm1702MX:txtPg1Pt1I6TINC3` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1Pt1I6TINC4": "`frm1702MX:txtPg1Pt1I6TINC4` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg1Pt1I9RegisteredName2": "`frm1702MX:txtPg1Pt1I9RegisteredName2` comes from the taxpayer profile; change it in the profile",
+      "frm1702MX:txtPg1Pt1I9RegisteredName3": "`frm1702MX:txtPg1Pt1I9RegisteredName3` comes from the taxpayer profile; change it in the profile",
+      "frm1702MX:txtPg1Pt2AuthorizedRepresentative": "`frm1702MX:txtPg1Pt2AuthorizedRepresentative` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt2TINofSignatory": "`frm1702MX:txtPg1Pt2TINofSignatory` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt2TINofSignatory2": "`frm1702MX:txtPg1Pt2TINofSignatory2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt2TitleofSignatory": "`frm1702MX:txtPg1Pt2TitleofSignatory` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt2TitleofSignatory2": "`frm1702MX:txtPg1Pt2TitleofSignatory2` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1Pt2Treasurer": "`frm1702MX:txtPg1Pt2Treasurer` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg1TINMASK": "`frm1702MX:txtPg1TINMASK` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMDesc20": "`frm1702MX:txtPg2AttMDesc20` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMDesc21": "`frm1702MX:txtPg2AttMDesc21` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMDesc22": "`frm1702MX:txtPg2AttMDesc22` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMDesc23": "`frm1702MX:txtPg2AttMDesc23` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMDesc24": "`frm1702MX:txtPg2AttMDesc24` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMScDI17iother": "`frm1702MX:txtPg2AttMScDI17iother` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMScF1I4year": "`frm1702MX:txtPg2AttMScF1I4year` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2AttMTIN1": "`frm1702MX:txtPg2AttMTIN1` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2AttMTIN2": "`frm1702MX:txtPg2AttMTIN2` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2AttMTIN3": "`frm1702MX:txtPg2AttMTIN3` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2AttMTIN4": "`frm1702MX:txtPg2AttMTIN4` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2AttMTINMASK": "`frm1702MX:txtPg2AttMTINMASK` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg2Sc2It15B": "`frm1702MX:txtPg2Sc2It15B` cannot be filled from here: derived by the app: changes with /schedule_2/item_14_special_rate/hundredths, /schedule_2/items/0/special/amount, /schedule_2/items/5/special/amount but never shows one field's value",
+      "frm1702MX:txtPg2Sc2It15C": "`frm1702MX:txtPg2Sc2It15C` cannot be filled from here: derived by the app: changes with /deduction_method, /schedule_2/item_14_regular_rate/hundredths, /schedule_2/items/0/regular/amount, ... but never shows one field's value",
+      "frm1702MX:txtPg2TIN1": "`frm1702MX:txtPg2TIN1` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2TIN2": "`frm1702MX:txtPg2TIN2` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2TIN3": "`frm1702MX:txtPg2TIN3` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2TIN4": "`frm1702MX:txtPg2TIN4` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg2TINMASK": "`frm1702MX:txtPg2TINMASK` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg3IShed7_7Year": "`frm1702MX:txtPg3IShed7_7Year` cannot be filled from here: derived by the app: changes with /schedule_2/items/0/regular/amount but never shows one field's value",
+      "frm1702MX:txtPg3TIN1": "`frm1702MX:txtPg3TIN1` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg3TIN2": "`frm1702MX:txtPg3TIN2` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg3TIN3": "`frm1702MX:txtPg3TIN3` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg3TIN4": "`frm1702MX:txtPg3TIN4` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg3TINMASK": "`frm1702MX:txtPg3TINMASK` cannot be filled from here: not written by this app's field map for any sample draft",
+      "frm1702MX:txtPg4IShed8_7Year": "`frm1702MX:txtPg4IShed8_7Year` cannot be filled from here: derived by the app: changes with /schedule_2/items/0/special/amount, /schedule_2/items/1/special/amount, /schedule_5/amounts/0/special/amount, ... but never shows one field's value",
+      "frm1702MX:txtPg4TIN1": "`frm1702MX:txtPg4TIN1` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg4TIN2": "`frm1702MX:txtPg4TIN2` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg4TIN3": "`frm1702MX:txtPg4TIN3` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg4TIN4": "`frm1702MX:txtPg4TIN4` cannot be filled from here: derived by the app: changes with /tin but never shows one field's value",
+      "frm1702MX:txtPg4TINMASK": "`frm1702MX:txtPg4TINMASK` cannot be filled from here: not written by this app's field map for any sample draft"
+    },
+    "normalized_enrollment_metadata": true,
+    "importer_error": "1702MX official XML does not import: [(\"frm1702MX:txtPg1AttMScBI1\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1AttMScBI2\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1AttMScBI3\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt1I26CashC4\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt1I27CheckC4\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt1I28TaxDebitC4\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt1I29OthersC4\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt2I14TotalIncome\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt2I15LessTotalTax\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg1Pt2I16NetTaxPayable\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It10B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It10C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It10D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It11A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It11B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It11C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It11D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It12C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It12D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It13A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It13B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It13C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It13D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It15B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It15C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It15D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It16B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It16D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It17B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It17C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It17D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It18C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It18D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It19B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It19C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2It19D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm10A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm10B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm10C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm10D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm1A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm1B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm1C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm1D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm2A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm2B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm2C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm2D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm3A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm3B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm3C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm3D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm4A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm4B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm4C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm4D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm5A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm5B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm5C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm5D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm6A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm6B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm6C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm6D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm7A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm7B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm7C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm7D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm8A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm8B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm8C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm8D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm9A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm9B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm9C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc2Itm9D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It20A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It20B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It20C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It20D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It21C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It21D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It22A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It22B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It22C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It22D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It23C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It23D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It24A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It24B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It24C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It24D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It25A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It25B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It25C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It25D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It26A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It26B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It26C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It26D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It27A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It27B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It27C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It27D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It28A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It28B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It28C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It28D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It29A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It29B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It29C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It29D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It30A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It30B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It30C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It30D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It31A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It31B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It31C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It31D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It32A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It32B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It32C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It32D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It33A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It33B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It33C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3It33D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc3_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm2A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm2B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm2C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm2D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm3A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm3B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm3C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm3D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm4B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm4D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm5A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm5B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm5C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm5D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm6A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm6B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm6C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm6D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm7A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm7B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm7C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Sc4Itm7D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc4Itm1A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc4Itm1B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc4Itm1D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm10A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm10B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm10C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm10D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm11A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm11B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm11C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm11D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm12A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm12B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm12C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm12D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm13A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm13B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm13C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm13D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm14A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm14B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm14C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm14D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm15A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm15B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm15C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm15D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm16A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm16B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm16C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm16D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17aA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17aB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17aC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17aD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17bA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17bB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17bC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17bD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17cA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17cB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17cC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17cD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17dA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17dB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17dC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17dD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17eA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17eB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17eC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17eD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17fA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17fB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17fC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17fD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17gA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17gB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17gC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17gD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17hA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17hB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17hC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17hD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iD_SubTotalA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iD_SubTotalB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iD_SubTotalC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm17iD_SubTotalD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm18A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm18B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm18C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm18D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm1A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm1B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm1C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm1D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm2A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm2B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm2C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm2D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm3A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm3B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm3C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm3D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm4A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm4B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm4C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm4D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm5A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm5B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm5C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm5D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm6A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm6B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm6C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm6D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm7A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm7B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm7C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm7D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm8A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm8B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm8C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm8D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm9A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm9B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm9C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc5Itm9D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc6I1CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc6I2CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc6I4CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc6I4CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc6I4CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg3Sc6I4CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm1A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm1B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm1C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm1D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm2A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm2B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm2C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm2D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm3_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm4A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm4B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm4C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm4D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm5A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm5B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm5C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm5D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm6_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm7A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm7B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm7C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm7D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm8_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm9A\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm9B\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm9C\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc10Itm9D\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc6I3CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc8It1\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc8It2\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg4Sc8It3\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc4I3_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc4I3_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc4I3_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc4I3_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc5I4_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc5I4_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc5I4_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg5Sc5I4_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc5I39_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc5I39_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc5I39_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc5I39_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I1CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I1CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I1CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I2CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I2CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I2CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I3CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I3CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I3CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I5CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I5CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I5CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6I5CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6_SubTotalCA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6_SubTotalCB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6_SubTotalCC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc6_SubTotalCD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc7I1\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc7I2\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg6Sc7I3\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CE\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CF\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I1CG\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CE\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CF\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I2CG\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CA\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CB\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CC\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CD\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CE\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CF\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I3CG\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg7Sc9I4\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg9Sc13I_SubTotal\", \"Field is not part of the reviewed 1702MXv2018C contract\"), (\"frm1702MX:txtPg2Pt4I31CB\", \"Expected a signed whole-peso amount or a blank value\"), (\"frm1702MX:txtPg2Pt4I32CB\", \"Expected a signed whole-peso amount or a blank value\"), (\"frm1702MX:txtPg2Pt4I33CB\", \"Expected a signed whole-peso amount or a blank value\")]"
+  }
+}

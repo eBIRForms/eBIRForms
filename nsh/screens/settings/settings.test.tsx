@@ -12,6 +12,11 @@ for (const { name, size } of SIZES) {
     expectTexts(app, [`System follows this ${name === "phone" ? "device" : "computer"}`]);
     expect(state(app)).toContain("theme=system recent=true compact=false");
 
+    // The privacy policy is one press away on every platform, and opens the policy's public page.
+    expectTexts(app, ["About", "Privacy policy"]);
+    await app.press("id:settings-privacy-open");
+    expect(app.openedUrls()).toEqual(["https://forms.buwiz.com/privacy"]);
+
     await app.press("id:settings-theme-trigger");
     await app.waitFor("text:Dark");
     await app.press("text:Dark");

@@ -19,7 +19,7 @@ thread_local! {
     static FORCE_LOCKED: Cell<bool> = const { Cell::new(false) };
 }
 
-pub const LOCKED_MESSAGE: &str = "Sign in to Buwiz before using eBIRForms.";
+pub const LOCKED_MESSAGE: &str = "Sign in to Buwiz before using Buwiz Forms.";
 
 /// The account, room and sign-in epoch one unlock belongs to. A room id is the account's id in rooms mode;
 /// the session owner is the fallback for the legacy single file.
@@ -135,6 +135,7 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
         // decision because this proof was owed runs now that the proof has landed. Runs after
         // the binding write, outside every lock the machine holds.
         crate::session::resume_gated_legacy_ready();
+        bir_core::confirmation_sync::want_mail_check();
     }
     Ok(true)
 }

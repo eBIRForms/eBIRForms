@@ -245,8 +245,10 @@ impl Form0619FDraft {
             err("zip_code", "Item 9A holds at most 12 digits.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err("email", "Please enter valid Email Address on Item 12.");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter valid Email Address on Item 12.")
+        {
+            err("email", &why);
         }
         if self.line_of_business.chars().count() > 150 {
             err(
@@ -473,6 +475,9 @@ impl QueueableForm for Form0619FDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

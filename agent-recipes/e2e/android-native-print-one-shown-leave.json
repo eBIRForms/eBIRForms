@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "name": "android-native-print-one-shown-leave",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "one-shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   }
+  },
+  {
+   "id": "leave",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "home"
+   },
+   "needs": [
+    "one-shown"
+   ]
+  }
+ ]
+}

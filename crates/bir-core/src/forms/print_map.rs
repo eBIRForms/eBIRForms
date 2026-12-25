@@ -21,6 +21,61 @@ pub fn split_print_line(text: &str, width: usize) -> (String, String) {
     (first.trim_end().to_string(), rest.trim_start().to_string())
 }
 
+/// `text` over comb lines of `widths` slots, each line but the last broken as
+/// [`split_print_line`] does. The last line holds all that is left, so no
+/// letter is dropped.
+pub fn split_print_lines(text: &str, widths: &[usize]) -> Vec<String> {
+    let mut rest = text.trim().to_string();
+    let last = widths.len().saturating_sub(1);
+    widths
+        .iter()
+        .enumerate()
+        .map(|(index, width)| {
+            if index == last {
+                return std::mem::take(&mut rest);
+            }
+            let (line, after) = split_print_line(&rest, *width);
+            rest = after;
+            line
+        })
+        .collect()
+}
+
+/// `text` over a first comb of `width` slots and a last one of `last_width`
+/// that shares its line with another value and cannot hold more: a longer
+/// text keeps on the last line the words that fit it, and the first line
+/// holds all that comes before.
+pub fn split_print_ends(text: &str, width: usize, last_width: usize) -> (String, String) {
+    let text = text.trim();
+    let (first, rest) = split_print_line(text, width);
+    if rest.chars().count() <= last_width {
+        return (first, rest);
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let from = chars.len() - last_width;
+    let cut = (from..chars.len())
+        .find(|at| chars[at - 1] == ' ')
+        .unwrap_or(from);
+    let first: String = chars[..cut].iter().collect();
+    let last: String = chars[cut..].iter().collect();
+    (first.trim_end().to_string(), last.trim_start().to_string())
+}
+
+/// The letters one address line holds in the upload.
+pub const UPLOAD_ADDRESS_LINE: usize = 80;
+
+/// The second address line of `fields` with all the letters of `address` that
+/// come after the first. The upload's line ends at its 80 letters; the paper
+/// has room for the rest.
+pub fn whole_address(fields: &mut BTreeMap<String, String>, second_line: &str, address: &str) {
+    let rest: String = address.chars().skip(UPLOAD_ADDRESS_LINE).collect();
+    if let Some(line) = fields.get_mut(second_line)
+        && rest.starts_with(line.as_str())
+    {
+        *line = rest;
+    }
+}
+
 /// The digits of `fields[key]` for each key in order, joined: a later
 /// page's one-comb TIN header from the page's TIN part keys.
 pub fn digits_of(fields: &BTreeMap<String, String>, keys: &[&str]) -> String {
@@ -40,6 +95,13 @@ pub fn tin_digits(tin: &str) -> String {
     }
     let (tin1, tin2, tin3, branch) = super::official_inputs::split_tin(tin);
     format!("{tin1}{tin2}{tin3}{branch}")
+}
+
+/// A stored TIN as a header comb with BIR's printed zeros in its last five
+/// boxes takes it: nine digits then the five of the branch; the digits of a
+/// partial TIN alone, so that the printed zeros stay.
+pub fn header_tin(tin: &str) -> String {
+    tin_digits(tin).trim_end().to_string()
 }
 
 /// Formats a compact 12–14 digit TIN with standard BIR dashes
@@ -93,6 +155,29 @@ pub fn blank_unset_date_parts(fields: &mut BTreeMap<String, String>, keys: &[&st
             if !trimmed.is_empty() && trimmed.bytes().all(|b| b == b'0') {
                 value.clear();
             }
+        }
+    }
+}
+
+/// Prints the listed date keys with two digits a month and a day, one for
+/// each box: a month or a day alone (`3`), or a whole date (`3/05/2025`).
+/// Upload XML is unaffected.
+pub fn two_digit_date_parts<'a>(
+    fields: &mut BTreeMap<String, String>,
+    keys: impl IntoIterator<Item = &'a str>,
+) {
+    for key in keys {
+        if let Some(value) = fields.get_mut(key) {
+            let parts: Vec<String> = value
+                .split('/')
+                .map(|part| match part.trim() {
+                    digit if digit.len() == 1 && digit.bytes().all(|b| b.is_ascii_digit()) => {
+                        format!("0{digit}")
+                    }
+                    _ => part.to_string(),
+                })
+                .collect();
+            *value = parts.join("/");
         }
     }
 }
@@ -235,6 +320,26 @@ pub fn match_upload_case(
 mod tests {
     use super::*;
 
+    /// The paper shows an address of 200 letters whole; the upload's second
+    /// line holds 80 of them. A line that is not the rest of the address (typed
+    /// on its own) stays.
+    #[test]
+    fn a_long_address_goes_whole_on_the_papers_second_line() {
+        let address: String = ('A'..='Z').cycle().take(200).collect();
+        let mut fields = BTreeMap::from([
+            ("one".to_string(), address[..80].to_string()),
+            ("two".to_string(), address[80..160].to_string()),
+            ("typed".to_string(), "UNIT 5".to_string()),
+        ]);
+        whole_address(&mut fields, "two", &address);
+        whole_address(&mut fields, "typed", &address);
+        whole_address(&mut fields, "none", &address);
+        assert_eq!(fields["one"], address[..80]);
+        assert_eq!(fields["two"], address[80..]);
+        assert_eq!(fields["typed"], "UNIT 5");
+        assert_eq!(fields.len(), 3);
+    }
+
     /// A whole-peso comb prints the upload's own figure: centavos kept
     /// (`600,000.50` printed `600001` before), sign kept, `.00` dropped.
     #[test]
@@ -284,6 +389,46 @@ mod tests {
             split_print_line("ABCDEFGHIJ", 4),
             ("ABCD".to_string(), "EFGHIJ".to_string())
         );
+        assert_eq!(
+            split_print_line("AB CD EF", 5),
+            ("AB CD".to_string(), "EF".to_string())
+        );
+    }
+
+    #[test]
+    fn lines_break_between_words_and_drop_nothing() {
+        assert_eq!(
+            split_print_lines(
+                "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+                &[38, 38, 30]
+            ),
+            ["123 SAMPLE STREET, BARANGAY EXAMPLE,", "QUEZON CITY", ""]
+        );
+        let long = "UNIT 1204 SAMPLE TOWER, 123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY, \
+                    METRO MANILA, NATIONAL CAPITAL REGION, PHILIPPINES";
+        let lines = split_print_lines(long, &[38, 38, 30]);
+        assert_eq!(lines.join(" "), long);
+        assert!(lines[..2].iter().all(|line| line.chars().count() <= 38));
+        assert_eq!(split_print_lines("SHORT", &[38, 30]), ["SHORT", ""]);
+    }
+
+    #[test]
+    fn the_last_line_of_a_long_text_keeps_what_fits_it() {
+        let short = "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY";
+        assert_eq!(split_print_ends(short, 40, 31), split_print_line(short, 40));
+        let long = "UNIT 1204 SAMPLE TOWER, 123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY, \
+                    METRO MANILA, PHILIPPINES";
+        let (first, last) = split_print_ends(long, 40, 31);
+        // 31 letters for 31 boxes; with one box less, the first word goes up.
+        assert_eq!(last, "CITY, METRO MANILA, PHILIPPINES");
+        assert_eq!(last.chars().count(), 31);
+        assert_eq!(format!("{first} {last}"), long);
+        let (first, last) = split_print_ends(long, 40, 30);
+        assert_eq!(last, "METRO MANILA, PHILIPPINES");
+        assert!(first.ends_with("QUEZON CITY,"));
+        assert_eq!(format!("{first} {last}"), long);
+        let (first, last) = split_print_ends(&"A".repeat(100), 40, 31);
+        assert_eq!((first.len(), last.len()), (69, 31));
     }
 
     #[test]
@@ -318,6 +463,15 @@ mod tests {
     }
 
     #[test]
+    fn a_header_tin_holds_its_branch_and_a_partial_tin_only_its_digits() {
+        assert_eq!(header_tin("246-813-579-00012"), "24681357900012");
+        assert_eq!(header_tin("246813579012"), "24681357900012");
+        assert_eq!(header_tin("246813579"), "24681357900000");
+        assert_eq!(header_tin("24681357"), "24681357");
+        assert_eq!(header_tin(""), "");
+    }
+
+    #[test]
     fn empty_tin_prints_blank_cells_and_keeps_the_name_in_place() {
         assert_eq!(tin_digits(""), " ".repeat(14));
         assert_eq!(
@@ -336,6 +490,27 @@ mod tests {
             digits_of(&fields, &["a", "b", "c", "missing"]),
             "12345600000"
         );
+    }
+
+    #[test]
+    fn two_digit_date_parts_fill_every_box_of_a_month_and_a_day() {
+        let mut fields: BTreeMap<String, String> = [
+            ("mm", "3"),
+            ("dd", "25"),
+            ("date", "3/05/2025"),
+            ("blank", ""),
+            ("other", "3"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        two_digit_date_parts(&mut fields, ["mm", "dd", "date", "blank", "absent"]);
+        assert_eq!(fields["mm"], "03");
+        assert_eq!(fields["dd"], "25");
+        assert_eq!(fields["date"], "03/05/2025");
+        assert_eq!(fields["blank"], "");
+        assert_eq!(fields["other"], "3");
+        assert!(!fields.contains_key("absent"));
     }
 
     #[test]

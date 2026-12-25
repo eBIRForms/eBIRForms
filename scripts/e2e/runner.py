@@ -42,7 +42,9 @@ import base64
 import datetime as dt
 from contextlib import contextmanager
 import hashlib
+import importlib.util
 import json
+import math
 import os
 import re
 import secrets
@@ -60,14 +62,33 @@ import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+if __package__:
+    from . import proof_checks  # noqa: E402
+    from . import wait_hints  # noqa: E402
+else:
+    def sibling_module(name):
+        """Load one runner sibling by path: spec-from-file loaders do not put scripts/e2e on sys.path."""
+        path = Path(__file__).resolve().with_name(name + ".py")
+        spec = importlib.util.spec_from_file_location("e2e_" + name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    proof_checks = sibling_module("proof_checks")  # noqa: E402
+    wait_hints = sibling_module("wait_hints")  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
 SUITES = RECIPES / "e2e"
-SCHEMA = RECIPES / "bir.schema.json"
+# The guarded e2e runner uses the test-support schema: it is the only schema
+# that offers destructive fixtures such as device.fresh. The general recipe
+# schema (bir.schema.json) does not.
+SCHEMA = RECIPES / "bir-test.schema.json"
 TARGETS = ("macos", "linux", "windows", "ios", "android")
 SKIPPED_ALLOW_SEND = "skipped (needs --allow-send)"
 SUCCESS_STATUSES = ("pass", "skipped", SKIPPED_ALLOW_SEND)
 DEFAULT_ADDR = "127.0.0.1:17421"
+LINUX_NARROW_WINDOW = (420, 844)
 # The NSH development host's id on Android and on the iOS Simulator.
 ANDROID_HOST = "com.longbridge.nsh.host"
 # The Android development build's guarded test database (EBIR_TEST_ENV): a fresh run removes it.
@@ -167,7 +188,10 @@ RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
 RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
 RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT}
+RUNNER_STEP_SET_MOCK_DETAILS = "set-mock-details"
+RUNNER_STEP_MOCK_TIN_MAIL = "mock-tin-mail"
+RUNNER_STEP_MOCK_COPY = "mock-copy"
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_SET_MOCK_DETAILS, RUNNER_STEP_MOCK_TIN_MAIL, RUNNER_STEP_MOCK_COPY}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -223,7 +247,10 @@ PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", 
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
 # Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
 # can name only these keys, each with a tightly shaped value.
-SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
+SUITE_LAUNCH_ENV = {
+    "BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}"),
+    "BIR_PRINT_SAVE_PATH": re.compile(r"\$out/[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}\.pdf"),
+}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -388,6 +415,8 @@ def recipe_steps(path):
         step = {"op": op, "line": number, "tokens": tokens[1:],
                 "has_backslash": "\\" in line,
                 "has_non_ascii_whitespace": any(ord(ch) > 127 and ch.isspace() for ch in line)}
+        if "--screenshot" in tokens[1:]:
+            step["screenshot"] = True
         if has_control_character(line):
             step["has_control_character"] = True
         rest = []
@@ -1123,11 +1152,17 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
-def apply_suite_launch_env(env, suite):
-    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+def apply_suite_launch_env(env, suite, out=None):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files.
+    `$out/<name>.pdf` names a file inside this run's evidence folder."""
     chosen = suite.get("launch_env") or {}
     for name, value in chosen.items():
-        env[name] = value
+        if name == "BIR_PRINT_SAVE_PATH" and value.startswith("$out/"):
+            if out is None:
+                raise SuiteError('suite "launch_env" BIR_PRINT_SAVE_PATH needs the run evidence folder')
+            env[name] = str(Path(out) / value[len("$out/"):])
+        else:
+            env[name] = value
     guard_dotenv_keys(env, chosen.keys())
     return env
 
@@ -1212,13 +1247,13 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env[MOCK_ACCOUNT_URL_ENV] = MOCK_ACCOUNT_URL
         for name in ACCOUNT_VARS:
             env[name] = MOCK_ACCOUNT_URL
+        # The account API client shares the submitter type, whose construction refuses a development build without a
+        # test trust key. The key alone enables no send: only a mock-relay suite also gets BUWIZ_RELAY_SEND.
+        env["BUWIZ_TRUST_KEYS"] = MOCK_TRUST_KEY
         if mock_relay:
             # This suite's one controlled exception: the runner itself, not the caller, selects the loopback mock's
-            # Buwiz-send path and the test trust key. Inherited live relay variables are still removed above.
+            # Buwiz-send path. Inherited live relay variables are still removed above.
             env["BUWIZ_RELAY_SEND"] = "1"
-            env["BUWIZ_TRUST_KEYS"] = MOCK_TRUST_KEY
-        else:
-            env.pop("BUWIZ_TRUST_KEYS", None)
         guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, "BUWIZ_TRUST_KEYS"))
     elif accounts == "test":
         if test_marker is None or test_run_dir is None:
@@ -1351,31 +1386,152 @@ def account_mode_applies(entry, accounts):
     return accounts in (wanted if isinstance(wanted, list) else [wanted])
 
 
-def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
+def account_mode_list(value):
+    """The mode names in an `accounts` or `needs_accounts` value, whether it is one string or a list."""
+    return value if isinstance(value, list) else [value]
+
+
+def account_modes_only_mock(value):
+    """Whether an accounts mode value names mock and no non-mock mode."""
+    modes = [mode for mode in account_mode_list(value) if isinstance(mode, str)]
+    return bool(modes) and all(mode == "mock" for mode in modes)
+
+
+def valid_account_modes(value):
+    """Whether an `accounts` value is a mode name or non-empty list made only of the known modes."""
+    modes = account_mode_list(value)
+    return bool(modes) and all(mode in ("bypass", "mock", "test") for mode in modes)
+
+
+def suite_needs_mock_accounts(suite):
+    """Whether a suite-level key forces the loopback-mock mode for its recipes.
+
+    Only keys that make the runtime use mock state count: seeds, auto-approval and the relay failure shape are ignored
+    outside a mock run, so they cannot relax the secret-entry rule for the suite's plain entries. Null, false and
+    empty values are not markers.
+    """
+    return bool(account_modes_only_mock(suite.get("accounts")) or
+                suite.get("plant") or suite.get("mock_relay") is True or suite.get("runner_mock_relay") is True or
+                suite.get("mock_counts"))
+
+
+def entry_check_accounts(suite, entry):
+    """The strictest accounts mode an entry can run in for offline validation.
+
+    Suite-level mock keys apply to every entry. Without them, only an entry whose `accounts` filter and
+    `needs_accounts` note leave mock as its only runnable mode may use the runner's mock fixtures and their narrow
+    secret-entry exceptions; an entry restricted to test (or test plus mock) is judged by the production-account
+    gate-email rule, and an unmarked entry can run in bypass, so it is judged by the strict bypass rule even when
+    another entry of the suite is mock-only.
+    """
+    if suite_needs_mock_accounts(suite) or entry.get("runner") in RUNNER_STEPS:
+        return "mock"
+    modes = set(("bypass", "mock", "test"))
+    for key in ("accounts", "needs_accounts"):
+        if entry.get(key) is not None:
+            named = {mode for mode in account_mode_list(entry.get(key)) if isinstance(mode, str)}
+            modes &= named
+    if modes == {"mock"}:
+        return "mock"
+    if "test" in modes and "bypass" not in modes:
+        return "test"
+    return "bypass"
+
+
+def check_accounts_mode(suite, accounts):
+    """The accounts mode offline `check` validates suite-level keys as; runtime modes are unchanged."""
+    if accounts == "bypass" and suite_needs_mock_accounts(suite):
+        return "mock"
+    return accounts
+
+
+def accounts_filter_skip_reason(entry, accounts):
+    """The skip reason an `accounts` mode filter gives, or None. A mode member that is not a string never matches,
+    so the join only displays it; the bad shape itself is the validation problem, not a crash."""
+    if account_mode_applies(entry, accounts):
+        return None
+    wanted = entry.get("accounts")
+    wanted_text = "/".join(str(mode) for mode in wanted) if isinstance(wanted, list) else str(wanted)
+    return f"needs --accounts {wanted_text}"
+
+
+def entry_accounts_skip_reason(entry, accounts):
+    """The accounts-mode reason plan_entry would skip `entry`, or None. Invalid mode shapes are validated elsewhere."""
+    filtered = accounts_filter_skip_reason(entry, accounts)
+    if filtered:
+        return filtered
+    needed_accounts = entry.get("needs_accounts")
+    if isinstance(needed_accounts, str):
+        modes = [needed_accounts]
+    elif isinstance(needed_accounts, list):
+        modes = [mode for mode in needed_accounts if isinstance(mode, str)]
+    else:
+        modes = []
+    if any(mode not in ("bypass", "mock", "test") for mode in modes) or \
+            (isinstance(needed_accounts, list) and not modes):
+        return None
+    if modes and accounts not in modes:
+        return "needs --accounts " + " or --accounts ".join(modes)
+    return None
+
+
+def runtime_accounts_skip_reason(entry, accounts):
+    """The accounts-mode reason the runtime skips `entry`, including the runner steps' mock-only boundary."""
+    if entry.get("runner") and accounts != "mock":
+        return f"runner step {entry['runner']}: needs --accounts mock"
+    return entry_accounts_skip_reason(entry, accounts)
+
+
+def selected_accounts_skips(suite, accounts, only=()):
+    """The selected entries the accounts mode skips, when every entry selected after `--only` is one of them."""
+    selected = []
+    skipped = []
+    for index, entry in enumerate(suite.get("recipes", []), 1):
+        name = entry.get("name") or f"recipe {index}"
+        if only and entry.get("name") not in only:
+            continue
+        selected.append(name)
+        reason = runtime_accounts_skip_reason(entry, accounts)
+        if reason:
+            skipped.append(f"{name}: {reason}")
+    if selected and len(skipped) == len(selected):
+        return skipped
+    return []
+
+
+def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass",
+                infer_entry_modes=False):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
     `feature_check` is the static pinned-plug target matrix by default, None when a run validates structure before
     launch, or a live context `{target, form_factor, features}` once the window's hello has answered.
     `indexed_entries` limits validation to `(zero-based index, entry)` pairs; a live run uses it for the entries
     plan_entry will actually run after --only. `extra_params` are supplied by the runner itself (the mock sign-in
-    fixtures), not by the suite.
+    fixtures), not by the suite. `infer_entry_modes` is the offline check command's per-entry mode judgment; a real
+    run keeps the mode its `--accounts` chose.
     """
     problems = []
+    validation_accounts = check_accounts_mode(suite, accounts) if infer_entry_modes else accounts
+    suite_accounts = suite.get("accounts")
+    if suite_accounts is not None and not valid_account_modes(suite_accounts):
+        problems.append('suite "accounts" is one of bypass, mock, test, or a non-empty list of them')
+    if suite.get("needs_accounts") is not None:
+        problems.append('suite "needs_accounts" belongs to a recipe entry, not the suite')
     base = suite["_dir"]
     plant = suite.get("plant")
     if plant is not None:
-        if accounts != "mock":
+        if validation_accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
         elif plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture",
                            "locked-recovery-fixture", "released-v020-lock"):
             problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture", "locked-recovery-fixture" or "released-v020-lock"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, set-mock-details, mock-tin-mail, mock-copy)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
-    if suite.get("mock_relay") is True and accounts != "mock":
+    if suite.get("mock_relay") is True and validation_accounts != "mock":
         problems.append('suite "mock_relay" needs --accounts mock')
     if "runner_mock_relay" in suite and not isinstance(suite.get("runner_mock_relay"), bool):
         problems.append('suite "runner_mock_relay" is true or false')
@@ -1388,6 +1544,34 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    tin_mail = suite.get("mock_tin_mail")
+    if tin_mail is not None and tin_mail not in ("off", "staff", "on"):
+        problems.append('suite "mock_tin_mail" is off, staff or on')
+    copy_state = suite.get("mock_copy")
+    if copy_state is not None and copy_state not in ("off", "on", "waiting"):
+        problems.append('suite "mock_copy" is off, on or waiting')
+    shares = suite.get("mock_seed_shares")
+    if shares is not None and (not isinstance(shares, list) or any(
+            not isinstance(row, list) or len(row) != 5 or row[3] not in ("file", "view") for row in shares)):
+        problems.append('suite "mock_seed_shares" is a list of [owner email, root, branch, file|view, grantee email]')
+    if "mock_approve_added_tins" in suite and suite.get("mock_approve_added_tins") is not True:
+        problems.append('suite "mock_approve_added_tins" is true when present')
+    seeds = suite.get("mock_seed_tins")
+    if seeds is not None:
+        def bad_seed(row):
+            if not isinstance(row, list) or len(row) != 3 or any(not isinstance(part, str) or not part for part in row):
+                return True
+            digits = "".join(ch for ch in row[1] if ch.isdigit())
+            # `just mock-account` re-splits its variadic args through the shell, so a spaced name cannot reach the mock.
+            return len(digits) not in (9, 12, 14) or any(ch.isspace() for ch in row[2])
+        if not isinstance(seeds, list) or any(bad_seed(row) for row in seeds):
+            problems.append('suite "mock_seed_tins" is a list of [email, 9/12/14-digit TIN, registered name without whitespace]')
+    seed_details = suite.get("mock_seed_details")
+    if seed_details is not None:
+        def bad_detail_seed(row):
+            return not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str) or not isinstance(row[1], dict)
+        if not isinstance(seed_details, list) or any(bad_detail_seed(row) for row in seed_details):
+            problems.append('suite "mock_seed_details" is a list of [tin, fields object]')
     launch = suite.get("launch_env")
     if launch is not None:
         if not isinstance(launch, dict):
@@ -1401,6 +1585,10 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     if "runner_mock_relay_failure" in suite and suite.get("runner_mock_relay_failure") not in ("none", "reject", "unavailable"):
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
+    if "linux_window" in suite and suite.get("linux_window") != "wide":
+        problems.append('suite "linux_window" may only be "wide"')
+    if suite.get("linux_window") == "wide":
+        app_default_window_size()
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -1413,9 +1601,31 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
+        needed_accounts = entry.get("needs_accounts")
+        valid_modes = ("bypass", "mock", "test")
+        valid = isinstance(needed_accounts, str) and needed_accounts in valid_modes
+        valid = valid or (isinstance(needed_accounts, list) and bool(needed_accounts) and
+                          all(isinstance(mode, str) and mode in valid_modes for mode in needed_accounts))
+        if needed_accounts is not None and not valid:
+            problems.append(f"{where}: needs_accounts is one of bypass, mock, test, or a non-empty list of them")
+        if infer_entry_modes:
+            if accounts == "bypass":
+                entry_accounts = entry_check_accounts(suite, entry)
+                mode_skip = None
+            else:
+                entry_accounts = accounts
+                mode_skip = entry_accounts_skip_reason(entry, accounts)
+        else:
+            entry_accounts = accounts
+            mode_skip = entry_accounts_skip_reason(entry, accounts)
+        foreground_wait = entry.get("foreground_wait")
+        if foreground_wait is not None and foreground_wait != "tin-read":
+            problems.append(f'{where}: foreground_wait may only be "tin-read"')
+        elif foreground_wait == "tin-read" and (entry.get("runner") is not None or entry_accounts != "mock"):
+            problems.append(f'{where}: foreground_wait "tin-read" needs a mock recipe entry')
         runner_step = entry.get("runner")
         if runner_step is not None:
-            if not account_mode_applies(entry, accounts):
+            if mode_skip:
                 continue
             if not name or name in seen:
                 problems.append(f"{where}: needs a unique name")
@@ -1424,7 +1634,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 problems.append(f"{where}: unknown runner step {runner_step!r}")
             elif runner_step not in runner_allowances:
                 problems.append(f'{where}: runner step {runner_step!r} is not in the suite\'s "runner_steps" allowance')
-            if runner_step in RUNNER_STEPS and accounts != "mock":
+            if runner_step in RUNNER_STEPS and entry_accounts != "mock":
                 problems.append(f"{where}: {runner_step} needs --accounts mock")
             if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) \
                     and not suite.get("runner_mock_relay"):
@@ -1448,12 +1658,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 parsed[file] = recipe_steps(path)
             except SuiteError as error:
                 problems.append(f"{where}: {error}")
-        if not account_mode_applies(entry, accounts):
+        if mode_skip:
             continue
         if not name or name in seen:
             problems.append(f"{where}: needs a unique name")
         seen.add(name)
-        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        entry_runner_params = runner_params if entry_accounts == "mock" else {}
+        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(entry_runner_params)
         for file in dict.fromkeys(files):
             if file not in parsed:
                 continue
@@ -1470,7 +1681,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                                     f"(write $${param} for a literal)")
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
-            bound = {**params, **(entry.get("set") or {}), **runner_params}
+            bound = {**params, **(entry.get("set") or {}), **entry_runner_params}
             if entry.get("observe") and entry.get("sign_in"):
                 problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
@@ -1494,8 +1705,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     feature = step_feature(step)
                     if not feature or feature in features:
                         continue
-                    if (target == "ios" and step.get("op") == "system"
-                            and step.get("action") in ("background", "foreground")):
+                    if step.get("op") == "system" and (
+                            (target == "ios" and step.get("action") in ("background", "foreground")) or
+                            (target in ("windows", "android", "macos") and step.get("action") == "foreground")):
                         continue
                     if not fallback_only and host_need_covers(entry, feature, context):
                         continue
@@ -1526,7 +1738,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                         problems.append(f"{where}: {file}: ${param} resolves after {after!r}, cutting the needs edge "
                                         f"{needed} -> {dependent}")
             problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry,
-                                                                            accounts=accounts)]
+                                                                            accounts=entry_accounts)]
             if any(step.get("key_delay_ms") is not None for step in steps) and not file_needs_cli(entry, file):
                 send_variants = entry.get("send_variants")
                 send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)] \
@@ -1534,13 +1746,6 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 cli_key = "send_needs_cli" if file in send_files else "needs_cli"
                 problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\" "
                                 "with a fallback")
-        needed_accounts = entry.get("needs_accounts")
-        valid_modes = ("bypass", "mock", "test")
-        valid = isinstance(needed_accounts, str) and needed_accounts in valid_modes
-        valid = valid or (isinstance(needed_accounts, list) and bool(needed_accounts) and
-                          all(isinstance(mode, str) and mode in valid_modes for mode in needed_accounts))
-        if needed_accounts is not None and not valid:
-            problems.append(f"{where}: needs_accounts is one of bypass, mock, test, or a non-empty list of them")
         may_scroll = entry.get("may_scroll")
         lists = may_scroll.values() if isinstance(may_scroll, dict) else [may_scroll] if may_scroll is not None else []
         known_ids = set()
@@ -1560,7 +1765,44 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     return problems
 
 
-# --- The run log, with the token kept out ---------------------------------------------------------------------------
+# --- The run log, with the token and the machine's home kept out ----------------------------------------------------
+
+def home_path_spellings():
+    """This machine's home in the spellings a native or JSON-escaped path can use."""
+    try:
+        home = str(Path.home())
+    except (OSError, RuntimeError):
+        return []
+    if not home or home in ("/", "\\"):
+        return []
+    spellings = {home}
+    if os.name == "nt":
+        spellings.add(home.replace("\\", "/"))
+        spellings.add(home.replace("\\", "\\\\"))
+    return sorted(spellings, key=len, reverse=True)
+
+
+def portable_home_text(text):
+    """`text` with this machine's home replaced by the platform's home variable."""
+    text = str(text)
+    replacement = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    for spelling in home_path_spellings():
+        text = re.sub(re.escape(spelling) + r"(?![A-Za-z0-9._-])", replacement, text, flags=flags)
+    return text
+
+
+def portable_evidence_value(value):
+    """`value` with every home path made portable, preserving the JSON shape."""
+    if isinstance(value, str):
+        return portable_home_text(value)
+    if isinstance(value, dict):
+        return {(portable_home_text(key) if isinstance(key, str) else key): portable_evidence_value(item)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [portable_evidence_value(item) for item in value]
+    return value
+
 
 class RunLog:
     """One line per action: time, verb, target, result, milliseconds. Every secret given is masked in it."""
@@ -1731,7 +1973,7 @@ def redact_file(path, log):
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
-    masked = log.redact(text)
+    masked = portable_home_text(log.redact(text))
     if masked != text:
         Path(path).write_text(masked, encoding="utf-8")
 
@@ -1856,18 +2098,22 @@ def write_recipe_slices(path, points, folder):
     return parts
 
 
-def ios_external_system_positions(path, context):
-    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself.
+def external_system_positions(path, context):
+    """The positions of a JSON recipe's system steps the runner must perform itself.
 
-    The pinned iOS window-plane host does not implement those actions (hexuria/nsh-gpui-agent#52). On iOS
-    simulator runs the runner therefore drives the real operating-system transition through simctl between gpui-agent
-    slices. Once the host advertises the feature the op runs through gpui-agent itself and this list is empty.
+    The pinned iOS window-plane host does not implement background/foreground (hexuria/nsh-gpui-agent#52),
+    the desktop hosts do not implement foreground, and an older Android host may not either. The runner
+    drives those real operating-system transitions itself between gpui-agent slices. Once a host advertises the
+    feature the op runs through gpui-agent itself and this list is empty.
     """
-    if context.get("target") != "ios" or not is_json_recipe(path):
+    target = context.get("target")
+    actions = {"background", "foreground"} if target == "ios" else (
+        {"foreground"} if target in ("windows", "android", "macos") else set())
+    if not actions or not is_json_recipe(path):
         return []
     positions = []
     for index, step in enumerate(json.loads(Path(path).read_text(encoding="utf-8")).get("steps") or []):
-        if step.get("op") != "system" or step.get("action") not in ("background", "foreground"):
+        if step.get("op") != "system" or step.get("action") not in actions:
             continue
         if f"system.{step.get('action')}" in set(context.get("features") or ()):
             continue
@@ -1875,7 +2121,12 @@ def ios_external_system_positions(path, context):
     return positions
 
 
-def write_ios_system_recipe_parts(path, positions, folder):
+def ios_external_system_positions(path, context):
+    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself."""
+    return external_system_positions(path, context)
+
+
+def write_external_system_recipe_parts(path, positions, folder):
     """Write JSON slices that omit the externally performed system steps, preserving the original step ids."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     source = data["steps"]
@@ -1922,7 +2173,342 @@ def write_ios_system_recipe_parts(path, positions, folder):
     return sequence
 
 
-def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
+def windows_defocus_refocus(user32, hwnd, title, log, timeout=10, return_started=None):
+    """Minimize then restore one Windows window so its focus loss and return are real."""
+    deadline = time.monotonic() + timeout
+    # SW_FORCEMINIMIZE: Windows documents this one for a different thread minimizing the window.
+    user32.ShowWindow(hwnd, 11)
+    while time.monotonic() < deadline:
+        if user32.IsIconic(hwnd) and user32.GetForegroundWindow() != hwnd:
+            log.line("windows-system", "defocus", f"{title} minimized", 0)
+            break
+        user32.ShowWindow(hwnd, 11)
+        time.sleep(0.05)
+    else:
+        return f"Windows did not defocus the app window within {timeout}s"
+
+    time.sleep(0.2)
+    # The read watermark belongs here, after the app is certainly away and
+    # immediately before the restore sequence starts: the mock writes a
+    # request line when that request starts, so a later TIN-list line cannot
+    # be an earlier account read and, by the shell's no-timer rule, is the
+    # return's unfocused-to-focused read.
+    if return_started is not None:
+        return_started()
+    # The foreground lock refuses a quiet background process unless it appears to have just heard input.
+    # Pulsing Alt is the documented test harness workaround; no key reaches the app because both events are up/down
+    # outside its window and the press itself is only window management, not recipe input.
+    user32.keybd_event(0x12, 0, 0, 0)
+    user32.keybd_event(0x12, 0, 2, 0)
+    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.SetForegroundWindow(hwnd)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if user32.GetForegroundWindow() == hwnd:
+            log.line("windows-system", "foreground", f"{title} foregrounded", 0)
+            # The focus event is proved already; this settle only keeps the
+            # next recipe press behind the app's focus-refresh work, as the
+            # Android and iOS foreground paths already do.
+            time.sleep(1.0)
+            return None
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.1)
+    return f"Windows did not foreground the app window within {timeout}s"
+
+
+def windows_host_process_image(image):
+    """Whether one process image path is an NSH Windows host binary, independent of the window's display title."""
+    return PureWindowsPath(str(image or "")).name.lower().endswith("-windows-host.exe")
+
+
+def mock_request_count(path, method, target):
+    """How many matching requests the loopback mock has logged, or None when its log cannot be read."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    exact = f"[mock-account] {method} {target}"
+    return sum(1 for line in text.splitlines() if line == exact)
+
+
+def mock_tax_profile_reads(path):
+    """How many TIN-list GETs the loopback mock has logged, or None when its log cannot be read."""
+    return mock_request_count(path, "GET", "/api/tax-profiles")
+
+
+def wait_for_mock_tin_read(context, log, before, verb, timeout=10):
+    """Wait until the mock account logs one TIN-list read newer than `before`; answer an error string or None."""
+    path = Path(context.get("out") or "") / "mock-account.log"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        count = mock_tax_profile_reads(path)
+        if count is not None and count > before:
+            log.line(verb, "tin-read", f"mock account read {count} after {before}", 0)
+            return None
+        time.sleep(0.1)
+    return f"the return to the app did not re-read the account's TINs within {timeout}s"
+
+
+def windows_system_foreground(log, timeout=10, return_started=None):
+    """Bring the visible app window back to the Windows foreground; answer an error string or None.
+
+    The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
+    operating-system focus transition this recipe is proving. The runner first minimizes the real window, then
+    restores and foregrounds it: the app sees the same unfocused-to-focused transition as a user leaving and
+    returning. The window is found by its process image, not its display title, so renaming the app does not
+    break the proof. This is the runner's one Windows window-management exception, the desktop counterpart of
+    the iOS Simulator's simctl transitions.
+    """
+    if os.name != "nt":
+        return "windows foreground can run only on Windows"
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    enum_proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                    ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    def process_image(hwnd):
+        pid = wintypes.DWORD()
+        if not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)):
+            return ""
+        process = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not process:
+            return ""
+        try:
+            length = wintypes.DWORD(1024)
+            text = ctypes.create_unicode_buffer(length.value)
+            if kernel32.QueryFullProcessImageNameW(process, 0, text, ctypes.byref(length)):
+                return text.value
+            return ""
+        finally:
+            kernel32.CloseHandle(process)
+
+    found = []
+
+    def each_window(hwnd, _lparam):
+        image = process_image(hwnd)
+        if not windows_host_process_image(image):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd) + 1
+        text = ctypes.create_unicode_buffer(length)
+        user32.GetWindowTextW(hwnd, text, length)
+        rect = RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
+        found.append({"hwnd": hwnd, "title": text.value, "visible": bool(user32.IsWindowVisible(hwnd)),
+                      "area": area})
+        return True
+
+    user32.EnumWindows(enum_proc(each_window), 0)
+    candidates = [window for window in found if window["visible"] and window["area"] > 100]
+    if not candidates:
+        return "no visible NSH Windows host window is present to foreground"
+    window = max(candidates, key=lambda item: item["area"])
+    return windows_defocus_refocus(
+        user32, window["hwnd"], window["title"], log, timeout, return_started=return_started)
+
+
+def macos_host_pids():
+    """The pids of the running macOS host binaries.
+
+    A full-command match (pgrep -f) cannot serve here: the launch chain's shells carry the binary's
+    path inside their own command text, so they match beside the app itself and the runner can no
+    longer tell the one real host apart. `comm` is the process's own command path without arguments,
+    so a host path containing a space stays one field; a wrapper shell's command is the shell.
+    """
+    scan = run_child(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, timeout=10)
+    pids = []
+    for line in scan.stdout.splitlines():
+        fields = line.split(None, 1)
+        if len(fields) != 2 or not fields[0].isdigit():
+            continue
+        if fields[1].strip().endswith("-macos-host"):
+            pids.append(int(fields[0]))
+    return pids
+
+
+def macos_system_foreground(log, timeout=10, return_started=None):
+    """Activate the macOS test app process and wait for the OS to foreground it; answer an error string or None.
+
+    The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
+    operating-system focus transition this recipe is proving. The macOS host runs outside an application bundle,
+    so Launch Services cannot activate it by bundle id; System Events foregrounds the process by its unix id
+    instead, through the accessibility grant every proof machine's agent setup already makes, and the poll waits
+    for a real key window (`AXMain`), not only the process's frontmost bit. The transition must be real: if the
+    host is already frontmost, the runner first foregrounds Finder and waits for the host to leave the front.
+    The process is the one host binary: the runner's own machine runs one e2e app at a time (the agent port is
+    fixed), so a second match is a leftover from a crashed run and an error, not a guess.
+    """
+    if sys.platform != "darwin":
+        return "macos foreground can run only on macOS"
+    try:
+        pids = macos_host_pids()
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"macos foreground could not scan the host processes: {error}"
+    if not pids:
+        return "no running app host process is present to foreground"
+    if len(pids) > 1:
+        return (f"several host processes are running ({', '.join(str(pid) for pid in pids)}):"
+                " the runner cannot tell the test app apart")
+    pid = pids[0]
+    activate = (f'tell application "System Events" to set frontmost of '
+                f"first process whose unix id is {pid} to true")
+    defocus = ('tell application "System Events" to set frontmost of '
+               'first process whose name is "Finder" to true')
+    frontmost = (
+        'tell application "System Events"\n'
+        f'  set p to first process whose unix id is {pid}\n'
+        '  return frontmost of p\n'
+        'end tell'
+    )
+    check = (
+        'tell application "System Events"\n'
+        f'  set p to first process whose unix id is {pid}\n'
+        '  if not frontmost of p then return false\n'
+        '  repeat with w in windows of p\n'
+        '    if value of attribute "AXMain" of w then return true\n'
+        '  end repeat\n'
+        '  return false\n'
+        'end tell'
+    )
+
+    def osascript(script):
+        try:
+            return run_child(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            return error
+
+    initial = osascript(frontmost)
+    if not isinstance(initial, subprocess.CompletedProcess):
+        return f"macos foreground could not run osascript: {initial}"
+    if initial.returncode:
+        return f"macos foreground could not read pid {pid}: {(initial.stderr or initial.stdout).strip()}"
+    initially_frontmost = initial.stdout.strip()
+    if initially_frontmost not in ("true", "false"):
+        return f"macos foreground read an unexpected frontmost state for pid {pid}: {initially_frontmost!r}"
+    if initially_frontmost == "true":
+        first = osascript(defocus)
+        if not isinstance(first, subprocess.CompletedProcess):
+            return f"macos foreground could not run osascript: {first}"
+        if first.returncode:
+            return f"macos foreground could not defocus pid {pid}: {(first.stderr or first.stdout).strip()}"
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            state = osascript(frontmost)
+            if (isinstance(state, subprocess.CompletedProcess) and state.returncode == 0
+                    and state.stdout.strip() == "false"):
+                log.line("macos-system", "defocus", f"pid {pid} left the foreground", 0)
+                break
+            osascript(defocus)
+            time.sleep(0.2)
+        else:
+            return f"macOS did not defocus the already-frontmost app process {pid} within {timeout}s"
+
+    if return_started is not None:
+        return_started()
+    first = osascript(activate)
+    if not isinstance(first, subprocess.CompletedProcess):
+        return f"macos foreground could not run osascript: {first}"
+    if first.returncode:
+        return f"macos foreground could not activate pid {pid}: {(first.stderr or first.stdout).strip()}"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        state = osascript(check)
+        if isinstance(state, subprocess.CompletedProcess) and state.returncode == 0 and state.stdout.strip() == "true":
+            log.line("macos-system", "foreground", f"pid {pid} foregrounded", 0)
+            # As on Windows, let the proved focus refresh settle before the
+            # next recipe press.
+            time.sleep(1.0)
+            return None
+        osascript(activate)
+        time.sleep(0.2)
+    return f"macOS did not foreground the app process {pid} within {timeout}s"
+
+
+def android_system_foreground(log, timeout=10, return_started=None):
+    """Bring the Android test host's single-task activity forward; answer an error string or None."""
+    adb = android_adb(os.environ)
+    if not adb:
+        return "android foreground needs adb: set ANDROID_HOME"
+    serial = os.environ.get("ANDROID_SERIAL") or android_serial(adb)
+    if not serial:
+        return "android foreground found no online emulator"
+    component = f"{ANDROID_HOST}/com.longbridge.nsh.DevActivity"
+    if return_started is not None:
+        return_started()
+    started = run_child([adb, "-s", serial, "shell", "am", "start", "-n", component],
+                        capture_output=True, text=True, timeout=30)
+    if started.returncode != 0:
+        return f"android foreground could not start {component}: {(started.stderr or started.stdout).strip()}"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        activities = run_child([adb, "-s", serial, "shell", "dumpsys", "activity", "activities"],
+                               capture_output=True, text=True, timeout=30).stdout
+        if any(("mResumedActivity" in line or "topResumedActivity" in line) and ANDROID_HOST in line
+               for line in activities.splitlines()):
+            log.line("android-system", "foreground", f"{component} foregrounded", 0)
+            time.sleep(1.0)
+            return None
+        time.sleep(0.2)
+    return f"Android did not foreground {component} within {timeout}s"
+
+
+def perform_external_system(action, context, log, foreground_wait=None):
+    """Perform one externally sliced system transition for the current target."""
+    if foreground_wait is not None:
+        if action != "foreground" or foreground_wait != "tin-read":
+            return f"system.{action} cannot use foreground_wait {foreground_wait!r}"
+        if context.get("accounts") != "mock":
+            return "foreground_wait tin-read needs the loopback mock account server"
+    watermark = {}
+
+    def return_started():
+        watermark["before"] = mock_tax_profile_reads(Path(context.get("out") or "") / "mock-account.log")
+
+    marker = return_started if foreground_wait == "tin-read" else None
+    if context.get("target") == "ios":
+        error = ios_system_simctl(action, context.get("ios_udid") or booted_simulator(),
+                                  log, relaunch=context.get("ios_relaunch"), return_started=marker)
+    elif context.get("target") == "windows" and action == "foreground":
+        error = windows_system_foreground(log, return_started=marker)
+    elif context.get("target") == "macos" and action == "foreground":
+        error = macos_system_foreground(log, return_started=marker)
+    elif context.get("target") == "android" and action == "foreground":
+        error = android_system_foreground(log, return_started=marker)
+    else:
+        error = f"the runner cannot perform system.{action} on {context.get('target')}"
+    if error:
+        return error
+    if foreground_wait == "tin-read":
+        # The target marks the watermark after the app is certainly away and
+        # immediately before it starts the return. The mock writes a request
+        # line when that request starts, so only a read caused by the return
+        # can raise the count; a fast read inside the foreground poll counts
+        # because it still started after the return began.
+        if "before" not in watermark:
+            return "the foreground step did not mark where the return started"
+        before = watermark["before"]
+        if before is None:
+            return "foreground_wait tin-read cannot read the mock account log"
+        return wait_for_mock_tin_read(context, log, before, f"{context.get('target')}-system")
+    return None
+
+
+def ios_system_simctl(action, udid, log, relaunch=None, timeout=30, return_started=None):
     """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None.
 
     `udid` is the run's own Simulator (never simctl's `booted` guess, which can be another machine's
@@ -1953,6 +2539,8 @@ def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
         if run.returncode:
             return f"simctl {action} failed: {output}"
     else:
+        if return_started is not None:
+            return_started()
         refused = relaunch()
         log.line("ios-system", action, refused or "relaunched through the agent path", 0)
         if refused:
@@ -1963,17 +2551,17 @@ def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
     return None
 
 
-def run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
-    """Run one JSON iOS recipe around externally performed background/foreground system steps."""
-    sequence = write_ios_system_recipe_parts(path, positions, folder)
+def run_external_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
+    """Run one JSON recipe around externally performed system steps."""
+    sequence = write_external_system_recipe_parts(path, positions, folder)
     parts = [item for item in sequence if item["kind"] == "recipe"]
     runs = []
     terminal = None
     system_error = None
     for item in sequence:
         if item["kind"] == "system":
-            system_error = ios_system_simctl(item["action"], context.get("ios_udid") or booted_simulator(),
-                                             log, relaunch=context.get("ios_relaunch"))
+            system_error = perform_external_system(
+                item["action"], context, log, foreground_wait=entry.get("foreground_wait"))
             if system_error:
                 terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
                             "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
@@ -2003,7 +2591,7 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
     merged, merged_path = write_merged_receipt(path, parts, runs, folder)
     redact_file(merged_path, log)
     return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
-                         started, context, agent, log, folder, step_hint=step_hint)
+                         started, context, agent, log, folder, step_hint=step_hint, params=params)
 
 
 def materialize_explicit_screenshots(receipt, receipt_path, folder):
@@ -2161,21 +2749,48 @@ def capture_final_evidence(result, entry, folder, agent, context):
             return
 
 
+def record_capture_warnings(result, entry, capture_issues, context, folder, log):
+    """Record capture validation warnings on any terminal recipe row, pass or fail."""
+    if not capture_issues:
+        return
+    warnings = []
+    for issue in capture_issues:
+        capture = issue.get("path")
+        relative = capture
+        try:
+            if capture:
+                relative = Path(capture).resolve().relative_to(
+                    Path(context.get("out", folder.parent)).resolve()).as_posix()
+        except (OSError, ValueError, TypeError):
+            pass
+        problem = issue.get("problem") or "capture warning without details"
+        warnings.append({"step": issue.get("step"), "capture": relative, "warning": problem})
+        log.line("recipe", entry["name"], f"capture warning at {issue.get('step')}: {problem}", result["ms"])
+    result["capture_warnings"] = warnings
+
+
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
-                  step_hint=None):
+                  step_hint=None, params=None):
     """Fill `result` from a recipe's terminal receipt, exactly as an unsplit run reports it."""
     result["ms"] = round((time.monotonic() - started) * 1000)
     scrolled, unasked = scroll_check(receipt, entry, context)
     if scrolled:
         result["scrolled"] = scrolled
+    launched = context.get("launched") is not False
+    capture_env = (context.get("suite_launch_env") or context.get("env")) if launched else {}
+    capture_issues = proof_checks.capture_problems(
+        path, receipt, capture_env, context.get("target"), context.get("form_factor"), params=params,
+        use_launch_env=launched)
     if code == 0 and isinstance(receipt, dict) and receipt.get("ok"):
         if unasked:
             step, error = unasked
             result.update(status="fail", step=step, error=error, error_code="scrolled",
                           line=wants_line_of(path, step))
+            record_capture_warnings(result, entry, capture_issues, context, folder, log)
             capture_failure_evidence(result, folder, agent, log)
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
+        record_capture_warnings(result, entry, capture_issues, context, folder, log)
         result["status"] = "pass"
         capture_final_evidence(result, entry, folder, agent, context)
         log.line("recipe", entry["name"], "pass" + (f" ({note})" if note else ""), result["ms"])
@@ -2183,8 +2798,9 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
     step, error, error_code = failing_step(receipt)
     if step is None:
         step = step_hint
-    if not error:
-        error = log.redact(stderr.strip() or stdout.strip() or f"exit {code}")[-500:]
+    output = stderr.strip() or stdout.strip()
+    if not error or (error == "no receipt" and output):
+        error = log.redact(output or f"exit {code}")[-500:]
     result.update(step=step, error=log.redact(error), error_code=error_code, line=wants_line_of(path, step))
     gap = for_host(entry.get("known_gap"), context)
     result["status"] = "known gap" if gap else "fail"
@@ -2192,6 +2808,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
         result["known_gap"] = gap
     if entry.get("precondition"):
         result["note"] = "; ".join(filter(None, [note, f"precondition: {entry['precondition']}"]))
+    record_capture_warnings(result, entry, capture_issues, context, folder, log)
     capture_failure_evidence(result, folder, agent, log)
     log.line("recipe", entry["name"], f"{result['status']} at {step}: {error}", result["ms"])
     return result
@@ -2214,7 +2831,7 @@ def plan_entry(entry, suite, context):
     form_factor, target = context["form_factor"], context["target"]
     if not account_mode_applies(entry, context.get("accounts", "bypass")):
         wanted = entry.get("accounts")
-        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+        wanted_text = "/".join(str(mode) for mode in wanted) if isinstance(wanted, list) else str(wanted)
         return None, f"needs --accounts {wanted_text}", "skipped"
     file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
@@ -2370,6 +2987,111 @@ def assert_mock_relay_count_now(entry, context, log):
             "a send escaped after the end")
 
 
+def mock_tin_mail_now(entry, context, log):
+    """Flip the mock account server's TIN_MAIL setting through its loopback-only test seam."""
+    setting = entry.get("setting")
+    if setting not in ("off", "staff", "on"):
+        return f"mock-tin-mail needs a setting of off, staff or on, not {setting!r}"
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/mock-settings", data=json.dumps({"tin_mail": setting}).encode("utf-8"), method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account settings route did not answer: {error}"
+    if status != 200:
+        return f"the mock account settings route answered HTTP {status}"
+    log.line("runner", RUNNER_STEP_MOCK_TIN_MAIL, f"mock TIN_MAIL now {setting}", 0)
+    return None
+
+
+def mock_copy_now(entry, context, log):
+    """Flip the mock account server's copy setting through its loopback-only test seam."""
+    setting = entry.get("setting")
+    if setting not in ("off", "on", "waiting"):
+        return f"mock-copy needs a setting of off, on or waiting, not {setting!r}"
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/mock-settings", data=json.dumps({"copy": setting}).encode("utf-8"), method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account settings route did not answer: {error}"
+    if status != 200:
+        return f"the mock account settings route answered HTTP {status}"
+    log.line("runner", RUNNER_STEP_MOCK_COPY, f"mock copy now {setting}", 0)
+    return None
+
+
+def post_mock_details(tin, fields):
+    """POST one fields object to the mock account's test-only details seam; the failure text or None."""
+    body = json.dumps({"fields": fields}).encode("utf-8")
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/api/tax-profiles/{tin}/test-details", data=body, method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account test-details route did not answer: {error}"
+    if status != 200:
+        return f"the mock account test-details route answered HTTP {status}"
+    return None
+
+
+def tin_log_label(tin):
+    """One non-identifying TIN label for evidence logs: never the full taxpayer number."""
+    digits = "".join(ch for ch in tin if ch.isdigit())
+    return f"TIN ending {digits[-4:]}" if len(digits) >= 4 else "an unprinted TIN"
+
+
+def seed_mock_details_now(seed, log):
+    """Seed one suite `mock_seed_details` row — [tin, fields] — as the details another device wrote before sign-in."""
+    if not isinstance(seed, list) or len(seed) != 2 or not isinstance(seed[0], str) or not isinstance(seed[1], dict):
+        return 'every row is [tin, fields]'
+    error = post_mock_details(seed[0], seed[1])
+    if error:
+        return error
+    log.line("runner", "mock-seed-details", f"details of {tin_log_label(seed[0])} seeded server-side", 0)
+    return None
+
+
+def set_mock_details_now(entry, context, log):
+    """Move the mock account's details of one TIN as another device's write would, never logging the credential.
+
+    The version moves up one server-side, so a device whose base is the older version meets a 409 or a
+    server-side change exactly as if a second device had written. Test-only seam of the mock account server."""
+    path = context.get("env", {}).get(ACCOUNT_FILE_VAR)
+    if not path:
+        return "no pinned mock account file"
+    try:
+        stored = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return f"the pinned mock account file could not be read: {error}"
+    access = stored.get("access_token") if isinstance(stored, dict) else None
+    if not isinstance(access, str) or not access:
+        return "the pinned mock account file has no access token"
+    tin = entry.get("tin")
+    fields = entry.get("fields")
+    if not isinstance(tin, str) or not tin.strip():
+        return 'set-mock-details needs a "tin"'
+    if not isinstance(fields, dict) or not fields:
+        return 'set-mock-details needs a "fields" object'
+    error = post_mock_details(tin, fields)
+    if error:
+        return error
+    log.line("runner", RUNNER_STEP_SET_MOCK_DETAILS, f"details of {tin_log_label(tin)} moved server-side", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -2382,6 +3104,12 @@ def run_runner_entry(entry, context, log):
         error = assert_mock_pin_reset_mails_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT:
         error = assert_mock_relay_count_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_SET_MOCK_DETAILS:
+        error = set_mock_details_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_MOCK_TIN_MAIL:
+        error = mock_tin_mail_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_MOCK_COPY:
+        error = mock_copy_now(entry, context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
     result["status"] = "fail" if error else "pass"
@@ -2500,15 +3228,20 @@ def run_entry(index, entry, suite, context, agent, log, out):
     result = {"name": entry["name"], "status": None, "ms": 0, "note": None, "file": None}
     if entry.get("runner"):
         return run_runner_entry(entry, context, log)
+    folder = out / f"{index:02d}-{entry['name']}"
+    result["evidence_folder"] = folder.name
     file, note, status = plan_entry(entry, suite, context)
     result["note"] = note
     if status:
         result["status"] = status
         log.line("recipe", entry["name"], f"{status}: {note}", 0)
         return result
+    if entry.get("rotate"):
+        if context["target"] != "ios":
+            raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+        rotate_ios_simulator(entry["rotate"], log)
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
-    folder = out / f"{index:02d}-{entry['name']}"
     folder.mkdir(parents=True, exist_ok=True)
     params = recipe_params(suite, entry, context)
     names = {}
@@ -2544,10 +3277,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         log.line("recipe", entry["name"], f"refused: {result['error']}", 0)
         return result
     recorder = context["recorder"](folder) if context.get("recorder") else None
-    ios_system_positions = ios_external_system_positions(path, context)
-    if ios_system_positions:
-        return run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
-                                     ios_system_positions, note, started)
+    external_positions = external_system_positions(path, context)
+    if external_positions:
+        return run_external_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
+                                          external_positions, note, started)
     relaunch_at = relaunch_steps(path)
     if relaunch_at:
         if context.get("relaunch") is None:
@@ -2594,13 +3327,13 @@ def run_entry(index, entry, suite, context, agent, log, out):
         merged, merged_path = write_merged_receipt(path, parts, runs, folder)
         redact_file(merged_path, log)
         return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged,
-                             note, started, context, agent, log, folder)
+                             note, started, context, agent, log, folder, params=params)
     if not late:
         code, stdout, stderr, receipt, _ = run_recipe_file(agent, path, params, entry, folder, log)
         if recorder:
             result["video"] = recorder.stop()
         return finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log,
-                             folder)
+                             folder, params=params)
 
     parts = write_recipe_slices(path, sorted(late), folder)
     runs = []
@@ -2651,7 +3384,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
     merged, merged_path = write_merged_receipt(path, parts, runs, folder)
     redact_file(merged_path, log)
     return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
-                         started, context, agent, log, folder, step_hint=step_hint)
+                         started, context, agent, log, folder, step_hint=step_hint, params=params)
 
 
 # --- The app ------------------------------------------------------------------------------------------------------
@@ -2773,7 +3506,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, copy_state=None, seed_shares=None, approve_added_tins=False):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2791,6 +3524,16 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--state", str(state_dir)]
     if practice:
         command += ["--practice", practice]
+    if approve_added_tins:
+        command += ["--approve-added-tins"]
+    for email, tin, name in seed_tins or []:
+        command += ["--seed-tin", email, tin, name]
+    if tin_mail:
+        command += ["--tin-mail", tin_mail]
+    if copy_state:
+        command += ["--copy", copy_state]
+    for owner, root, branch, role, grantee in seed_shares or []:
+        command += ["--share", owner, root, branch, role, grantee]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -3062,6 +3805,104 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
     return None
 
 
+def app_default_window_size():
+    """The app window's configured default desktop size, validated from nsh/nsh.json."""
+    path = ROOT / "nsh" / "nsh.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        size = config.get("window", {}).get("defaultSize", {})
+        width, height = size.get("width"), size.get("height")
+    except (OSError, json.JSONDecodeError, AttributeError) as error:
+        raise SuiteError(f"{path}: window.defaultSize must be an object with numeric width and height ({error})") from None
+    def valid(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value) and value > 0 and int(value) == value
+    if not valid(width) or not valid(height):
+        raise SuiteError(f"{path}: window.defaultSize must have positive integer width and height")
+    return int(width), int(height)
+
+
+def linux_window_size(suite):
+    """The fixed Linux proof-window size for a suite: narrow unless it opts into the app's wide default."""
+    if suite.get("linux_window") == "wide":
+        return app_default_window_size()
+    return LINUX_NARROW_WINDOW
+
+
+def maybe_size_linux_window(args, suite, log, report):
+    """Size a launched Linux window for this suite; every other target and --no-launch is untouched."""
+    if args.target != "linux" or args.no_launch:
+        return False
+    width, height = linux_window_size(suite)
+    layout = "wide" if suite.get("linux_window") == "wide" else "narrow"
+    return size_linux_window(log, width=width, height=height, layout=layout, report=report)
+
+
+def size_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_WINDOW[1], layout="narrow", report=None):
+    """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
+
+    The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
+    (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once sized one way stays
+    that way on every later run. Each Linux run sizes the window itself before the first step that depends on
+    layout: narrow by default, or the app's wide default for a suite with `linux_window: "wide"`. xdotool speaks
+    X11 only: on Wayland, or without a DISPLAY, or without xdotool, the window keeps whatever size restoreBounds
+    stored and the report says the sizing did not happen. The window is matched by the app id's window class
+    (`--classname dev.goldcoders.bir`), visible windows only, never by a bare title a browser tab or helper window
+    can carry."""
+    def note(text):
+        log.line("window", f"{width}x{height}", text, (time.monotonic() - t0) * 1000)
+        if report is not None:
+            report["window_size"] = f"{width}x{height}"
+            report["window_layout"] = layout
+            report["window_sized"] = text if text != "resized" else True
+    t0 = time.monotonic()
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        note("skipped: Wayland has no xdotool sizing; the window keeps its restored size")
+        return False
+    display = os.environ.get("DISPLAY")
+    if not display:
+        note("skipped: DISPLAY is not set")
+        return False
+    if shutil.which("xdotool") is None:
+        note("skipped: xdotool is not installed; the window keeps its restored size")
+        return False
+    env = {**os.environ, "DISPLAY": display}
+    # The window is matched by the app id's window class, never by title: a browser tab or helper window
+    # titled "Buwiz Forms" must never be the one resized. A pid match would be closer still,
+    # but a Linux run launches through the nsh2404 container, where the X window carries the namespace pid
+    # (_NET_WM_PID 129 while the host process is in the hundred thousands), so --pid can never match there.
+    search = ["xdotool", "search", "--onlyvisible", "--classname", "dev.goldcoders.bir"]
+    deadline = t0 + 5
+    ids = []
+    while time.monotonic() < deadline:
+        found = subprocess.run(search, capture_output=True, text=True, env=env)
+        ids = [line for line in found.stdout.split() if line.strip()]
+        if ids:
+            break
+        time.sleep(0.5)
+    if not ids:
+        note(f"no window found to resize: the {layout} layout is not certain")
+        return False
+    verify_deadline = time.monotonic() + 10
+    while time.monotonic() < verify_deadline:
+        for window_id in ids:
+            sized = subprocess.run(["xdotool", "windowsize", window_id, str(width), str(height)],
+                                   capture_output=True, text=True, env=env)
+            if sized.returncode != 0:
+                continue
+            geometry = subprocess.run(["xdotool", "getwindowgeometry", window_id], capture_output=True,
+                                      text=True, env=env)
+            match = re.search(r"Geometry:\s*(\d+)x(\d+)", geometry.stdout)
+            # The X frame reads wider than the client size the window was asked for (the GTK client-side
+            # shadow pads the width: 420 asked, 448 read): accept the target size plus the frame padding.
+            if match and width <= int(match.group(1)) <= width + 48 and height <= int(match.group(2)) <= height + 48:
+                note("resized")
+                return True
+        time.sleep(0.5)
+    note(f"the window would not take the size: the {layout} layout is not certain")
+    return False
+
+
 # --- Reports ------------------------------------------------------------------------------------------------------
 
 def redact_evidence_value(value, log):
@@ -3077,7 +3918,9 @@ def redact_evidence_value(value, log):
 
 
 def write_report(out, header, results):
-    (out / "report.json").write_text(json.dumps({**header, "recipes": results}, indent=1), encoding="utf-8")
+    portable_header = portable_evidence_value(header)
+    portable_results = portable_evidence_value(results)
+    (out / "report.json").write_text(json.dumps({**portable_header, "recipes": portable_results}, indent=1), encoding="utf-8")
     lines = [f"# e2e {header['suite']} on {header['target']}", "",
              f"App {header.get('app_commit') or '?'}, gpui-agent-cli {header.get('cli_version') or '?'}, "
              f"host {header.get('platform') or '?'} ({header.get('form_factor') or '?'}), features: "
@@ -3087,7 +3930,7 @@ def write_report(out, header, results):
         step = r.get("step") or ""
         if r.get("line"):
             step = f"{step} `{r['line']}`"
-        detail = r.get("error") or r.get("note") or ""
+        detail = portable_home_text(r.get("error") or r.get("note") or "")
         if r.get("known_gap"):
             detail = f"{detail} (known gap: {r['known_gap']})"
         if r.get("screenshot"):
@@ -3097,11 +3940,31 @@ def write_report(out, header, results):
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def window_summary_note(header):
+    """The console-summary form of the report's Linux window sizing fields."""
+    sized = header.get("window_sized")
+    size = header.get("window_size")
+    if header.get("window_layout") != "wide":
+        return "" if sized in (None, True) else f". Window sizing: {sized}"
+    detail = "" if sized in (None, True) else f" sizing: {sized}"
+    return f". Window {size}{detail}"
+
+
 def summary(results):
     counts = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     return ", ".join(f"{n} {'setup failure' if status == 'setup' else status}" for status, n in sorted(counts.items()))
+
+
+def run_proved_nothing(results, suite, only=()):
+    """Whether the run's proof entries were all skipped: sign-ins and runner steps prepare a run but prove nothing
+    by themselves, so a green report where no proof entry ever ran (pass or fail) is a failure, not a proof."""
+    proof_names = {entry.get("name") for entry in suite["recipes"] if not entry.get("sign_in") and not entry.get("runner")}
+    if only:
+        proof_names &= set(only)
+    proof_results = [r for r in results if r["name"] in proof_names]
+    return bool(proof_results) and not any(r["status"] in ("pass", "fail") for r in proof_results)
 
 
 def find_json_key(value, wanted):
@@ -3133,17 +3996,38 @@ def env_guard_problems(info, removed):
 
 # --- Commands -----------------------------------------------------------------------------------------------------
 
-def check(suite_name, cli, accounts="bypass"):
+def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=True):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
     each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""
     if suite_name == "all":
         worst = 0
         for path in suite_files():
-            worst = max(worst, check(str(path), cli, accounts))
+            worst = max(worst, check(str(path), cli, accounts, verbose, emit_wait_hints=False))
+        scan = wait_hints.scan_tree(RECIPES, recipe_steps)
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(scan), verbose):
+            print(line)
         return worst
     suite = load_suite(suite_name)
-    problems = check_suite(suite, extra_params=mock_account_params() if accounts == "mock" else None,
-                           accounts=accounts)
+    suite_accounts = suite.get("accounts")
+    note_reason = None
+    if accounts in ("mock", "test") \
+            and (suite_accounts is None or valid_account_modes(suite_accounts)):
+        if suite_accounts is not None and not account_mode_applies(suite, accounts):
+            wanted_text = "/".join(str(mode) for mode in suite_accounts) if isinstance(suite_accounts, list) \
+                else str(suite_accounts)
+            note_reason = f"it needs --accounts {wanted_text}"
+        elif accounts != "mock" and suite_needs_mock_accounts(suite):
+            note_reason = "it needs --accounts mock"
+    validation_accounts = "mock" if note_reason and suite_needs_mock_accounts(suite) else accounts
+    problems = check_suite(suite, extra_params={**mock_account_params(), "out": "$out"}, accounts=validation_accounts,
+                           infer_entry_modes=True)
+    if note_reason:
+        print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
+        for problem in problems:
+            print("FAIL  " + problem)
+        print(f"{suite['_path'].name}: {len(suite['recipes'])} recipes, 0 files validated by gpui-agent-cli "
+              f"{installed_cli_version(cli) or '?'}, {len(problems)} problem(s)")
+        return 1 if problems else 0
     cli_version = installed_cli_version(cli)
     validated = 0
     if shutil.which(cli) or Path(cli).exists():
@@ -3174,6 +4058,11 @@ def check(suite_name, cli, accounts="bypass"):
                     problems.append(f"{entry['name']}: {file}: {(done.stderr or done.stdout).strip()[-300:]}")
     else:
         print(f"no {cli}: recipe files checked by this script only")
+    if emit_wait_hints:
+        scan = wait_hints.scan_suite(suite, recipe_steps)
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(scan, chain_entries=True), verbose,
+                                          root=suite["_dir"]):
+            print(line)
     for problem in problems:
         print("FAIL  " + problem)
     print(f"{suite['_path'].name}: {len(suite['recipes'])} recipes, {validated} files validated by gpui-agent-cli "
@@ -3187,6 +4076,9 @@ def parse_args(argv):
     parser.add_argument("suite", nargs="?", default="smoke")
     parser.add_argument("--db", help="database for the app (default: a new one under ~/BuwizNsh/agents)")
     parser.add_argument("--out", help="report folder (default: ~/BuwizNsh/evidence/e2e/<target>-<time>)")
+    parser.add_argument("--device-root", metavar="DIR",
+                        help="root folder for scratch databases, mock device folders and default --out "
+                             "(overrides E2E_AGENTS_DIR; default: ~/BuwizNsh/agents and ~/BuwizNsh/evidence/e2e)")
     parser.add_argument("--addr", help=f"window plane address (default GPUI_AGENT_ADDR, else {DEFAULT_ADDR})")
     parser.add_argument("--no-launch", action="store_true", help="drive an app already started with nsh-run-agent")
     parser.add_argument("--accounts", choices=("bypass", "mock", "test"), default="bypass",
@@ -3200,6 +4092,7 @@ def parse_args(argv):
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
     parser.add_argument("--only", action="append", default=[], help="run only this recipe (repeatable)")
     parser.add_argument("--record", action="store_true", help="iOS / Android: a recording per recipe")
+    parser.add_argument("-v", "--verbose", action="store_true", help="check: print the settle-wait warning for each file")
     parser.add_argument("--form-factor", choices=("phone", "desktop"), help="override what the host reports")
     parser.add_argument("--launch-timeout", type=int, default=3600, help="seconds for the build and first window")
     parser.add_argument("--reply-timeout-ms", type=int, help="gpui-agent's wait for one reply (slow emulators)")
@@ -3244,7 +4137,7 @@ def main(argv=None):
         args = parse_args(sys.argv[1:] if argv is None else argv)
         args.verification_code = verification_code
         if args.target == "check":
-            return check(args.suite, args.cli, args.accounts)
+            return check(args.suite, args.cli, args.accounts, verbose=args.verbose)
         with termination_as_keyboard_interrupt():
             return run(args)
     except SuiteError as error:
@@ -3312,12 +4205,16 @@ def sign_in_mock_account(agent, log):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), mock_account_params()["code_1"]),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), mock_account_params()["owner_pin"]),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), mock_account_params()["owner_pin"]),
+        ("set PIN done", ("click", "set-pin-done"), None),
         ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         step_t0 = time.monotonic()
         sign_in_step(agent, label, *args, input_text=stdin, log=log,
-                     blank_detail=label in ("code", "signed in"), accounts="mock")
+                     blank_detail=label in ("code", "set PIN", "set PIN again", "signed in"), accounts="mock")
         log.line("sign-in-mock", sign_in_log_target(args), label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-mock", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
@@ -3417,15 +4314,24 @@ def run(args):
     if not hasattr(args, "accounts"):
         args.accounts = "bypass"
     account_params = mock_account_params() if args.accounts == "mock" else {}
-    problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
+    suite_mode_skip = accounts_filter_skip_reason(suite, args.accounts) \
+        if suite.get("accounts") is None or valid_account_modes(suite.get("accounts")) else None
+    if suite_mode_skip:
+        raise SuiteError(f"the suite cannot run in --accounts {args.accounts}: it {suite_mode_skip}")
+    problems = check_suite(suite, feature_check=None, extra_params={**account_params, "out": "$out"}, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
+    mode_skips = selected_accounts_skips(suite, args.accounts, only=args.only)
+    if mode_skips:
+        raise SuiteError(f"every selected entry would be skipped in --accounts {args.accounts}: " +
+                         "; ".join(mode_skips))
     if args.accounts == "test" and not cli_supports_type_stdin(args.cli):
         raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
     if suite.get("runner_mock_relay") and args.accounts != "mock":
         raise SuiteError('suite "runner_mock_relay" needs --accounts mock: the relay proof is part of the controlled loopback run')
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
+    device_root = getattr(args, "device_root", None)
+    out = Path(args.out) if args.out else default_out_dir(args.target, stamp, device_root=device_root)
     out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     test_marker = None
@@ -3434,7 +4340,10 @@ def run(args):
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     mock_db = mock_device_dir = None
     if args.accounts in ("mock", "test"):
-        mock_db, mock_device_dir = default_database(args.target, stamp, accounts=args.accounts)
+        db_kwargs = {"accounts": args.accounts}
+        if device_root:
+            db_kwargs["device_root"] = device_root
+        mock_db, mock_device_dir = default_database(args.target, stamp, **db_kwargs)
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
     # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
     # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
@@ -3483,7 +4392,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
-        apply_suite_launch_env(env, suite)
+        apply_suite_launch_env(env, suite, out=out)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
@@ -3495,7 +4404,16 @@ def run(args):
         if args.accounts == "mock":
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
                                            state_dir=args.mock_state,
-                                           practice=MOCK_REVIEW_ACCOUNT if mock_relay else None)
+                                           practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
+                                           seed_tins=suite.get("mock_seed_tins"),
+                                           tin_mail=suite.get("mock_tin_mail"),
+                                           copy_state=suite.get("mock_copy"),
+                                           seed_shares=suite.get("mock_seed_shares"),
+                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
+            for seed in suite.get("mock_seed_details") or []:
+                error = seed_mock_details_now(seed, log)
+                if error:
+                    raise SuiteError(f"mock_seed_details: {error}")
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):
@@ -3513,7 +4431,10 @@ def run(args):
             elif args.db:
                 db = Path(args.db)
             else:
-                db, mock_db_folder = default_database(args.target, stamp, accounts=args.accounts)
+                db_kwargs = {"accounts": args.accounts}
+                if device_root:
+                    db_kwargs["device_root"] = device_root
+                db, mock_db_folder = default_database(args.target, stamp, **db_kwargs)
             made_db = None if args.db or args.accounts in ("mock", "test") else db
             if not (args.target == "android" and args.accounts in ("mock", "test")):
                 db.parent.mkdir(parents=True, exist_ok=True)
@@ -3563,6 +4484,7 @@ def run(args):
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
+        maybe_size_linux_window(args, suite, log, header)
         if args.accounts in ("mock", "test"):
             if args.target == "android":
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
@@ -3594,12 +4516,13 @@ def run(args):
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")
         context = {"target": args.target, "form_factor": form_factor, "features": features,
                    "env": os.environ if args.no_launch else env, "launched": not args.no_launch, "data": data,
-                   "database": header["database"], "params": account_params, "accounts": args.accounts,
+                   "database": header["database"], "params": {**account_params, "out": str(out)}, "accounts": args.accounts,
                    "data_plane": header["data_plane"], "allow_send": args.allow_send,
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None,
                    "just": args.just, "out": out, "launch_timeout": args.launch_timeout,
-                   "mock_relay_root": relay_root, "mock_relay_state": relay_state}
+                   "mock_relay_root": relay_root, "mock_relay_state": relay_state,
+                   "suite_launch_env": suite.get("launch_env") or {}}
         if not args.no_launch and args.target == "ios":
             # The iOS lock path's foreground relaunch: the same nsh-run-agent launch as the first one,
             # so a killed app comes back inside the control plane rather than bare (#1044 box 7).
@@ -3663,7 +4586,7 @@ def run(args):
                 planned.append((index, entry))
                 prevalidated.add(index)
         problems = check_suite(suite, feature_check=context, indexed_entries=planned,
-                               extra_params=account_params, accounts=args.accounts)
+                               extra_params={**account_params, "out": "$out"}, accounts=args.accounts)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
         if args.accounts == "mock" and not any(entry.get("sign_in") for entry in suite["recipes"]):
@@ -3732,15 +4655,11 @@ def run(args):
                     if plan_entry(later_entry, suite, context)[2] is None:
                         unvalidated.append((later_index, later_entry))
                 problems = check_suite(suite, feature_check=context, indexed_entries=unvalidated,
-                                       extra_params=account_params, accounts=args.accounts)
+                                       extra_params={**account_params, "out": "$out"}, accounts=args.accounts)
                 if problems:
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
-            if entry.get("rotate"):
-                if args.target != "ios":
-                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
-                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -3823,8 +4742,11 @@ def run(args):
                                                   f"{evidence_secret_leak}", file=sys.stderr)
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
-    print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
-    return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
+    print(f"e2e {header['suite']} on {args.target}: {summary(results)}{window_summary_note(header)}. Report: {out / 'report.md'}")
+    unproven = run_proved_nothing(results, suite, args.only)
+    if unproven and all(r["status"] in SUCCESS_STATUSES for r in results):
+        print(f"e2e: nothing was proven: every proof entry was skipped in --accounts {args.accounts}", file=sys.stderr)
+    return 1 if unproven or not all(r["status"] in SUCCESS_STATUSES for r in results) else 0
 
 
 def mock_layout_path(path):
@@ -4337,14 +5259,42 @@ def remove_files(paths, log):
     return removed
 
 
-def default_database(target, stamp, accounts="bypass", home=None, unique=None):
+E2E_AGENTS_DIR_ENV = "E2E_AGENTS_DIR"
+
+
+def override_device_root(device_root=None, env=None):
+    """Explicit scratch/device root from --device-root or E2E_AGENTS_DIR (--device-root wins), or None."""
+    raw = device_root if device_root else (os.environ if env is None else env).get(E2E_AGENTS_DIR_ENV)
+    if not raw:
+        return None
+    return Path(raw).expanduser().resolve(strict=False)
+
+
+def resolve_agents_root(device_root=None, env=None, home=None):
+    """Folder holding scratch databases and mock/test device directories."""
+    override = override_device_root(device_root=device_root, env=env)
+    if override is not None:
+        return override
+    base = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
+    return base / "BuwizNsh" / "agents"
+
+
+def default_out_dir(target, stamp, device_root=None, env=None, home=None):
+    """Default --out report directory; follows --device-root / E2E_AGENTS_DIR when set."""
+    override = override_device_root(device_root=device_root, env=env)
+    if override is not None:
+        return override / "evidence" / "e2e" / f"{target}-{stamp}"
+    base = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
+    return base / "BuwizNsh" / "evidence" / "e2e" / f"{target}-{stamp}"
+
+
+def default_database(target, stamp, accounts="bypass", home=None, unique=None, device_root=None, env=None):
     """The default scratch database path and the per-run device folder mock mode owns. In mock mode the returned
     database path is the legacy-fixture/sign-in-pinning location inside that folder and is also passed to the app
     as BIR_DATABASE_PATH: the seam ignores it, while a pre-seam app stays contained there and fails the marker proof.
     A plain run keeps the old shared agents folder and its
-    single scratch database file."""
-    home = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
-    agents = home / "BuwizNsh" / "agents"
+    single scratch database file. Both follow --device-root / E2E_AGENTS_DIR when set."""
+    agents = resolve_agents_root(device_root=device_root, env=env, home=home)
     if accounts in ("mock", "test"):
         unique = unique or secrets.token_hex(4)
         if target == "android":

@@ -1,4 +1,4 @@
-# eBIRForms on macOS
+# Buwiz Forms on macOS
 
 Status: fully tested. Back to the [README](../../README.md). The same matrix
 for all platforms is in [FEATURES.md](../FEATURES.md).
@@ -35,7 +35,7 @@ there, but nobody has run it on that platform.
 
 - Download the `.dmg` from the
   [Releases](https://github.com/eBIRForms/eBIRForms/releases) page and drag
-  `eBIRForms.app` to Applications.
+  `Buwiz Forms.app` to Applications.
 - From source: run `scripts/setup-macos.sh`, then `just run` (a development
   window on a scratch database). `just _package-mac` builds the universal
   `.app` and DMG (it runs `scripts/package_macos_release.sh`); `just app`
@@ -106,8 +106,8 @@ there, but nobody has run it on that platform.
 ## Packaging
 
 - The release workflow builds the NSH app for arm64 and x86_64, joins them
-  with `lipo`, makes the `.app` — `Contents/MacOS/bir` plus `nsh/`,
-  `print-overrides/` and `assets/` under `Contents/Resources` — signs it,
+  with `lipo`, makes the `.app` — `Contents/MacOS/bir` plus `nsh/` and
+  `assets/` under `Contents/Resources` — signs it,
   builds a DMG, notarizes it with `notarytool` and checks it with `spctl`.
   It needs the Apple secrets listed in
   [DEVELOPMENT.md](../DEVELOPMENT.md#cicd-secrets--codesigning).
@@ -117,7 +117,7 @@ there, but nobody has run it on that platform.
   to the generated host's build, embeds
   `assets/macos/embedded.provisionprofile`, signs with the store
   entitlements that `scripts/store_gmail.py entitlements` writes from
-  `entitlements.plist` (sandbox), adds `print-overrides/` and the privacy
+  `entitlements.plist` (sandbox), adds the privacy
   manifest under `Contents/Resources` and wraps the app with
   `productbuild`. A store build never offers self-updates
   (`store_managed()` in `nsh/src/desktop.rs`).

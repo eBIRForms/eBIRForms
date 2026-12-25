@@ -36,7 +36,9 @@ test("desktop: 1701 spouse employer name is shut until joint spouse compensation
 
   await reachUp(app, "id:fp-frm1701:rdoPg1I16CivilStatusM");
   await app.press("id:fp-frm1701:rdoPg1I16CivilStatusM");
+  await app.waitFor("id:fp-frm1701:rdoPg1I17SpouseIncomeYes");
   await app.press("id:fp-frm1701:rdoPg1I17SpouseIncomeYes");
+  await app.waitFor("id:fp-frm1701:rdoPg1I18FilingStatusJ");
   await app.press("id:fp-frm1701:rdoPg1I18FilingStatusJ");
   await reach(app, "id:fp-frm1701:rdoPg2I3SpouseTypeS");
   await app.press("id:fp-frm1701:rdoPg2I3SpouseTypeS");

@@ -354,10 +354,13 @@ fn owner_lock_state() -> HostResult {
     } else {
         owner_lock::owner_lock(&store, &room).map_err(host_error)?
     };
-    let (legacy_pin, legacy_totp) = crate::bir_module::filing_admin_lock_kinds()?;
+    let (legacy_pin, legacy_totp, corrupt_legacy_admin) =
+        crate::bir_module::filing_admin_lock_kinds_for_display()?;
     let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some()) || legacy_pin.is_some();
-    let has_credential =
-        has_pin || legacy_totp || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
+    let has_credential = has_pin
+        || legacy_totp
+        || corrupt_legacy_admin
+        || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
     let needs_totp = !has_pin && legacy_totp;
     let proven_totp = needs_totp && totp_proven(&room);
     let first_required =
@@ -862,7 +865,7 @@ fn set_owner_biometrics_with(
                 ));
             }
             let proof = proof_with_timeout(move || {
-                os.prove_biometric("Turn on biometric unlock for eBIRForms")
+                os.prove_biometric("Turn on biometric unlock for Buwiz Forms")
             });
             if proof != OwnerProofResult::Verified {
                 return Ok(HostObject::new()
@@ -925,7 +928,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .field("client_ended", false)
                 .into());
         }
-        let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
+        let proof = proof_with_timeout(move || os.prove_biometric("Unlock Buwiz Forms"));
         let session_bound = same_signed_in_room(&room)
             && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then;
@@ -1302,6 +1305,91 @@ mod tests {
         .unwrap();
     }
 
+    fn write_missing_solo_admin(root: &str) {
+        add_taxpayer(root);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("access_mode", "solo")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_setting("admin_tin_root", root)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_pin_hash(root, Some(&bir_core::crypto::hash_pin("0817")))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            let conn = db.conn_for_tests();
+            conn.execute("DELETE FROM profiles", [])
+                .map_err(|error| HostError::new(error.to_string()))?;
+            conn.execute("DELETE FROM taxpayers", [])
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// The missing solo administrator row is corrupt lock state: the room stays locked.
+    /// With an owner PIN in device.db, the owner proof is still the way back in.
+    #[test]
+    fn a_missing_solo_row_with_an_owner_pin_stays_locked_and_reads_the_owner_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-missing-solo-owner-pin");
+        call("set_owner_pin", pin("2468")).unwrap();
+        write_missing_solo_admin(ROOT);
+
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::ensure_unlocked()
+                .unwrap_err()
+                .message(),
+            crate::account_gate::LOCKED_MESSAGE
+        );
+        let shown = state();
+        assert_eq!(shown["store_lost"], false);
+        assert_eq!(shown["has_pin"], true);
+        assert_eq!(
+            call("verify_owner_pin", pin("2468")).unwrap(),
+            HostValue::Bool(true),
+            "the owner proof in device.db remains the way back in"
+        );
+        crate::account_gate::ensure_unlocked().unwrap();
+    }
+
+    /// With no owner PIN the same corruption is still a lock, never "no lock":
+    /// the verdict is false, `lock_now` engages, and the strict auth read fails closed.
+    #[test]
+    fn a_missing_solo_row_without_an_owner_pin_is_a_lock_not_no_lock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-missing-solo-no-owner-pin");
+        write_missing_solo_admin(ROOT);
+
+        assert_eq!(
+            crate::bir_module::open_room_has_no_lock_configured().unwrap(),
+            false,
+            "the missing row is corrupt lock state, not proof of no lock"
+        );
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::ensure_unlocked()
+                .unwrap_err()
+                .message(),
+            crate::account_gate::LOCKED_MESSAGE
+        );
+        assert_eq!(
+            state()["has_credential"],
+            true,
+            "the display is locked too; corruption is never drawn as a first-PIN setup"
+        );
+        assert!(
+            crate::bir_module::module()
+                .call("auth_state", &HostArguments::new(vec![]))
+                .is_err(),
+            "the legacy sign-in read fails closed instead of answering no admin credential"
+        );
+    }
+
     /// The upgraded help desk's end state: the older-data claim wrote the owner PIN its own way
     /// (bir-core's `set_owner_pin`, no retirement), so the legacy `app_lock_pin_hash` survives in the
     /// room. `auth_state` must still answer `has_admin_pin: false` — the owner PIN replaces the legacy
@@ -1594,6 +1682,40 @@ mod tests {
         let answer = crate::account_gate::force_locked(|| call("lock_now", vec![]));
         assert_eq!(answer.unwrap(), HostValue::Bool(false));
         assert_eq!(state()["unlocked"], true);
+    }
+
+    /// On Android a file panel is another app's screen: the room can lock under it, and open again, before the
+    /// file arrives. The page was told "cancelled" at that lock, so the file is not used either.
+    #[test]
+    fn a_file_that_arrives_after_a_lock_is_not_used_where_the_panel_is_another_app() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = Room::open("user-lock-file-panel");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let picked = |asked_at: Option<u64>, locks_under_the_panel: bool| {
+            let future = crate::bir_module::after_path_prompt_asked_at(
+                asked_at,
+                |answer| {
+                    if locks_under_the_panel {
+                        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+                        call("verify_owner_pin", pin("0817")).unwrap();
+                        assert_eq!(state()["unlocked"], true);
+                    }
+                    answer(crate::hooks::PathChoice::Picked("backup.zip".into()));
+                    true
+                },
+                |path| Ok(HostValue::Bool(path == std::path::Path::new("backup.zip"))),
+            );
+            futures::executor::block_on(future.unwrap()).unwrap()
+        };
+
+        let asked_at = crate::account_gate::room_lock_generation();
+        assert_eq!(picked(Some(asked_at), false), HostValue::Bool(true));
+        let late = crate::bir_module::to_json(&picked(Some(asked_at), true));
+        assert_eq!(late["kind"], "cancelled");
+        // Where the panel is the app's own window, the work itself checks the lock.
+        assert_eq!(picked(None, true), HostValue::Bool(true));
     }
 
     #[test]
@@ -2822,7 +2944,7 @@ mod tests {
         }
         let room = Room::open("user-lost");
         call("set_owner_pin", pin("0817")).unwrap();
-        bir_core::rooms::release_held_device_stores();
+        bir_core::rooms::release_held_device_store(&Layout::at(room._folder.path()));
         for file in ["device.db", "device.db-wal", "device.db-shm"] {
             match std::fs::remove_file(room._folder.path().join(file)) {
                 Ok(()) => {}
@@ -3662,6 +3784,44 @@ mod tests {
                 )
                 .unwrap(),
             HostValue::Bool(true)
+        );
+    }
+
+    #[test]
+    fn pin_reset_names_a_lost_connection_an_ended_sign_in_and_a_spent_code() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct NoAnswer;
+        impl bir_core::cloud_account::Http for NoAnswer {
+            fn exchange(
+                &mut self,
+                _request: &bir_core::cloud_account::HttpRequest,
+            ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+            {
+                Err(bir_core::cloud_account::CloudError::Network(
+                    "dns error".into(),
+                ))
+            }
+        }
+        let message = |answer: HostValue| crate::bir_module::to_json(&answer)["message"].clone();
+        let start =
+            |now| message(crate::cloud_pin_reset::start_now(&mut NoAnswer, None, now).unwrap());
+        assert_eq!(
+            start(1_000),
+            "Your sign-in has ended. Sign out and sign in again."
+        );
+        write_pin_reset_account("user-pin-reset-words");
+        let offline = "No connection. Check your internet and try again.";
+        assert_eq!(start(1_000), offline, "the reset request itself");
+        assert_eq!(
+            start(5_000),
+            offline,
+            "the renewal of the sign-in before it"
+        );
+        assert_eq!(
+            message(crate::cloud_pin_reset::verify_now(&mut NoAnswer, "246810", 1_000).unwrap()),
+            "That reset code can no longer be used. Ask for a new one."
         );
     }
 

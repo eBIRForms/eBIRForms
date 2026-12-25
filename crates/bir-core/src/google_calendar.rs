@@ -333,7 +333,7 @@ pub fn default_profile_calendar_name(profile: &TaxpayerProfile) -> String {
         .chars()
         .rev()
         .collect::<String>();
-    format!("eBIRForms - {} (...{})", profile.full_name, suffix)
+    format!("Buwiz Forms - {} (...{})", profile.full_name, suffix)
 }
 
 /// Makes a Google calendar for the profile, links it, and syncs it once. Nothing calls it in the app today (the old
@@ -348,7 +348,7 @@ pub fn create_profile_calendar(
 ) -> Result<CalendarSyncReport, anyhow::Error> {
     if stop() {
         return Err(anyhow::anyhow!(
-            "Not linking the Google calendar: eBIRForms is ending"
+            "Not linking the Google calendar: Buwiz Forms is ending"
         ));
     }
     let profile = {
@@ -1015,7 +1015,7 @@ impl GoogleCalendarClient {
     fn create_calendar(&mut self, name: &str) -> Result<String, anyhow::Error> {
         let body = json!({
             "summary": name,
-            "description": "BIR filing deadlines managed by eBIRForms.",
+            "description": "BIR filing deadlines managed by Buwiz Forms.",
             "timeZone": "Asia/Manila"
         });
         let response = self.send("POST", &format!("{CALENDAR_API}/calendars"), Some(&body))?;
@@ -1704,6 +1704,8 @@ mod tests {
 
     fn test_profile() -> TaxpayerProfile {
         let mut profile = TaxpayerProfile {
+            confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Calendar Test Corp".into(),
             tin: Tin {
@@ -1838,7 +1840,8 @@ mod tests {
 
         let (events, excluded) = build_desired_events(&db, &test_profile()).unwrap();
 
-        assert_eq!(events.len(), 12);
+        // The first two months of each quarter.
+        assert_eq!(events.len(), 8);
         assert_eq!(excluded, 0);
         assert!(events.iter().all(|event| event.form_code == "0619E"));
     }
@@ -1875,7 +1878,7 @@ mod tests {
             .iter()
             .filter(|event| event.form_code == "0619E")
             .count();
-        assert_eq!(periodic, 12, "the periodic events are unchanged");
+        assert_eq!(periodic, 8, "the periodic events are unchanged");
         let dated: Vec<_> = events
             .iter()
             .filter(|event| event.form_code != "0619E")
@@ -1898,15 +1901,15 @@ mod tests {
         let (_file, db) = test_database();
         db.set_setting(
             "deadline_overrides",
-            r#"[{"id":"broken"},{"id":"a","title":"Good","source_reference":"RMC","affected_form_codes":["0619E"],"original_deadline":"2026-10-12","adjusted_deadline":"2026-10-20","affected_regions":[],"affected_taxpayer_types":[],"effective_from":null,"effective_until":null,"expires_at":null}]"#,
+            r#"[{"id":"broken"},{"id":"a","title":"Good","source_reference":"RMC","affected_form_codes":["0619E"],"original_deadline":"2026-09-10","adjusted_deadline":"2026-09-22","affected_regions":[],"affected_taxpayer_types":[],"effective_from":null,"effective_until":null,"expires_at":null}]"#,
         )
         .unwrap();
         let (events, _) = build_desired_events(&db, &test_profile()).unwrap();
-        let september = events
+        let august = events
             .iter()
-            .find(|event| event.obligation_key == "2026:0619E:m09")
+            .find(|event| event.obligation_key == "2026:0619E:m08")
             .unwrap();
-        assert_eq!(september.body["start"]["date"], "2026-10-20");
+        assert_eq!(august.body["start"]["date"], "2026-09-22");
     }
 
     #[test]
@@ -2102,7 +2105,10 @@ mod tests {
             let db = Arc::new(Mutex::new(db));
 
             let error = create_profile_calendar(db.clone(), &tin, None, &|| true).unwrap_err();
-            assert!(error.to_string().contains("eBIRForms is ending"), "{error}");
+            assert!(
+                error.to_string().contains("Buwiz Forms is ending"),
+                "{error}"
+            );
             assert!(
                 db.lock()
                     .unwrap()
