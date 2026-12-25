@@ -996,15 +996,8 @@ impl Form1707Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 50
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        } else if let Some(why) = crate::validation::email_without_number_sign(email, None) {
+            err("email", &why);
         }
 
         // checkPage1BuyerAndSeller, then validatePageOneTIN.

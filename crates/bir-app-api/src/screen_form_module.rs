@@ -697,6 +697,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     hide_repeated_occurrences(form);
     added_rows::number_rows(form, code);
     retype_by_binding(form, code);
+    lift_profile_limits(form, code);
     official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
@@ -962,6 +963,35 @@ fn mark_radio_groups(form: &mut Value, code: &str) {
             // can draw boxes of other groups beside it (1701MS's item 11
             // draws the taxpayer's and the spouse's).
             field["grp"] = Value::String(group.clone());
+        }
+    }
+}
+
+/// The name, address, line of business, phone and email boxes the tax profile
+/// fills have no length on the page. BIR's page keeps its own box for each of
+/// them closed and writes the profile's text into it whole, so the
+/// `maxlength` it carries never limits a filer there; here the box opens for
+/// typing, and what is typed is kept whole too. ZIP and RDO codes keep theirs.
+fn lift_profile_limits(form: &mut Value, code: &str) {
+    let Some(kind) = AgentFormKind::from_code(code) else {
+        return;
+    };
+    let def = kind.definition();
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for field in items.flat_map(|item| item["f"].as_array_mut().into_iter().flatten()) {
+        let holds_a_profile_text = field["k"].as_str().is_some_and(|key| {
+            def.bindings.get(key).is_some_and(|bound| {
+                bound.lock == Some(agent::Lock::Profile)
+                    && matches!(&bound.binding, Binding::Text { path, .. }
+                        if !path.ends_with("zip_code") && !path.ends_with("rdo_code"))
+            })
+        });
+        if holds_a_profile_text && let Some(field) = field.as_object_mut() {
+            field.remove("m");
         }
     }
 }
@@ -3271,10 +3301,14 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
                 }
                 // The printed item numbers where BIR's message names its
                 // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
+                // An email's reason stands after that message.
+                let end = message.find(bir_core::validation::EMAIL_REASON);
+                let (message, reason) = message.split_at(end.unwrap_or(message.len()));
                 let message = rows_as_needed::printed_message(kind, message)
                     .or_else(|| rows_donor_estate::printed_message(kind, message))
                     .or_else(|| rows_excise::printed_message(kind, message))
                     .unwrap_or(message);
+                let message = &format!("{message}{reason}");
                 // The annual individual returns draw a message under the
                 // item it cites (PR 7, rows_annual_individual.rs).
                 rows_annual_individual::cited_keys(kind, message, &mut keys);
@@ -9736,6 +9770,8 @@ mod tests {
     mod emptied_boxes_on_paper;
     // The longest text each box takes is whole on the paper, on every form.
     mod whole_texts_on_paper;
+    // What is typed over a text of the tax profile is whole everywhere, on every form.
+    mod profile_boxes;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
@@ -23031,8 +23067,13 @@ mod tests {
             let slug = crate::bir_module::print_slug_for(code).unwrap();
             let opened = open(code, page_period_of(code));
             for key in *keys {
-                let length = field_length(code, key).map_or(90, |m| m as usize).min(150);
-                let text = if key.to_ascii_lowercase().contains("mail") {
+                let mail = key.to_ascii_lowercase().contains("mail");
+                // The app's own paper is tested with longer ones (`whole_texts_on_paper`).
+                let long = if mail { 60 } else { 90 };
+                let length = field_length(code, key)
+                    .map_or(long, |m| m as usize)
+                    .min(150);
+                let text = if mail {
                     format!("{}@example.com", "q".repeat(length.saturating_sub(12)))
                 } else {
                     address_of(length).replace("UNIT", "ZQXJ")

@@ -822,8 +822,9 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
                 }
                 let text = address_of(length).replace("UNIT", "ZQXJ");
                 let filled = fill_unlocked(code, &draft, json!({ &key: text }), &[&key]);
+                // 1601C takes up to 150 letters and says so.
                 if filled["rejected"] != json!({}) {
-                    break;
+                    continue;
                 }
                 let errors = validated(code, &filled["draft"])["errors"].clone();
                 let more = |list: &Value| list.as_array().map_or(0, Vec::len);

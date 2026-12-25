@@ -28,6 +28,9 @@ use super::*;
 /// page sets.
 const LONG: usize = 120;
 
+/// 1707's paper has the filer's name only in the header of page 2, on one line: the letters typed there.
+const ONE_LINE: (&str, usize) = ("frm1707:ProfileName", 60);
+
 /// What a paste brings along: signs and letters the print fonts have, spaces
 /// and marks nobody sees, line breaks, and characters no print font has.
 const PASTED: [char; 20] = [
@@ -162,7 +165,7 @@ const WITH_LINE_OF_BUSINESS: &[&str] = &["0605", "2200S", "2550M", "2553"];
 
 /// Letters that only the box `number` of a form gets: words of four to nine
 /// letters, so a line can end between them, `length` with the spaces.
-fn words(number: usize, length: usize) -> String {
+pub(super) fn words(number: usize, length: usize) -> String {
     let mut state = 0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(number as u64 + 1);
     let mut next = || {
         state ^= state << 13;
@@ -260,7 +263,12 @@ impl TextBox<'_> {
     }
 
     fn longest(&self) -> VecDeque<String> {
-        self.texts(self.field["m"].as_u64().map_or(LONG, |most| most as usize))
+        let long = if self.key == ONE_LINE.0 {
+            ONE_LINE.1
+        } else {
+            LONG
+        };
+        self.texts(self.field["m"].as_u64().map_or(long, |most| most as usize))
     }
 }
 
@@ -334,6 +342,10 @@ pub(super) struct Page {
 }
 
 impl Page {
+    pub(super) fn draft(&self) -> &Value {
+        &self.draft
+    }
+
     pub(super) fn of(kind: AgentFormKind, draft: &Value) -> Self {
         Self {
             kind,
@@ -364,7 +376,7 @@ impl Page {
         ))
     }
 
-    fn shows(&self, key: &str) -> String {
+    pub(super) fn shows(&self, key: &str) -> String {
         let whole = &combs::pool_texts(self.kind, &self.draft)[key];
         [whole, &self.values[key]]
             .into_iter()
@@ -409,7 +421,7 @@ impl Page {
     }
 
     /// The texts of the printed return, a box each, in the order they are printed.
-    fn paper(&self) -> Vec<String> {
+    pub(super) fn paper(&self) -> Vec<String> {
         let printed = self.printed();
         let code = self.kind.form_code();
         for text in runs(&printed) {
@@ -530,45 +542,63 @@ pub(super) fn type_into<'a>(
 
 /// How a text stands on the paper.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum OnPaper {
+pub(super) enum OnPaper {
     Whole,
     /// These letters of it, a dot for each of the others.
     Cut(String),
     Nowhere,
 }
 
+/// Whether `rest` stands in boxes not `used` yet, a piece to a box. The box that
+/// holds the most of it comes first; where the rest is in no other box, as after
+/// the shortened copy in a page's header, the next one is tried.
+fn in_pieces(rest: &str, texts: &[String], used: &mut BTreeSet<usize>) -> bool {
+    if rest.is_empty() {
+        return true;
+    }
+    let mut holding: Vec<(usize, usize)> = (texts.iter().enumerate())
+        .filter(|(at, _)| !used.contains(at))
+        .filter_map(|(at, text)| {
+            let most = rest.len().min(text.len());
+            (1..=most)
+                .rev()
+                .find(|n| text.ends_with(&rest[..*n]) || (*n == rest.len() && text.contains(rest)))
+                .map(|n| (n, at))
+        })
+        .filter(|(held, _)| *held >= rest.len().min(3))
+        .collect();
+    holding.sort_by_key(|(held, at)| (std::cmp::Reverse(*held), *at));
+    // Copies of one text, such as the headers of the pages, are one try.
+    holding.dedup_by(|a, b| texts[a.1] == texts[b.1]);
+    holding.into_iter().any(|(held, at)| {
+        used.insert(at);
+        let whole = in_pieces(&rest[held..], texts, used);
+        used.remove(&at);
+        whole
+    })
+}
+
+/// The name in full on two lines, with a shortened copy of it in a header.
+#[test]
+fn a_shortened_copy_hides_no_whole_text() {
+    let paper = |texts: &[&str]| texts.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let name = "JUANA DELA CRUZ TRADING";
+    let whole = paper(&["JUANADELACRUZTR", "JUANADELACR", "UZTRADING"]);
+    assert_eq!(on_paper(name, &whole), OnPaper::Whole);
+    let cut = paper(&["JUANADELACRUZTR", "JUANADELACR"]);
+    assert_eq!(
+        on_paper(name, &cut),
+        OnPaper::Cut("JUANADELACRUZTR.....".to_string())
+    );
+}
+
 /// Looks for `text` in one box or, a piece to a box, over several.
-fn on_paper(text: &str, texts: &[String]) -> OnPaper {
+pub(super) fn on_paper(text: &str, texts: &[String]) -> OnPaper {
     let wanted = squeezed(text);
     if texts.iter().any(|text| text.contains(&wanted)) {
         return OnPaper::Whole;
     }
-    let mut rest = wanted.as_str();
-    let mut used = BTreeSet::new();
-    while !rest.is_empty() {
-        // The box that holds the most of what is left, from its beginning on.
-        let Some((held, at)) = texts
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| !used.contains(at))
-            .filter_map(|(at, text)| {
-                let most = rest.len().min(text.len());
-                (1..=most)
-                    .rev()
-                    .find(|n| {
-                        text.ends_with(&rest[..*n]) || (*n == rest.len() && text.contains(rest))
-                    })
-                    .map(|n| (n, at))
-            })
-            .max_by_key(|(held, at)| (*held, std::cmp::Reverse(*at)))
-            .filter(|(held, _)| *held >= rest.len().min(3))
-        else {
-            break;
-        };
-        used.insert(at);
-        rest = &rest[held..];
-    }
-    if rest.is_empty() {
+    if in_pieces(&wanted, texts, &mut BTreeSet::new()) {
         return OnPaper::Whole;
     }
     // Six letters in a row are no chance: no other text holds them.

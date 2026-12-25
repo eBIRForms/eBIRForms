@@ -139,7 +139,6 @@
                   "t": "text",
                   "k": "frm1604c:registeredName",
                   "r": 1,
-                  "m": 70,
                   "a": 1,
                   "slots": 40
                 }
@@ -156,7 +155,6 @@
                   "t": "text",
                   "k": "frm1604c:registeredAddress",
                   "r": 1,
-                  "m": 150,
                   "a": 1
                 }
               ],
@@ -235,7 +233,6 @@
                   "t": "phone",
                   "k": "frm1604c:telephoneNumber",
                   "r": 1,
-                  "m": 20,
                   "a": 1,
                   "slots": 11
                 }
@@ -1362,7 +1359,6 @@
                   "t": "text",
                   "k": "frm1604f:registeredName",
                   "r": 1,
-                  "m": 70,
                   "a": 1,
                   "slots": 40
                 }
@@ -1379,7 +1375,6 @@
                   "t": "text",
                   "k": "frm1604f:RegisteredAddress",
                   "r": 1,
-                  "m": 25,
                   "a": 1
                 }
               ],
@@ -1457,7 +1452,6 @@
                   "t": "phone",
                   "k": "frm1604f:telephoneNumber",
                   "r": 1,
-                  "m": 20,
                   "a": 1,
                   "slots": 11
                 }
@@ -1473,7 +1467,6 @@
                   "l": "Taxpayer email address",
                   "t": "email",
                   "k": "frm1604f:email",
-                  "m": 25,
                   "a": 1
                 }
               ],
@@ -1837,8 +1830,7 @@
                 {
                   "l": "Line of Business",
                   "t": "text",
-                  "k": "frm1604f:txtLineBus",
-                  "m": 30
+                  "k": "frm1604f:txtLineBus"
                 }
               ],
               "cols": null
@@ -1857,7 +1849,6 @@
                   "l": "Profile/online email address",
                   "t": "hidden",
                   "k": "txtEmail",
-                  "m": 60,
                   "a": 1
                 }
               ],
@@ -1913,8 +1904,7 @@
                 {
                   "l": "Taxpayer name",
                   "t": "hidden",
-                  "k": "frm1604f:txtPg2TaxpayerName",
-                  "m": 50
+                  "k": "frm1604f:txtPg2TaxpayerName"
                 }
               ],
               "cols": null

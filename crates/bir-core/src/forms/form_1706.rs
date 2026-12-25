@@ -1326,16 +1326,8 @@ impl FormValidator for Form1706Draft {
         }
 
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_without_number_sign(email, None) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.

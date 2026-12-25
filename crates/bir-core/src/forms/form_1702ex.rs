@@ -1533,29 +1533,11 @@ impl Form1702ExDraft {
                 "Please enter a valid Contact Number on Page 1 Item 11",
             );
         }
-        let email = self.email.trim();
-        let email_ok = {
-            let mut parts = email.splitn(2, '@');
-            let local = parts.next().unwrap_or("");
-            let domain = parts.next().unwrap_or("");
-            let labels: Vec<&str> = domain.split('.').collect();
-            !local.is_empty()
-                && local
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c))
-                && labels.len() >= 2
-                && labels.iter().all(|l| {
-                    !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                })
-                && labels.last().is_some_and(|tld| {
-                    tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic())
-                })
-        };
-        if !email_ok {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 12",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            &self.email,
+            "Please enter a valid e-mail address on page 1 item 12",
+        ) {
+            err("email", &why);
         }
         if self.deduction == Form1702ExDeduction::Unanswered {
             err(

@@ -933,11 +933,11 @@ impl Form2552Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if email.chars().count() > 50 || !email_is_valid(email) {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
 
         if self.tax_relief && self.tax_relief_specification.trim().is_empty() {
@@ -1183,28 +1183,6 @@ fn amount_limits(err: &mut impl FnMut(&str, &str), field: &str, value: f64) {
             "Enter a non-negative amount below 1,000,000,000,000 in pesos and centavos.",
         );
     }
-}
-
-/// `validateEmail`'s pattern: `\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b`,
-/// applied to the whole value.
-fn email_is_valid(email: &str) -> bool {
-    let Some((local, domain)) = email.split_once('@') else {
-        return false;
-    };
-    let local_ok = !local.is_empty()
-        && local
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '%' | '+' | '-'));
-    let labels: Vec<&str> = domain.split('.').collect();
-    let domain_ok = labels.len() >= 2
-        && labels[..labels.len() - 1].iter().all(|label| {
-            !label.is_empty() && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        })
-        && {
-            let tld = labels[labels.len() - 1];
-            tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic())
-        };
-    local_ok && domain_ok
 }
 
 impl FormValidator for Form2552Draft {
