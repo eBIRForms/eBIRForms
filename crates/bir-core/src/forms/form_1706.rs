@@ -1122,11 +1122,12 @@ impl FormValidator for Form1706Draft {
             None => err("property_class", "Please select an option for Item 15."),
             Some(Form1706PropertyClass::Others) => {
                 let other = self.property_class_other.trim();
-                if other.is_empty() || other.chars().count() > 60 {
-                    err(
-                        "property_class_other",
-                        "Please specify the classification of the property on Item 15.",
-                    );
+                if let Some(why) = crate::validation::text_refusal(
+                    other,
+                    60,
+                    "Please specify the classification of the property on Item 15.",
+                ) {
+                    err("property_class_other", &why);
                 }
             }
             Some(_) => {}

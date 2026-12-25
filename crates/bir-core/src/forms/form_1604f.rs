@@ -505,11 +505,12 @@ impl FormValidator for Form1604fDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 70 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer's Name on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            70,
+            "Please enter a valid Taxpayer's Name on Item 7.",
+        ) {
+            err("taxpayer_name", &why);
         }
         if self.contact_number.trim().is_empty() {
             err(

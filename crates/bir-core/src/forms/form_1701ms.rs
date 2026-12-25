@@ -1722,11 +1722,12 @@ impl Form1701MsDraft {
                     "Please enter a valid RDO code for Spouse on Item 7",
                 );
             }
-            if info.name.trim().is_empty() || info.name.trim().chars().count() > 60 {
-                err(
-                    "spouse_info.name",
-                    "Please enter a valid Name for Spouse on Item 8",
-                );
+            if let Some(why) = crate::validation::text_refusal(
+                &info.name,
+                60,
+                "Please enter a valid Name for Spouse on Item 8",
+            ) {
+                err("spouse_info.name", &why);
             }
             let email = info.email.trim();
             if let Some(why) = crate::validation::email_refusal(
@@ -1871,11 +1872,12 @@ impl Form1701MsDraft {
             err("rdo_code", "Please enter a valid RDO code on Item 7");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 60 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 8",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            60,
+            "Please enter a valid Taxpayer Name on Item 8",
+        ) {
+            err("taxpayer_name", &why);
         }
         let email = self.email.trim();
         if let Some(why) =
