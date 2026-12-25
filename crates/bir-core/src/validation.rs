@@ -209,6 +209,32 @@ pub fn email_refusal(email: &str, sentence: &str) -> Option<String> {
     Some(format!("{sentence}{EMAIL_REASON}{why})"))
 }
 
+/// The same for a form whose own program has no words for it. `item` is the
+/// number of the email box on the form's paper.
+pub fn email_asked(email: &str, item: Option<&str>) -> Option<String> {
+    if email.trim().is_empty() {
+        return Some("Enter the email address BIR sends the filing confirmation to.".to_string());
+    }
+    email_refusal(email, &whole_email_asked(item))
+}
+
+/// [`email_asked`] of a form that takes no `#` in the address.
+pub fn email_without_number_sign(email: &str, item: Option<&str>) -> Option<String> {
+    email_asked(email, item).or_else(|| {
+        email
+            .contains('#')
+            .then(|| format!("{}{EMAIL_REASON}has a # in it.)", whole_email_asked(item)))
+    })
+}
+
+fn whole_email_asked(item: Option<&str>) -> String {
+    let ask = "nter the whole email address, such as name@example.com.";
+    match item {
+        Some(item) => format!("Item {item}: e{ask}"),
+        None => format!("E{ask}"),
+    }
+}
+
 pub fn validate_ph_phone(phone: &str) -> bool {
     let compact: String = phone
         .trim()
@@ -496,6 +522,29 @@ mod tests {
         let longest = format!("{}@example.com", "a".repeat(88));
         assert_eq!(longest.len(), LONGEST_EMAIL);
         assert_eq!(email_refusal(&longest, "No."), None);
+    }
+
+    #[test]
+    fn an_email_address_is_asked_for_by_its_item() {
+        let of = |said: Option<String>| said.unwrap_or_default();
+        assert_eq!(
+            of(email_asked(" ", Some("11"))),
+            "Enter the email address BIR sends the filing confirmation to."
+        );
+        assert_eq!(
+            of(email_asked("filer@ex", Some("11"))),
+            "Item 11: enter the whole email address, such as name@example.com."
+        );
+        assert_eq!(
+            of(email_asked("filer@ex", None)),
+            "Enter the whole email address, such as name@example.com."
+        );
+        assert_eq!(email_asked("fi#ler@example.com", None), None);
+        assert_eq!(
+            of(email_without_number_sign("fi#ler@example.com", None)),
+            "Enter the whole email address, such as name@example.com. (The address has a # in it.)"
+        );
+        assert_eq!(email_without_number_sign("filer@example.com", None), None);
     }
 
     #[test]

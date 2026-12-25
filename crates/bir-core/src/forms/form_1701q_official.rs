@@ -637,10 +637,7 @@ impl Form1701QDraft {
             }
         }
         let email = self.email.trim();
-        if let Some(why) = crate::validation::email_refusal(
-            email,
-            "Enter the email address BIR sends the filing confirmation to.",
-        ) {
+        if let Some(why) = crate::validation::email_asked(email, Some("12")) {
             err("email", &why);
         }
 

@@ -78,8 +78,8 @@ fn address_of(length: usize) -> String {
     format!("{}{place}", name.replace(".@", "x@").trim_end_matches('.'))
 }
 
-/// What Check says of the email of a return whose email box holds `address`.
-fn check_of(kind: AgentFormKind, draft: &Value, address: &str) -> Vec<String> {
+/// What Check says of the email of a return whose email box holds `address`, with the boxes it names.
+fn check_of(kind: AgentFormKind, draft: &Value, address: &str) -> Vec<(String, Value)> {
     let mut draft = draft.clone();
     let path = if draft.get("email_address").is_some() {
         "email_address"
@@ -92,8 +92,24 @@ fn check_of(kind: AgentFormKind, draft: &Value, address: &str) -> Vec<String> {
         .1;
     (errors.as_array().into_iter().flatten())
         .filter(|error| error["field"] == path)
-        .filter_map(|error| error["message"].as_str().map(str::to_string))
+        .map(|error| {
+            let message = error["message"].as_str().expect("a sentence");
+            (message.to_string(), error["keys"].clone())
+        })
         .collect()
+}
+
+/// The number of the item an email box stands in on the form's page.
+fn item_of(code: &str, key: &str) -> Option<String> {
+    let entry = schema_entry(code)?;
+    let parts = entry["parts"].as_array()?.iter();
+    parts
+        .flat_map(|part| part["items"].as_array().into_iter().flatten())
+        .find(|item| {
+            let fields = item["f"].as_array().into_iter().flatten();
+            fields.into_iter().any(|field| field["k"] == key)
+        })
+        .and_then(|item| item["no"].as_str().map(str::to_string))
 }
 
 #[test]
@@ -241,12 +257,30 @@ fn check_takes_a_whole_email_address_and_names_any_other_on_every_form() {
         }
         for (address, word) in NOT_WHOLE {
             let said = check_of(kind, &draft, address);
-            if said.len() != 1 || !said[0].contains(word) {
+            if said.len() != 1 || !said[0].0.contains(word) {
                 faults.push(format!("{code} says of {address:?}: {said:?}"));
+                continue;
+            }
+            // The sentence stands under the email box, and an item it opens with is that box's.
+            let (sentence, keys) = &said[0];
+            let boxes: Vec<&str> = (keys.as_array().into_iter().flatten())
+                .filter_map(Value::as_str)
+                .collect();
+            let named = sentence
+                .strip_prefix("Item ")
+                .and_then(|rest| rest.split_once(':'))
+                .map(|(item, _)| item);
+            let wrong = |key: &&&str| {
+                let item = item_of(code, key).unwrap_or_default();
+                !key.to_lowercase().contains("mail")
+                    || named.is_some_and(|named| named != item.trim_start_matches('0'))
+            };
+            if boxes.is_empty() || boxes.iter().any(|key| wrong(&key)) {
+                faults.push(format!("{code}: {sentence:?} stands under {boxes:?}"));
             }
         }
         let long = check_of(kind, &draft, &address_of(101));
-        if long.len() != 1 || !long[0].contains("at most 100") {
+        if long.len() != 1 || !long[0].0.contains("at most 100") {
             faults.push(format!("{code} says of 101 letters: {long:?}"));
         }
     }

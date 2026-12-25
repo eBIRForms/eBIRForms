@@ -870,10 +870,7 @@ impl FormValidator for Form2000OTDraft {
                 "Item 17 tax due is zero; check Schedules 1 and 2.",
             );
         }
-        if let Some(why) = crate::validation::email_refusal(
-            &self.email,
-            "Enter the email address BIR sends the filing confirmation to.",
-        ) {
+        if let Some(why) = crate::validation::email_asked(&self.email, Some("10")) {
             err("email", &why);
         }
         let mut expected = self.clone();

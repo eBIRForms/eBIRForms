@@ -1118,14 +1118,15 @@ mod tests {
     }
 
     #[test]
-    fn email_is_checked_for_presence_only_like_validate_all() {
+    fn an_email_that_is_not_whole_is_named_as_on_bir_s_profile_page() {
         let mut draft = sample();
+        let named = |draft: &Form2200CDraft| {
+            let errors = FormValidator::validate(draft);
+            errors.iter().any(|(key, _)| key == "email")
+        };
+        assert!(!named(&draft));
         draft.email = "abc".into();
-        assert!(
-            FormValidator::validate(&draft)
-                .iter()
-                .all(|(key, _)| key != "email")
-        );
+        assert!(named(&draft));
     }
 
     #[test]

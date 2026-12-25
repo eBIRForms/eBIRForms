@@ -722,10 +722,7 @@ impl Form1800Draft {
             );
         }
         let email = self.email.trim();
-        let sentence = "Enter the email address BIR sends the filing confirmation to.";
-        let refusal = crate::validation::email_refusal(email, sentence)
-            .or_else(|| email.contains('#').then(|| sentence.to_string()));
-        if let Some(why) = refusal {
+        if let Some(why) = crate::validation::email_without_number_sign(email, Some("11")) {
             err("email", &why);
         }
 

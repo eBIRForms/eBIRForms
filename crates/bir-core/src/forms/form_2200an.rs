@@ -816,10 +816,7 @@ impl FormValidator for Form2200ANDraft {
             err("manner_other", "Item 15 takes up to 50 characters.");
         }
         let email = self.email.trim();
-        if let Some(why) = crate::validation::email_refusal(
-            email,
-            "Enter the email address BIR sends the filing confirmation to.",
-        ) {
+        if let Some(why) = crate::validation::email_asked(email, Some("9")) {
             err("email", &why);
         }
         let mut expected = self.clone();

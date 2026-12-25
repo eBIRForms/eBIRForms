@@ -1504,10 +1504,7 @@ impl FormValidator for Form2000Draft {
                 err(field, "Enter a non-negative amount in pesos and centavos.");
             }
         }
-        if let Some(why) = crate::validation::email_refusal(
-            &self.email,
-            "Enter the email address BIR sends the filing confirmation to.",
-        ) {
+        if let Some(why) = crate::validation::email_asked(&self.email, Some("9")) {
             err("email", &why);
         }
 

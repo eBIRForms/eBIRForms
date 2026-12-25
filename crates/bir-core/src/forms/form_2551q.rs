@@ -3452,17 +3452,17 @@ mod tests {
         let errors = draft.validate();
         // `txtTaxReliefSpecify` records no official maxlength, so it is
         // deliberately absent from this list.
-        for field in [
-            "taxpayer_name",
-            "registered_address",
-            "email",
-            "contact_number",
+        for (field, word) in [
+            ("taxpayer_name", "official"),
+            ("registered_address", "official"),
+            ("email", "at most 100 characters"),
+            ("contact_number", "official"),
         ] {
             assert!(
                 errors.iter().any(|(error_field, message)| {
-                    error_field == field && message.contains("official")
+                    error_field == field && message.contains(word)
                 }),
-                "expected an official submission-limit error for {field}: {errors:?}"
+                "expected a submission-limit error for {field}: {errors:?}"
             );
         }
     }
@@ -5202,12 +5202,10 @@ mod tests {
         draft.registered_address = "A".repeat(101);
         draft.email = format!("{}@example.com", "e".repeat(40));
         let errors = draft.validate();
-        for field in ["taxpayer_name", "registered_address", "email"] {
-            assert!(
-                errors.iter().any(|(error_field, _)| error_field == field),
-                "expected an error for {field}: {errors:?}"
-            );
-        }
+        let named = |field: &str| errors.iter().any(|(error_field, _)| error_field == field);
+        assert!(named("taxpayer_name"), "{errors:?}");
+        assert!(named("registered_address"), "{errors:?}");
+        assert!(!named("email"), "{errors:?}");
     }
 
     /// Rule 8 on 2551Q: Items 20-22 compute by default; a component the

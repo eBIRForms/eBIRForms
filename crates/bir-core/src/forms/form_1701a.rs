@@ -1534,10 +1534,7 @@ impl Form1701ADraft {
             err("filing_status", "Please select an option for Item 18.");
         }
         let email = self.email.trim();
-        if let Some(why) = crate::validation::email_refusal(
-            email,
-            "Enter the email address BIR sends the filing confirmation to.",
-        ) {
+        if let Some(why) = crate::validation::email_asked(email, Some("11")) {
             err("email", &why);
         }
         for (field, column) in [
