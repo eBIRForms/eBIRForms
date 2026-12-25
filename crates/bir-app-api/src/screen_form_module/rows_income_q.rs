@@ -37,7 +37,7 @@ use bir_core::forms::form_1701q::{
     Form1701QAtc, Form1701QCivilStatus, Form1701QDraft, Form1701QFilerType, Form1701QParty,
     Form1701QTaxRate, USER_ENTERED_AMOUNT_ITEMS,
 };
-use bir_core::forms::form_1702q::{Form1702qDeduction, Form1702qDraft};
+use bir_core::forms::form_1702q::{Form1702qDeduction, Form1702qDraft, form_1702q_mcit_rate};
 use serde_json::{Map, Value, json};
 
 /// The page box of 1701Q's Civil Status. Not an official control: the
@@ -761,12 +761,25 @@ fn typed_entries(kind: AgentFormKind, draft: &Value) -> BTreeMap<String, String>
             matches!(cell, Cell::Gated1702Q(_) | Cell::Rate1702Q(_))
                 && closed_on(cell, draft).is_some()
         });
-        !gated_closed && (bound || matches!(cell(kind, key), Some(Cell::SpouseTin(_))))
+        !gated_closed
+            && !starts_with_its_rate(kind, draft, key)
+            && (bound || matches!(cell(kind, key), Some(Cell::SpouseTin(_))))
     };
     map.into_iter()
         .filter(|(key, _)| typed_box(key))
         .filter(|(_, shown)| !says_nothing(&json!(shown)))
         .collect()
+}
+
+/// Whether `key` is 1702Q's Schedule 3 item 5 with the rate the form starts
+/// its year end with: a year ended June 2024 opens at 2.00, which is no
+/// typed answer until the filer changes it.
+fn starts_with_its_rate(kind: AgentFormKind, draft: &Value, key: &str) -> bool {
+    Rate::of(kind, key) == Some(Rate::Mcit)
+        && serde_json::from_value::<Form1702qDraft>(draft.clone()).is_ok_and(|form| {
+            form.mcit_rate_display()
+                == form_1702q_mcit_rate(form.taxable_year, form.year_end_month).0
+        })
 }
 
 /// A choice: a radio, tick box or list (its binding or its control), or the
