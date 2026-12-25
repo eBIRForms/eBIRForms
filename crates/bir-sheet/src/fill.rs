@@ -298,10 +298,14 @@ pub(crate) fn later_header_cells(data: &SheetData) -> BTreeSet<&str> {
         .collect()
 }
 
-/// The cells of each text that goes over several lines, with their keys and
-/// the letters each has boxes for, and whether its lines are typed one by one.
+/// A line of a text: its cell, its key and the letters it has boxes for.
 #[cfg(test)]
-pub(crate) fn line_groups_of(data: &SheetData) -> Vec<(Vec<(String, String, usize)>, bool)> {
+pub(crate) type TextLine = (String, String, usize);
+
+/// The lines of each text that goes over several, and whether they are typed
+/// one by one.
+#[cfg(test)]
+pub(crate) fn line_groups_of(data: &SheetData) -> Vec<(Vec<TextLine>, bool)> {
     let fields = BTreeMap::new();
     let groups = FillPass::new(data, &fields).line_groups();
     groups
@@ -318,7 +322,7 @@ pub(crate) fn line_groups_of(data: &SheetData) -> Vec<(Vec<(String, String, usiz
 /// The cells of each text that goes over several lines, with their keys.
 #[cfg(test)]
 pub(crate) fn line_group_cells(data: &SheetData) -> Vec<Vec<(String, String)>> {
-    let cells = |lines: Vec<(String, String, usize)>| {
+    let cells = |lines: Vec<TextLine>| {
         let lines = lines.into_iter();
         lines.map(|(cell, key, _)| (cell, key)).collect()
     };
