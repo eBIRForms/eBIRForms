@@ -31,7 +31,11 @@ pub fn native_pages_for(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, S
 
 /// The form revision encoded as the print slug's last component (`2551q-2018` -> `2018`).
 /// `PrintState::revision` is transport ordering, not the form revision evidence key.
+/// A BIR letter opened by itself is no form and has no revision: its slug stands for one.
 pub fn form_revision_for_slug(slug: &str) -> Result<&str, String> {
+    if slug == bir_sheet::CONFIRMATION_SLUG {
+        return Ok(slug);
+    }
     slug.rsplit_once('-')
         .map(|(_, revision)| revision)
         .filter(|revision| {
@@ -105,6 +109,11 @@ mod tests {
         assert_eq!(form_revision_for_slug("2551q-2018").unwrap(), "2018");
         assert_eq!(form_revision_for_slug("1600-pt-2018").unwrap(), "2018");
         assert_eq!(form_revision_for_slug("1702rt-2018c").unwrap(), "2018c");
+        assert_eq!(
+            form_revision_for_slug(bir_sheet::CONFIRMATION_SLUG).unwrap(),
+            "confirmation",
+            "a letter opened by itself prints without a form revision"
+        );
         assert!(form_revision_for_slug("2551q").is_err());
         assert!(form_revision_for_slug("2551q-abc").is_err());
     }

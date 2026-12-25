@@ -30,6 +30,7 @@ mod page_shape;
 pub mod pdf;
 mod print_keys;
 mod print_state;
+mod printable;
 pub mod raster;
 mod tall_rows;
 pub mod validate;

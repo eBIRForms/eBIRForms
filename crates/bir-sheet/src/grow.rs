@@ -145,7 +145,8 @@ pub fn overflow_page_labels(
     fields: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, crate::SheetDataError> {
     let sheet = crate::shared_sheet(slug)?;
-    Ok(grow_sheet(&sheet, fields).map_or_else(Vec::new, |grown| grown.page_labels))
+    let fields = crate::printable::printable_fields(fields);
+    Ok(grow_sheet(&sheet, &fields).map_or_else(Vec::new, |grown| grown.page_labels))
 }
 
 /// How a column names an added row's key: added row `n` is row
