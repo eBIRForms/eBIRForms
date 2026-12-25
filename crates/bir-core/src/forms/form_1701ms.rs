@@ -1512,7 +1512,7 @@ impl Form1701MsDraft {
             self.taxpayer_name
                 .split(',')
                 .next()
-                .unwrap_or_default()
+                .unwrap_or("")
                 .trim()
                 .to_uppercase(),
         );

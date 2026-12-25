@@ -705,15 +705,13 @@ impl Form1701QDraft {
         }
         // capital() uppercases every text control except txtEmail.
         put("txtTaxpayerName", capital(&self.taxpayer_name));
-        // txtAddress and txtAddress2 are written as one value.
-        put(
-            "txtAddress",
-            capital(&format!(
-                "{}{}",
-                self.registered_address, self.registered_address_2
-            )),
-        );
-        put("txtAddress2", String::new());
+        let address = capital(&format!(
+            "{}{}",
+            self.registered_address, self.registered_address_2
+        ));
+        let [address, address_2] = super::profile_lines::address_boxes("1701Q", &address);
+        put("txtAddress", address);
+        put("txtAddress2", address_2);
         put("txtZipCode", self.zip_code.trim().to_string());
         let (month, day, year) = split_birth_date(&self.date_of_birth);
         put("txtBirthMonth", month);

@@ -392,9 +392,10 @@ impl Form1603QDraft {
         put(&p("txtBranchCode"), branch.clone());
         put(&p("rdoCode"), self.rdo_code.trim().to_string());
         put(&p("txtTaxpayerName"), text(&self.taxpayer_name));
-        // Address lines 1 and 2 are written back to back into one value.
-        put(&p("txtAddress"), text(&self.registered_address));
-        put(&p("txtAddress2"), String::new());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1603Q", &text(&self.registered_address));
+        put(&p("txtAddress"), address);
+        put(&p("txtAddress2"), address_2);
         put(&p("txtZipCode"), self.zip_code.trim().to_string());
         put(&p("txtTelNum"), self.contact_number.trim().to_string());
         put(

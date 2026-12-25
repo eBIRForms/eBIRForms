@@ -488,14 +488,6 @@ impl Form1707Draft {
         )
     }
 
-    /// The registered address as `loadBGData` splits it: 80 + 80 characters.
-    fn address_parts(&self) -> (String, String) {
-        let address: Vec<char> = self.registered_address.chars().collect();
-        let first: String = address.iter().take(80).collect();
-        let second: String = address.iter().skip(80).take(80).collect();
-        (first.to_uppercase(), second.to_uppercase())
-    }
-
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
@@ -592,7 +584,8 @@ impl Form1707Draft {
         let name = self.taxpayer_name.to_uppercase();
         put("ProfileName", name.clone());
         put("txtPg2RegisteredName", name);
-        let (address1, address2) = self.address_parts();
+        let [address1, address2] =
+            super::profile_lines::address_boxes("1707", &self.registered_address.to_uppercase());
         put("ProfileAddress1", address1);
         put("ProfileAddress2", address2);
         put("ProfileZipCode", self.zip_code.clone());

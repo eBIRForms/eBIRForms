@@ -381,14 +381,6 @@ fn capitalized(value: &str) -> String {
     value.trim().to_uppercase()
 }
 
-/// `loadBGData` splits the registered address at 80 characters.
-fn split_address(address: &str) -> (String, String) {
-    let upper: Vec<char> = address.trim().to_uppercase().chars().collect();
-    let first: String = upper.iter().take(80).collect();
-    let second: String = upper.iter().skip(80).take(80).collect();
-    (first, second)
-}
-
 impl Form1600VtDraft {
     pub const FORM_CODE: &'static str = "1600VT";
 
@@ -594,7 +586,8 @@ impl Form1600VtDraft {
         put("rdoPg1Pt1I6RDO", rdo);
         let name = capitalized(&self.agent_name);
         put("txtPg1Pt1I7WithholdingAgentsName", name.clone());
-        let (address1, address2) = split_address(&self.registered_address);
+        let [address1, address2] =
+            super::profile_lines::address_boxes("1600VT", &capitalized(&self.registered_address));
         put("txtPg1Pt1I8RegisteredAddress", address1);
         put("txtPg1Pt1I8RegisteredAddress2", address2);
         put("txPg1I8ZipCode", self.zip_code.trim().to_string());

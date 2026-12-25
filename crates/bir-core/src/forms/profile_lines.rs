@@ -9,6 +9,115 @@
 /// The characters `loadBGData` puts on a line (`substring(0, 100)`).
 const LINE: usize = 100;
 
+/// Where a page cuts the tax profile's address for its next box.
+#[derive(Clone, Copy)]
+enum Cut {
+    /// After so many characters of the text as the profile file holds it,
+    /// `escape()`d: a letter counts one, a space or a comma three (`%20`).
+    Escaped(usize),
+    /// After so many letters of the text itself.
+    Letters(usize),
+}
+
+/// The address boxes `loadBGData` fills on a form's page.
+struct AddressBoxes {
+    forms: &'static [&'static str],
+    cut: Cut,
+    /// The last box takes all that is left. Where it does not, it ends at the
+    /// cut like the others, and Check refuses a longer address.
+    rest: bool,
+}
+
+/// Every form whose address goes over two or three boxes. A form that is not
+/// here has one box, which takes the address whole.
+const ADDRESS_BOXES: &[AddressBoxes] = &[
+    AddressBoxes {
+        forms: &[
+            "1601C", "1601FQ", "1603Q", "1701", "1701A", "1701Q", "1800", "2000", "2000OT",
+        ],
+        cut: Cut::Escaped(100),
+        rest: true,
+    },
+    AddressBoxes {
+        forms: &["0619E", "0619F", "1601EQ", "1700"],
+        cut: Cut::Escaped(127),
+        rest: true,
+    },
+    AddressBoxes {
+        forms: &["1604E"],
+        cut: Cut::Escaped(130),
+        rest: true,
+    },
+    AddressBoxes {
+        forms: &[
+            "1600PT", "1600VT", "1707", "2200C", "2200M", "2200P", "2552",
+        ],
+        cut: Cut::Letters(80),
+        rest: false,
+    },
+    AddressBoxes {
+        forms: &["1702EX"],
+        cut: Cut::Letters(80),
+        rest: true,
+    },
+];
+
+/// `text` up to the cut, and what comes after it. A cut inside an escape
+/// (`%2|0`), where BIR's page writes the two pieces into its boxes, is made
+/// before that character: the boxes put end to end are always the address.
+fn cut_at(text: &str, cut: Cut) -> (&str, &str) {
+    let (most, escaped) = match cut {
+        Cut::Escaped(most) => (most, true),
+        Cut::Letters(most) => (most, false),
+    };
+    let mut used = 0;
+    for (at, letter) in text.char_indices() {
+        used += if escaped {
+            crate::official_xml::js_escape(letter.encode_utf8(&mut [0; 4])).len()
+        } else {
+            1
+        };
+        if used > most {
+            return text.split_at(at);
+        }
+    }
+    (text, "")
+}
+
+/// The address boxes of the filed file, cut where the form's page cuts them.
+/// The return keeps the address whole; only the file has it in pieces.
+pub(crate) fn address_boxes<const N: usize>(form_code: &str, address: &str) -> [String; N] {
+    let boxes = ADDRESS_BOXES
+        .iter()
+        .find(|boxes| boxes.forms.contains(&form_code))
+        .expect("a form with more than one address box");
+    let mut left = address;
+    std::array::from_fn(|index| {
+        let (piece, after) = if boxes.rest && index + 1 == N {
+            (left, "")
+        } else {
+            cut_at(left, boxes.cut)
+        };
+        left = after;
+        piece.to_string()
+    })
+}
+
+/// The one address the two boxes of a filed return hold: end to end where the
+/// page cut it, else with a space between them.
+pub(crate) fn one_address(form_code: &str, first: &str, second: &str) -> String {
+    if second.trim().is_empty() {
+        return first.to_string();
+    }
+    let whole = format!("{first}{second}");
+    let [cut, _] = address_boxes(form_code, &whole);
+    if cut == first || first.ends_with(char::is_whitespace) {
+        whole
+    } else {
+        format!("{first} {second}")
+    }
+}
+
 /// Empty the later lines of a text `first` already holds whole.
 pub(crate) fn clear<'a>(later: impl IntoIterator<Item = &'a mut String>) {
     for line in later {
@@ -50,8 +159,9 @@ pub(crate) fn typed(edits: &[String], keys: &[&str]) -> bool {
 }
 
 /// Put the later lines on `first` as the one text they were cut from: a space
-/// between two lines unless there is one. A line of [`LINE`] characters is
-/// BIR's program's own cut, wherever it falls, and takes no space; lines the
+/// between two lines unless there is one. A line of [`LINE`] characters, as
+/// they are or `escape()`d, is BIR's program's own cut, wherever it falls, and
+/// takes no space; lines the
 /// filer `typed` end between two words and always take one. Only for a first
 /// line that is not already the profile's whole text.
 pub(crate) fn keep_one<'a>(
@@ -59,10 +169,12 @@ pub(crate) fn keep_one<'a>(
     typed: bool,
     later: impl IntoIterator<Item = &'a mut String>,
 ) {
-    let cut_at = |line: &str| !typed && line.chars().count() == LINE;
-    let mut cut = cut_at(first);
+    let hundred = |line: &str| !typed && line.chars().count() == LINE;
+    let mut cut = hundred(first);
     for line in later {
         let line = std::mem::take(line);
+        let escaped = cut_at(&format!("{first}{line}"), Cut::Escaped(LINE)).0 == first;
+        cut |= !typed && escaped;
         if line.trim().is_empty() {
             continue;
         }
@@ -70,7 +182,7 @@ pub(crate) fn keep_one<'a>(
             first.push(' ');
         }
         first.push_str(&line);
-        cut = cut_at(&line);
+        cut = hundred(&line);
     }
 }
 
@@ -229,6 +341,31 @@ mod tests {
         let [mut first, mut second, mut third] = lines.map(str::to_string);
         keep_one(&mut first, false, [&mut second, &mut third]);
         [first, second, third]
+    }
+
+    /// The cut falls after 100 characters escape()d, a space counting three; one
+    /// that would fall inside `%20` is made before the space.
+    #[test]
+    fn an_address_is_cut_where_the_page_cuts_it_and_read_back_whole() {
+        for (before, cut) in [(97, 98), (98, 98), (99, 99), (100, 100)] {
+            let address = format!("{} MAKATI CITY", "A".repeat(before));
+            let [one, two] = address_boxes("2000", &address);
+            assert_eq!(format!("{one}{two}"), address);
+            assert_eq!(one.len(), cut, "{before} letters before the space");
+            assert_eq!(one_address("2000", &one, &two), address);
+            let (mut first, mut second) = (one, two);
+            keep_one(&mut first, false, [&mut second]);
+            assert_eq!(first, address);
+        }
+        // Two lines nobody's page cut are two words.
+        assert_eq!(
+            one_address("1701Q", "12 MABINI ST", "MAKATI"),
+            "12 MABINI ST MAKATI"
+        );
+        assert_eq!(one_address("1701Q", "12 MABINI ST", ""), "12 MABINI ST");
+        // Two boxes of 80 letters hold 160.
+        let [one, two] = address_boxes("2552", &"B".repeat(170));
+        assert_eq!([one.len(), two.len()], [80, 80]);
     }
 
     /// A line of a hundred letters that ends a word: BIR's own cut goes on in

@@ -231,8 +231,8 @@ fn a_long_name_or_address_is_filed_and_printed_whole() {
     }
 }
 
-/// 1601C's item 9 the same way: an address of 150 letters is filed 100 and
-/// 50 letters and prints whole over its two lines.
+/// 1601C's item 9 the same way: an address of 150 letters is filed whole
+/// over its two boxes and prints whole over its two lines.
 #[test]
 fn a_long_1601c_address_is_filed_and_printed_whole() {
     setup();
@@ -248,8 +248,9 @@ fn a_long_1601c_address_is_filed_and_printed_whole() {
         validated("1601C", &opened["draft"])["errors"]
     );
     let map = agent::field_map(kind, &draft).unwrap();
-    assert_eq!(map["frm1601c:txtAddress"], text[..100]);
-    assert_eq!(map["frm1601c:txtAddress2"], text[100..]);
+    let (first, second) = (&map["frm1601c:txtAddress"], &map["frm1601c:txtAddress2"]);
+    assert_eq!(format!("{first}{second}"), text);
+    assert!(!first.is_empty() && !second.is_empty());
     let (fields, _, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
     let cells = print_cells_of(
         slug,

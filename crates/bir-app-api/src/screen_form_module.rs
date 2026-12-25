@@ -3384,6 +3384,18 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
             map.insert(entry.key.clone(), text.trim().to_string());
         }
     }
+    // An address the file cuts over two boxes is one box here where the page
+    // has no second: it shows the whole address.
+    for entry in &def.boxes {
+        let second = format!("{}2", entry.key);
+        if entry.key.ends_with("Address")
+            && !def.boxes.iter().any(|other| other.key == second)
+            && let Some(rest) = map.get(&second).filter(|rest| !rest.is_empty()).cloned()
+            && let Some(first) = map.get_mut(&entry.key)
+        {
+            first.push_str(&rest);
+        }
+    }
     // A box the official runtime stores escape()d (1601EQ's line of
     // business: `Wholesale%20trading`) shows the text the filer typed; the
     // field map, the XML and the print keep the escaped value.
@@ -9778,13 +9790,17 @@ mod tests {
 
     /// A fictional corporation that withholds and is VAT-registered.
     fn install_profile() {
+        install_profile_of("Example Trading Corp", "1 Example Street, Quezon City");
+    }
+
+    fn install_profile_of(name: &str, address: &str) {
         let profile: TaxpayerProfile = serde_json::from_value(json!({
             "id": null,
-            "full_name": "Example Trading Corp",
+            "full_name": name,
             "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
             "rdo_code": "039",
             "line_of_business": "Wholesale trading",
-            "registered_address": "1 Example Street, Quezon City",
+            "registered_address": address,
             "zip_code": "1100",
             "phone": "0281234567",
             "email": "books@example.com",

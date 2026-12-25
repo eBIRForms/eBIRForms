@@ -1530,13 +1530,10 @@ impl Form1701Draft {
             );
         }
         put(&mut f, "txtPg1I8TaxpayerName", up(&self.taxpayer_name));
-        let address = up(&self.registered_address);
-        let split = address
-            .char_indices()
-            .nth(100)
-            .map_or(address.len(), |(at, _)| at);
-        put(&mut f, "txtPg1I9Address", address[..split].to_string());
-        put(&mut f, "txtPg1I9Address2", address[split..].to_string());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1701", &up(&self.registered_address));
+        put(&mut f, "txtPg1I9Address", address);
+        put(&mut f, "txtPg1I9Address2", address_2);
         put(&mut f, "txtPg1I9AZipCode", self.zip_code.trim().to_string());
         put(
             &mut f,
