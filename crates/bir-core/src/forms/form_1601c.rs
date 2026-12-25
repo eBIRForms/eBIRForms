@@ -1243,13 +1243,6 @@ impl FormValidator for Form1601CDraft {
             ));
         }
 
-        if !fits_official_maxlength(&self.email_address, 60) {
-            errors.push((
-                "email_address".to_string(),
-                "Email address exceeds the official 60-character field".to_string(),
-            ));
-        }
-
         // eFPS Parity Validations
         if self.category_of_agent != "P" && self.category_of_agent != "G" {
             errors.push((

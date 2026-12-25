@@ -959,11 +959,11 @@ impl FormValidator for Form1600PtDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 11 is required.");
-        } else if email.len() > 112 || !crate::validation::validate_email(email) {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if self.tax_relief && self.tax_relief_specify.trim().is_empty() {
             err(

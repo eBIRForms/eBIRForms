@@ -1729,11 +1729,11 @@ impl Form1701MsDraft {
                 );
             }
             let email = info.email.trim();
-            if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
-                err(
-                    "spouse_info.email",
-                    "Please enter a valid Email Address for Spouse on Item 9",
-                );
+            if let Some(why) = crate::validation::email_refusal(
+                email,
+                "Please enter a valid Email Address for Spouse on Item 9",
+            ) {
+                err("spouse_info.email", &why);
             }
             let phone = info.contact_number.trim();
             if phone.is_empty() || phone.len() > 20 || !phone.bytes().all(|b| b.is_ascii_digit()) {
@@ -1878,8 +1878,10 @@ impl Form1701MsDraft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
-            err("email", "Please enter a valid Email Address on Item 9");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter a valid Email Address on Item 9")
+        {
+            err("email", &why);
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() || phone.len() > 50 {

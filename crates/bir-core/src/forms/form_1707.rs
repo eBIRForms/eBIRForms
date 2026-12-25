@@ -996,14 +996,13 @@ impl Form1707Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if !crate::validation::validate_email(email)
-            || email.contains('#')
-            || email.chars().count() > 50
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        } else {
+            let sentence = "Enter the email address BIR sends the filing confirmation to.";
+            let refusal = crate::validation::email_refusal(email, sentence)
+                .or_else(|| email.contains('#').then(|| sentence.to_string()));
+            if let Some(why) = refusal {
+                err("email", &why);
+            }
         }
 
         // checkPage1BuyerAndSeller, then validatePageOneTIN.

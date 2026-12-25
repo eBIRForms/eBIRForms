@@ -2184,7 +2184,6 @@ impl FormValidator for Form2551QDraft {
                 self.registered_address.as_str(),
                 100,
             ),
-            ("email", "Email address", self.email.as_str(), 50),
             (
                 "contact_number",
                 "Contact number",

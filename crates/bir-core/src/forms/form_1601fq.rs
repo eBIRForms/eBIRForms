@@ -1421,8 +1421,10 @@ impl Form1601FqDraft {
             err("zip_code", "Please enter Taxpayer's Zip Code on Item 9A.");
         }
         let email = self.email.trim();
-        if email.is_empty() || email.len() > 60 || !crate::validation::validate_email(email) {
-            err("email", "Please enter Email Address on Item 12.");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter Email Address on Item 12.")
+        {
+            err("email", &why);
         }
         if self.category.is_none() {
             err("category", "Please select an option for Item 11.");

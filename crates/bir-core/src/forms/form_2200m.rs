@@ -363,17 +363,6 @@ fn last_day_of_month(year: u16, month: u8) -> u8 {
         .unwrap_or(28)
 }
 
-/// `validateEmail`'s pattern, searched (not anchored) like `String.match`.
-fn email_matches_official_pattern(email: &str) -> bool {
-    static PATTERN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    PATTERN
-        .get_or_init(|| {
-            regex::Regex::new(r"\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b")
-                .expect("official email pattern")
-        })
-        .is_match(email)
-}
-
 impl Form2200MDraft {
     pub const FORM_CODE: &'static str = "2200M";
 
@@ -926,11 +915,11 @@ impl Form2200MDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 10 is required.");
-        } else if !email_matches_official_pattern(email) || email.chars().count() > 50 {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if let Some(message) =
             Self::place_errors(&self.place_of_production, "10", "Place of Production")

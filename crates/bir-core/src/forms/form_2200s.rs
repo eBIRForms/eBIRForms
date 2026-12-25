@@ -1025,8 +1025,11 @@ impl FormValidator for Form2200SDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "Please enter Email Address on Item 11.");
-        } else if !email_matches_official_pattern(email) {
-            err("email", "Please enter a valid Email Address on Item 11.");
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid Email Address on Item 11.",
+        ) {
+            err("email", &why);
         }
         let place_ok = |place: &ExcisePlace| {
             is_official_place(PLACE_FORM, &place.region, &place.province, &place.city)
@@ -1196,29 +1199,6 @@ impl FormValidator for Form2200SDraft {
         // before the payload, so the official page has nothing to alert.
         errors
     }
-}
-
-/// `validateEmail`'s pattern:
-/// `\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b`, which the
-/// official check only needs to find somewhere in the address.
-fn email_matches_official_pattern(email: &str) -> bool {
-    let Some((local, domain)) = email.rsplit_once('@') else {
-        return false;
-    };
-    let local_ok = local
-        .chars()
-        .last()
-        .is_some_and(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c));
-    let labels: Vec<&str> = domain.split('.').collect();
-    let tld = labels.last().copied().unwrap_or("");
-    let tld_ok = tld.len() >= 2 && tld.chars().take(4).all(|c| c.is_ascii_alphabetic());
-    local_ok
-        && labels.len() >= 2
-        && labels[..labels.len() - 1]
-            .iter()
-            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
-        && tld_ok
-        && !email.contains(char::is_whitespace)
 }
 
 impl Form2200SDraft {

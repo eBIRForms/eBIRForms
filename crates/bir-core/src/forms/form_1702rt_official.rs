@@ -648,8 +648,11 @@ impl Form1702RTDraft {
                 "email",
                 "Please provide a valid Email Address on Page 1 Part I Item 12",
             );
-        } else if !email_matches_official_format(email) {
-            err("email", "You have entered an invalid email address format!");
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "You have entered an invalid email address format!",
+        ) {
+            err("email", &why);
         }
         for (field, lines, max) in [
             ("registered_name_lines", &self.registered_name_lines, 100),
@@ -1219,29 +1222,6 @@ fn null_description(amount: WholePeso, filled: &[bool]) -> bool {
     } else {
         filled.iter().any(|filled| *filled)
     }
-}
-
-/// `validateEmail`: `/\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b/`.
-pub(crate) fn email_matches_official_format(email: &str) -> bool {
-    let Some((local, domain)) = email.split_once('@') else {
-        return false;
-    };
-    let local_ok = !local.is_empty()
-        && local
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "._%+-".contains(ch));
-    let labels: Vec<&str> = domain.split('.').collect();
-    let domain_ok = labels.len() >= 2
-        && labels[..labels.len() - 1].iter().all(|label| {
-            !label.is_empty()
-                && label
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
-        })
-        && labels.last().is_some_and(|tld| {
-            (2..=4).contains(&tld.len()) && tld.chars().all(|ch| ch.is_ascii_alphabetic())
-        });
-    local_ok && domain_ok
 }
 
 impl Form1702RTDraft {

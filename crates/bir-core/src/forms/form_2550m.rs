@@ -1704,14 +1704,11 @@ impl Form2550MDraft {
         // App rule, not an official alert: BIR-Form2550M.hta has no email
         // check, but the confirmation email needs a usable address.
         let email = self.email.trim();
-        if email.is_empty()
-            || !crate::validation::validate_email(email)
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Enter the email address BIR sends the filing confirmation to.",
+        ) {
+            err("email", &why);
         }
 
         // Schedule 1.

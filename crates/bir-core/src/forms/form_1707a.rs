@@ -1077,15 +1077,11 @@ impl Form1707ADraft {
             );
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || !crate::validation::validate_email(email)
-            || email.contains('#')
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        let sentence = "Enter the email address BIR sends the filing confirmation to.";
+        let refusal = crate::validation::email_refusal(email, sentence)
+            .or_else(|| email.contains('#').then(|| sentence.to_string()));
+        if let Some(why) = refusal {
+            err("email", &why);
         }
         let (tin1, tin2, tin3, _) = split_tin(&self.tin);
         if !tin_is_well_formed(&self.tin) {

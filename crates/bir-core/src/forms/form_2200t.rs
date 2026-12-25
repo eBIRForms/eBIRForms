@@ -1153,14 +1153,11 @@ impl Form2200TDraft {
         // Not checked by validateForm, but needed for a meaningful return
         // and for the submission filename.
         let email = self.email.trim();
-        if email.is_empty()
-            || !crate::validation::validate_email(email)
-            || email.chars().count() > 60
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to (Item 9).",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Enter the email address BIR sends the filing confirmation to (Item 9).",
+        ) {
+            err("email", &why);
         }
         if self.schedule.len() > FORM_2200T_FIXED_ROW_COUNT {
             err("schedule", "Schedule 1 has 59 fixed rows.");

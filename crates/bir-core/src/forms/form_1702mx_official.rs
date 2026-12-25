@@ -704,12 +704,12 @@ impl Form1702MXDraft {
                 "email",
                 "Please provide an Email Address (Part I Item 12).".to_string(),
             );
-        } else if !super::form_1702rt_official::email_matches_official_format(self.email.trim()) {
+        } else if let Some(why) = crate::validation::email_refusal(
+            &self.email,
+            "You have entered an invalid email address format!",
+        ) {
             // validateEmail (onblur on txtPg1Pt1I12Email).
-            err(
-                "email",
-                "You have entered an invalid email address format!".to_string(),
-            );
+            err("email", why);
         }
 
         // validateComputationIncomeTax.

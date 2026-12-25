@@ -2,6 +2,9 @@
 //! is kept whole: in the return, in the profile after "Save to profile", on the
 //! paper and in the filed file. BIR's page keeps such a box closed and writes
 //! the profile's text into it whole, whatever `maxlength` it carries.
+//!
+//! And what every form's Check says of an email address: a whole one passes,
+//! one that is cut or holds what nobody can see is named.
 
 use super::whole_texts_on_paper::{OnPaper, Page, digits, on_paper, reasons, squeezed, words};
 use super::*;
@@ -73,6 +76,24 @@ fn address_of(length: usize) -> String {
     let name = "santos.accounting.and.tax.services.".repeat(6);
     let name = &name[..length - place.len()];
     format!("{}{place}", name.replace(".@", "x@").trim_end_matches('.'))
+}
+
+/// What Check says of the email of a return whose email box holds `address`.
+fn check_of(kind: AgentFormKind, draft: &Value, address: &str) -> Vec<String> {
+    let mut draft = draft.clone();
+    let path = if draft.get("email_address").is_some() {
+        "email_address"
+    } else {
+        "email"
+    };
+    draft[path] = json!(address);
+    let errors = evaluate_here(kind, &mut draft, &BTreeSet::new())
+        .expect("a checked return")
+        .1;
+    (errors.as_array().into_iter().flatten())
+        .filter(|error| error["field"] == path)
+        .filter_map(|error| error["message"].as_str().map(str::to_string))
+        .collect()
 }
 
 #[test]
@@ -175,4 +196,60 @@ fn what_is_typed_over_a_text_of_the_tax_profile_is_whole_on_every_form() {
         faults.join("\n")
     );
     assert_eq!(forms, 44);
+}
+
+/// Addresses no return can carry, and the word that tells the filer why where it is not plain to see.
+const NOT_WHOLE: &[(&str, &str)] = &[
+    ("santos.accounting@ex", ""),
+    ("new.address@example.", ""),
+    ("new.address\u{1F600}@example.com", "cannot carry"),
+    ("new.address@exam\u{1F600}ple.com", "cannot carry"),
+    ("new.\u{A0}address@example.com", "hidden"),
+    ("new.address@\u{2009}example.com", "hidden"),
+    ("new.\u{200B}address@example.com", "hidden"),
+    ("new.\taddress@example.com", "hidden"),
+];
+
+#[test]
+fn check_takes_a_whole_email_address_and_names_any_other_on_every_form() {
+    if crate::test_isolation::isolate() {
+        return;
+    }
+    setup();
+    let whole = [
+        "filer@example.com".to_string(),
+        address_of(55),
+        address_of(100),
+        "name@firm.online".to_string(),
+        "first.last+bir@mail.example.com.ph".to_string(),
+    ];
+    let mut faults = Vec::new();
+    let mut forms = 0;
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        // The certificate goes to a payee, not to BIR, and carries no email address.
+        if code == "2307" {
+            continue;
+        }
+        forms += 1;
+        let draft = open(code, page_period_of(code))["draft"].clone();
+        for address in &whole {
+            let said = check_of(kind, &draft, address);
+            if !said.is_empty() {
+                faults.push(format!("{code} refuses {address}: {said:?}"));
+            }
+        }
+        for (address, word) in NOT_WHOLE {
+            let said = check_of(kind, &draft, address);
+            if said.len() != 1 || !said[0].contains(word) {
+                faults.push(format!("{code} says of {address:?}: {said:?}"));
+            }
+        }
+        let long = check_of(kind, &draft, &address_of(101));
+        if long.len() != 1 || !long[0].contains("at most 100") {
+            faults.push(format!("{code} says of 101 letters: {long:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+    assert_eq!(forms, 43);
 }
