@@ -1256,11 +1256,12 @@ impl FormValidator for Form2000Draft {
             );
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            150,
+            "Please enter Taxpayer's Registered Address on Item 7.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
@@ -1276,11 +1277,12 @@ impl FormValidator for Form2000Draft {
             }
             // Item 11 is what applies capital() to the page; ask for it.
             let name = self.other_party_name.trim();
-            if name.is_empty() || name.chars().count() > 130 {
-                err(
-                    "other_party_name",
-                    "Enter the other party's name in Item 11.",
-                );
+            if let Some(why) = crate::validation::text_refusal(
+                name,
+                130,
+                "Enter the other party's name in Item 11.",
+            ) {
+                err("other_party_name", &why);
             }
         }
         if self.affixture_mode == Form2000AffixtureMode::Unanswered {

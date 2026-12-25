@@ -701,11 +701,12 @@ impl FormValidator for Form2000OTDraft {
             );
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            150,
+            "Please enter Taxpayer's Registered Address on Item 8.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
@@ -718,11 +719,12 @@ impl FormValidator for Form2000OTDraft {
             );
         }
         let other_name = self.other_party_name.trim();
-        if other_name.is_empty() || other_name.chars().count() > 130 {
-            err(
-                "other_party_name",
-                "Please enter a name for item 11A. The name that you will enter corresponds to your choice in item 11.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            other_name,
+            130,
+            "Please enter a name for item 11A. The name that you will enter corresponds to your choice in item 11.",
+        ) {
+            err("other_party_name", &why);
         }
         let other_tin = self.other_party_tin.trim();
         if other_tin.is_empty() || other_tin.len() > 14 || !digits_only(other_tin) {
@@ -739,11 +741,12 @@ impl FormValidator for Form2000OTDraft {
         }
         if self.nature.is_real_property() {
             let location = self.real_property_location.trim();
-            if location.is_empty() || location.chars().count() > 100 {
-                err(
-                    "real_property_location",
-                    "Please enter the address of the Location of Real Property in item 13.",
-                );
+            if let Some(why) = crate::validation::text_refusal(
+                location,
+                100,
+                "Please enter the address of the Location of Real Property in item 13.",
+            ) {
+                err("real_property_location", &why);
             }
         }
 

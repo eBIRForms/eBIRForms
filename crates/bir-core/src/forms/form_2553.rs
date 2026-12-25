@@ -574,11 +574,12 @@ impl FormValidator for Form2553Draft {
             );
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 70 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 9.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            70,
+            "Please enter a valid Taxpayer Name on Item 9.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() || phone.len() > 20 || !digits_only(phone) {
@@ -588,11 +589,12 @@ impl FormValidator for Form2553Draft {
             );
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 70 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 11.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            70,
+            "Please enter Taxpayer's Registered Address on Item 11.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {

@@ -545,18 +545,20 @@ impl FormValidator for Form1604cDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > NAME_MAX {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer's Name on Item 6.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            NAME_MAX,
+            "Please enter a valid Taxpayer's Name on Item 6.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > ADDRESS_MAX {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            ADDRESS_MAX,
+            "Please enter Taxpayer's Registered Address on Item 7.",
+        ) {
+            err("registered_address", &why);
         }
         if self.agent_category == Form1604cAgentCategory::Unspecified {
             err("agent_category", "Please select an option for Item 8.");

@@ -185,6 +185,31 @@ pub fn validate_email(email: &str) -> bool {
         && email.chars().all(|letter| u32::from(letter) <= 0xFF)
 }
 
+/// How the length after a form's own sentence begins ([`text_refusal`]).
+pub const LENGTH_REASON: &str = " (The text ";
+
+/// A Check message as the form's own sentence and what [`text_refusal`] or
+/// [`email_refusal`] adds to it, empty where nothing is added.
+pub fn sentence_and_reason(message: &str) -> (&str, &str) {
+    let reason = [EMAIL_REASON, LENGTH_REASON]
+        .iter()
+        .find_map(|start| message.find(start));
+    message.split_at(reason.unwrap_or(message.len()))
+}
+
+/// What a form's Check says of a text it does not take: `sentence`, the form's
+/// own words, and in brackets, of a text longer than `most` characters, how
+/// long it is and how long it may be. `None` for a text it takes.
+pub fn text_refusal(text: &str, most: usize, sentence: &str) -> Option<String> {
+    let long = text.trim().chars().count();
+    if long == 0 {
+        return Some(sentence.to_string());
+    }
+    (long > most).then(|| {
+        format!("{sentence}{LENGTH_REASON}has {long} characters; this box takes at most {most}.)")
+    })
+}
+
 /// How the reason after a form's own sentence begins ([`email_refusal`]).
 pub const EMAIL_REASON: &str = " (The address ";
 
@@ -642,6 +667,22 @@ mod tests {
         assert_eq!(official_tax_relief_code("3", false), None);
         assert_eq!(official_tax_relief_code("Special Law 123", true), None);
         assert_eq!(official_tax_relief_code("", true), None);
+    }
+
+    #[test]
+    fn a_long_text_is_refused_with_its_length_and_an_empty_one_with_the_forms_words() {
+        let ask = "Please enter a valid Taxpayer Name on Item 8.";
+        assert_eq!(text_refusal(" ", 50, ask).as_deref(), Some(ask));
+        assert_eq!(
+            text_refusal(&format!(" {} ", "Ñ".repeat(50)), 50, ask),
+            None
+        );
+        assert_eq!(
+            text_refusal(&"Ñ".repeat(51), 50, ask).as_deref(),
+            Some(
+                "Please enter a valid Taxpayer Name on Item 8. (The text has 51 characters; this box takes at most 50.)"
+            )
+        );
     }
 
     #[test]

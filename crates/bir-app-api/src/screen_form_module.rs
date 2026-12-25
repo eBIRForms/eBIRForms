@@ -3301,9 +3301,8 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
                 }
                 // The printed item numbers where BIR's message names its
                 // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
-                // An email's reason stands after that message.
-                let end = message.find(bir_core::validation::EMAIL_REASON);
-                let (message, reason) = message.split_at(end.unwrap_or(message.len()));
+                // An email's reason and a long text's length stand after that message.
+                let (message, reason) = bir_core::validation::sentence_and_reason(message);
                 let message = rows_as_needed::printed_message(kind, message)
                     .or_else(|| rows_donor_estate::printed_message(kind, message))
                     .or_else(|| rows_excise::printed_message(kind, message))

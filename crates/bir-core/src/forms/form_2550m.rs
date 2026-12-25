@@ -1647,18 +1647,20 @@ impl Form2550MDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let lob = self.line_of_business.trim();
-        if lob.is_empty() || lob.chars().count() > 60 {
-            err(
-                "line_of_business",
-                "Please enter a valid Line of Business on Item 6.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            lob,
+            60,
+            "Please enter a valid Line of Business on Item 6.",
+        ) {
+            err("line_of_business", &why);
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 60 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            60,
+            "Please enter a valid Taxpayer Name on Item 7.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() {
