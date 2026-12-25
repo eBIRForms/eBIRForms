@@ -29,6 +29,17 @@ pub(crate) fn long_text(number: usize, letters: usize) -> String {
     text
 }
 
+/// The filled sheet, or what of the return does not print.
+pub(crate) fn printed_sheet(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+) -> Result<crate::FilledSheet, String> {
+    crate::fill_sheet(data, fields).map_err(|error| match error {
+        crate::SheetDataError::Validation(why) => why,
+        error => format!("{error:?}"),
+    })
+}
+
 fn compact(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }
@@ -182,6 +193,82 @@ fn every_long_text_prints_whole_and_once_in_its_own_box() {
     eprintln!("{texts} texts on {forms} forms");
     assert_eq!(forms, 44);
     assert!(texts > 600, "only {texts} texts");
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+}
+
+/// Texts of any length up to the most each field takes, some fields empty, on
+/// every form: it prints, and each text is whole in its boxes.
+#[test]
+fn every_form_prints_with_texts_of_any_length() {
+    const RETURNS: usize = 12;
+    /// The most letters of a field that has no limit.
+    const NO_LIMIT_LETTERS: usize = 120;
+    // The same lengths in every run.
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    let mut random = |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % below as u64) as usize
+    };
+    let text_fields = text_fields();
+    let (mut faults, mut texts) = (Vec::new(), 0);
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        let headers = crate::fill::later_header_cells(&data);
+        let groups = crate::fill::line_group_cells(&data);
+        for number in 0..RETURNS {
+            let mut fields = BTreeMap::new();
+            for (at, (key, limit)) in text_fields[slug].iter().enumerate() {
+                let most = if *limit == 0 {
+                    NO_LIMIT_LETTERS
+                } else {
+                    *limit
+                };
+                let letters = if random(4) == 0 { 0 } else { random(most + 1) };
+                fields.insert(key.clone(), long_text(at + 1, letters));
+            }
+            let filled = match printed_sheet(&data, &fields) {
+                Ok(filled) => filled,
+                Err(why) => {
+                    faults.push(format!("{slug} return {number}: {why}"));
+                    continue;
+                }
+            };
+            let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+            let cells: Vec<&FilledCell> = pages.flat_map(|page| &page.cells).collect();
+            let print = |id: &str| {
+                let cell = cells.iter().find(|cell| cell.cell.id == id);
+                cell.map(|cell| printed(cell)).unwrap_or_default()
+            };
+            let mut check = |what: &str, want: String, ids: &[&str]| {
+                texts += 1;
+                let got: String = ids.iter().map(|id| print(id)).collect();
+                let repeated = ids.iter().all(|id| headers.contains(*id));
+                if !got.eq_ignore_ascii_case(&want) && !(repeated && got.ends_with("...")) {
+                    faults.push(format!("{slug} return {number}, {what}: {got:?}"));
+                }
+            };
+            let text = |key: &str| compact(fields.get(key).map_or("", String::as_str));
+            for group in &groups {
+                let ids: Vec<&str> = group.iter().map(|line| line.0.as_str()).collect();
+                let want = group.iter().map(|line| text(&line.1)).collect();
+                check(&group[0].1, want, &ids);
+            }
+            let in_lines = |key: &str| groups.iter().flatten().any(|line| line.1 == key);
+            for key in fields.keys().filter(|key| !in_lines(key)) {
+                for id in boxes_of(&data, key) {
+                    check(key, text(key), &[id]);
+                }
+            }
+        }
+    }
+    eprintln!("{texts} texts");
     assert!(
         faults.is_empty(),
         "{} faults:\n{}",

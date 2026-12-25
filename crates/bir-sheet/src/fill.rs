@@ -6569,12 +6569,21 @@ impl<'a> FillPass<'a> {
             }
             let typed = typed_line_by_line(&group);
             let text = join_lines(&values, &slots, typed).trim().to_string();
+            // Where a line's own text would stand in another line and leave it
+            // empty, each line prints its own text.
+            let robbed = |parts: &[String]| {
+                let mut parts = parts.iter().zip(&values);
+                parts.any(|(part, value)| part.trim().is_empty() && !value.trim().is_empty())
+            };
             let boxed = split_lines(&text, &slots);
             let fits = boxed
                 .iter()
                 .zip(&slots)
                 .all(|(line, n)| line.trim_end().chars().count() <= *n);
             if fits {
+                if robbed(&boxed) {
+                    continue;
+                }
                 for (line, part) in group.iter().zip(boxed) {
                     plan.insert(
                         line.cell.clone(),
@@ -6616,6 +6625,9 @@ impl<'a> FillPass<'a> {
                     rest = rest[first.len()..].trim_start().to_string();
                     plan.insert(line.cell.clone(), CellFill::Plain(first, PLAIN_MAX_PT));
                 }
+                continue;
+            }
+            if robbed(&parts) {
                 continue;
             }
             for (line, part) in group.iter().zip(parts) {

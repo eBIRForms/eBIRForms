@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::long_text_tests::long_text;
+use crate::long_text_tests::{long_text, printed_sheet};
 use crate::{FilledCell, FilledSheet};
 
 /// The words in some boxes, one box after the other. A box of its own for
@@ -50,7 +50,13 @@ fn lines_typed_one_by_one_have_a_space_between_them() {
                     (lines[1].1.clone(), second.to_string()),
                 ]);
                 let letters = (first.len(), second.len());
-                let filled = crate::fill_sheet(&data, &fields).expect("filled sheet");
+                let filled = match printed_sheet(&data, &fields) {
+                    Ok(filled) => filled,
+                    Err(why) => {
+                        faults.push(format!("{slug} {first_key}, {letters:?} letters: {why}"));
+                        return;
+                    }
+                };
                 let own = lines.iter().filter_map(|(id, ..)| {
                     let mut all = cells(&filled);
                     all.find(|cell| cell.cell.id == *id)
@@ -62,9 +68,9 @@ fn lines_typed_one_by_one_have_a_space_between_them() {
             };
             if typed {
                 typed_groups.push(format!("{slug} {first_key}"));
-                // Lines up to their boxes, one letter over them, and BIR's most.
+                // From nothing over the boxes of either line to BIR's most.
                 let own = lines[1].2;
-                for letters in [slots, slots + 1, 50] {
+                for letters in [0, 1, slots / 2, slots - 1, slots, slots + 1, 50] {
                     for later in [0, 1, own, own + 1, slots, 50] {
                         let (first, second) = (long_text(1, letters), long_text(2, later));
                         check(&first, &second, split(&format!("{first} {second}")));
@@ -88,6 +94,96 @@ fn lines_typed_one_by_one_have_a_space_between_them() {
     let employer = |row| format!("1700-2018 frm1700:txtPg2I{row}PartVIEmployerName1");
     assert_eq!(typed_groups, [1, 2, 3, 4].map(employer));
     assert_eq!(cut_groups, 39, "texts of one name or address");
+}
+
+/// Each line empty, with one letter, half full, full, one letter over its
+/// boxes and far over them, beside every other line at each of these.
+#[test]
+fn an_item_over_several_lines_prints_at_every_length_of_each_line() {
+    let letters = |text: &str| text.split_whitespace().collect::<String>();
+    let (mut faults, mut items, mut prints) = (Vec::new(), 0, 0);
+    for slug in crate::embedded_slugs() {
+        let data = crate::embedded_sheet(slug).expect("embedded sheet");
+        for (lines, _) in crate::fill::line_groups_of(&data) {
+            items += 1;
+            let mut texts: Vec<Vec<String>> = vec![Vec::new()];
+            for (number, (_, _, slots)) in lines.iter().enumerate() {
+                let lengths = [0, 1, slots / 2, *slots, slots + 1, slots + 40];
+                texts = texts
+                    .iter()
+                    .flat_map(|before| {
+                        lengths.map(|length| {
+                            let text = long_text(number + 1, length);
+                            before.iter().cloned().chain([text]).collect()
+                        })
+                    })
+                    .collect();
+            }
+            for texts in texts {
+                prints += 1;
+                let keys = lines.iter().map(|(_, key, _)| key.clone());
+                let fields: BTreeMap<_, _> = keys.zip(texts.iter().cloned()).collect();
+                let lengths: Vec<usize> = texts.iter().map(String::len).collect();
+                let item = format!("{slug} {}, {lengths:?} letters", lines[0].1);
+                let filled = match printed_sheet(&data, &fields) {
+                    Ok(filled) => filled,
+                    Err(why) => {
+                        faults.push(format!("{item}: {why}"));
+                        continue;
+                    }
+                };
+                let own = lines.iter().filter_map(|(id, ..)| {
+                    let mut all = cells(&filled);
+                    all.find(|cell| cell.cell.id == *id)
+                });
+                let got = words(own).concat();
+                if got != letters(&texts.concat()) {
+                    faults.push(format!("{item}: {got:?}"));
+                }
+            }
+        }
+    }
+    eprintln!("{prints} prints of {items} items");
+    assert!(
+        faults.is_empty(),
+        "{} faults:\n{}",
+        faults.len(),
+        faults.join("\n")
+    );
+    assert_eq!(items, 43, "items over several lines");
+}
+
+#[test]
+fn an_employer_with_a_short_first_line_prints_each_line_in_its_own_box() {
+    const SECOND: &str = "QUEZON CITY MAIN BRANCH";
+    let data = crate::embedded_sheet("1700-2018").expect("embedded sheet");
+    for row in ["1", "2", "3", "4_1"] {
+        for (first, second) in [
+            ("ABC TRADING", SECOND),
+            ("SM RETAIL INC", "CEBU CITY BRANCH 2"),
+            ("", SECOND),
+            ("", "DEPARTMENT OF EDUCATION"),
+        ] {
+            let key = |line| format!("frm1700:txtPg2I{row}PartVIEmployerName{line}");
+            let fields = BTreeMap::from([
+                (key(1), first.to_string()),
+                (key(2), second.to_string()),
+                (
+                    "frm1700:txtPg2I4PartVIEmployerName1".to_string(),
+                    "OTHERS".to_string(),
+                ),
+            ]);
+            let filled = crate::fill_sheet(&data, &fields).expect("filled sheet");
+            for text in [first, second]
+                .map(split)
+                .iter()
+                .filter(|text| !text.is_empty())
+            {
+                let boxes = cells(&filled).filter(|cell| words([*cell]) == *text);
+                assert_eq!(boxes.count(), 1, "row {row}: {text:?}");
+            }
+        }
+    }
 }
 
 #[test]
