@@ -1975,6 +1975,17 @@ const MX_SPECIAL_TAX: &str = "frm1702MX:txtPg2Sc2It15B";
 /// IC 055.
 const MX_MCIT: &str = "frm1702MX:txtPg2Sc2It18C";
 
+/// The year and month a 1702Q's year ends in; a calendar year's is December,
+/// whatever month the draft still holds until its recompute.
+fn year_end_1702q(draft: &Value) -> (Option<f64>, Option<f64>) {
+    let month = if draft["tax_period_basis"] == "calendar" {
+        Some(12.0)
+    } else {
+        draft["year_end_month"].as_f64()
+    };
+    (draft["taxable_year"].as_f64(), month)
+}
+
 fn write_bound_box(
     kind: AgentFormKind,
     def: &AgentFormDef,
@@ -2026,7 +2037,8 @@ fn write_bound_box(
     let before_1601fq =
         (kind == AgentFormKind::Queueable(QueueableKind::Form1601FQ)).then(|| draft.clone());
     let was_ms_amended = kind.form_code() == "1701MS" && draft["is_amended"] == true;
-    let before_1702q_atc = (kind.form_code() == "1702Q").then(|| draft["atc"].clone());
+    let before_1702q =
+        (kind.form_code() == "1702Q").then(|| (draft["atc"].clone(), year_end_1702q(draft)));
     let shared_out = gated_rows::SalesInputTax::of_sales(kind.form_code(), key)
         .filter(|schedule| schedule.has_sales(draft));
     write_bound_box_here(kind, def, draft, key, value)?;
@@ -2040,9 +2052,18 @@ fn write_bound_box(
         }
     }
     // Every ATC sets Schedule 2 Item 10 again (cbATC_2 runs
-    // `Sched2Item10TaxRate`), so a rate typed for another ATC goes.
-    if before_1702q_atc.is_some_and(|before| before != draft["atc"]) {
-        draft["regular_rate_text"] = json!("0.00");
+    // `Sched2Item10TaxRate`), so a rate typed for another ATC goes. Every year
+    // end sets it and Schedule 3 Item 5 again (rbYrEndMonth and txtYrEndYear
+    // run `Sched3Item5TaxRate` too), so a rate of another year end goes; the
+    // recompute writes the form's own for the new one.
+    if let Some((atc, year_end)) = before_1702q {
+        let other_year_end = year_end != year_end_1702q(draft);
+        if other_year_end || atc != draft["atc"] {
+            draft["regular_rate_text"] = json!("0.00");
+        }
+        if other_year_end {
+            draft["mcit_rate_text"] = json!("0.00");
+        }
     }
     if let Some(before) = before_1601fq {
         use crate::forms::form_1601fq::Form1601FqDraft;
@@ -3233,6 +3254,64 @@ mod tests {
                 assert!(
                     fill_as_user(kind, &mut draft, key, &Value::from("x")).is_err(),
                     "{key}"
+                );
+            }
+        }
+    }
+
+    /// 1702Q's two rates are those of its year end: a return that had June
+    /// 2024's 2.00, or a rate typed for it, starts at 0.00 in a year from 2021
+    /// to 2023, whose rate the filer types.
+    #[test]
+    fn a_1702q_of_another_year_starts_at_that_years_rates() {
+        use crate::forms::form_1702q::Form1702qDraft;
+        let kind = AgentFormKind::from_code("1702Q").unwrap();
+        let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "Example Store",
+            "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+            "rdo_code": "040",
+            "line_of_business": "Retail",
+            "registered_address": "1 Example Street",
+            "zip_code": "1600",
+            "phone": "0280000000",
+            "email": "store@example.test",
+            "default_form_type": "1702Qv2018C"
+        }))
+        .unwrap();
+        let mut june =
+            serde_json::to_value(Form1702qDraft::new_from_profile(&profile, 2024, 1)).unwrap();
+        for (path, value) in [
+            ("tax_period_basis", json!("fiscal")),
+            ("year_end_month", json!(6)),
+            ("atc_mcit", json!(true)),
+            ("atc", json!("IC200_5%")),
+            ("mcit_gross_income_q1", json!(1_000_000.0)),
+        ] {
+            june[path] = value;
+        }
+        compute(kind, &mut june).unwrap();
+        assert_eq!(june["mcit_rate_text"], "2.00");
+        assert_eq!(june["mcit"], 20_000.0);
+        let mut typed = june.clone();
+        typed["mcit_rate_text"] = json!("1.5");
+        typed["regular_rate_text"] = json!("25");
+        compute(kind, &mut typed).unwrap();
+        assert_eq!(typed["mcit"], 15_000.0);
+
+        for draft in [&june, &typed] {
+            for year in 2021..=2023 {
+                let mut next = draft.clone();
+                write_period_box(kind, &mut next, "frm1702q:txtYrEndYear", &json!(year)).unwrap();
+                compute(kind, &mut next).unwrap();
+                assert_eq!(next["taxable_year"], year);
+                assert_eq!(next["mcit_rate_text"], "0.00", "{year}");
+                assert_eq!(next["regular_rate_text"], "0.00", "{year}");
+                assert_eq!(next["mcit"], 0.0);
+                let errors = validate(kind, &mut next).unwrap();
+                assert!(
+                    errors.iter().any(|(field, _)| field == "mcit_rate_text"),
+                    "{year}: {errors:?}"
                 );
             }
         }

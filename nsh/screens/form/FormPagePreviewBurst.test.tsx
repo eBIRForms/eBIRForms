@@ -41,7 +41,8 @@ async function settled(app: App, rev: number) {
 }
 
 test("desktop: a burst of quick keys in a text box starts exactly one preview refresh", async () => {
-  const app = await open(DEMO, { ...DESKTOP, host: { params: START } });
+  // A manual clock: the keys are quick in the app's time however long a busy machine takes for each step.
+  const app = await open(DEMO, { ...DESKTOP, clock: {}, host: { params: START } });
   const first = await ready(app);
   await app.clear(BOX);
   for (const ch of "abcde") await app.type(BOX, ch);

@@ -649,7 +649,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 75,
+      "zero_default_values": 77,
       "text_values_total": 17,
       "text_values_checked": 17,
       "text_values_missing": []
@@ -665,7 +665,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 58,
+      "zero_default_values": 61,
       "text_values_total": 20,
       "text_values_checked": 20,
       "text_values_missing": []
