@@ -310,12 +310,16 @@ fn most_letters(why: &str) -> Option<usize> {
 }
 
 /// The letters and digits of a text, A to Z and 0 to 9, in capitals; the peso
-/// sign is the P it prints as.
+/// sign is the P it prints as, an N with a tilde `~` and an E with an accent `^`.
 pub(super) fn squeezed(text: &str) -> String {
     text.chars()
-        .map(|c| if c == '\u{20b1}' { 'P' } else { c })
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_uppercase())
+        .map(|c| match c {
+            '\u{20b1}' => 'P',
+            '\u{f1}' | '\u{d1}' => '~',
+            '\u{e9}' | '\u{c9}' => '^',
+            _ => c.to_ascii_uppercase(),
+        })
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '~' | '^'))
         .collect()
 }
 
