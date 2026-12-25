@@ -1,7 +1,7 @@
 # The Google Play bundle (.aab) for eBIRForms, built on a GitHub runner the way the owner's `just play-bundle <build>`
 # builds it on Linux (docs/platforms/android.md, "On Linux, a verification build"): scripts/setup-linux-nsh.sh makes the
 # pinned nsh CLI and NSH's Android release runtime (nsh/kit-pins.toml), then the recipe itself runs, with every early
-# refusal it makes and the bundle check at its end (scripts/android_bundle.py: com.buwiz.ebirforms, the versionCode,
+# refusal it makes and the bundle check at its end (scripts/android_bundle.py: com.buwiz.forms, the versionCode,
 # target API 36 from nsh.json, backup off, a release library, Gmail Connect off). Nothing here builds with STORE_GMAIL.
 #
 # Then, only when both secrets exist, it signs the bundle the way `just play-sign` does (play_sign_guard.py's private
@@ -40,6 +40,9 @@ jobs:
   bundle:
     runs-on: ubuntu-latest
     timeout-minutes: 345
+    defaults:
+      run:
+        working-directory: /home/runner/buwiz-forms
     env:
       # Whether signing can happen; the values themselves reach only the steps that use them.
       HAVE_UPLOAD_KEY: ${{ secrets.PLAY_UPLOAD_KEYSTORE != '' && secrets.PLAY_UPLOAD_KEY_PASSWORD != '' }}
@@ -50,6 +53,12 @@ jobs:
         with:
           ref: ${{ inputs.ref || 'main' }}
           persist-credentials: false
+
+      # A line the app logs after a crash holds the path it was built in, so the build runs in a folder with the app's
+      # name. nsh2404.sh mounts all of $HOME at the same path. The empty folder stays for the steps that are actions.
+      - name: The build folder
+        working-directory: /
+        run: mv "$GITHUB_WORKSPACE" "$HOME/buwiz-forms" && mkdir "$GITHUB_WORKSPACE"
 
       # The NSH runtimes, the app's two release libraries (fat LTO) and the Android SDK need more room than the
       # image leaves. The image's own Android SDK goes too: setup-linux-nsh.sh installs the one it wants in ~/Android/Sdk.
@@ -178,6 +187,9 @@ jobs:
             if grep -aF "$marker" "$RUNNER_TEMP/libnsh.so" >/dev/null; then
               echo "::error::$abi libnsh.so holds the agent's marker ($marker): an agent build"; exit 1
             fi
+            if grep -aF "$(dirname "$GITHUB_WORKSPACE")/" "$RUNNER_TEMP/libnsh.so" >/dev/null; then
+              echo "::warning::$abi libnsh.so holds paths of $(dirname "$GITHUB_WORKSPACE")"
+            fi
           done
           rm -f "$RUNNER_TEMP/libnsh.so"
           echo "no agent marker ($marker) in either libnsh.so"
@@ -287,7 +299,7 @@ jobs:
           sdk="$(python3 -c 'import json; print(json.load(open("nsh/nsh.json"))["android"]["targetSdk"])')"
           if [ "$SIGNED" = true ]; then state="SIGNED with the upload key (alias upload)"
           else state="UNSIGNED: no PLAY_UPLOAD_KEYSTORE/PLAY_UPLOAD_KEY_PASSWORD secrets; sign it with just play-sign before uploading"; fi
-          line="$(python3 scripts/android_bundle.py check "$AAB" --package com.buwiz.ebirforms --version-code "$BUILD" --target-sdk "$sdk")"
+          line="$(python3 scripts/android_bundle.py check "$AAB" --package com.buwiz.forms --version-code "$BUILD" --target-sdk "$sdk")"
           {
             echo "### $(basename "$AAB")"
             echo
