@@ -121,6 +121,9 @@ struct OpenForm {
     /// The boxes the held fill writes: an entry it changed is still that one.
     awaiting_fields: Map<String, Value>,
     awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
+    /// The stored return as this session last left it. A row that reads
+    /// otherwise was saved by the window since, and is read again.
+    stored: Option<String>,
 }
 
 pub struct Session {
@@ -213,9 +216,25 @@ impl Session {
         if name != "form.dismiss" && name != "app.env_guard" {
             self.settle()?;
         }
-        match INVOKES.iter().find(|invoke| invoke.name == name) {
+        let answer = match INVOKES.iter().find(|invoke| invoke.name == name) {
             Some(invoke) => (invoke.run)(self, args),
             None => Err(format!("unknown invoke `{name}`")),
+        };
+        self.note_stored();
+        answer
+    }
+
+    /// The open return's row as it is stored now.
+    fn stored_row(&self) -> Option<String> {
+        let id = self.open.as_ref()?.draft.get("id")?.as_i64()?;
+        let (_, data_json) = self.lock_db().ok()?.draft_summary_and_json(id).ok()??;
+        Some(data_json)
+    }
+
+    fn note_stored(&mut self) {
+        let stored = self.stored_row();
+        if let Some(open) = self.open.as_mut() {
+            open.stored = stored;
         }
     }
 
@@ -756,6 +775,7 @@ impl Session {
             awaiting_before: None,
             awaiting_fields: Map::new(),
             awaiting_clearances: None,
+            stored: None,
         });
         self.commands
             .push(json!({"op": "refresh", "tin_root": root}));
@@ -836,11 +856,16 @@ impl Session {
     /// After a fill held for the filer's approval, the stored return is the
     /// outcome (Continue stored the fill, Cancel or leaving did not): read it
     /// again before anything is done with the open form, on every call, since
-    /// the answer can come between any two.
+    /// the answer can come between any two. A return the window has saved
+    /// since the last call is read again too: what the filer typed there is
+    /// what the next call sees and stores, and those boxes are the filer's.
     fn settle(&mut self) -> Result<(), String> {
-        let Some(open) = self.open.as_ref().filter(|open| open.awaiting) else {
+        let Some(open) = self.open.as_ref() else {
             return Ok(());
         };
+        if !open.awaiting && self.stored_row() == open.stored {
+            return Ok(());
+        }
         let (kind, year, period, tin) = (open.kind, open.year, open.period, open.tin.clone());
         let db = self.lock_db()?;
         let profile = load_profile(&db, &tin, year)?;
@@ -860,6 +885,17 @@ impl Session {
                 &std::mem::take(&mut open.awaiting_fields),
                 &mut open.sources,
             );
+            if !open.awaiting {
+                let was = agent::field_map(kind, &open.draft)?;
+                let now = agent::field_map(kind, &draft)?;
+                let def = kind.definition();
+                for entry in def.fillable() {
+                    let shown = def.box_value(&entry.key, &now);
+                    if !shown.trim().is_empty() && shown != def.box_value(&entry.key, &was) {
+                        open.sources.insert(entry.key.clone(), "user".into());
+                    }
+                }
+            }
             open.draft = draft;
         }
         Ok(())
@@ -2892,6 +2928,7 @@ fn optional_year(args: &Value) -> Option<u16> {
     json_u64(args.get("year")?).and_then(|year| u16::try_from(year).ok())
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn optional_u8(args: &Value, key: &str) -> Option<u8> {
     json_u64(args.get(key)?).and_then(|value| u8::try_from(value).ok())
 }
@@ -8218,6 +8255,62 @@ mod tests {
         .unwrap();
         let error = call(&mut session, "form.dismiss", json!({})).unwrap_err();
         assert!(error.contains("unsaved edits"), "{error}");
+    }
+
+    /// The window saves the filer's typing on its own. An assistant's later
+    /// fill of another box and its save keep that typing, `form.fields` shows
+    /// it, and the box is the filer's from then on.
+    #[test]
+    fn an_assistants_save_keeps_what_the_window_saved_since() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        store_1701q(&mut session, 1, &graduated_1701q());
+        let open = json!({"code": "1701Q", "year": 2026, "period": 1, "tin": TIN});
+        call(&mut session, "form.open", open.clone()).unwrap();
+
+        // The window's save goes to the same row, past this session.
+        let mut window = Session::new(UiQueue::discarding());
+        window.db = session.db.clone();
+        call(&mut window, "form.open", open).unwrap();
+        call(
+            &mut window,
+            "form.fill",
+            json!({"fields": {"frm1701q:txt36A": "330000"}}),
+        )
+        .unwrap();
+
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, "frm1701q:txt36A"), "330,000.00");
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701q:txtSheets": "3"}, "source": "document"}),
+        )
+        .unwrap();
+        call(&mut session, "form.save_draft", json!({})).unwrap();
+        assert_eq!(stored_income(&session, 1), "330,000.00");
+
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701q:txt36A": "250000"}, "source": "document"}),
+        )
+        .unwrap();
+        assert_eq!(
+            kept["kept_user_boxes"],
+            json!(["frm1701q:txt36A"]),
+            "{kept}"
+        );
+        assert_eq!(stored_income(&session, 1), "330,000.00");
+        // A box the window left alone is not the filer's.
+        let sources = &session.open.as_ref().unwrap().sources;
+        assert_eq!(
+            sources.get("frm1701q:txtSheets").map(String::as_str),
+            Some("document")
+        );
     }
 
     #[test]
