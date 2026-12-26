@@ -1384,6 +1384,11 @@ function closeOverlay(): void {
   overlay.set(null);
 }
 
+/** Whether the frame has a layer of its own for Esc to close. */
+function dismissable(): boolean {
+  return Boolean(overlay() || panel() || (overlayMode() && sidebarOpen()));
+}
+
 /** Esc: the topmost layer closes (a dialog, then the panel, then the floating sidebar). True when something closed. */
 function dismiss(): boolean {
   if (overlay()) {
@@ -2468,6 +2473,7 @@ export const app = {
   openPalette,
   closeOverlay,
   dismiss,
+  dismissable,
   startNewReturn,
   pickNewReturnForm,
   pickNewReturnPeriod,

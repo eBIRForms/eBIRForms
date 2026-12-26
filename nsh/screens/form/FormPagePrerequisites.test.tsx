@@ -75,6 +75,8 @@ for (const look of [{}, { width: 1440, height: 900, platform: "macos" as const }
     } else {
       await app.press("id:tp-fact-income_tax_election-choice >> label:8%");
     }
+    // The first save's note lies over the button on a phone until it goes by itself.
+    await app.waitFor("id:toast", { state: "gone", timeout: 15_000 });
     await app.press("id:tp-fact-income_tax_election-save");
     await app.waitFor("text:BIR Form 2551Q");
     await app.waitFor("id:fp-set-profile-income_tax_election", { state: "gone" });

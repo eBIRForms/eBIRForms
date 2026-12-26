@@ -71,7 +71,11 @@ function bindKeys(): void {
     },
     { when: "always" },
   );
-  keymap.bind("escape", () => void app.dismiss(), { when: "always" });
+  // Bound only while the frame has a layer open: a bound key is taken, and a page's own sheet or dialog closes on Esc by itself.
+  const dismissable = computed(() => app.dismissable());
+  effect(() => {
+    if (dismissable()) cleanup(keymap.bind("escape", () => void app.dismiss(), { when: "always" }));
+  });
 }
 
 /** A screen that threw: the frame stays, the page says so and offers Home. */
