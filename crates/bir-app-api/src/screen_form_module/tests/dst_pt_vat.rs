@@ -13,33 +13,6 @@ const FORMS: [(&str, &str); 3] = [
     ("2550M", "2550m-2007"),
 ];
 
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/index.html",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let html = std::fs::read_to_string(&path).expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// Every drawn box: `(part name, item no, item label, key, type)`, table
 /// cells numbered by their row when the table starts at an item number.
 fn drawn(code: &str) -> Vec<(String, String, String, String, String)> {
@@ -534,15 +507,10 @@ fn pr4_form_2000_profile_boxes_are_in_their_items_and_open_with_edit() {
 
 /// 2000 manual-1, R3.2: page 2's Schedules 1-4 are their own parts, each a
 /// table of its printed columns in the sheet's order (the cells' left edges
-/// in html-frozen/2000-dst-2018/index.html) with three printed rows, and
+/// in sheets/2000-dst-2018.json) with three printed rows, and
 /// its total under it.
 #[test]
 fn pr4_form_2000_schedules_are_tables_of_their_printed_columns() {
-    let html = std::fs::read_to_string(format!(
-        "{}/../../html-frozen/2000-dst-2018/index.html",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .unwrap();
     let cells = writer_cells("2000-dst-2018");
     let html_id = |key: &str| -> String {
         ["joins", "money_joins", "date_joins"]
@@ -557,12 +525,7 @@ fn pr4_form_2000_schedules_are_tables_of_their_printed_columns() {
             .unwrap_or_else(|| panic!("{key} is joined"))
             .to_string()
     };
-    let left = |id: &str| -> f64 {
-        let at = html.find(&format!("<div id=\"{id}\"")).unwrap();
-        let tag = &html[at..at + html[at..].find('>').unwrap()];
-        let x = tag.split("left:").nth(1).unwrap();
-        x.split("pt").next().unwrap().parse().unwrap()
-    };
+    let left = |id: &str| sheet_cell("2000-dst-2018", id).x;
     let form = schema_entry("2000").unwrap();
     for (n, part_name, total) in [
         (
@@ -1282,7 +1245,7 @@ fn pr4_answers_that_remove_typed_entries_ask_first() {
 /// columns (A classification, B ATC, C taxable amount, D rate, E tax due).
 /// The sheet preprints rows 14-17's classification, ATC and rate as static
 /// text next to the amounts it prints (the oracle:
-/// html-frozen/2553-1999/index.html's text), so a new entry there is the
+/// sheets/2553-1999.json's text), so a new entry there is the
 /// row's printed one: typing the amount gives the row that ATC (unless
 /// another row holds it, then nothing is stored), its ATC and 5% rate are
 /// shut, a rate never makes a row, and clearing the amount or the rate
@@ -1837,7 +1800,7 @@ fn pr4_form_2550m_print_carries_the_tin_rdo_and_zip_of_the_draft() {
         );
     }
     // Item 4's combs, left to right on the sheet's item 4 row (data-row 7
-    // of html-frozen/2550m-2007/index.html), which the frozen writer-cells
+    // of sheets/2550m-2007.json), which the frozen writer-cells
     // leaves unjoined (frozen_html.rs SHEET_JOINS joins them).
     for (key, comb, shown) in [
         ("frm2550m:txtTIN1", "p1c127", "123"),
@@ -2915,12 +2878,6 @@ fn form_2000_a_worked_out_tax_due_may_be_typed_over() {
         ("15%", "Same rate as original instrument"),
     ]
     .map(|(share, words)| {
-        let path = format!(
-            "{}/../../html-frozen/2000-dst-2018/guide.html",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let guide = std::fs::read_to_string(&path).expect("the printed guide");
-        assert!(guide.contains(&format!("<td>{words}</td>")), "{words}");
         format!(
             "BIR's program takes {share} of the tax base. The guide on the form says “{words}”. If your tax is different, type it over this amount."
         )

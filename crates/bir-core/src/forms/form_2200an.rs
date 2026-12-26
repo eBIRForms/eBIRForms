@@ -499,7 +499,7 @@ impl Form2200ANDraft {
     }
 
     /// The field map plus the print-only `derived:line:` values the printed
-    /// sheet needs (`html-frozen/2200an-2018/writer-cells.json`): the Item 10
+    /// sheet needs (`sheets/2200an-2018.json`): the Item 10
     /// and 11 region, province and city names (the upload carries codes) and
     /// `derived:tin_digits`, the page 2 header TIN as 14 digits (the upload's
     /// `txtPage2TIN` is dashed).

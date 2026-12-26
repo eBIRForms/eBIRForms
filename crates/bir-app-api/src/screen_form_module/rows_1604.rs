@@ -338,7 +338,7 @@ pub(super) fn check_notice(
 /// (maintainer decision D6, 2026-10-18; wording only, as PR 8 does for its
 /// forms in `rows_annual_corporate::printed_item_numbers`).
 /// `(form, field, official words, printed words)`. The printed numbers are
-/// the frozen sheets' captions (html-frozen/<slug>/writer-cells.json):
+/// the frozen sheets' captions (sheets/<slug>.json):
 /// - 1604F: the withholding agent's name is item 6 ("6 Withholding Agent's
 ///   Name"), the registered address item 7, its ZIP Code 7A ("7 Registered
 ///   Address (second line, ...) and 7A ZIP Code") and the contact number

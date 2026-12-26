@@ -18,33 +18,6 @@ const FORMS: &[(&str, &str)] = &[
     ("1707", "1707-2021"),
 ];
 
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/index.html",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let html = std::fs::read_to_string(&path).expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// The printed caption writer_cells gives `key` (any join list).
 fn printed_caption(slug: &str, key: &str) -> Option<String> {
     let cells = writer_cells(slug);
@@ -232,7 +205,7 @@ const QUARTERS_0605: [&str; 4] = [
 ];
 
 /// 0605 R3.1, R3.2, R3.3, manual-0, manual-1: headings and options read as
-/// printed (html-frozen/0605-1999/index.html and writer_cells'
+/// printed (sheets/0605-1999.json and writer_cells'
 /// xbox captions), none repeating its question or its own number.
 #[test]
 fn pr9_0605_labels_read_as_printed() {
@@ -3210,7 +3183,7 @@ fn pr9_1707_item_3_message_sits_under_item_3() {
 
 /// 2552 manual-2: item 5 is one RDO box (the runtime selector stays a
 /// hidden copy); items 11 and 12 carry their printed headings and 11A's
-/// caption is the printed one (html-frozen/2552-2018/index.html).
+/// caption is the printed one (sheets/2552-2018.json).
 #[test]
 fn pr9_2552_items_5_11_and_12_read_as_printed() {
     let sheet = sheet_text("2552-2018");

@@ -2112,7 +2112,7 @@ fn symptom_p4_1800_branch_code_sits_with_the_donor_tin() {
 /// P2a found 1603Q's tax-relief controls under "12 Email Address" and
 /// 1604C's refund date in an unlabelled group; they sit with their printed
 /// items (1603Q 13/13A, 1604C 11A: PR 6 moved the refund date from item 11
-/// to its own printed item 11A, html-frozen/1604c-2018/writer-cells.json
+/// to its own printed item 11A, sheets/1604c-2018.json
 /// "11A Date of refund MM/DD/YYYY").
 #[test]
 fn symptom_p4_relief_and_refund_controls_sit_with_their_printed_items() {

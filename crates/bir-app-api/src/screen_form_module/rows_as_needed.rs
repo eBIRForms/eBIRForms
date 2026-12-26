@@ -1931,7 +1931,7 @@ pub(super) fn mark_calendar_tables(form: &mut Value, code: &str) {
 
 /// 1707 item 6's extracted table keeps its columns in key order (address,
 /// name, TIN): the sheet prints Name | Registered Address | TIN on rows
-/// 6A-6C (html-frozen/1707-2021/writer-cells.json "6A Seller name", "6A
+/// 6A-6C (sheets/1707-2021.json "6A Seller name", "6A
 /// Seller's Registered Address", "6A Seller's Taxpayer Identification
 /// Number").
 fn order_1707_sellers(form: &mut Value) {

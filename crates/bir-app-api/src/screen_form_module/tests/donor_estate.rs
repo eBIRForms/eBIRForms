@@ -28,32 +28,6 @@ fn printed_caption(slug: &str, key: &str) -> String {
         .unwrap_or_else(|| panic!("{slug}: {key} is joined"))
 }
 
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/index.html",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let html = std::fs::read_to_string(&path).expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 fn rules_file(package: &str, file: &str) -> Value {
     let path = format!(
         "{}/../../rules/forms/{package}/{file}",
@@ -235,7 +209,7 @@ fn pr10_boxes_sit_under_their_printed_item_numbers() {
         }
     }
     // The boxes writer_cells joins without a number, under the item the
-    // sheet prints them in (hand list from html-frozen/<slug>/index.html).
+    // sheet prints them in (hand list from sheets/<slug>.json).
     for (code, key, no) in [
         ("1800", "frm1800v2018:txtDoneeNameA", "12"),
         ("1800", "frm1800v2018:txtDoneeTINE", "12"),

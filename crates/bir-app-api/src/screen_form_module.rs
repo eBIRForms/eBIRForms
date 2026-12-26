@@ -9709,7 +9709,7 @@ mod tests {
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
-    use super::sheet_joins::writer_cells;
+    use super::sheet_joins::{comb_slots, sheet_cell, sheet_text, writer_cells};
     use super::*;
     use crate::bir_module::{module, use_ephemeral_database};
 
@@ -13989,33 +13989,6 @@ mod tests {
         ("1603Q", "1603q-2018"),
     ];
 
-    /// The frozen sheet's printed words, one space between text runs.
-    fn q3_sheet_text(slug: &str) -> String {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/index.html",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let html = std::fs::read_to_string(&path).expect("frozen sheet");
-        let mut text = String::new();
-        let mut tag = false;
-        for c in html.chars() {
-            match c {
-                '<' => {
-                    tag = true;
-                    text.push(' ');
-                }
-                '>' => tag = false,
-                _ if !tag => text.push(c),
-                _ => {}
-            }
-        }
-        text.replace("&amp;", "&")
-            .replace('\u{2019}', "'")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-
     /// Every drawn field of a form: `(part name, item no, item label, field)`.
     fn q3_drawn(code: &str) -> Vec<(String, String, String, Value)> {
         let form = schema_entry(code).unwrap();
@@ -14094,7 +14067,7 @@ mod tests {
             }
             assert!(checked >= 20, "{code}: {checked} boxes checked");
         }
-        let sheet = q3_sheet_text("1603q-2018");
+        let sheet = sheet_text("1603q-2018");
         assert!(
             sheet
                 .contains("13 13A If yes, specify Yes No Special Law or International Tax Treaty?")
@@ -14228,7 +14201,7 @@ mod tests {
             .unwrap();
         assert_eq!(item["f"], json!([]));
         assert!(item["note"].as_str().unwrap().contains("no box"));
-        let sheet = q3_sheet_text("1601eq-2019");
+        let sheet = sheet_text("1601eq-2019");
         assert!(sheet.contains("24 Other Payments Made (please attach proof of payments"));
         assert!(
             item["l"]
@@ -14308,7 +14281,7 @@ mod tests {
             ),
             ("1603q-2018", "9 Registered Address"),
         ] {
-            assert!(q3_sheet_text(slug).contains(printed), "{slug}: {printed}");
+            assert!(sheet_text(slug).contains(printed), "{slug}: {printed}");
         }
         // 13A lists the reliefs by name; its official blank 0 (Item 13 not
         // Yes, writer-cells not_joined "0 none, 1 special rate, 2 treaty, 3
@@ -14823,7 +14796,7 @@ mod tests {
                 "frm1603Q:Sched1:txtTaxWithheld2"
             ])
         );
-        let sheet = q3_sheet_text("1603q-2018");
+        let sheet = sheet_text("1603q-2018");
         for (row, label) in table["row_labels"]["rows"]
             .as_array()
             .unwrap()
@@ -22249,102 +22222,23 @@ mod tests {
             .collect()
     }
 
-    /// A sheet cell's printed width (pt), read from its `<div id>` style.
-    fn cell_width(slug: &str, cell: &str) -> f64 {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/index.html",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let html = std::fs::read_to_string(path).unwrap();
-        let at = html.find(&format!("<div id=\"{cell}\"")).unwrap();
-        let tag = &html[at..at + html[at..].find('>').unwrap()];
-        tag.split(";width:")
-            .nth(1)
-            .unwrap()
-            .split("pt")
-            .next()
-            .unwrap()
-            .parse()
-            .unwrap()
-    }
-
-    /// A sheet's HTML without its `<template>` contents: the band rows kept
-    /// for cloning are never drawn, so their cells are not the sheet's.
-    fn drawn_html(html: &str) -> String {
-        let mut out = String::with_capacity(html.len());
-        let mut rest = html;
-        while let Some(open) = rest.find("<template") {
-            out.push_str(&rest[..open]);
-            match rest[open..].find("</template>") {
-                Some(close) => rest = &rest[open + close + "</template>".len()..],
-                None => return out,
-            }
-        }
-        out.push_str(rest);
-        out
-    }
-
-    /// The `id` attribute of a `<div` tag's attributes (`tag` follows
-    /// `"<div "`): the attribute named `id` itself, not `data-cell-id`.
-    fn div_id(tag: &str) -> Option<&str> {
-        let at = if tag.starts_with("id=\"") {
-            4
-        } else {
-            tag.find(" id=\"")? + 5
-        };
-        Some(&tag[at..at + tag[at..].find('"')?])
-    }
-
     /// Every comb cell of a filled sheet, page by page in cell order, as it
     /// prints (`printed_cell`): its boxes, or the plain line over them.
     fn printed_cells_in_order(slug: &str, document: &str) -> String {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/index.html",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let html = drawn_html(&std::fs::read_to_string(path).unwrap());
-        let mut cells: Vec<(u32, u32, String)> = html
-            .split("<div ")
-            .skip(1)
-            .filter_map(|rest| {
-                let tag = &rest[..rest.find('>')?];
-                let id = div_id(tag)?;
-                if !tag.contains("data-field-kind=\"comb\"") {
-                    return None;
-                }
+        let printed = bir_print::frozen_html::printed_cells(document);
+        let mut cells: Vec<(u32, u32, String)> = comb_slots(slug)
+            .into_keys()
+            .filter_map(|id| {
                 let (page, cell) = id.strip_prefix('p')?.split_once('c')?;
-                Some((page.parse().ok()?, cell.parse().ok()?, id.to_string()))
+                Some((page.parse().ok()?, cell.parse().ok()?, id))
             })
             .collect();
         cells.sort();
-        let printed = bir_print::frozen_html::printed_cells(document);
         cells
             .iter()
             .map(|(_, _, id)| printed.get(id).map(|(text, _)| text.as_str()).unwrap_or(""))
             .collect::<Vec<_>>()
             .join(" ")
-    }
-
-    /// A sheet's comb cells and their boxes, read from its HTML.
-    fn comb_slots(slug: &str) -> BTreeMap<String, usize> {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/index.html",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let html = drawn_html(&std::fs::read_to_string(path).unwrap());
-        html.split("<div ")
-            .skip(1)
-            .filter_map(|rest| {
-                let tag = &rest[..rest.find('>')?];
-                if !tag.contains("data-field-kind=\"comb\"") {
-                    return None;
-                }
-                let id = div_id(tag)?;
-                let at = tag.find("data-comb-slots=\"")? + "data-comb-slots=\"".len();
-                let slots = tag[at..].split('"').next()?.parse().ok()?;
-                Some((id.to_string(), slots))
-            })
-            .collect()
     }
 
     /// Nothing the print map carries is cut on the sheet: every text join
@@ -22472,7 +22366,7 @@ mod tests {
             assert!(sizes.iter().all(|s| *s >= 7.5 && *s <= 9.0));
             let room: f64 = lines
                 .iter()
-                .map(|cell| (cell_width(slug, cell) - 2.0) / (0.58 * 9.0))
+                .map(|cell| (sheet_cell(slug, cell).w - 2.0) / (0.58 * 9.0))
                 .sum();
             assert_eq!(
                 sizes.iter().any(|s| *s < 9.0) || parts.iter().any(|(t, _)| t.contains('\n')),
@@ -23249,7 +23143,7 @@ mod tests {
                     // width / (0.58 * 9) characters across the lines.
                     let room: f64 = cells
                         .iter()
-                        .map(|cell| (cell_width(slug, cell) - 2.0) / (0.58 * 9.0))
+                        .map(|cell| (sheet_cell(slug, cell).w - 2.0) / (0.58 * 9.0))
                         .sum();
                     let chars = text.chars().count() + cells.len() - 1;
                     if chars as f64 > room {
@@ -25460,7 +25354,7 @@ mod tests {
     /// Rule 3 on 2551Q (R3.0, R3.1, R3.2, R3.3, manual-1, manual-2): every
     /// box in the part and item the sheet prints it at, nothing in an
     /// "Additional details" group, no control lost. Oracles: the printed
-    /// item numbers in order, read off html-frozen/2551q-2018 by hand, and
+    /// item numbers in order, read off sheets/2551q-2018.json by hand, and
     /// each box's printed caption in the sheet's writer-cells joins.
     #[test]
     fn form_2551q_boxes_sit_in_their_printed_parts_and_items() {
@@ -25561,7 +25455,7 @@ mod tests {
     /// Rule 3 on 2550Q (R3.0-R3.5, manual-0, -2, -3, -4, -5, -6): Part I to
     /// Part V in printed order, Items 31-61 numbered in Part IV, the
     /// schedules in Part V, item 7 TIN then branch code, one email box,
-    /// printed labels. Oracles as for 2551Q (html-frozen/2550q-2024).
+    /// printed labels. Oracles as for 2551Q (sheets/2550q-2024.json).
     #[test]
     fn form_2550q_boxes_sit_in_their_printed_parts_and_items() {
         setup();

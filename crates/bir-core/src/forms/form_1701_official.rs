@@ -640,7 +640,7 @@ impl Form1701Draft {
             // 5, 7 and 10 are computed (calculations.json
             // 1701-part8-running-totals lists them as outputs of the items
             // before them); the operators are the printed captions'
-            // (html-frozen/1701-2018 writer-cells and sheet: "Sum of Items 1
+            // (sheets/1701-2018.json writer-cells and sheet: "Sum of Items 1
             // and 2", "Item 3 Less Item 4", "Sum of Items 5 and 6", "Sum of
             // Items 8 and 9"), rounded to whole pesos as the module's
             // official sums are. Item 6 "(From Part VII Item 8)" stays typed:
