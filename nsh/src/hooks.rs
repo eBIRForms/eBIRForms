@@ -1,6 +1,6 @@
 //! What the host functions ask of a UI, answered for the NSH app.
 //!
-//! The file panels are real: they use NSH's own dialogs (`pick_paths`, `pick_save_path`), which only a task
+//! The file panels are real: they use NSH's own dialogs (`nsh_core::file_dialog::FileDialog`), which only a task
 //! on the engine thread can call, and the host functions that need them run there. Everything the NSH app
 //! has no UI for yet says so (a log line, a "not available yet" answer), and none of it pretends to work.
 //! Wave 4 fills these in: updater and menu (D4), print preview window (D3), sign-in prompt (D2), agent (D6).
@@ -16,8 +16,8 @@ use bir_app_api::hooks::{
 };
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
-use nsh_core::file_dialog::{OpenDialog, SaveDialog};
-use nsh_core::prelude::{Spawned, pick_paths, pick_save_path, spawn, try_os};
+use nsh_core::file_dialog::FileDialog;
+use nsh_core::prelude::{Spawned, spawn, try_os};
 use serde_json::Value;
 
 pub(crate) struct NshHooks;
@@ -93,12 +93,12 @@ impl Hooks for NshHooks {
             });
             return true;
         }
-        pick_one(OpenDialog::files().button_label(prompt), answer)
+        pick_one(FileDialog::new().button_label(prompt), FileDialog::open_file, answer)
     }
 
     fn prompt_for_folder(&self, prompt: &str, answer: PathAnswer) -> bool {
-        // NSH's open panel in folder mode (nsh-core file_dialog.rs `OpenDialog::folders`), one folder.
-        pick_one(OpenDialog::folders().button_label(prompt), answer)
+        // NSH's open panel in folder mode (nsh-core file_dialog.rs `FileDialog::open_folder`), one folder.
+        pick_one(FileDialog::new().button_label(prompt), FileDialog::open_folder, answer)
     }
 
     fn prompt_for_save_path(&self, directory: &Path, file_name: &str, answer: PathAnswer) -> bool {
@@ -111,12 +111,11 @@ impl Hooks for NshHooks {
         if try_os().is_none() {
             return false;
         }
-        let panel = pick_save_path(
-            SaveDialog::new()
-                .file_name(file_name)
-                .directory(directory)
-                .button_label("Save"),
-        );
+        let panel = FileDialog::new()
+            .file_name(file_name)
+            .directory(directory)
+            .button_label("Save")
+            .save_file();
         keep(async move {
             let choice = match panel.await {
                 Ok(Some(path)) => PathChoice::Picked(path),
@@ -218,19 +217,19 @@ fn map_owner_proof(result: crate::os_login::OwnerCheckResult) -> OwnerProofResul
     }
 }
 
-/// Shows the open panel `dialog` and answers with the first path picked. False when there is no UI to ask:
+/// Shows the panel `open` makes of `dialog` and answers with the path picked. False when there is no UI to ask:
 /// only a task on the engine thread can show a panel.
-fn pick_one(dialog: OpenDialog, answer: PathAnswer) -> bool {
+fn pick_one<P>(dialog: FileDialog, open: fn(FileDialog) -> P, answer: PathAnswer) -> bool
+where
+    P: Future<Output = Result<Option<PathBuf>, String>> + 'static,
+{
     if try_os().is_none() {
         return false;
     }
-    let panel = pick_paths(dialog);
+    let panel = open(dialog);
     keep(async move {
         let choice = match panel.await {
-            Ok(Some(paths)) => paths
-                .into_iter()
-                .next()
-                .map_or(PathChoice::Cancelled, PathChoice::Picked),
+            Ok(Some(path)) => PathChoice::Picked(path),
             Ok(None) => PathChoice::Cancelled,
             Err(error) => PathChoice::Failed(error),
         };

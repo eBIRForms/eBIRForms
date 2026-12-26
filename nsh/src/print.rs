@@ -44,7 +44,7 @@ use bir_app_api::native_print::form_revision_for_slug;
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_print::pdf_output::PdfExpectation;
 use bir_sheet::PrintState;
-use nsh_core::file_dialog::{FileFilter, SaveDialog};
+use nsh_core::file_dialog::{FileDialog, FileFilter};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 #[cfg(any(test, feature = "print-oracle"))]
 use sha2::Digest;
@@ -2729,7 +2729,7 @@ mod linux_print {
     /// Shows GTK's Save as PDF dialog parented over the preview window, with a `gio::Cancellable`
     /// registered against `request` so lock, sign-out, taxpayer switch, or route leave dismisses it.
     pub(super) fn save_path(
-        dialog_spec: super::SaveDialog,
+        dialog_spec: super::FileDialog,
         window_id: Option<String>,
         preview_title: String,
         request: super::PreviewRequest,
@@ -3204,7 +3204,7 @@ mod windows_print {
     /// preview's own panel rather than the main window surface's, so Windows does not lift the main window over the
     /// preview when it opens or closes.
     pub(super) fn save_path_owned(
-        request: super::SaveDialog,
+        request: super::FileDialog,
         foreground: isize,
     ) -> Result<Option<PathBuf>, String> {
         let work = move || {
@@ -4352,7 +4352,7 @@ mod mac {
     /// Presents a tracked `NSSavePanel` on the AppKit main thread so lock / sign-out / route leave
     /// cancels it immediately via [`dismiss_for_request`].
     pub(super) fn save_path(
-        dialog: super::SaveDialog,
+        dialog: super::FileDialog,
         request: super::PreviewRequest,
     ) -> Result<Option<PathBuf>, String> {
         if !request.is_live() {
@@ -5315,7 +5315,7 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
                 if !request.is_live() {
                     return Ok(None);
                 }
-                let mut dialog = SaveDialog::new()
+                let mut dialog = FileDialog::new()
                     .file_name(format!("{}.pdf", file_stem(&title)))
                     .filter(FileFilter::new("PDF", ["pdf"]))
                     .title("Save as PDF")
@@ -5352,7 +5352,7 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
         let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
             Some(path) => Some(path),
             None => {
-                let mut dialog = SaveDialog::new()
+                let mut dialog = FileDialog::new()
                     .file_name(format!("{}.pdf", file_stem(&title)))
                     .filter(FileFilter::new("PDF", ["pdf"]))
                     .title("Save as PDF")
@@ -5384,7 +5384,7 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
                     .map_err(|error| error.to_string())?
                 };
                 #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
-                let picked = nsh_core::prelude::pick_save_path(dialog).await;
+                let picked = dialog.save_file().await;
                 match picked {
                     Ok(Some(path)) => Some(with_pdf_extension(path)),
                     Ok(None) => None,

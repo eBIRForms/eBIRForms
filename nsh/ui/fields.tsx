@@ -619,6 +619,7 @@ function MaskedField(props: MaskedProps) {
           selectAll: () => r.selectAll(),
           setSelection: (start: number, end?: number) => r.setSelection(start, end),
           insertText: (value: string) => r.insertText(value),
+          commitComposition: () => r.commitComposition(),
         });
       }}
       tabular
@@ -1065,6 +1066,7 @@ export function DateField(props: DateFieldProps) {
           selectAll: () => r.selectAll(),
           setSelection: (start: number, end?: number) => r.setSelection(start, end),
           insertText: (value: string) => r.insertText(value),
+          commitComposition: () => r.commitComposition(),
         });
       }}
       tabular
