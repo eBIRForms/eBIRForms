@@ -112,48 +112,31 @@ fn derived(kind: AgentFormKind, seeds: &[Value]) -> AgentFormDef {
 }
 
 /// Writer key -> the caption printed beside its box on the official sheet,
-/// from every `html-frozen/<sheet>/writer-cells.json` (at the repo root, or
-/// under `crates/bir-print/` once the sheets move there).
+/// from every `sheets/<slug>.json`.
 fn captions() -> &'static BTreeMap<String, String> {
     static CAPTIONS: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
     CAPTIONS.get_or_init(|| {
         let mut captions = BTreeMap::new();
-        for root in [
-            repo_root().join("html-frozen"),
-            repo_root().join("crates/bir-print/html-frozen"),
-        ] {
-            let Ok(sheets) = std::fs::read_dir(&root) else {
-                continue;
-            };
-            let mut paths: Vec<PathBuf> = sheets
-                .filter_map(Result::ok)
-                .map(|sheet| sheet.path().join("writer-cells.json"))
-                .filter(|path| path.is_file())
-                .collect();
-            paths.sort();
-            for path in paths {
-                let cells: Value = serde_json::from_str(
-                    &std::fs::read_to_string(&path).expect("writer-cells.json reads"),
-                )
-                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-                for list in ["joins", "money_joins", "xbox_joins"] {
-                    for cell in cells[list].as_array().into_iter().flatten() {
-                        if let (Some(key), Some(printed)) =
-                            (cell["writer_key"].as_str(), cell["printed"].as_str())
-                            && !printed.trim().is_empty()
-                        {
-                            captions
-                                .entry(key.to_string())
-                                .or_insert_with(|| printed.trim().to_string());
-                        }
+        let mut paths: Vec<PathBuf> = (std::fs::read_dir(repo_root().join("sheets")).unwrap())
+            .map(|sheet| sheet.unwrap().path())
+            .collect();
+        paths.sort();
+        for path in paths {
+            let cells = super::super::writer_cells_at(&path);
+            for list in ["joins", "money_joins", "xbox_joins"] {
+                for cell in cells[list].as_array().into_iter().flatten() {
+                    if let (Some(key), Some(printed)) =
+                        (cell["writer_key"].as_str(), cell["printed"].as_str())
+                        && !printed.trim().is_empty()
+                    {
+                        captions
+                            .entry(key.to_string())
+                            .or_insert_with(|| printed.trim().to_string());
                     }
                 }
             }
         }
-        assert!(
-            !captions.is_empty(),
-            "no html-frozen writer-cells.json found"
-        );
+        assert!(!captions.is_empty(), "no sheet has a caption");
         captions
     })
 }

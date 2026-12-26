@@ -1,6 +1,6 @@
 //! PR 5: 1701Q and 1702Q against their printed sheets. Each check reads an
 //! oracle the host does not compute: the frozen sheets' printed captions
-//! (`html-frozen/<slug>/writer-cells.json`), the rules corpus
+//! (`sheets/<slug>.json`), the rules corpus
 //! (`rules/forms/<package>/fields.json`), the print map, and hand lists.
 
 use super::*;
@@ -21,7 +21,7 @@ fn repo_json(path: &str) -> Value {
 
 /// Writer key -> printed caption, from a frozen sheet's writer cells.
 fn captions(slug: &str) -> BTreeMap<String, String> {
-    let cells = repo_json(&format!("html-frozen/{slug}/writer-cells.json"));
+    let cells = writer_cells(slug);
     let mut out = BTreeMap::new();
     for list in [
         "joins",
@@ -340,7 +340,7 @@ fn form_1701q_items_follow_the_printed_sheet() {
         assert_eq!(item["no"], "", "{key}");
     }
     // The contact number is not on this sheet (writer-cells not_joined).
-    let cells = repo_json("html-frozen/1701q-2018/writer-cells.json");
+    let cells = writer_cells("1701q-2018");
     assert!(cells["not_joined"].as_array().unwrap().iter().any(|entry| {
         entry["writer_key"] == "frm1701q:txtTelno"
             && entry["reason"]

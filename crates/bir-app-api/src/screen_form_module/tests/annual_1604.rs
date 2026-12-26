@@ -1,6 +1,6 @@
 //! PR 6: the annual information returns (1604C, 1604F, 1604E) against
 //! their printed sheets. The oracles are the frozen sheets' own files
-//! (html-frozen/<slug>/writer-cells.json captions and joins, index.html's
+//! (sheets/<slug>.json captions and joins, index.html's
 //! printed text and cell positions), the official keys, and hand lists
 //! from the sheets; never this module's own refusal.
 
@@ -37,10 +37,6 @@ fn frozen(slug: &str, file: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-fn writer_cells(slug: &str) -> Value {
-    serde_json::from_str(&frozen(slug, "writer-cells.json")).expect("writer-cells json")
-}
-
 /// Every join of a sheet: `(writer key, html id, printed caption)`.
 fn joins(slug: &str) -> Vec<(String, String, String)> {
     let cells = writer_cells(slug);
@@ -57,7 +53,7 @@ fn joins(slug: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// The printed caption writer-cells.json gives `key`.
+/// The printed caption writer_cells gives `key`.
 fn printed_at(slug: &str, key: &str) -> String {
     joins(slug)
         .into_iter()
@@ -179,7 +175,7 @@ fn part<'a>(code: &str, name: &str) -> &'a Value {
 /// R3 (1604C R3.0, manual-0, manual-2; 1604F R3.0, manual-2; 1604E R3.0):
 /// every box the sheet prints under an item number is drawn under that
 /// number, and no drawn box sits in an unnumbered "Additional details"
-/// group. The oracle is writer-cells.json's printed captions, plus the
+/// group. The oracle is writer_cells' printed captions, plus the
 /// sheet's 7A ZIP Code on 1604F, whose ZIP prints inside the second address
 /// comb ("7 Registered Address (second line, 31 fillable slots) and 7A ZIP
 /// Code (last 4 slots)").
@@ -391,7 +387,7 @@ fn schedules() -> Vec<(
 /// R3.0: Part II is its own part; each schedule is one table titled as
 /// printed, a row per printed month or quarter with that caption, its
 /// columns the printed ones in the sheet's order, and its TOTAL row under
-/// it. Oracle: every cell's writer-cells.json caption ("Schedule 2 January
+/// it. Oracle: every cell's writer_cells caption ("Schedule 2 January
 /// Drawee Bank/Bank Code/Agency", "Part II continuation March Penalties")
 /// names the row and column the page draws it in, and the columns' left
 /// edges on the frozen sheet rise left to right within each printed block.
@@ -505,7 +501,7 @@ fn pr6_part_ii_schedules_follow_the_printed_rows_and_columns() {
 
 /// Lesson 7: a Part II row typed on the page goes through the form's setter
 /// (its row total and the TOTAL row recompute) and prints in the sheet's
-/// cells for that month or quarter (writer-cells.json joins).
+/// cells for that month or quarter (writer_cells joins).
 #[test]
 fn pr6_part_ii_rows_compute_and_print_where_the_sheet_prints_them() {
     setup();
@@ -609,7 +605,7 @@ fn pr6_part_ii_rows_compute_and_print_where_the_sheet_prints_them() {
 /// 1604C R2.2, preview.0, manual-0: Item 5 RDO Code is drawn, filled from
 /// the profile and locked with Edit like the other profile boxes; the edit
 /// stays on this return and prints in the sheet's item 5 cell
-/// (writer-cells.json joins rdoCode at "5 RDO Code").
+/// (writer_cells joins rdoCode at "5 RDO Code").
 #[test]
 fn pr6_form_1604c_item_5_rdo_comes_from_the_profile_and_prints() {
     setup();
@@ -737,7 +733,7 @@ fn pr6_profile_boxes_are_in_their_items_and_open_with_edit() {
 }
 
 /// 1604F manual-1: item 10 shows one email box, the one the sheet prints
-/// (writer-cells.json joins frm1604f:email at "10 Email Address"; not_joined
+/// (writer_cells joins frm1604f:email at "10 Email Address"; not_joined
 /// names txtEmail "duplicate of frm1604f:email (same value)"). The XML
 /// still writes both, the same.
 #[test]
@@ -774,7 +770,7 @@ fn pr6_form_1604f_item_10_shows_one_email() {
 
 /// Everything the printed layout leaves out goes to "Not on the printed
 /// sheet", and only the line of business is drawn there (1604F, 1604E;
-/// writer-cells.json not_joined: "not on the paper form"). 1604E R5.2: no
+/// writer_cells not_joined: "not on the paper form"). 1604E R5.2: no
 /// TIN parts are drawn outside item 4 (the page 2 copies are not drawn).
 #[test]
 fn pr6_only_named_boxes_are_drawn_off_the_printed_sheet() {
@@ -1525,7 +1521,7 @@ const PRINTED_VIA: [(&str, &str, &str, &str); 3] = [
     ),
 ];
 
-/// The printed item numbers of the boxes `keys` (writer-cells.json
+/// The printed item numbers of the boxes `keys` (writer_cells
 /// captions): a joined box's caption's own number, a derived one's the
 /// number before its words.
 fn printed_items_of(code: &str, slug: &str, keys: &Value) -> BTreeSet<String> {
@@ -1557,7 +1553,7 @@ fn printed_items_of(code: &str, slug: &str, keys: &Value) -> BTreeSet<String> {
 
 /// Maintainer decision D6 (2026-10-18) for 1604F and 1604C: a message
 /// names the item number the printed sheet gives its box. The oracle is
-/// html-frozen/<slug>/writer-cells.json's captions, never the page schema.
+/// sheets/<slug>.json's captions, never the page schema.
 /// With every Part I box the profile fills cleared, each message citing an
 /// item cites one its boxes print under; the rewrites are listed exactly,
 /// and the official wording they replace no longer shows.

@@ -572,30 +572,9 @@ fn official_print_samples() -> Vec<PrintMapSample> {
 }
 
 fn print_2307_joins() -> Vec<(String, Vec<String>)> {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../html-frozen/2307-2018/writer-cells.json");
-    let text = std::fs::read_to_string(path).expect("2307 writer-cells");
-    let json: serde_json::Value = serde_json::from_str(&text).expect("2307 writer-cells json");
-    json["joins"]
-        .as_array()
-        .expect("2307 joins")
-        .iter()
-        .map(|join| {
-            let key = join["writer_key"].as_str().expect("writer_key").to_string();
-            let mut ids: Vec<String> = join
-                .get("html_ids")
-                .and_then(|ids| ids.as_array())
-                .map(|ids| {
-                    ids.iter()
-                        .map(|id| id.as_str().expect("html id").to_string())
-                        .collect()
-                })
-                .unwrap_or_default();
-            if let Some(id) = join.get("html_id").and_then(|id| id.as_str()) {
-                ids.insert(0, id.to_string());
-            }
-            (key, ids)
-        })
+    let sheet = bir_sheet::embedded_sheet("2307-2018").expect("the 2307 sheet");
+    (sheet.writer_cells.joins.iter())
+        .map(|join| (join.writer_key.clone(), join.html_ids.clone()))
         .collect()
 }
 
