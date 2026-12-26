@@ -93,11 +93,18 @@ impl Form1701Draft {
             "frm1701:txtPg1I8TaxpayerName",
             self.taxpayer_name.clone(),
         );
-        insert(
-            &mut fields,
-            "frm1701:txtPg1I9Address",
-            self.registered_address.clone(),
-        );
+        if fields.contains_key(REVIEWED_ENCRYPTED_XML_EXTRA_FIELD) {
+            let [address, address_2] =
+                super::profile_lines::address_boxes("1701", &self.registered_address);
+            insert(&mut fields, "frm1701:txtPg1I9Address", address);
+            insert(&mut fields, REVIEWED_ENCRYPTED_XML_EXTRA_FIELD, address_2);
+        } else {
+            insert(
+                &mut fields,
+                "frm1701:txtPg1I9Address",
+                self.registered_address.clone(),
+            );
+        }
         insert(
             &mut fields,
             "frm1701:txtPg1I9AZipCode",
@@ -448,7 +455,11 @@ impl Form1701Draft {
             taxpayer_type: parse_taxpayer_type(fields, &mut errors),
             atc: parse_atc_group(fields, "frm1701:rdoPg1I7ATC_", "atc", &mut errors),
             taxpayer_name: text(fields, "frm1701:txtPg1I8TaxpayerName"),
-            registered_address: text(fields, "frm1701:txtPg1I9Address"),
+            registered_address: super::profile_lines::one_address(
+                "1701",
+                &text(fields, "frm1701:txtPg1I9Address"),
+                &[&text(fields, REVIEWED_ENCRYPTED_XML_EXTRA_FIELD)],
+            ),
             zip_code: text(fields, "frm1701:txtPg1I9AZipCode"),
             date_of_birth: text(fields, "frm1701:txtPg1I10BirthDate"),
             email: text(fields, "txtEmail"),
@@ -1688,6 +1699,43 @@ mod tests {
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1701:rdoPg1I2AmendedYes"], "true");
         assert_eq!(fields["frm1701:rdoPg1I2AmendedNo"], "false");
+    }
+
+    #[test]
+    fn a_file_with_two_address_boxes_is_read_whole_and_written_back_over_both() {
+        let saved = crate::bir_xml::parse_bir_xml_checked(include_str!(
+            "../../tests/mshta-oracle/1701-122025.mshta.xml"
+        ))
+        .unwrap();
+        for length in [30, 100, 118, 200, 300] {
+            let address: String = "12 Sampaguita St, Brgy San Isidro, Quezon City "
+                .chars()
+                .cycle()
+                .take(length - 1)
+                .chain(['X'])
+                .collect();
+            let [first, second] = super::super::profile_lines::address_boxes("1701", &address);
+            assert_eq!(second.is_empty(), length == 30, "{length}: {second:?}");
+            let mut fields = saved.clone();
+            // The recorded return ticks two taxpayer types; this reader takes one.
+            fields.insert(
+                "frm1701:rdoPg1I6TaxpayerTypeC".to_string(),
+                "false".to_string(),
+            );
+            fields.insert("frm1701:txtPg1I9Address".to_string(), first.clone());
+            fields.insert(
+                REVIEWED_ENCRYPTED_XML_EXTRA_FIELD.to_string(),
+                second.clone(),
+            );
+            let draft = Form1701Draft::from_bir_field_map(&fields).unwrap();
+            assert_eq!(draft.registered_address, address, "{length}");
+            let written = draft.to_bir_field_map();
+            assert_eq!(written["frm1701:txtPg1I9Address"], first, "{length}");
+            assert_eq!(
+                written[REVIEWED_ENCRYPTED_XML_EXTRA_FIELD], second,
+                "{length}"
+            );
+        }
     }
 
     #[test]

@@ -7,6 +7,7 @@ use crate::forms::atc::{AtcRateResolution, find_atc, resolve_2551q_atc_rate};
 use crate::forms::form_2551q::{Form2551QDraft, Item13Election, Schedule1Row};
 use crate::forms::official_inputs::has_cent_precision;
 use crate::integration::models::{IncomeCategory, IncomeSource, UniversalTaxPayload};
+use crate::naming::Tin;
 use crate::profile::TaxpayerProfile;
 use chrono::{Datelike, NaiveDate};
 use thiserror::Error;
@@ -242,7 +243,9 @@ impl FormMapper for Mapper2551Q {
     ) -> Result<FormDraftOutput, MapperError> {
         // Validate TIN match
         let profile_tin = profile.tin.full();
-        if profile_tin != payload.tin {
+        if profile_tin != payload.tin
+            && !Tin::same_branch_spellings(&payload.tin).contains(&profile_tin)
+        {
             return Err(MapperError::TinMismatch {
                 expected: profile_tin,
                 actual: payload.tin.clone(),
@@ -383,7 +386,6 @@ mod tests {
     use super::*;
     use crate::forms::ATC_TABLE_2551Q;
     use crate::forms::FormValidator;
-    use crate::naming::Tin;
 
     fn test_profile() -> TaxpayerProfile {
         let mut profile = TaxpayerProfile {
@@ -995,7 +997,7 @@ mod tests {
             segment1: "123".into(),
             segment2: "456".into(),
             segment3: "789".into(),
-            branch: "000".into(),
+            branch: "00000".into(),
         };
         let mappers = resolve_mappers(&payload);
         assert_eq!(mappers.len(), 1);

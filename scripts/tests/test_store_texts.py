@@ -164,10 +164,10 @@ class StoreTextTests(unittest.TestCase):
         rows = dict(re.findall(r"^\| ([^|]+?) \| (Yes|No)", text("docs/stores/google/data-safety.md"), re.M))
         for name in ("Name", "Email address", "Address", "Phone number", "User IDs", "Device or other IDs", "Diagnostics",
                      "Financial info: other financial info", "Financial info: user payment info",
-                     "Other personal info / TIN / date of birth", "Photos (Photos and videos)", "Files and docs",
-                     "Messages: emails", "App activity: app interactions"):
+                     "Other personal info / TIN / date of birth", "Photos (Photos and videos)", "Files and docs"):
             self.assertEqual(rows.get(name), "Yes", name)
-        for name in ("Financial info: purchase history, credit score", "Contacts, microphone, location"):
+        for name in ("Messages: emails", "App activity: app interactions",
+                     "Financial info: purchase history, credit score", "Contacts, microphone, location"):
             self.assertEqual(rows.get(name), "No", name)
 
     def test_google_encryption_answer_follows_the_policy(self):
@@ -266,14 +266,19 @@ class StoreTextTests(unittest.TestCase):
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
     def test_mail_is_in_the_notes_the_answers_and_the_policy_and_not_yet_in_the_listings(self):
-        """Reviewers see Mail with test letters. The listings name it in a change of their own, once it is on for everybody."""
+        """Apple's and Microsoft's notes name Mail only as a page that is turned off. No listing names it."""
+        turned_off = ("The build also contains a page named Mail, which shows the emails in which the BIR confirms a return. "
+                      "Our server has it turned off for every account, this one included, so you will not see it in this review.")
+        for path in ("apple/review-notes.md", "apple/review-notes-plain.txt", "microsoft/review-notes.md"):
+            notes = text(f"docs/stores/{path}")
+            self.assertEqual(notes.count(turned_off), 1, path)
+            self.assertNotRegex(notes.replace(turned_off, ""), r"(?i)\bMail\b|test letter", path)
+        self.assertNotRegex(text("docs/stores/google/review-notes.md"), r"(?i)\bMail\b|test letter")
         for store in ("apple", "google", "microsoft"):
-            notes = text(f"docs/stores/{store}/review-notes.md")
-            self.assertIn('"Mail"', notes, store)
-            self.assertRegex(notes, "(three|3) test letters", store)
             for name in ("listing", "whats-new"):
                 self.assertNotRegex(text(f"docs/stores/{store}/{name}.md"), r"\bMail\b", f"{store}: {name}")
-        for path in ("apple/privacy-answers", "google/data-safety", "microsoft/data-safety"):
+        self.assertNotIn("Can read mail", text("docs/stores/google/data-safety.md") + text("docs/stores/google/content-rating.md"))
+        for path in ("apple/privacy-answers", "microsoft/data-safety"):
             answers = text(f"docs/stores/{path}.md")
             for phrase in ("the BIR's confirmation letters that came to", "at most 400 days", '"Can read mail"', "the person opened"):
                 self.assertIn(phrase, answers, f"{path}: {phrase}")
