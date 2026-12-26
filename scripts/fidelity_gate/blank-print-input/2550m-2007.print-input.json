@@ -46,6 +46,7 @@
       "AtcCode7": "false",
       "AtcCode8": "false",
       "AtcCode9": "false",
+      "derived:line:tax_relief_specify": "",
       "frm2550M:txtmodaltxtTotal12A": "0.00",
       "frm2550M:txtmodaltxtTotal12B": "0.00",
       "frm2550m:OptAmendedYN1": "false",
@@ -145,8 +146,7 @@
       "txtmodalTotalInputTaxSched3": "0.00",
       "txtmodalTotalSched6AppliedCurrent": "0.00",
       "txtmodalTotalSched7AppliedCurrent": "0.00",
-      "txtmodalTotalSched8AppliedCurrent": "0.00",
-      "derived:line:tax_relief_specify": ""
+      "txtmodalTotalSched8AppliedCurrent": "0.00"
     },
     "receipt": null,
     "test_send": false

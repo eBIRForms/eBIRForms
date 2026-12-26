@@ -186,6 +186,7 @@
     "print_map": {
       "attachmentCurrent": "0",
       "attachmentTotal": "0",
+      "derived:atc_description": "",
       "derived:tin_digits": "12345678800000",
       "derived:year_end_mm1": "1",
       "derived:year_end_mm2": "2",
@@ -732,8 +733,7 @@
       "frm1702MX:txtPg7Sc9I4": "0",
       "frm1702MX:txtZIP": "1100",
       "txtEnroll": "Y",
-      "txtFinalFlag": "1",
-      "derived:atc_description": ""
+      "txtFinalFlag": "1"
     },
     "receipt": null,
     "test_send": false
