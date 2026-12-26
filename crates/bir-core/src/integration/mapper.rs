@@ -5,6 +5,7 @@
 
 use crate::forms::atc::{AtcRateResolution, find_atc, resolve_2551q_atc_rate};
 use crate::forms::form_2551q::{Form2551QDraft, Item13Election, Schedule1Row};
+use crate::forms::official_inputs::has_cent_precision;
 use crate::integration::models::{IncomeCategory, IncomeSource, UniversalTaxPayload};
 use crate::profile::TaxpayerProfile;
 use chrono::{Datelike, NaiveDate};
@@ -100,6 +101,20 @@ impl Mapper2551Q {
         Ok((taxable_year, quarter))
     }
 
+    /// Uncoded income that Form 2551Q does not take: VAT business income, compensation, passive income, capital
+    /// gains, and other income marked exempt. Any other uncoded income can be percentage-tax income, so it needs a code.
+    pub(crate) fn is_outside_2551q(source: &IncomeSource) -> bool {
+        source.atc_code_override.is_none()
+            && match source.category {
+                IncomeCategory::BusinessNonVat | IncomeCategory::ProfessionalServices => false,
+                IncomeCategory::Other(_) => source.is_vat_exempt,
+                IncomeCategory::BusinessVat
+                | IncomeCategory::Compensation
+                | IncomeCategory::PassiveIncome
+                | IncomeCategory::CapitalGains => true,
+            }
+    }
+
     /// Resolve an explicit official ATC. Universal income categories are not
     /// legal evidence that a source belongs to PT010 (or any other 2551Q ATC),
     /// so imports without a code fail closed for user classification.
@@ -145,17 +160,18 @@ impl Mapper2551Q {
 
         let mut rows: Vec<Schedule1Row> = Vec::with_capacity(sources.len());
 
+        // With no coded source there is nothing to file, so the missing code is the answer the user needs.
+        let any_coded = sources.iter().any(|s| s.atc_code_override.is_some());
         for (index, source) in sources.iter().enumerate() {
-            if !source.gross_amount.is_finite()
-                || source.gross_amount < 0.0
-                || ((source.gross_amount * 100.0) - (source.gross_amount * 100.0).round()).abs()
-                    >= 1e-7
-            {
+            if source.gross_amount < 0.0 || !has_cent_precision(source.gross_amount) {
                 return Err(MapperError::ValidationFailed(vec![(
                     format!("income_sources[{index}].gross_amount"),
                     "Gross amount must be finite, non-negative, and have at most two decimal places"
                         .to_string(),
                 )]));
+            }
+            if any_coded && Self::is_outside_2551q(source) {
+                continue;
             }
             let atc_code = Self::resolve_atc_code(source, index)?;
             let mut row = Schedule1Row::new(atc_code)
@@ -240,10 +256,7 @@ impl FormMapper for Mapper2551Q {
             ("creditable_withholdings", payload.creditable_withholdings),
             ("previous_tax_paid", payload.previous_tax_paid),
         ] {
-            if !value.is_finite()
-                || value < 0.0
-                || ((value * 100.0) - (value * 100.0).round()).abs() >= 1e-7
-            {
+            if value < 0.0 || !has_cent_precision(value) {
                 return Err(MapperError::ValidationFailed(vec![(
                     field.to_string(),
                     "Amount must be finite, non-negative, and have at most two decimal places"
@@ -264,6 +277,17 @@ impl FormMapper for Mapper2551Q {
 
         if payload.is_amended {
             draft.tax_paid_previous = payload.previous_tax_paid;
+        }
+
+        // Expected sales are compared with the sales on the return, and they do not say if they include this income.
+        if payload.metadata.contains_key("expected_sales")
+            && payload.income_sources.iter().any(Self::is_outside_2551q)
+        {
+            return Err(MapperError::ValidationFailed(vec![(
+                "metadata.expected_sales".to_string(),
+                "Expected sales cannot be used with income that Form 2551Q does not include"
+                    .to_string(),
+            )]));
         }
 
         // Build Schedule 1 from income sources
@@ -840,6 +864,60 @@ mod tests {
                     if field == "income_sources[0].atc_code_override (an official 2551Q ATC is required)"
             ));
         }
+    }
+
+    #[test]
+    fn income_outside_the_return_is_left_out_beside_coded_income() {
+        let source = |category, gross_amount, atc: Option<&str>| IncomeSource {
+            category,
+            gross_amount,
+            is_vat_exempt: false,
+            atc_code_override: atc.map(str::to_string),
+            tax_rate_override: None,
+        };
+        let sales = source(IncomeCategory::BusinessNonVat, 10_000_000.03, Some("PT010"));
+        let interest = source(IncomeCategory::PassiveIncome, 50.0, None);
+        let mut gain = source(
+            IncomeCategory::Other("other_taxable_income".into()),
+            7.0,
+            None,
+        );
+        let unclear = gain.clone();
+        gain.is_vat_exempt = true;
+
+        let rows = Mapper2551Q::build_schedule_rows(&[interest, sales.clone(), gain], 2026, 1, 12)
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].taxable_amount, 10_000_000.03);
+
+        let uncoded = source(IncomeCategory::ProfessionalServices, 100.0, None);
+        for refused in [uncoded, unclear] {
+            assert!(matches!(
+                Mapper2551Q::build_schedule_rows(&[sales.clone(), refused], 2026, 1, 12),
+                Err(MapperError::MissingField(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn expected_sales_are_refused_beside_income_outside_the_return() {
+        let mut payload = test_payload();
+        payload.income_sources.push(IncomeSource {
+            category: IncomeCategory::PassiveIncome,
+            gross_amount: 50.0,
+            is_vat_exempt: false,
+            atc_code_override: None,
+            tax_rate_override: None,
+        });
+        assert!(Mapper2551Q.map(&payload, &test_profile()).is_ok());
+
+        payload
+            .metadata
+            .insert("expected_sales".to_string(), "1000000".to_string());
+        assert!(matches!(
+            Mapper2551Q.map(&payload, &test_profile()),
+            Err(MapperError::ValidationFailed(errors)) if errors[0].0 == "metadata.expected_sales"
+        ));
     }
 
     #[test]
