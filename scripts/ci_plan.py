@@ -84,7 +84,7 @@ def script_input_doc(path: str) -> bool:
 DOCS = re.compile(r"^(docs/|[^/]+\.md$|crates/[^/]+/docs/|\.github/[^/]+\.md$|assets/(brand|badges|readme)/|nsh/.*\.md$)")
 # The Windows installer. nsh.yml owns the NSH pin that generates the installer source.
 WINDOWS_PKG = re.compile(
-    r"^(assets/windows/|packaging/windows/|scripts/(audit_final_setup|package_msix|package_nsh_windows|smoke_msix)\.ps1$"
+    r"^(assets/windows/|packaging/windows/|scripts/(audit_final_setup|package_msix|package_nsh_windows|smoke_msix|smoke_windows_release)\.ps1$"
     r"|scripts/audit_installer_sources\.py$|\.github/workflows/(nsh|release-windows)\.yml$)"
 )
 # App files the installer also packs: they stay app code, and they also ask for the installer audit.

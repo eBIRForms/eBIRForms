@@ -140,9 +140,9 @@ jobs:
         env:
           WINDOWS_CERTIFICATE_PFX: ${{ inputs.release && !inputs.store && secrets.WINDOWS_CERTIFICATE_PFX || '' }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ inputs.release && !inputs.store && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
-        # A release's .msix comes from the Store job alone; a test run (not a release) still builds and smoke-tests it here.
+        # A release's .msix comes from the Store job alone; a test run (not a release) still builds it here.
         run: |
-          ./scripts/package_nsh_windows.ps1 -PackageRoot "$env:RUNNER_TEMP/nsh-windows" -OutDir target/release-artifacts -SmokeMsix:$${{ !inputs.release }} -MsixOnly:$${{ inputs.store }} -NoMsix:$${{ inputs.release && !inputs.store }}
+          ./scripts/package_nsh_windows.ps1 -PackageRoot "$env:RUNNER_TEMP/nsh-windows" -OutDir target/release-artifacts -MsixOnly:$${{ inputs.store }} -NoMsix:$${{ inputs.release && !inputs.store }}
 
       - name: Check the direct downloads against STORE_GMAIL
         # The detector's positive control first (it finds a planted id and secret). Then the updater ZIP, built from
@@ -192,6 +192,13 @@ jobs:
           }
           python scripts/audit_google_client.py $expect $msix[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install and start the finished files
+        # In every run, a tag's too: release.yml publishes only what both Windows jobs uploaded, so a release
+        # with a file that does not start is never public.
+        run: |
+          $files = @(Get-ChildItem target/release-artifacts -File | Where-Object Extension -In '.exe', '.msi', '.zip', '.msix')
+          ./scripts/smoke_windows_release.ps1 -Files $files.FullName -RequireActivation
 
       - name: Upload Windows Artifact
         if: ${{ !inputs.store }}

@@ -394,6 +394,20 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             self.assertIn(has_client, step)
             self.assertIn("::error title=Google OAuth client secrets are empty::", step)
 
+    def test_no_windows_file_is_uploaded_before_it_was_installed_and_started(self) -> None:
+        windows = self.windows_job("installers")
+        name = "- name: Install and start the finished files"
+        step = windows.split(name, maxsplit=1)[1].split("\n      - ", maxsplit=1)[0]
+        # In every run, a release's too: no condition, and no way to go on after a failure.
+        self.assertNotIn("if:", step)
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("'.exe', '.msi', '.zip', '.msix'", step)
+        self.assertIn("./scripts/smoke_windows_release.ps1 -Files $files.FullName -RequireActivation", step)
+        self.assertLess(windows.index("- name: Package and audit the NSH Windows installers"), windows.index(name))
+        for upload in ("- name: Upload Windows Artifact", "- name: Upload the Store package"):
+            self.assertLess(windows.index(name), windows.index(upload))
+        self.assertIn("needs: [preflight, build-windows, build-windows-store, build-linux]", self.job("release"))
+
     def test_msix_packaging_and_smoke_scripts_enforce_runtime_and_registration_policies(
         self,
     ) -> None:

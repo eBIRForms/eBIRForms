@@ -96,6 +96,20 @@ class NshWindowsReleaseTests(unittest.TestCase):
                     self.assertFalse(out.exists())
 
     @unittest.skipUnless(shutil.which('pwsh'), 'requires PowerShell')
+    def test_the_start_test_refuses_what_it_cannot_start(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            notes = Path(scratch) / 'notes.txt'
+            notes.touch()
+            for path, error in ((notes, 'Not a Windows release file'), (Path(scratch) / 'missing.msi', 'missing.msi')):
+                with self.subTest(path=path.name):
+                    result = subprocess.run(
+                        ['pwsh', '-NoProfile', '-File', str(ROOT / 'scripts/smoke_windows_release.ps1'), '-Files', str(path)],
+                        env={**os.environ, 'NO_COLOR': '1'}, capture_output=True, text=True, timeout=60,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(error, result.stderr)
+
+    @unittest.skipUnless(shutil.which('pwsh'), 'requires PowerShell')
     def test_inno_upgrade_rewrite_deletes_exact_legacy_shortcuts(self):
         package_script = (ROOT / 'scripts/package_nsh_windows.ps1').read_text(encoding='utf-8')
         self.assertIn("packaging/windows/InnoInstaller.ps1", package_script)

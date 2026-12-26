@@ -202,30 +202,7 @@ try {
         & (Join-Path $sdk.FullName 'makeappx.exe') unpack /p $msix /d $extractedMsix
         Test-Payload $extractedMsix $true
 
-        if ($SmokeMsix) {
-            $smokeScript = Join-Path $PSScriptRoot 'smoke_msix.ps1'
-            $smokeArgs = @('-NoProfile', '-File', $smokeScript, '-Package', $msix)
-            $testCertificate = $null
-            try {
-                if (-not $hasPfx) {
-                    # Sign a disposable copy, not the artifact we publish.
-                    $testCertificate = New-SelfSignedCertificate -Type CodeSigningCert `
-                        -Subject 'CN=eBIRForms NSH CI Test Signing' -CertStoreLocation 'Cert:\CurrentUser\My'
-                    $msixArgs.Publisher = $testCertificate.Subject
-                    $msixArgs.OutFile = Join-Path $scratch 'smoke.msix'
-                    & (Join-Path $PSScriptRoot 'package_msix.ps1') @msixArgs
-                    & (Join-Path $sdk.FullName 'signtool.exe') sign /fd SHA256 /sha1 $testCertificate.Thumbprint $msixArgs.OutFile
-                    $testCertificatePath = Join-Path $scratch 'smoke.cer'
-                    Export-Certificate -Cert $testCertificate -FilePath $testCertificatePath | Out-Null
-                    $smokeArgs = @('-NoProfile', '-File', $smokeScript, '-Package', $msixArgs.OutFile, '-Certificate', $testCertificatePath)
-                }
-                & powershell.exe @smokeArgs
-            } finally {
-                if ($testCertificate) {
-                    Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($testCertificate.Thumbprint)" -DeleteKey
-                }
-            }
-        }
+        if ($SmokeMsix) { & (Join-Path $PSScriptRoot 'smoke_windows_release.ps1') -Files $msix }
     }
 
     if (-not $MsixOnly) {
