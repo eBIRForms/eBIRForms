@@ -633,11 +633,7 @@ pub(super) mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        let path = format!(
-            "{}/../../html-frozen/{slug}/writer-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let cells: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let cells = super::super::sheet_joins::writer_cells(&slug);
         ["joins", "money_joins", "xbox_joins", "date_joins"]
             .iter()
             .flat_map(|list| cells[*list].as_array().cloned().unwrap_or_default())

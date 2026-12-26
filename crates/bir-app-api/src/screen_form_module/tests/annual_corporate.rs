@@ -1,6 +1,6 @@
 //! PR 8: the annual corporate income tax returns (1702RT, 1702MX, 1702EX)
 //! and 1707A against their printed sheets. The oracles are the frozen
-//! sheets' own files (html-frozen/<slug>/writer-cells.json captions and
+//! sheets' own files (sheets/<slug>.json captions and
 //! joins, index.html's printed text), the official runtime-control
 //! inventories, the official keys, and hand lists from the sheets; never
 //! this module's own refusal.
@@ -21,12 +21,6 @@ fn slug_of(code: &str) -> &'static str {
 
 fn root() -> String {
     format!("{}/../..", env!("CARGO_MANIFEST_DIR"))
-}
-
-fn writer_cells(slug: &str) -> Value {
-    let path = format!("{}/html-frozen/{slug}/writer-cells.json", root());
-    serde_json::from_str(&std::fs::read_to_string(&path).expect("writer-cells"))
-        .expect("writer-cells json")
 }
 
 /// The frozen sheet's printed words, one space between text runs.
@@ -151,7 +145,7 @@ fn printed_number(printed: &str) -> Option<String> {
         .then(|| head.to_string())
 }
 
-/// writer-cells.json `(writer key, printed caption)` of every join; a
+/// writer_cells `(writer key, printed caption)` of every join; a
 /// `derived:amount:<control>` join (1702EX) is that control's box.
 fn printed_captions(code: &str, slug: &str) -> Vec<(String, String)> {
     let cells = writer_cells(slug);
@@ -241,7 +235,7 @@ fn pick(keys: &[&str], picked: &str) -> Value {
 }
 
 /// R3 (every form): each box the sheet prints under an item number is
-/// drawn under that number. The oracle is writer-cells.json's printed
+/// drawn under that number. The oracle is writer_cells' printed
 /// captions (a caption starting with its item number).
 #[test]
 fn pr8_boxes_sit_under_their_printed_item_numbers() {
@@ -417,7 +411,7 @@ fn pr8_form_1707a_items_hold_their_printed_boxes() {
 
 /// Item 7 RDO Code on every form (1702RT preview.0; 1702MX preview.0;
 /// 1702EX R2.2, preview.0, manual-1; 1707A R2.2, preview.0, manual-0): the
-/// box drawn at item 7 is the one writer-cells.json joins at "7 RDO Code",
+/// box drawn at item 7 is the one writer_cells joins at "7 RDO Code",
 /// filled from the profile and locked with Edit, with the RDO list; the
 /// edit stays on this return, prints in that cell, and never reaches the
 /// profile. The duplicate the extracted schema drew instead is not drawn.
@@ -751,7 +745,7 @@ fn field_label(code: &str, key: &str) -> String {
         .unwrap_or_else(|| panic!("{code} {key} is a field"))
 }
 
-/// The printed caption writer-cells.json gives a key.
+/// The printed caption writer_cells gives a key.
 fn caption_of(code: &str, key: &str) -> String {
     printed_captions(code, slug_of(code))
         .into_iter()
