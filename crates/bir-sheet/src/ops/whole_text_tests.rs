@@ -6,7 +6,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::row_line_clearance_tests::frames;
-use super::{Op, TextAnchor, TextOp, caption_fallback_font, caption_font, placed_values, text_op};
+use super::{
+    Op, TextAnchor, TextOp, caption_fallback_font, caption_font, line_under_box, placed_values,
+    row_lines, text_op,
+};
 use crate::model::{FilledSheet, SheetData, TextAlign};
 use crate::pdf::{Face, Fonts, GlyphFace, TextMeasure, lay_out, layout_text_lines, spaced_width};
 
@@ -407,4 +410,34 @@ fn no_value_loses_ink_to_its_box() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// The filer's name on page 2 of 1707, whose row closes on a heavy line inside
+/// the box: over two lines or more, its deepest letters keep clear of it.
+#[test]
+fn a_name_over_lines_keeps_clear_of_the_line_that_closes_its_row() {
+    const KEY: &str = "frm1707:txtPg2RegisteredName";
+    let data = crate::embedded_sheet("1707-2021").expect("embedded sheet");
+    let mut fonts = Fonts::default();
+    for lines in 2..6 {
+        let name = vec!["SAMPLE TRADING AND MANUFACTURING CO., QUEZON, PHILS., INC. (Q)"; lines];
+        let fields = BTreeMap::from([(KEY.to_string(), name.join(" "))]);
+        let filled = crate::fill_sheet(&data, &fields).expect("filled sheet");
+        let mut pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+        let page = pages.nth(1).expect("page 2");
+        let cell = page.cells.iter().find(|cell| cell.cell.writer_key == KEY);
+        let cell = &cell.expect("the name's box").cell;
+        let line = line_under_box(&row_lines(&page.rules), cell).expect("the closing line");
+        let ops = crate::layout(&filled).expect("pages")[1].ops.clone();
+        let feet: Vec<f64> = (ops.iter())
+            .filter_map(|op| match op {
+                Op::Text(text) if text.text.contains("QUEZON") => ink_of(text, &mut fonts),
+                _ => None,
+            })
+            .map(|ink| ink[3])
+            .collect();
+        assert!(!feet.is_empty(), "{lines}: no name");
+        let gap = line - feet.into_iter().fold(0.0, f64::max);
+        assert!(gap > 0.1, "{lines} times: {gap:.2} pt over the line");
+    }
 }
