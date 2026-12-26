@@ -853,7 +853,7 @@ impl Form1701QDraft {
             registered_address: super::profile_lines::one_address(
                 "1701Q",
                 field(fields, "frm1701q:txtAddress"),
-                field(fields, "frm1701q:txtAddress2"),
+                &[field(fields, "frm1701q:txtAddress2")],
             ),
             registered_address_2: String::new(),
             zip_code: field(fields, "frm1701q:txtZipCode").to_string(),
