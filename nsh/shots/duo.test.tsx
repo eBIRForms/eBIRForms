@@ -4,7 +4,7 @@ import look from "./duo.json";
 import { shoot } from "./shoot";
 
 const at = (entry: string, params: Record<string, unknown>) =>
-  open(entry, { width: look.width, height: look.height, platform: "ios", colorScheme: "light", host: { params } });
+  open(entry, { width: look.width, height: look.height, platform: "macos", colorScheme: "light", host: { params } });
 
 function page(name: string, entry: string, params: Record<string, unknown>, ready: string, then?: (app: App) => Promise<void>) {
   test(name, async () => {
