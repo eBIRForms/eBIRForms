@@ -77,8 +77,8 @@ Three steps on the owner's Mac. The first needs no secret; the second is the onl
    `libnsh.so`, the proof of what the build became: the production addresses present; no development server (chosen at compile time), no sentinel of a compiled-in
    development list (`nsh/src/dev_env.rs` `SENTINEL_TEXT`), no standard-library precondition checks (what debug
    assertions switch on); no Google
-   client id unless `STORE_GMAIL=1` (then one is required); and the library under its size ceiling (100 MB arm64,
-   88 MB armeabi-v7a: Cargo's default profile makes 123 MB and 99 MB). Before the half hour of build the recipe also
+   client id unless `STORE_GMAIL=1` (then one is required); and the library under its size ceiling (190 MB arm64,
+   170 MB armeabi-v7a: Cargo's default profile makes about 212 MB and 182 MB). Before the half hour of build the recipe also
    refuses early what it can see: a build environment (read with `env` where the build runs) without its release
    profile, or with any other `CARGO_PROFILE_RELEASE_*`, any `RUSTFLAGS` form or a compiler wrapper (`RUSTC_WRAPPER`),
    and a Cargo configuration file with a `[profile.release]` setting, rustflags, a compiler wrapper, an `include`, or

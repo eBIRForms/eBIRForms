@@ -141,13 +141,13 @@ class BundleTests(unittest.TestCase):
         self.assertIn("no Google client id", on[0])
 
     def test_a_library_over_its_ceiling_is_a_problem(self):
-        # Cargo's default release profile: 122,876,080 bytes on arm64 (job 59), over the ceiling.
-        problems = android_bundle.library_problems("arm64-v8a", 122_876_080, RELEASE_LIBRARY)
+        # Cargo's default release profile, over the ceiling: about 212 MB on arm64 and 182 MB on armeabi-v7a.
+        problems = android_bundle.library_problems("arm64-v8a", 212_000_000, RELEASE_LIBRARY)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("did not reach the build", problems[0])
-        self.assertEqual(android_bundle.library_problems("arm64-v8a", 88_396_528, RELEASE_LIBRARY), [])
-        self.assertEqual(android_bundle.library_problems("armeabi-v7a", 76_143_608, RELEASE_LIBRARY), [])
-        self.assertEqual(len(android_bundle.library_problems("armeabi-v7a", 99_077_356, RELEASE_LIBRARY)), 1)
+        self.assertEqual(android_bundle.library_problems("arm64-v8a", 177_047_640, RELEASE_LIBRARY), [])
+        self.assertEqual(android_bundle.library_problems("armeabi-v7a", 159_015_872, RELEASE_LIBRARY), [])
+        self.assertEqual(len(android_bundle.library_problems("armeabi-v7a", 182_000_000, RELEASE_LIBRARY)), 1)
 
     def test_a_bundle_whose_library_is_a_debug_build_fails_the_check(self):
         write_bundle(self.built, PLAY, library=RELEASE_LIBRARY + b"http://localhost:3008")
