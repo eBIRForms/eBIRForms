@@ -1284,7 +1284,7 @@ impl Form1701MsDraft {
         // loadBGData: page 2 shows the name up to its first comma.
         text(
             "Pg2TaxPayer",
-            name.split(',').next().unwrap_or("").to_string(),
+            super::profile_lines::later_page_name(&name).to_string(),
         );
         text("txtTaxpayerNo8a", name);
         text("txtEmaila", self.email.trim().to_string());
@@ -1509,10 +1509,7 @@ impl Form1701MsDraft {
         put("tin_digits", super::print_map::header_tin(&self.tin));
         put(
             "page2_name",
-            self.taxpayer_name
-                .split(',')
-                .next()
-                .unwrap_or_default()
+            super::profile_lines::later_page_name(&self.taxpayer_name)
                 .trim()
                 .to_uppercase(),
         );

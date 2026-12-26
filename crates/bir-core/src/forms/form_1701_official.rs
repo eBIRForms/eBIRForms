@@ -1531,13 +1531,10 @@ impl Form1701Draft {
             );
         }
         put(&mut f, "txtPg1I8TaxpayerName", up(&self.taxpayer_name));
-        let address = up(&self.registered_address);
-        let split = address
-            .char_indices()
-            .nth(100)
-            .map_or(address.len(), |(at, _)| at);
-        put(&mut f, "txtPg1I9Address", address[..split].to_string());
-        put(&mut f, "txtPg1I9Address2", address[split..].to_string());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1701", &up(&self.registered_address));
+        put(&mut f, "txtPg1I9Address", address);
+        put(&mut f, "txtPg1I9Address2", address_2);
         put(&mut f, "txtPg1I9AZipCode", self.zip_code.trim().to_string());
         put(
             &mut f,
@@ -2132,10 +2129,7 @@ impl Form1701Draft {
     /// The page 2-4 header name ("Taxpayer/Filer's Last Name"): the
     /// official loadBGData shows the registered name up to its first comma.
     pub fn page_header_name(&self) -> String {
-        self.taxpayer_name
-            .split(',')
-            .next()
-            .unwrap_or("")
+        super::profile_lines::later_page_name(&self.taxpayer_name)
             .trim()
             .to_uppercase()
     }

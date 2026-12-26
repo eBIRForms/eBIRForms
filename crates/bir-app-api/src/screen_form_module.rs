@@ -3385,6 +3385,18 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
             map.insert(entry.key.clone(), text.trim().to_string());
         }
     }
+    // An address the file cuts over two boxes is one box here where the page
+    // has no second: it shows the whole address.
+    for entry in &def.boxes {
+        let second = format!("{}2", entry.key);
+        if entry.key.ends_with("Address")
+            && !def.boxes.iter().any(|other| other.key == second)
+            && let Some(rest) = map.get(&second).filter(|rest| !rest.is_empty()).cloned()
+            && let Some(first) = map.get_mut(&entry.key)
+        {
+            first.push_str(&rest);
+        }
+    }
     // A box the official runtime stores escape()d (1601EQ's line of
     // business: `Wholesale%20trading`) shows the text the filer typed; the
     // field map, the XML and the print keep the escaped value.
@@ -9794,19 +9806,25 @@ mod tests {
     mod whole_texts_on_paper;
     // What is typed over a text of the tax profile is whole everywhere, on every form.
     mod profile_boxes;
+    // The name and address of the tax profile are filed as BIR's page files them, on every form.
+    mod filed_profile_texts;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
 
     /// A fictional corporation that withholds and is VAT-registered.
     fn install_profile() {
+        install_profile_of("Example Trading Corp", "1 Example Street, Quezon City");
+    }
+
+    fn install_profile_of(name: &str, address: &str) {
         let profile: TaxpayerProfile = serde_json::from_value(json!({
             "id": null,
-            "full_name": "Example Trading Corp",
+            "full_name": name,
             "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
             "rdo_code": "039",
             "line_of_business": "Wholesale trading",
-            "registered_address": "1 Example Street, Quezon City",
+            "registered_address": address,
             "zip_code": "1100",
             "phone": "0281234567",
             "email": "books@example.com",
@@ -23189,7 +23207,6 @@ mod tests {
     fn a_long_pooled_address_prints_whole_on_every_pooled_form() {
         setup();
         let mut forms = Vec::new();
-        let mut refusals = Vec::new();
         for kind in AgentFormKind::all() {
             let code = kind.form_code();
             let Some(slug) = crate::bir_module::print_slug_for(code) else {
@@ -23240,20 +23257,22 @@ mod tests {
                     // The return files the address: as typed, or, where the
                     // form's own field map cuts it (1600PT/VT, 2200C/M/P and
                     // 2552 keep 160 characters, as the official form does),
-                    // that much. 0619E and 0619F file nothing when BIR's own
-                    // cut at character 127 lands inside an escape: the
-                    // check refuses the return and says why.
+                    // that much. 0619E and 0619F file it over two boxes,
+                    // whole also where the cut would land inside an escape:
+                    // it is made just before that character.
                     let typed = squeezed(&typed);
                     assert!(typed.starts_with(&kept), "{code} {len}: files {kept}");
-                    if kept.is_empty() {
-                        let errors = validated(code, draft)["errors"].to_string();
-                        assert!(
-                            ["0619E", "0619F"].contains(&code)
-                                && errors
-                                    .contains("BIR's program splits this address at character 127"),
-                            "{code} {len}: the XML files no address and nothing says why: {errors}"
-                        );
-                        refusals.push(format!("{code} {len}"));
+                    assert!(!kept.is_empty(), "{code} {len}: files no address");
+                    if ["0619E", "0619F"].contains(&code) {
+                        assert_eq!(kept, typed, "{code} {len}: both boxes hold it all");
+                        if len == 200 {
+                            for key in &pool.keys {
+                                let filed = xml_pool(kind, draft, std::slice::from_ref(key));
+                                assert!(!filed.is_empty(), "{code} {len}: {key} is filled");
+                            }
+                            let errors = validated(code, draft)["errors"].to_string();
+                            assert!(!errors.contains("ddress"), "{code} {len}: {errors}");
+                        }
                     }
                     assert_eq!(squeezed(&text), typed, "{code} {len}: nothing is lost");
                     let sizes: Vec<f64> = printed.iter().filter_map(|(_, size)| *size).collect();
@@ -23288,12 +23307,6 @@ mod tests {
                 }
             }
         }
-        refusals.sort_unstable();
-        assert_eq!(
-            refusals,
-            ["0619E 200", "0619F 200"],
-            "refused where the cut lands in an escape"
-        );
         forms.sort_unstable();
         assert_eq!(
             forms,

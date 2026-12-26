@@ -680,16 +680,12 @@ impl Form1700Draft {
         put("txtPg1I7TaxpayerName", name.clone());
         put(
             "txtPg2TaxpayerName",
-            name.split(',').next().unwrap_or("").to_string(),
+            super::profile_lines::later_page_name(&name).to_string(),
         );
-        // loadBGData splits the address at 127 characters.
         let address = self.registered_address.trim().to_uppercase();
-        let split = address
-            .char_indices()
-            .nth(127)
-            .map_or(address.len(), |(at, _)| at);
-        put("txtPg1I8Address", address[..split].to_string());
-        put("txtPg1I8Address2", address[split..].to_string());
+        let [address, address_2] = super::profile_lines::address_boxes("1700", &address);
+        put("txtPg1I8Address", address);
+        put("txtPg1I8Address2", address_2);
         put("txtPg1I8AZipCode", self.zip_code.trim().to_string());
         put("txtPg1I9BirthDate", self.birth_date.trim().to_string());
         // loadBGData shows Item 10 in capitals; the IAF filename keeps it.

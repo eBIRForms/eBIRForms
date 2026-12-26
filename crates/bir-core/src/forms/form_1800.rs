@@ -27,7 +27,7 @@ use super::official_inputs::{
 };
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
-use crate::official_xml::{js_escape, js_unescape, official_amount};
+use crate::official_xml::official_amount;
 use crate::profile::TaxpayerProfile;
 
 /// Rule-package id of the official layout.
@@ -194,41 +194,9 @@ impl_masked_format!(
     id
 );
 
-/// `loadBGData` splits the *escaped* profile address at 100 characters.
-/// Back the cut off before any `%XX` or `%uXXXX` escape sequence so neither
-/// half ends with a truncated escape and `js_unescape` never falls back to raw
-/// percent-encoding.
-fn split_address(address: &str) -> (String, String) {
-    let escaped = js_escape(address);
-    if escaped.len() <= 100 {
-        return (address.to_string(), String::new());
-    }
-    let bytes = escaped.as_bytes();
-    let mut cut: usize = 100;
-    // Check whether `cut` splits a `%XX` (3 bytes) or `%uXXXX` (6 bytes) token.
-    let window_start = cut.saturating_sub(5);
-    let mut i = window_start;
-    while i < cut {
-        if bytes[i] == b'%' {
-            let token_len = if i + 1 < bytes.len() && bytes[i + 1] == b'u' {
-                6
-            } else {
-                3
-            };
-            if i + token_len > cut {
-                cut = i;
-                break;
-            }
-            i += token_len;
-        } else {
-            i += 1;
-        }
-    }
-    let (first, second) = escaped.split_at(cut);
-    (
-        js_unescape(first).unwrap_or_else(|| first.to_string()),
-        js_unescape(second).unwrap_or_else(|| second.to_string()),
-    )
+/// The two address boxes of the donor or of the residence.
+fn split_address(address: &str) -> [String; 2] {
+    super::profile_lines::address_boxes("1800", address)
 }
 
 impl Form1800Draft {
@@ -403,12 +371,12 @@ impl Form1800Draft {
         );
         put("txtDonorName", up(&self.donor_name));
         put("txtPg2TaxpayerName", up(&self.donor_name));
-        let (reg1, reg2) = split_address(&up(&self.registered_address));
+        let [reg1, reg2] = split_address(&up(&self.registered_address));
         put("txtRegAddress", reg1.clone());
         put("txtRegAddress2", reg2.clone());
         put("txtZipCode", self.zip_code.clone());
         // Item 9 starts as a copy of Item 8.
-        let (res1, res2) = split_address(&up(&self.residence_address));
+        let [res1, res2] = split_address(&up(&self.residence_address));
         put("txtResAddress", res1);
         put("txtResAddress2", res2);
         put("txtZipCode2", self.residence_zip_code.trim().to_string());
@@ -1138,7 +1106,7 @@ mod tests {
             d.submission_filename(),
             "12345678800000-1800v2018-03102025#sample.taxpayer@example.com#.xml"
         );
-        assert_eq!(split_address(&"x".repeat(120)).1, "x".repeat(20));
+        assert_eq!(split_address(&"x".repeat(120))[1], "x".repeat(20));
     }
 
     #[test]
@@ -1318,7 +1286,7 @@ mod tests {
     #[test]
     fn split_address_does_not_leak_percent_encoding_when_cut_lands_in_escape() {
         let addr = "UNIT 2408 PENTHOUSE TOWER B, AYALA AVENUE CORNER PASEO DE ROXAS, BARANGAY BEL-AIR, MAKATI CITY, METRO MANILA";
-        let (first, second) = split_address(addr);
+        let [first, second] = split_address(addr);
         assert!(!first.contains("%20"), "first leaked %20: {first}");
         assert!(!first.contains("%2C"), "first leaked %2C: {first}");
         assert!(!second.contains("%20"), "second leaked %20: {second}");

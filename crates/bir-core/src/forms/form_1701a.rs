@@ -978,21 +978,18 @@ impl Form1701ADraft {
         put("optATC_3", flag(self.atc == Form1701AAtc::II015));
         put("optATC_4", flag(self.atc == Form1701AAtc::II017));
 
-        // Profile values arrive in capitals (loadBGData); the page splits the
-        // address at 100 characters and shows the last name on page 2.
+        // Profile values arrive in capitals (loadBGData); the page shows
+        // the last name on page 2.
         let name = self.taxpayer_name.trim().to_uppercase();
         let address = self.registered_address.trim().to_uppercase();
-        let split = address
-            .char_indices()
-            .nth(100)
-            .map_or(address.len(), |(at, _)| at);
+        let [address, address_2] = super::profile_lines::address_boxes("1701A", &address);
         put("txtTaxpayerName", name.clone());
         put(
             "txtPg2TaxpayerName",
-            name.split(',').next().unwrap_or("").to_string(),
+            super::profile_lines::later_page_name(&name).to_string(),
         );
-        put("txtAddress", address[..split].to_string());
-        put("txtAddress2", address[split..].to_string());
+        put("txtAddress", address);
+        put("txtAddress2", address_2);
         put("txtZipCode", self.zip_code.trim().to_string());
         put("txtBirthDate", self.birth_date.trim().to_string());
         put("txtTelNum", self.contact_number.trim().to_string());

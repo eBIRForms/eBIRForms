@@ -391,7 +391,7 @@ fn capitalize(value: &str) -> String {
 }
 
 /// Split `text` into pieces of at most `width` characters, as `loadBGData`
-/// fills the name (60) and address (80) lines.
+/// fills the name (60) lines.
 fn split_lines(text: &str, width: usize) -> [String; 3] {
     let chars: Vec<char> = text.chars().collect();
     let piece = |from: usize, to: usize| -> String {
@@ -880,7 +880,10 @@ impl Form1702ExDraft {
         put("txtPg1Pt1I8RegisteredName3", name[2].clone());
         put("txtPg2RegisteredName", name[0].clone());
         put("txtPg3RegisteredName", name[0].clone());
-        let address = split_lines(&self.registered_address.trim().to_uppercase(), 80);
+        let address: [String; 3] = super::profile_lines::address_boxes(
+            "1702EX",
+            &self.registered_address.trim().to_uppercase(),
+        );
         put("txtPg1Pt1I9RegisteredAddress", address[0].clone());
         put("txtPg1Pt1I9RegisteredAddress2", address[1].clone());
         put("txtPg1Pt1I9RegisteredAddress3", address[2].clone());

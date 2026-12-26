@@ -321,9 +321,10 @@ impl Form1604eDraft {
         put("txtBranchCode", branch.clone());
         put("txtRDOCode", self.rdo_code.trim().to_string());
         put("txtWthhldngAgntsNme", text(&self.taxpayer_name));
-        // Items 7's two boxes are written as one escaped value.
-        put("txtAddress", text(&self.registered_address));
-        put("txtAddress2", String::new());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1604E", &text(&self.registered_address));
+        put("txtAddress", address);
+        put("txtAddress2", address_2);
         put("txtZipCode", self.zip_code.trim().to_string());
         put(
             "WthldngAgntCtgry_1",

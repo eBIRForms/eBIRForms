@@ -13672,9 +13672,7 @@ no bundle
     /// overflowing item 10. The inputs are synthetic: the address typed
     /// into the two writer keys as 111 characters (the trailing space
     /// included) and 89, the shape the review's screenshot showed; the print
-    /// rejoins the lines either way. (BIR's character-127 cut of the escaped
-    /// address does not apply: this address's cut lands inside a %20, so
-    /// form_0619e_official refuses it.) By the old estimate, line 2 printed
+    /// rejoins the lines wherever the file cuts them. By the old estimate, line 2 printed
     /// at 8.61 pt and measured 453.1 pt in Arimo, past its 446.5 pt cell,
     /// cut at the 10A ZIP Code caption. Measured, each line's text at its
     /// size fits its cell less the input's 1 pt left padding, so line 2 ends

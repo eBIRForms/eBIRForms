@@ -563,18 +563,6 @@ impl Form2552Draft {
         )
     }
 
-    /// Registered address split the way `loadBGData` fills Item 7.
-    fn address_lines(&self) -> (String, String) {
-        let address: Vec<char> = caps(&self.registered_address).chars().collect();
-        let first: String = address.iter().take(ADDRESS_LINE).collect();
-        let second: String = address
-            .iter()
-            .skip(ADDRESS_LINE)
-            .take(ADDRESS_LINE)
-            .collect();
-        (first, second)
-    }
-
     /// The official field values the upload (`saveEncryptedProfile`) reads, keyed by element id,
     /// popup rows included.
     pub fn to_bir_field_map(&self) -> BTreeMap<String, String> {
@@ -612,7 +600,8 @@ impl Form2552Draft {
         // loadBGData selects the profile RDO in the injected select.
         put("rdoPg1Pt1I5RDO", rdo);
         put("txtPg1Pt1I6Name", caps(&self.taxpayer_name));
-        let (address1, address2) = self.address_lines();
+        let [address1, address2] =
+            super::profile_lines::address_boxes("2552", &caps(&self.registered_address));
         put("txtPg1Pt1I7RegisteredAddress", address1);
         put("txtPg1Pt1I7RegisteredAddress2", address2);
         put("txPg1I7ZipCode", self.zip_code.trim().to_string());
