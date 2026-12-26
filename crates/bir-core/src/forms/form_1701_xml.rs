@@ -1702,6 +1702,43 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_two_address_boxes_is_read_whole_and_written_back_over_both() {
+        let saved = crate::bir_xml::parse_bir_xml_checked(include_str!(
+            "../../tests/mshta-oracle/1701-122025.mshta.xml"
+        ))
+        .unwrap();
+        for length in [30, 100, 118, 200, 300] {
+            let address: String = "12 Sampaguita St, Brgy San Isidro, Quezon City "
+                .chars()
+                .cycle()
+                .take(length - 1)
+                .chain(['X'])
+                .collect();
+            let [first, second] = super::super::profile_lines::address_boxes("1701", &address);
+            assert_eq!(second.is_empty(), length == 30, "{length}: {second:?}");
+            let mut fields = saved.clone();
+            // The recorded return ticks two taxpayer types; this reader takes one.
+            fields.insert(
+                "frm1701:rdoPg1I6TaxpayerTypeC".to_string(),
+                "false".to_string(),
+            );
+            fields.insert("frm1701:txtPg1I9Address".to_string(), first.clone());
+            fields.insert(
+                REVIEWED_ENCRYPTED_XML_EXTRA_FIELD.to_string(),
+                second.clone(),
+            );
+            let draft = Form1701Draft::from_bir_field_map(&fields).unwrap();
+            assert_eq!(draft.registered_address, address, "{length}");
+            let written = draft.to_bir_field_map();
+            assert_eq!(written["frm1701:txtPg1I9Address"], first, "{length}");
+            assert_eq!(
+                written[REVIEWED_ENCRYPTED_XML_EXTRA_FIELD], second,
+                "{length}"
+            );
+        }
+    }
+
+    #[test]
     fn blank_and_zero_money_serialize_differently() {
         let mut draft = Form1701Draft::default();
         draft.set_amount(
