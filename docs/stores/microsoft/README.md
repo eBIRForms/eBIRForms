@@ -6,7 +6,7 @@ Paste-ready and answer-sheet text for the Microsoft Store 1.0.3 listing and revi
 
 1. Re-check every line of this folder against the exact 1.0.3 tag after the version cut.
 2. Publish the updated privacy policy page at `https://forms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
-3. Enter the app name `Buwiz Forms`, listing text, the exact keywords `BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q`, reviewer notes, data-safety answers and age-rating answers in Partner Center.
+3. Enter the app name `Buwiz Forms`, the category Business (Accounting and finance), the website and support addresses of `listing.md`, listing text, the exact keywords `BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q`, reviewer notes, data-safety answers and age-rating answers in Partner Center.
 4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN, its registered name and the profile details synced for it. The reviewer notes name Mail only as a page that is turned off for every account; they and the sharing answers change before it is turned on.
 5. Upload the package in Partner Center; Partner Center signs the Store package. This job never opens Partner Center and never presses release.
 
