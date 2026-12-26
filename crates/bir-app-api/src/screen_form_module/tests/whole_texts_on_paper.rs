@@ -28,9 +28,6 @@ use super::*;
 /// page sets.
 const LONG: usize = 120;
 
-/// 1707's paper has the filer's name only in the header of page 2, on one line: the letters typed there.
-const ONE_LINE: (&str, usize) = ("frm1707:ProfileName", 60);
-
 /// What a paste brings along: signs and letters the print fonts have, spaces
 /// and marks nobody sees, line breaks, and characters no print font has.
 const PASTED: [char; 20] = [
@@ -157,8 +154,6 @@ const NOT_ON_PAPER: &[(&str, &[&str])] = &[
         "email",
         &["0605", "1600WP", "1606", "1706", "1707", "2550M", "2553"],
     ),
-    // Page 1 of 1707 names the seller and the buyer; the filer's name repeats in the header of page 2, on one line.
-    ("full_name", &["1707"]),
 ];
 /// The forms whose paper asks for the line of business.
 const WITH_LINE_OF_BUSINESS: &[&str] = &["0605", "2200S", "2550M", "2553"];
@@ -263,12 +258,7 @@ impl TextBox<'_> {
     }
 
     fn longest(&self) -> VecDeque<String> {
-        let long = if self.key == ONE_LINE.0 {
-            ONE_LINE.1
-        } else {
-            LONG
-        };
-        self.texts(self.field["m"].as_u64().map_or(long, |most| most as usize))
+        self.texts(self.field["m"].as_u64().map_or(LONG, |most| most as usize))
     }
 }
 

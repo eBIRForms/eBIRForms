@@ -261,22 +261,23 @@ fn check_takes_a_whole_email_address_and_names_any_other_on_every_form() {
                 faults.push(format!("{code} says of {address:?}: {said:?}"));
                 continue;
             }
-            // The sentence stands under the email box, and an item it opens with is that box's.
+            // The sentence stands under the email box, and an item it names is that box's, where the page numbers it.
             let (sentence, keys) = &said[0];
             let boxes: Vec<&str> = (keys.as_array().into_iter().flatten())
                 .filter_map(Value::as_str)
                 .collect();
-            let named = sentence
-                .strip_prefix("Item ")
-                .and_then(|rest| rest.split_once(':'))
-                .map(|(item, _)| item);
+            let (words, _) = bir_core::validation::sentence_and_reason(sentence);
+            let words = words.to_lowercase();
+            let named = words
+                .split_once("item ")
+                .and_then(|(_, rest)| rest.split(|ch: char| !ch.is_alphanumeric()).next());
             let right = if boxes.is_empty() {
                 sentence.contains("in the tax profile")
             } else {
                 boxes.iter().all(|key| key.to_lowercase().contains("mail"))
                     && named.is_none_or(|named| {
-                        let items = boxes.iter().filter_map(|key| item_of(code, key));
-                        items.into_iter().any(|item| item == named)
+                        let mut items = boxes.iter().filter_map(|key| item_of(code, key));
+                        items.any(|item| item.is_empty() || item.to_lowercase() == named)
                     })
             };
             if !right {
