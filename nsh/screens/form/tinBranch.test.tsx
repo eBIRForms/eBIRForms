@@ -117,7 +117,11 @@ FORMS.forEach((form) => {
         width, height: 900, platform: width < 600 ? "ios" : "macos",
         host: { params: { formCode: form.c, year: 0, period: 0, mode: "sample" } },
       });
-      if (part !== 0) await app.press(`id:fp-part-${part}-toggle`).catch(() => {});
+      if (part !== 0) {
+        // The part's heading may stand below the window: scroll until a press reaches it.
+        const open = () => app.press(`id:fp-part-${part}-toggle`).then(() => true, () => false);
+        for (let i = 0; i < 20 && !(await open()); i++) await app.scroll("id:form-scroll", 300).catch(() => {});
+      }
       for (let i = 0; i < 40 && !app.shows(`id:fp-item-${part}:${row}`); i++) await app.scroll("id:form-scroll", 600).catch(() => {});
       const box = app.layout(`id:fp-${key}`);
       expect((box?.width ?? 0) - 2 - 2 * readBoxPad(width < 600)).toBeGreaterThanOrEqual(5 * DIGIT);
