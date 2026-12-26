@@ -384,7 +384,11 @@ function Controls(props: {
   const endKeys = (e: DateRange["from"]): string[] =>
     e.date ? [e.date.month.k, e.date.day?.k, e.date.year.k].filter((k): k is string => Boolean(k)) : [e.anchor];
   const rangeKeys = (r: DateRange): string[] => [...endKeys(r.from), ...endKeys(r.to)];
-  if (it.rows) return <ScheduleControl {...scheduleProps(s, props.id, it, props.narrow)} />;
+  if (it.rows) {
+    // Made once: these props hold the open row, and a call inside the spread runs again at every read.
+    const schedule = scheduleProps(s, props.id, it, props.narrow);
+    return <ScheduleControl {...schedule} />;
+  }
   if (!fs.length && it.note) return <Text variant="meta" tone="fg3" testID={`fp-note-${props.id}`}>{it.note}</Text>;
   const dates = oneDates(it);
   const periods = onePeriods(it);

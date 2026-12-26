@@ -29,6 +29,12 @@ async function board(params: Record<string, unknown> = {}, size: { width: number
   return app;
 }
 
+/** An open filter list lies over the sheet: it closes first, then the sheet's own buttons take a press. */
+async function closeList(app: App): Promise<void> {
+  await app.keyboard.press("escape");
+  await app.waitFor("id:filings-sheet-done");
+}
+
 test("desktop: four columns, a card per return, Paid inside Confirmed", async () => {
   const app = await board();
   await app.waitFor(count("7 returns"));
@@ -415,6 +421,7 @@ test("phone: unticking a status hides its tab, ticking it again shows it, and a 
   await app.waitFor("id:filings-statuses-opt-Draft");
   await app.press("id:filings-statuses-opt-Draft");
   await app.waitFor("text:Show 4 returns");
+  await closeList(app);
   await app.press("id:filings-sheet-done");
   await app.waitFor("id:filings-sheet-done", { state: "gone" });
 
@@ -430,6 +437,7 @@ test("phone: unticking a status hides its tab, ticking it again shows it, and a 
   await app.waitFor("id:filings-statuses-opt-Draft");
   await app.press("id:filings-statuses-opt-Draft");
   await app.waitFor("text:Show 7 returns");
+  await closeList(app);
   await app.press("id:filings-sheet-done");
   await app.waitFor("id:filings-sheet-done", { state: "gone" });
 
@@ -480,6 +488,7 @@ test("phone: the Filters sheet holds the four filters; its button counts the nar
   await app.press("id:filings-taxpayers-opt-000111225");
   await app.waitFor("text:Show 1 return");
   expect(app.shows("id:filings-sheet-clear")).toBe(true);
+  await closeList(app);
   await app.press("id:filings-sheet-done");
   await app.waitFor("id:filings-sheet-done", { state: "gone" });
   expect(app.shows(count("1 return"))).toBe(true);
@@ -499,6 +508,7 @@ test("phone: the Filters sheet holds the four filters; its button counts the nar
   await app.press("id:filings-statuses-clear");
   await app.press("id:filings-statuses-opt-Paid");
   await app.waitFor("text:Show 1 return");
+  await closeList(app);
   await app.press("id:filings-sheet-clear");
   await app.waitFor("text:Show 7 returns");
   await app.press("id:filings-sheet-done");

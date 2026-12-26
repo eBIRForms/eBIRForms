@@ -3,6 +3,7 @@
 // taxpayer; the admin's recovery key; the Mac login, which a test environment refuses), Lock app and Log out, and "Open
 // without signing in" when the admin has no code.
 import { expect, open, test } from "nsh/test";
+import { emptyCells } from "../../ui/emptyCells";
 import { generatedSecret, totpCode } from "./testTotp";
 
 const ENTRY = "../../AuthDemo.tsx";
@@ -20,7 +21,7 @@ test("phone: the owner's TIN and PIN sign in; wrong ones say why and clear the c
   await app.waitFor("text:Type all 9 digits of the TIN.", { state: "gone" });
   await app.type("id:auth-tp-pin", "1234");
   await app.waitFor("text:Client sign-in is off.");
-  await app.clear("id:auth-tin");
+  await emptyCells(app, "id:auth-tin");
   await app.type("id:auth-tin", "000123453");
   await app.press("id:auth-submit");
   await app.waitFor("text:Type all 4 digits of the PIN.");
@@ -102,12 +103,12 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "1111");
   await app.waitFor("text:Wrong TIN or PIN. Try again.");
-  await app.clear("id:auth-tin");
+  await emptyCells(app, "id:auth-tin");
   await app.type("id:auth-tin", "000111226");
   await app.type("id:auth-tp-pin", "1111");
   await app.waitFor("text:No taxpayer has that TIN on this computer.");
   // The help desk admin.
-  await app.clear("id:auth-tin");
+  await emptyCells(app, "id:auth-tin");
   await app.type("id:auth-tin", "000000000");
   await app.type("id:auth-tp-pin", "1234");
   await app.waitFor("text:session: admin");

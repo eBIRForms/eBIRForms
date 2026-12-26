@@ -2,6 +2,7 @@
 // a blocked move offers Try again, and the migration pages really sign the account out. The host calls are
 // AuthDemo's deterministic fakes; no network.
 import { type App, expect, open, test } from "nsh/test";
+import { emptyCells } from "../../ui/emptyCells";
 
 const ENTRY = "../../AuthDemo.tsx";
 const WIDE = { width: 1440, height: 900, platform: "macos" as const, clock: {} };
@@ -1116,10 +1117,7 @@ test("desktop: the client sign-in page offers no owner proof path", async () => 
   expect(app.shows("id:frame")).toBe(false);
 
   await app.press("id:auth-method");
-  // The boxes keep the caret at their end, so they are emptied digit by digit, as a person does.
-  await app.press("id:auth-tin");
-  for (let digit = 0; digit < 9; digit++) await app.keyboard.press("backspace");
-  expect(app.value("id:auth-tin") ?? "").toBe("");
+  await emptyCells(app, "id:auth-tin");
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "4321");
   await app.waitFor("id:frame", { timeout: 5000 });
