@@ -1110,8 +1110,6 @@ impl FormValidator for Form1606Draft {
         let buyer_name = self.buyer_name.trim();
         if buyer_name.is_empty() {
             err("buyer_name", "Please enter the Buyer's Name.");
-        } else if buyer_name.chars().count() > 50 {
-            err("buyer_name", "Item 9 holds at most 50 characters.");
         }
         let seller_name = self.seller_name.trim();
         if seller_name.is_empty() {
@@ -1122,8 +1120,6 @@ impl FormValidator for Form1606Draft {
         let buyer_address = self.buyer_address.trim();
         if buyer_address.is_empty() {
             err("buyer_address", "Please enter the Buyer's Address.");
-        } else if buyer_address.chars().count() > 70 {
-            err("buyer_address", "Item 11 holds at most 70 characters.");
         }
         if self.seller_address.trim().chars().count() > 70 {
             err("seller_address", "Item 12 holds at most 70 characters.");

@@ -175,8 +175,6 @@ impl Form0619EDraft {
                 "taxpayer_name",
                 "Please enter a valid Taxpayer Name on Item 9.",
             );
-        } else if name.chars().count() > 50 {
-            err("taxpayer_name", "Item 9 holds at most 50 characters.");
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() {
@@ -212,12 +210,6 @@ impl Form0619EDraft {
             crate::validation::email_refusal(email, "Please enter valid Email Address on Item 13.")
         {
             err("email", &why);
-        }
-        if self.line_of_business.chars().count() > 150 {
-            err(
-                "line_of_business",
-                "Item 8 Line of Business holds at most 150 characters.",
-            );
         }
         if self.any_taxes_withheld && self.item_14_amount_of_remittance == 0.0 {
             err(

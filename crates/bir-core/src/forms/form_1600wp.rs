@@ -674,8 +674,6 @@ impl FormValidator for Form1600WpDraft {
                 "agent_name",
                 "Please enter a valid Withholding Agent's Name on Item 8.",
             );
-        } else if name.chars().count() > 50 {
-            err("agent_name", "Item 8 holds at most 50 characters.");
         }
         let address = self.registered_address.trim();
         if address.is_empty() {
@@ -683,8 +681,6 @@ impl FormValidator for Form1600WpDraft {
                 "registered_address",
                 "Please enter Taxpayer's Registered Address on Item 9.",
             );
-        } else if address.chars().count() > 150 {
-            err("registered_address", "Item 9 holds at most 150 characters.");
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() {

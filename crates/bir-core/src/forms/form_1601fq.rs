@@ -1396,12 +1396,11 @@ impl Form1601FqDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 7.");
         }
         let name = self.taxpayer_name.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            name,
-            50,
-            "Please enter a valid Taxpayer Name on Item 8.",
-        ) {
-            err("taxpayer_name", &why);
+        if name.is_empty() {
+            err(
+                "taxpayer_name",
+                "Please enter a valid Taxpayer Name on Item 8.",
+            );
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() || phone.len() > 20 || !digits_only(phone) {
@@ -1411,13 +1410,11 @@ impl Form1601FqDraft {
             );
         }
         let address = self.registered_address.trim();
-        // Address lines of 100 and 50 characters.
-        if let Some(why) = crate::validation::text_refusal(
-            address,
-            150,
-            "Please enter Taxpayer's Registered Address on Item 9.",
-        ) {
-            err("registered_address", &why);
+        if address.is_empty() {
+            err(
+                "registered_address",
+                "Please enter Taxpayer's Registered Address on Item 9.",
+            );
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {

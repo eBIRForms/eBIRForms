@@ -1431,20 +1431,18 @@ impl Form1701ADraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let name = self.taxpayer_name.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            name,
-            50,
-            "Please enter a valid Taxpayer Name on Item 8.",
-        ) {
-            err("taxpayer_name", &why);
+        if name.is_empty() {
+            err(
+                "taxpayer_name",
+                "Please enter a valid Taxpayer Name on Item 8.",
+            );
         }
         let address = self.registered_address.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            address,
-            150,
-            "Please enter Taxpayer's Registered Address on Item 9.",
-        ) {
-            err("registered_address", &why);
+        if address.is_empty() {
+            err(
+                "registered_address",
+                "Please enter Taxpayer's Registered Address on Item 9.",
+            );
         }
         if self.birth_date.trim().is_empty() {
             err(
@@ -1613,7 +1611,6 @@ impl Form1701ADraft {
                 &self.other_credits_description,
                 25,
             ),
-            ("line_of_business", &self.line_of_business, 30),
         ] {
             if text.chars().count() > limit {
                 err(field, &format!("At most {limit} characters."));

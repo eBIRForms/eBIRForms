@@ -2103,18 +2103,8 @@ pub(super) const PRINTED_MESSAGES: &[(&str, &str, &str)] = &[
     ),
     (
         "1606",
-        "Item 9 holds at most 50 characters.",
-        "Item 7A Buyer's Name holds at most 50 characters.",
-    ),
-    (
-        "1606",
         "Item 10 holds at most 50 characters.",
         "Item 8A Seller's Name holds at most 50 characters.",
-    ),
-    (
-        "1606",
-        "Item 11 holds at most 70 characters.",
-        "Item 7A Buyer's Registered Address holds at most 70 characters.",
     ),
     (
         "1606",

@@ -1064,35 +1064,36 @@ impl FormValidator for Form1706Draft {
         {
             err("buyer_rdo_code", "Please enter the Buyer's RDO Code.");
         }
-        let text_limits: [(&str, &str, usize, &str); 5] = [
+        // The seller is the filer: name and address come from the tax profile.
+        let text_limits: [(&str, &str, Option<usize>, &str); 5] = [
             (
                 "seller_name",
                 &self.seller_name,
-                50,
+                None,
                 "Please enter the Seller's Name.",
             ),
             (
                 "buyer_name",
                 &self.buyer_name,
-                50,
+                Some(50),
                 "Please enter the Buyer's Name.",
             ),
             (
                 "seller_address",
                 &self.seller_address,
-                70,
+                None,
                 "Please enter the Seller's Address.",
             ),
             (
                 "buyer_address",
                 &self.buyer_address,
-                70,
+                Some(70),
                 "Please enter the Buyer's address.",
             ),
             (
                 "property_location",
                 &self.property_location,
-                70,
+                Some(70),
                 "Please enter the Location of the Property.",
             ),
         ];
@@ -1100,7 +1101,9 @@ impl FormValidator for Form1706Draft {
             let value = value.trim();
             if value.is_empty() {
                 err(field, message);
-            } else if value.chars().count() > max {
+            } else if let Some(max) = max
+                && value.chars().count() > max
+            {
                 err(field, &format!("Item text holds at most {max} characters."));
             }
         }

@@ -677,12 +677,11 @@ impl Form0605Draft {
             );
         }
         let name = self.taxpayer_name.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            name,
-            75,
-            "Please enter a valid Taxpayer Name on Item 13.",
-        ) {
-            err("taxpayer_name", &why);
+        if name.is_empty() {
+            err(
+                "taxpayer_name",
+                "Please enter a valid Taxpayer Name on Item 13.",
+            );
         }
         if !digits_only(self.contact_number.trim()) {
             err(

@@ -1647,20 +1647,18 @@ impl Form2550MDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let lob = self.line_of_business.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            lob,
-            60,
-            "Please enter a valid Line of Business on Item 6.",
-        ) {
-            err("line_of_business", &why);
+        if lob.is_empty() {
+            err(
+                "line_of_business",
+                "Please enter a valid Line of Business on Item 6.",
+            );
         }
         let name = self.taxpayer_name.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            name,
-            60,
-            "Please enter a valid Taxpayer Name on Item 7.",
-        ) {
-            err("taxpayer_name", &why);
+        if name.is_empty() {
+            err(
+                "taxpayer_name",
+                "Please enter a valid Taxpayer Name on Item 7.",
+            );
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() {
@@ -1679,11 +1677,6 @@ impl Form2550MDraft {
             err(
                 "registered_address",
                 "Please enter Taxpayer's Registered Address on Item 9.",
-            );
-        } else if address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Item 9 Registered Address holds at most 150 characters.",
             );
         }
         let zip = self.zip_code.trim();

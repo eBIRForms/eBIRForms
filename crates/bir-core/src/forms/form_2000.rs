@@ -1257,12 +1257,11 @@ impl FormValidator for Form2000Draft {
             );
         }
         let address = self.registered_address.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            address,
-            150,
-            "Please enter Taxpayer's Registered Address on Item 7.",
-        ) {
-            err("registered_address", &why);
+        if address.is_empty() {
+            err(
+                "registered_address",
+                "Please enter Taxpayer's Registered Address on Item 7.",
+            );
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {

@@ -832,12 +832,11 @@ impl Form1701Draft {
         if rdo.is_empty() || rdo == "000" || !crate::validation::rdo_code_is_official_option(rdo) {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
-        if let Some(why) = crate::validation::text_refusal(
-            &self.taxpayer_name,
-            50,
-            "Please enter a valid Taxpayer Name on Item 8.",
-        ) {
-            err("taxpayer_name", &why);
+        if self.taxpayer_name.trim().is_empty() {
+            err(
+                "taxpayer_name",
+                "Please enter a valid Taxpayer Name on Item 8.",
+            );
         }
 
         // validate()
@@ -1246,13 +1245,12 @@ impl Form1701Draft {
             }
         }
         for (field, value) in [
-            ("taxpayer_name", &self.taxpayer_name),
             ("citizenship", &self.citizenship),
             ("foreign_tax_number", &self.foreign_tax_number),
             ("spouse_name", &self.spouse.name),
         ] {
             let limit = match field {
-                "taxpayer_name" | "spouse_name" => 50,
+                "spouse_name" => 50,
                 _ => 20,
             };
             if value.chars().count() > limit {
@@ -1261,12 +1259,6 @@ impl Form1701Draft {
                     &format!("This entry holds at most {limit} characters."),
                 );
             }
-        }
-        if self.registered_address.chars().count() > 200 {
-            err(
-                "registered_address",
-                "The registered address holds at most 200 characters.",
-            );
         }
         let phone = self.contact_number.trim();
         if phone.len() > 20 || !phone.bytes().all(|b| b.is_ascii_digit()) {
