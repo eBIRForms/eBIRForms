@@ -377,10 +377,13 @@ fn check_names_the_length_of_a_name_or_address_too_long_on_every_form() {
                 faults.push(format!("{code} {field} empty: {empty:?}"));
             }
             // The length stands after the sentence of the empty box, with the same item number.
-            // 2200C says of an empty box that it is required, so it has words of its own.
+            // 1707 and 2200C say of an empty box that it is required, so they have words of their own.
             for one in &said {
                 let (sentence, length) = bir_core::validation::sentence_and_reason(one);
-                if !length.is_empty() && code != "2200C" && !empty.iter().any(|e| e == sentence) {
+                if !length.is_empty()
+                    && !["1707", "2200C"].contains(&code)
+                    && !empty.iter().any(|e| e == sentence)
+                {
                     faults.push(format!("{code} {field}: {one:?}, empty: {empty:?}"));
                 }
             }
