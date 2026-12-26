@@ -609,7 +609,7 @@ pub(super) fn removes(
 
 /// Decision D6: `(form, BIR's message, the same message naming the printed
 /// item)` where the official program numbers an item differently from the
-/// sheet (html-frozen/<slug>/writer-cells.json captions). 2200AN's checks
+/// sheet (sheets/<slug>.json captions). 2200AN's checks
 /// still use the 2013 layout's numbers; 2200M's and 2200P's are 2200C's.
 pub(super) const PRINTED_MESSAGES: &[(&str, &str, &str)] = &[
     (

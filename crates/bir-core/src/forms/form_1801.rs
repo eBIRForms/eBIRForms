@@ -1326,7 +1326,7 @@ impl Form1801Draft {
             basic_tax_due: "Item 22", |d| d.payables().1,
             // Maintainer decision (1800/1801 penalties run from the due date)
             // (2026-10-19): the return is filed within one (1)
-            // year from the decedent's death (html-frozen/1801-2018/guide.html,
+            // year from the decedent's death (BIR's 1801-2018 guide,
             // "When and Where to File and Pay"), so the penalties run from
             // that day, moved to the next business day on the app's deadline
             // calendar. The guide's extension of up to thirty (30) days is

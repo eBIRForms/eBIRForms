@@ -324,10 +324,10 @@ fn fill_1707a_tax_relief(draft: &mut Value, key: &str, value: &Value) -> Result<
 /// whole pesos (`w`), computed ones too (the bound ones already do, from
 /// their `Whole` binding). 1702RT: every amount of Form1702RTDraft is a
 /// `WholePeso`, and the sheet prints each over a whole-peso comb
-/// (html-frozen/1702rt-2018c/writer-cells.json peso_joins). 1702MX: every
+/// (sheets/1702rt-2018c.json peso_joins). 1702MX: every
 /// amount of Form1702MXDraft is a `WholePeso` or `WholePesoInput`, and its
 /// sheet says "DO NOT enter Centavos" over Part II and Schedules 2, 4, 7.1
-/// and 8.1 (html-frozen/1702mx-2018c/index.html).
+/// and 8.1 (sheets/1702mx-2018c.json).
 /// Display only: a typed fraction still shows (form_page.js formatMoney).
 const WHOLE_PESO_FORMS: [&str; 2] = ["1702RT", "1702MX"];
 
@@ -925,7 +925,7 @@ fn cleared_entries(
 /// gives the thing they name, reworded to the printed number (maintainer
 /// decision D6, 2026-10-18; an approved exception to rule 0 for wording
 /// only). `(form, field prefix, official words, printed words)`. The
-/// printed numbers are the frozen sheets' (html-frozen/<slug>/index.html),
+/// printed numbers are the frozen sheets' (sheets/<slug>.json),
 /// as the page draws them:
 /// - 1707A: the year ended is item 2 (item 1 is Calendar/Fiscal), the
 ///   number of sheets attached item 4, the tax paid on a previous return

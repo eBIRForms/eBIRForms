@@ -151,7 +151,7 @@ pub mod dst_pt_vat {
     //! cells' writes, notices and waits, and reads the printed rows here.
     //!
     //! 2553 rows 14 to 17: the July 1999 sheet preprints each row's
-    //! classification, ATC and rate (html-frozen/2553-1999/index.html), and
+    //! classification, ATC and rate (sheets/2553-1999.json), and
     //! the print fills only their amounts, so a new entry on rows 14-17 is
     //! that row's printed entry and the row's ATC and preprinted rate are
     //! shut. A stored row that holds another entry (the official popup lets

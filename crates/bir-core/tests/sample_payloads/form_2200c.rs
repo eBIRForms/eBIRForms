@@ -77,7 +77,7 @@ pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
 }
 
 /// Decision D8 (2026-10-18): 2200C is monthly and "the excise tax due, if
-/// any" is paid with it (html-frozen/2200c-2018/guide.html: "In cases of no
+/// any" is paid with it (BIR's 2200c-2018 guide: "In cases of no
 /// invasive cosmetic procedures performed, the return shall still be
 /// filed"), so a zero return with no Schedule 1 row validates and builds
 /// its upload.

@@ -29,14 +29,6 @@ const MONTHS: [&str; 12] = [
 ];
 const QUARTERS: [&str; 4] = ["1st Quarter", "2nd Quarter", "3rd Quarter", "4th Quarter"];
 
-fn frozen(slug: &str, file: &str) -> String {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/{file}",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
-}
-
 /// Every join of a sheet: `(writer key, html id, printed caption)`.
 fn joins(slug: &str) -> Vec<(String, String, String)> {
     let cells = writer_cells(slug);
@@ -60,40 +52,6 @@ fn printed_at(slug: &str, key: &str) -> String {
         .find(|(k, _, _)| k == key)
         .map(|(_, _, printed)| printed)
         .unwrap_or_else(|| panic!("{slug}: {key} is joined"))
-}
-
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let html = frozen(slug, "index.html");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// A printed cell's left edge on the frozen sheet, in points.
-fn left_edge(slug: &str, id: &str) -> f64 {
-    let html = frozen(slug, "index.html");
-    let at = html
-        .find(&format!("<div id=\"{id}\""))
-        .unwrap_or_else(|| panic!("{slug}: cell {id}"));
-    let tag = &html[at..at + html[at..].find('>').unwrap()];
-    let x = tag.split("left:").nth(1).unwrap();
-    x.split("pt").next().unwrap().parse().unwrap()
 }
 
 /// Every drawn box: `(part name, item no, item label, key, type)`.
@@ -465,7 +423,7 @@ fn pr6_part_ii_schedules_follow_the_printed_rows_and_columns() {
             vec![&row0[..]]
         };
         for block in blocks {
-            let edges: Vec<f64> = block.iter().map(|k| left_edge(slug, &id(k))).collect();
+            let edges: Vec<f64> = block.iter().map(|k| sheet_cell(slug, &id(k)).x).collect();
             assert!(
                 edges.windows(2).all(|w| w[0] < w[1]),
                 "{code} {title}: {block:?} {edges:?}"

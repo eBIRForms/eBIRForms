@@ -833,7 +833,7 @@ pub(crate) const FIRST_OCCURRENCE: &[(&str, &str, &str)] = &[
      hidden page-2 copy), which fields.json lists as occurrence-1 and \
      occurrence-2; the upload writes the one value as txtEmail \
      (tests/sample-payloads/2551Q-122025Q1.official.xml) and the sheet \
-     prints it once (html-frozen/2551q-2018/writer-cells.json join txtEmail)",
+     prints it once (sheets/2551q-2018.json join txtEmail)",
     ),
     (
         "1702Q",
@@ -842,7 +842,7 @@ pub(crate) const FIRST_OCCURRENCE: &[(&str, &str, &str)] = &[
          the two txtTelNum controls as occurrence-1 (item 10) and occurrence-2 \
          (\"Hidden duplicate profile contact number\"); the upload writes the one \
          value under txtTelNum for both (tests/sample-payloads/1702Q-2025Q2.official.xml) \
-         and the sheet prints it once (html-frozen/1702q-2018/writer-cells.json join \
+         and the sheet prints it once (sheets/1702q-2018.json join \
          frm1702q:txtTelNum, \"10 Contact Number\")",
     ),
 ];
@@ -870,7 +870,7 @@ const PRINTED_NOT_IN_CORPUS: &[(&str, &str, &str, &str)] = &[
         "RDO Code",
         "Item 5 RDO Code: rules/forms/2000-v2018/validations.json 2000-val-006-rdo \
      names frm2000:txtRDOCode (\"Please enter a valid RDO Code on Item 5.\"), \
-     html-frozen/2000-dst-2018/writer-cells.json joins it at \"5 RDO Code\", and \
+     sheets/2000-dst-2018.json joins it at \"5 RDO Code\", and \
      form_2000.rs writes it from the draft's rdo_code; fields.json has no row for it",
     ),
     (
@@ -880,7 +880,7 @@ const PRINTED_NOT_IN_CORPUS: &[(&str, &str, &str, &str)] = &[
         "Item 5 RDO Code of the Seller (PR 9): rules/forms/1707-v2021/validations.json \
      1707-validate-009-rdo names frm1707:rdoPg1Pt1I5RDO (\"Please enter a valid RDO \
      Code on Page 1 Item 5.\", a tracked rule record of the untracked official HTA \
-     runtime), html-frozen/1707-2021/writer-cells.json joins it at \"5 RDO Code of \
+     runtime), sheets/1707-2021.json joins it at \"5 RDO Code of \
      the Seller\", and form_1707.rs writes it from the draft's rdo_code; fields.json \
      has no row for it",
     ),
@@ -955,8 +955,8 @@ const CASE_FOLLOWS_ANOTHER_FIELD: &[(&str, &str)] = &[
 
 /// Choice options whose probed draft value is overruled, with evidence:
 /// `(key, option value, draft path, value it sets, evidence)`. 1701MS's ATC
-/// II012 is "Business Income-Graduated IT Rates" (html-frozen/1701ms-2024/
-/// guide.html ATC table; rules/forms/1701ms-v2024/fields.json lists it among
+/// II012 is "Business Income-Graduated IT Rates" (BIR's
+/// 1701ms-2024 guide ATC table; rules/forms/1701ms-v2024/fields.json lists it among
 /// the item 18 options), but the ATC is the same code for
 /// a business taxpayer on special rates, so a seed on special rates showed
 /// the probe II012 with `tax_option = special` and it bound the code to
