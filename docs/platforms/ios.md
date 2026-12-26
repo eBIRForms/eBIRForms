@@ -38,7 +38,8 @@ repository; `.gitignore` keeps it out of commits). The App Store Connect API key
 ```sh
 export NSH_TOOLS=~/BuwizNsh/store-tools                         # the nsh tool built at the NSH pin (below)
 CODESIGN_IDENTITY="Apple Distribution: …" just ios-appstore   # target/release-artifacts/eBIRForms-iOS-<version>.ipa
-just ios-appstore-upload                                       # nsh publish ios, with the same tool
+just ios-appstore-upload                                       # to TestFlight only, with the same tool
+just ios-appstore-version                                      # also prepares the App Store version page; never submits
 ```
 
 A store package comes only from the pinned NSH, `NSH_PINNED_REF` in `.github/workflows/nsh.yml`:
