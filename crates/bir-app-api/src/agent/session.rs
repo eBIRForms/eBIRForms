@@ -121,6 +121,9 @@ struct OpenForm {
     /// The boxes the held fill writes: an entry it changed is still that one.
     awaiting_fields: Map<String, Value>,
     awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
+    /// The stored return as this session last left it. A row that reads
+    /// otherwise was saved by the window since, and is read again.
+    stored: Option<String>,
 }
 
 pub struct Session {
@@ -213,9 +216,25 @@ impl Session {
         if name != "form.dismiss" && name != "app.env_guard" {
             self.settle()?;
         }
-        match INVOKES.iter().find(|invoke| invoke.name == name) {
+        let answer = match INVOKES.iter().find(|invoke| invoke.name == name) {
             Some(invoke) => (invoke.run)(self, args),
             None => Err(format!("unknown invoke `{name}`")),
+        };
+        self.note_stored();
+        answer
+    }
+
+    /// The open return's row as it is stored now.
+    fn stored_row(&self) -> Option<String> {
+        let id = self.open.as_ref()?.draft.get("id")?.as_i64()?;
+        let (_, data_json) = self.lock_db().ok()?.draft_summary_and_json(id).ok()??;
+        Some(data_json)
+    }
+
+    fn note_stored(&mut self) {
+        let stored = self.stored_row();
+        if let Some(open) = self.open.as_mut() {
+            open.stored = stored;
         }
     }
 
@@ -687,7 +706,7 @@ impl Session {
         let kind =
             AgentFormKind::from_code(code).ok_or_else(|| format!("unknown form `{code}`"))?;
         let year = optional_year(args).unwrap_or_else(|| chrono::Local::now().year() as u16);
-        let period = optional_u8(args, "period").unwrap_or(0);
+        let period = call_period(args, kind)?;
         let (tin, root) = match self.resolve_tin(args)? {
             TinQuery::Missing => {
                 let tin = self
@@ -756,6 +775,7 @@ impl Session {
             awaiting_before: None,
             awaiting_fields: Map::new(),
             awaiting_clearances: None,
+            stored: None,
         });
         self.commands
             .push(json!({"op": "refresh", "tin_root": root}));
@@ -836,16 +856,32 @@ impl Session {
     /// After a fill held for the filer's approval, the stored return is the
     /// outcome (Continue stored the fill, Cancel or leaving did not): read it
     /// again before anything is done with the open form, on every call, since
-    /// the answer can come between any two.
+    /// the answer can come between any two. A return the window has saved
+    /// since the last call is read again too: what the filer typed there is
+    /// what the next call sees and stores, and those boxes are the filer's.
     fn settle(&mut self) -> Result<(), String> {
-        let Some(open) = self.open.as_ref().filter(|open| open.awaiting) else {
+        let Some(open) = self.open.as_ref() else {
             return Ok(());
         };
+        if !open.awaiting && self.stored_row() == open.stored {
+            return Ok(());
+        }
         let (kind, year, period, tin) = (open.kind, open.year, open.period, open.tin.clone());
         let db = self.lock_db()?;
         let profile = load_profile(&db, &tin, year)?;
         let draft =
             crate::screen_form_module::load_draft(&db, kind, &profile, year, period, false, None)?;
+        // The return as the window's save leaves it when nothing was typed:
+        // it works penalties out again, and such a box is not the filer's.
+        let mut untouched = open.draft.clone();
+        if !open.awaiting && agent::identity(kind, &untouched)?.status == FilingStatus::Draft {
+            // Without a resolved penalty the return stays as it was held.
+            let settled = crate::screen_form_module::settle_as_the_page(&db, kind, &mut untouched)
+                .and_then(|()| agent::compute(kind, &mut untouched));
+            if settled.is_err() {
+                untouched = open.draft.clone();
+            }
+        }
         drop(db);
         if let Some(open) = self.open.as_mut() {
             if open.awaiting_before.as_ref() == Some(&draft)
@@ -860,6 +896,21 @@ impl Session {
                 &std::mem::take(&mut open.awaiting_fields),
                 &mut open.sources,
             );
+            if !open.awaiting {
+                let was = agent::field_map(kind, &open.draft)?;
+                let settled = agent::field_map(kind, &untouched)?;
+                let now = agent::field_map(kind, &draft)?;
+                let def = kind.definition();
+                for entry in def.fillable() {
+                    let shown = def.box_value(&entry.key, &now);
+                    if !shown.trim().is_empty()
+                        && shown != def.box_value(&entry.key, &was)
+                        && shown != def.box_value(&entry.key, &settled)
+                    {
+                        open.sources.insert(entry.key.clone(), "user".into());
+                    }
+                }
+            }
             open.draft = draft;
         }
         Ok(())
@@ -1294,7 +1345,7 @@ impl Session {
     fn form_check(&self, args: &Value) -> Result<DispatchResult, String> {
         let kind = form_kind(args, "form.check")?;
         let year = require_year(args, "form.check")?;
-        let period = optional_u8(args, "period").unwrap_or(0);
+        let period = call_period(args, kind)?;
         let tin = self.taxpayer(args, "form.check")?;
         let fields = match args.get("fields") {
             None | Some(Value::Null) => Map::new(),
@@ -2892,8 +2943,20 @@ fn optional_year(args: &Value) -> Option<u16> {
     json_u64(args.get("year")?).and_then(|year| u16::try_from(year).ok())
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn optional_u8(args: &Value, key: &str) -> Option<u8> {
     json_u64(args.get(key)?).and_then(|value| u8::try_from(value).ok())
+}
+
+/// The period of a call, by the rule the form's page follows: the month or
+/// quarter it must name, `0` for an annual return, 1 for the first return of
+/// an as-needed form when it is left out.
+fn call_period(args: &Value, kind: AgentFormKind) -> Result<u8, String> {
+    let given = args.get("period").and_then(json_u64).unwrap_or(0);
+    crate::screen_form_module::page_period(
+        kind.form_code(),
+        i64::try_from(given).unwrap_or(i64::MAX),
+    )
 }
 
 fn json_u64(value: &Value) -> Option<u64> {
@@ -4375,6 +4438,69 @@ mod tests {
         let saved = call(&mut session, "form.save_draft", json!({})).unwrap();
         assert_eq!(saved["saved"], true);
         assert_eq!(saved["form"], "1701Q");
+    }
+
+    /// Every form, opened without a period while it has a stored return: an
+    /// annual and an as-needed form open that return, a monthly and a
+    /// quarterly one name the period they need. The stored row stays the
+    /// period's only one, with what the filer typed.
+    #[test]
+    fn a_form_opened_without_a_period_keeps_its_stored_return() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::FilingFrequency;
+        let mut session = session();
+        save_complete(&mut session);
+        let rows = |session: &Session, code: &str| -> Vec<(i64, Option<u8>)> {
+            let db = session.lock_db().unwrap();
+            db.list_draft_summaries_all_years(TIN)
+                .unwrap()
+                .into_iter()
+                .filter(|draft| draft.form_code == code)
+                .map(|draft| (draft.id, draft.quarter))
+                .collect()
+        };
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            let frequency = &bir_core::forms::find_form(code)
+                .unwrap_or_else(|| panic!("{code} is a known form"))
+                .frequency;
+            let first = u8::from(!matches!(frequency, FilingFrequency::Annual));
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "period": first, "tin": TIN}),
+            )
+            .unwrap_or_else(|why| panic!("{code}: {why}"));
+            call(&mut session, "form.save_draft", json!({})).unwrap();
+            let stored = session.open.as_ref().unwrap().draft["id"].clone();
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+            let before = rows(&session, code);
+            let opened = call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "tin": TIN}),
+            );
+            match (frequency, opened) {
+                (FilingFrequency::Monthly | FilingFrequency::Quarterly, Err(why))
+                    if why.contains("period must be") => {}
+                (FilingFrequency::Annual | FilingFrequency::OpenEnded, Ok(answer)) => {
+                    let id = &session.open.as_ref().unwrap().draft["id"];
+                    if *id != stored || answer["period"] != first {
+                        wrong.push(format!("{code}: opened {id}, stored {stored}: {answer}"));
+                    }
+                    call(&mut session, "form.dismiss", json!({})).unwrap();
+                }
+                (_, answer) => wrong.push(format!("{code}: {answer:?}")),
+            }
+            let after = rows(&session, code);
+            if after != before || after.len() != 1 {
+                wrong.push(format!("{code}: rows {before:?} became {after:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]
@@ -8144,6 +8270,178 @@ mod tests {
         .unwrap();
         let error = call(&mut session, "form.dismiss", json!({})).unwrap_err();
         assert!(error.contains("unsaved edits"), "{error}");
+    }
+
+    /// The window saves the filer's typing on its own. An assistant's later
+    /// fill of another box and its save keep that typing, `form.fields` shows
+    /// it, and the box is the filer's from then on.
+    #[test]
+    fn an_assistants_save_keeps_what_the_window_saved_since() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        store_1701q(&mut session, 1, &graduated_1701q());
+        let open = json!({"code": "1701Q", "year": 2026, "period": 1, "tin": TIN});
+        call(&mut session, "form.open", open.clone()).unwrap();
+
+        // The window's save goes to the same row, past this session.
+        let mut window = Session::new(UiQueue::discarding());
+        window.db = session.db.clone();
+        call(&mut window, "form.open", open).unwrap();
+        call(
+            &mut window,
+            "form.fill",
+            json!({"fields": {"frm1701q:txt36A": "330000"}}),
+        )
+        .unwrap();
+
+        let fields = call(&mut session, "form.fields", json!({})).unwrap();
+        assert_eq!(read(&fields, "frm1701q:txt36A"), "330,000.00");
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701q:txtSheets": "3"}, "source": "document"}),
+        )
+        .unwrap();
+        call(&mut session, "form.save_draft", json!({})).unwrap();
+        assert_eq!(stored_income(&session, 1), "330,000.00");
+
+        let kept = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701q:txt36A": "250000"}, "source": "document"}),
+        )
+        .unwrap();
+        assert_eq!(
+            kept["kept_user_boxes"],
+            json!(["frm1701q:txt36A"]),
+            "{kept}"
+        );
+        assert_eq!(stored_income(&session, 1), "330,000.00");
+        // A box the window left alone is not the filer's.
+        let sources = &session.open.as_ref().unwrap().sources;
+        assert_eq!(
+            sources.get("frm1701q:txtSheets").map(String::as_str),
+            Some("document")
+        );
+    }
+
+    /// The window saves its whole copy after an assistant's fill. Such a save,
+    /// by the page's own code and with nothing typed, makes no box the
+    /// filer's: an amount a document gave stays the document's.
+    #[test]
+    fn a_window_save_without_typing_leaves_an_assistants_boxes_its_own() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        store_1701q(&mut session, 1, &graduated_1701q());
+        let open = json!({"code": "1701Q", "year": 2026, "period": 1, "tin": TIN});
+        call(&mut session, "form.open", open).unwrap();
+        let key = "frm1701q:txtSheets";
+        let fill = |session: &mut Session, sheets: &str| {
+            call(
+                session,
+                "form.fill",
+                json!({"fields": {key: sheets}, "source": "document"}),
+            )
+            .unwrap()
+        };
+        fill(&mut session, "3");
+        window_saves_unchanged(&session);
+        call(&mut session, "form.fields", json!({})).unwrap();
+        let sources = &session.open.as_ref().unwrap().sources;
+        assert_eq!(sources.get(key).map(String::as_str), Some("document"));
+        let filled = fill(&mut session, "4");
+        assert_eq!(filled["kept_user_boxes"], json!([]), "{filled}");
+        assert_eq!(filled["filled"], json!([key]), "{filled}");
+    }
+
+    /// The window opens the open form's stored return and saves it as it is.
+    fn window_saves_unchanged(session: &Session) {
+        let open = session.open.as_ref().unwrap();
+        let db = session.lock_db().unwrap();
+        let profile = load_profile(&db, &open.tin, open.year).unwrap();
+        let shown = crate::screen_form_module::load_draft(
+            &db,
+            open.kind,
+            &profile,
+            open.year,
+            open.period,
+            false,
+            None,
+        )
+        .unwrap();
+        crate::screen_form_module::saved_by_the_page(&db, open.kind, &shown);
+    }
+
+    /// Every form, past its due date (its penalties are worked out at the
+    /// save): the window's save with nothing typed makes no box the filer's.
+    #[test]
+    fn no_form_takes_a_window_save_without_typing_for_the_filers() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let mut session = session();
+        save_complete(&mut session);
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            let period = crate::screen_form_module::page_period(code, 1).unwrap();
+            let open = json!({"code": code, "year": 2025, "period": period, "tin": TIN});
+            call(&mut session, "form.open", open).unwrap_or_else(|why| panic!("{code}: {why}"));
+            window_saves_unchanged(&session);
+            call(&mut session, "form.fields", json!({})).unwrap();
+            let sources = &session.open.as_ref().unwrap().sources;
+            if !sources.is_empty() {
+                wrong.push(format!("{code}: {sources:?}"));
+            }
+            call(&mut session, "form.dismiss", json!({})).unwrap();
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// A filing sent to this device names the month or quarter its form
+    /// needs, or nothing is stored or queued. An annual and an as-needed one
+    /// name none and reach the send, which this test build does not have.
+    #[test]
+    fn a_device_filing_without_a_period_is_taken_by_the_pages_rule() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        use bir_core::forms::FilingFrequency;
+        let mut session = session();
+        save_complete(&mut session);
+        let db = session.lock_db().unwrap();
+        let mut wrong = Vec::new();
+        for kind in AgentFormKind::all() {
+            let code = kind.form_code();
+            db.grant_send(TIN, code).unwrap();
+            let filing = json!({"form_code": code, "tin": TIN, "tax_year": 2025});
+            let answer = crate::bir_module::accept_device_filing(&db, &filing);
+            let frequency = &bir_core::forms::find_form(code).unwrap().frequency;
+            let right = match (frequency, &answer) {
+                (FilingFrequency::Monthly | FilingFrequency::Quarterly, Ok(answer)) => {
+                    answer["status"] == "invalid"
+                        && answer["queued"] == false
+                        && answer["message"]
+                            .as_str()
+                            .is_some_and(|why| why.contains("period must be"))
+                }
+                (FilingFrequency::Annual | FilingFrequency::OpenEnded, Err(why)) => {
+                    why.contains("no agent control")
+                }
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{code}: {answer:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        assert!(db.list_draft_summaries_all_years(TIN).unwrap().is_empty());
     }
 
     #[test]

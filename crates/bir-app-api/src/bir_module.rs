@@ -5873,7 +5873,7 @@ pub(crate) fn fill_standing(
 }
 
 #[cfg(feature = "agent")]
-fn accept_device_filing(
+pub(crate) fn accept_device_filing(
     db: &bir_core::db::Database,
     filing: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -5892,10 +5892,6 @@ fn accept_device_filing(
         .get("tax_year")
         .and_then(|value| value.as_u64())
         .unwrap_or(0) as u16;
-    let period = filing
-        .get("period")
-        .and_then(|value| value.as_u64())
-        .unwrap_or(0) as u8;
     if let Some(client) =
         crate::client_session::client_scope(db).map_err(|error| error.to_string())?
     {
@@ -5930,6 +5926,26 @@ fn accept_device_filing(
             "message": "A filing is waiting for a standing OK.",
         }));
     }
+    // The return the form's page would open: a filing that names no month or
+    // quarter for a form that needs one says so, and nothing is queued.
+    let given = filing
+        .get("period")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0);
+    let period = match crate::screen_form_module::page_period(kind.form_code(), given) {
+        Ok(period) => period,
+        Err(why) => {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "status": "invalid",
+                "pending": false,
+                "queued": false,
+                "filed": false,
+                "form": kind.form_code(),
+                "message": why,
+            }));
+        }
+    };
     let profile = db
         .get_profile_for_year(&tin, year)
         .map_err(|error| error.to_string())?

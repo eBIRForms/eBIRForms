@@ -1987,8 +1987,9 @@ fn kind_of(form_code: &str) -> Result<AgentFormKind, HostError> {
 }
 
 /// The period a form's page opens for: month 1-12, quarter 1-4, `0` for an
-/// annual return, the open-ended key (at least 1) otherwise.
-fn page_period(code: &str, period: i64) -> Result<u8, String> {
+/// annual return, the open-ended key (at least 1) otherwise. An assistant's
+/// call and a filing sent to this device open a return by the same rule.
+pub(crate) fn page_period(code: &str, period: i64) -> Result<u8, String> {
     let frequency = bir_core::forms::find_form(code)
         .map(|form| form.frequency.clone())
         .unwrap_or(FilingFrequency::Annual);
@@ -7817,6 +7818,46 @@ pub(crate) fn mark_inline_clearances_seen(
     }
 }
 
+/// The page's save of a return that is not an amendment.
+fn save_as_the_page(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &mut Value,
+    inline_clearances: &BTreeSet<String>,
+) -> Result<i64, String> {
+    settle_as_the_page(db, kind, draft)?;
+    refuse_replacing_a_stored_return(db, kind, draft)?;
+    let before_notices = pending_notices_before_save(db, draft);
+    let incoming = draft.clone();
+    let id = agent::save_draft_with_clearance_context(
+        kind,
+        db,
+        draft,
+        incoming,
+        inline_clearances.clone(),
+    )?;
+    mark_inline_clearances_seen(db, id, before_notices, inline_clearances);
+    clear_inline_clearances(id);
+    Ok(id)
+}
+
+/// What the page's save works out again before it stores a return, with
+/// nothing typed: the trigger date's flag and the penalties.
+pub(crate) fn settle_as_the_page(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &mut Value,
+) -> Result<(), String> {
+    settle_trigger_flag(db, kind, draft)?;
+    reapply_penalty_context(db, kind, draft)
+}
+
+/// The window's save of a return as it holds it.
+#[cfg(all(test, feature = "agent"))]
+pub(crate) fn saved_by_the_page(db: &Database, kind: AgentFormKind, draft: &Value) {
+    save_as_the_page(db, kind, &mut draft.clone(), &BTreeSet::new()).unwrap();
+}
+
 fn screen_form_save(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
@@ -7873,26 +7914,7 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
                 }
                 saved
             }
-            None => {
-                settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
-                reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
-                refuse_replacing_a_stored_return(db, kind, &draft).map_err(host_error)?;
-                let before_notices = pending_notices_before_save(db, &draft);
-                let incoming = draft.clone();
-                let saved = agent::save_draft_with_clearance_context(
-                    kind,
-                    db,
-                    &mut draft,
-                    incoming,
-                    inline_clearances.clone(),
-                )
-                .map_err(host_error);
-                if let Ok(id) = saved {
-                    mark_inline_clearances_seen(db, id, before_notices, &inline_clearances);
-                    clear_inline_clearances(id);
-                }
-                saved
-            }
+            None => save_as_the_page(db, kind, &mut draft, &inline_clearances).map_err(host_error),
         }
     })?;
     let status = agent::identity(kind, &draft).map_err(host_error)?.status;
