@@ -2,7 +2,11 @@
   "schema_version": 1,
   "slug": "2550m-2007",
   "sample": "2550M-072022",
-  "unprinted_keys": [],
+  "unprinted_keys": [
+    "derived:sched1_industry1",
+    "derived:sched1_industry2",
+    "derived:sched1_industry3"
+  ],
   "cells": {
     "p1c1": {
       "text": "07",

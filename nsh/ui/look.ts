@@ -45,6 +45,17 @@ export function deviceCopy(text: string): string {
     .replace(/\bComputer setup\b/g, "Device setup");
 }
 
+/** Copy that names the Mac or its login, said as "this computer" and "this computer's login" off macOS (and as deviceCopy says it on a touch platform). */
+export function loginCopy(text: string): string {
+  if (platform.os === "macos") return text;
+  return deviceCopy(
+    text
+      .replace(/^Mac login\b/, "This computer's login")
+      .replace(/\b(?:(?:your|my) )?Mac login\b/g, "this computer's login")
+      .replace(/\bthis Mac\b/g, "this computer"),
+  );
+}
+
 /** A text or icon tone, by the old app's palette keys. */
 export type Tone = "fg" | "fg2" | "fg3" | "primaryFg" | "accent" | "success" | "warning" | "danger";
 

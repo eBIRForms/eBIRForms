@@ -1,4 +1,4 @@
-// The line under the attachment count box: how many lettered pages the added rows print on, by the names they print. It
+// The line under the attachment count box: how many lettered pages the added rows and long texts print on, by the names they print. It
 // never changes a number: the count box stays as the filer left it.
 import { expect, open, test } from "nsh/test";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
@@ -12,8 +12,8 @@ const employer = (row: string) => `frm1700:txtPg2I${row}PartVIEmployerName1`;
 
 test("the sentence names one page, two pages and three, and says nothing for none", () => {
   const text = (...labels: string[]) => extraPagesText({ key: COUNT, labels });
-  expect(text("Page 2-A")).toBe("Your printed return has 1 extra page (Page 2-A) because of added rows. Count it here if you attach it.");
-  expect(text("Page 2-A", "Page 2-B")).toBe("Your printed return has 2 extra pages (Page 2-A and Page 2-B) because of added rows. Count them here if you attach them.");
+  expect(text("Page 2-A")).toBe("Your printed return has 1 extra page (Page 2-A) because of added rows or long texts. Count it here if you attach it.");
+  expect(text("Page 2-A", "Page 2-B")).toBe("Your printed return has 2 extra pages (Page 2-A and Page 2-B) because of added rows or long texts. Count them here if you attach them.");
   expect(text("Page 1-A", "Page 2-A", "Page 2-B")).toContain("3 extra pages (Page 1-A, Page 2-A and Page 2-B)");
   expect(text()).toBe("");
   expect(extraPagesText(null)).toBe("");
@@ -51,7 +51,7 @@ test("1700 item 37: the line comes with the first lettered page and goes with it
     const n = await last();
     expect(n).toBeGreaterThan(1);
     expect(line()?.key).toBe(COUNT);
-    expect(line()?.sentence).toMatch(/^Your printed return has 1 extra page \(Page \d+-A\) because of added rows\. Count it here if you attach it\.$/);
+    expect(line()?.sentence).toMatch(/^Your printed return has 1 extra page \(Page \d+-A\) because of added rows or long texts\. Count it here if you attach it\.$/);
     expect(s.valueOf(COUNT)).toBe("");
     expect(messages()).toBe(before);
     await type(COUNT, "3");

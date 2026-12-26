@@ -284,42 +284,26 @@ fn tiny_sheet_round_trips_through_json() {
     assert_eq!(back, sheet);
 }
 
-fn flow_text(sheet: &FilledSheet) -> String {
-    sheet
-        .papers
-        .iter()
-        .flat_map(|paper| paper.strips.iter())
-        .flat_map(|strip| {
-            strip.captions.iter().map(|text| text.text.as_str()).chain(
-                strip
-                    .cells
-                    .iter()
-                    .flat_map(|cell| cell.runs.iter())
-                    .map(|run| run.text.text.as_str()),
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 #[test]
-fn short_prefix_truncation_still_carries_the_full_writer_value() {
+fn a_text_in_a_box_too_narrow_for_a_word_prints_whole() {
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells[0].w = 8.0;
     let original = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let fields = std::collections::BTreeMap::from([("tiny:name".to_owned(), original.to_owned())]);
 
     let filled = bir_sheet::fill::fill(&sheet, &fields).expect("tiny fill");
-    let rendered = filled.papers[0].pages[0].cells[0]
-        .runs
+    // One letter a line: the box goes on on the next pages.
+    let id = sheet.papers[0].pages[0].cells[0].id.as_str();
+    let rendered = filled.papers[0]
+        .pages
         .iter()
+        .flat_map(|page| &page.cells)
+        .filter(|cell| cell.cell.id.split('~').next() == Some(id))
+        .flat_map(|cell| &cell.runs)
         .map(|run| run.text.text.as_str())
         .collect::<String>();
-    assert_eq!(rendered, "...");
-    assert!(
-        flow_text(&filled).contains(original),
-        "the additional sheet carries the original value, not a reverse-inferred prefix"
-    );
+    assert_eq!(rendered.replace('\n', ""), original);
+    assert!(filled.papers.iter().all(|paper| paper.strips.is_empty()));
 }
 
 #[test]

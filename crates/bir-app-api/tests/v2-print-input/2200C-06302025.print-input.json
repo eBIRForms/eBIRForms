@@ -6,7 +6,7 @@
   "print_map_fields": {
     "derived:contact_email": "09170000000  sample.taxpayer@example.com",
     "derived:page_header": "12345678800000  SAMPLE DUMMY TAXPAYER",
-    "derived:place": "130000000 137400000     137404000",
+    "derived:place": "NCR  NCR THIRD DISTRICT QUEZON CITY",
     "frm2200C:ACexcise1": "2,501.00",
     "frm2200C:ACexcise10": "",
     "frm2200C:ACexcise2": "957.00",

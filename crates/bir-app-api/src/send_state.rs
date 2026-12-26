@@ -457,6 +457,12 @@ fn send_of_stored_with_receipts(
         return Ok(None);
     }
     let flying = in_flight(summary);
+    // The owner's letters come here too while their mail is lent.
+    let say = |mut facts: SendFacts<'_>| {
+        facts.confirmation_owner_only =
+            !db.letter_comes_here(&summary.tin, facts.confirmation_owner_only);
+        send_state(&facts)
+    };
     match summary.form_code.as_str() {
         "2551Q" => crate::screen_form_module::out_of_line(|| {
             let Ok(draft) = serde_json::from_str::<Form2551QDraft>(json) else {
@@ -467,7 +473,7 @@ fn send_of_stored_with_receipts(
             {
                 return Ok(Some(state));
             }
-            Ok(send_state(&facts_of_2551q(&draft, flying)))
+            Ok(say(facts_of_2551q(&draft, flying)))
         }),
         "1601C" => crate::screen_form_module::out_of_line(|| {
             let Ok(draft) = serde_json::from_str::<Form1601CDraft>(json) else {
@@ -478,7 +484,7 @@ fn send_of_stored_with_receipts(
             {
                 return Ok(Some(state));
             }
-            Ok(send_state(&facts_of_1601c(&draft, flying)))
+            Ok(say(facts_of_1601c(&draft, flying)))
         }),
         code => {
             let Some(kind) = QueueableKind::from_form_code(code) else {
@@ -495,7 +501,7 @@ fn send_of_stored_with_receipts(
             )? {
                 return Ok(Some(state));
             }
-            Ok(send_state(&facts_of_lifecycle(&lifecycle, flying)))
+            Ok(say(facts_of_lifecycle(&lifecycle, flying)))
         }
     }
 }

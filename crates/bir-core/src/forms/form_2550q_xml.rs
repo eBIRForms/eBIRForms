@@ -414,7 +414,7 @@ impl Form2550QDraft {
         insert(
             &mut fields,
             "frm2550qv2024:Pg2TaxPayer",
-            self.taxpayer_name.clone(),
+            super::profile_lines::later_page_name(&self.taxpayer_name),
         );
 
         let p4 = &self.part_iv;
@@ -961,12 +961,17 @@ impl Form2550QDraft {
             "frm2550qv2024:txtPg2BranchCode",
             &mut errors,
         );
-        verify_duplicate(
-            fields,
-            "frm2550qv2024:taxpayerName",
-            "frm2550qv2024:Pg2TaxPayer",
-            &mut errors,
-        );
+        // Page 2 holds the name before its first comma, or the whole name.
+        let name = semantic_text(fields, "frm2550qv2024:taxpayerName");
+        let page_2 = semantic_text(fields, "frm2550qv2024:Pg2TaxPayer");
+        if page_2 != name && page_2 != super::profile_lines::later_page_name(&name).trim() {
+            verify_duplicate(
+                fields,
+                "frm2550qv2024:taxpayerName",
+                "frm2550qv2024:Pg2TaxPayer",
+                &mut errors,
+            );
+        }
 
         let schedule_1 = SCHEDULE_ROW_SUFFIXES
             .into_iter()
@@ -2383,6 +2388,24 @@ mod tests {
             Some(&"-1,440.00".to_string())
         );
         assert_eq!(output, source);
+    }
+
+    /// The official page shuts Schedule 2's two input taxes once Item 33 has no
+    /// amount and keeps what they hold: such a return reads and files the same.
+    #[test]
+    fn input_taxes_of_schedule_2_stay_in_a_return_without_exempt_sales() {
+        let mut draft = reviewed_sample_draft();
+        draft.part_iv.item_33a_exempt_sales = Some(0.0);
+        draft
+            .schedule_2
+            .input_tax_directly_attributable_to_exempt_sales = Some(5.0);
+        draft.schedule_2.input_tax_not_directly_attributable = Some(1_111.0);
+        draft.recompute();
+        let source = draft.to_bir_field_map();
+        assert_eq!(source["frm2550qv2024:sched2AmountInputTax"], "1,111.00");
+        assert_eq!(source["frm2550qv2024:sched2TotalAttr"], "5.00");
+        let read = Form2550QDraft::from_bir_field_map(&source).expect("source imports");
+        assert_eq!(read.to_bir_field_map(), source);
     }
 
     #[test]

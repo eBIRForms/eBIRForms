@@ -33,6 +33,9 @@ use crate::profile::TaxpayerProfile;
 /// Rule-package id of the official layout.
 pub const FORM_2200A_FORM_ID: &str = "2200a-v2020";
 const PREFIX: &str = "frm2200Av2020";
+/// Where Region, Province and City start in the comb they share (Items 10 and 11):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 24], 40);
 
 /// Fixed Schedule 1 rows in page order: (control key between `txtSched1_`
 /// and `_Export`/`_Taxable`/`_Due`, ATC, product, period, printed rate, the
@@ -739,87 +742,75 @@ fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
-/// Shape one Part IV payment row into its shared sheet comb (`data-slot-index`
-/// Packs one Part IV payment row into the sheet's single comb cell (the cell
-/// skips the grey decimal-point slot, so the comb has 32 or 27 `<input>`s):
-/// - with `bank`: 32 inputs = 5 bank + 6 number + 8 date (`MMDDYYYY`) + 11 pesos (right-aligned) + 2 cents
-/// - without `bank` (Item 27 Tax Debit Memo): 27 inputs = 6 number + 8 date + 11 pesos + 2 cents.
-///
-/// Any part that does not fit its column width (bank > 5 chars, number > 6 chars,
-/// date > 8 digits, amount > 11 peso digits, > 2 non-zero centavo digits, or negative)
-/// is left blank rather than silently truncated or stripped of its sign.
-/// Follow-up after PR #355 merges: route non-fitting Part IV parts through PR #355's
-/// plain-rectangle / additional-sheet overflow path.
-fn part4_payment_comb_line(bank: Option<&str>, number: &str, date: &str, amount: &str) -> String {
-    let bank_text = bank.map(str::trim).unwrap_or("");
-    let num_text = number.trim();
-    let date_digits: String = date.chars().filter(|c| c.is_ascii_digit()).collect();
-    let amt_trim = amount.trim();
-
-    let (slots, num_off, date_off, peso_off) = if bank.is_some() {
-        (32usize, 5usize, 11usize, 19usize)
-    } else {
-        (27usize, 0usize, 6usize, 14usize)
-    };
-    let mut line = vec![' '; slots];
-    let mut wrote_any = false;
-
-    let put_if_fits = |buf: &mut [char], start: usize, width: usize, text: &str| -> bool {
-        let chars: Vec<char> = text.chars().collect();
-        if chars.is_empty() || chars.len() > width {
-            return false;
-        }
-        for (i, ch) in chars.into_iter().enumerate() {
-            buf[start + i] = ch;
-        }
-        true
-    };
-
-    if bank.is_some() {
-        wrote_any |= put_if_fits(&mut line, 0, 5, bank_text);
+/// The pesos and the two digits of centavos of an amount that the boxes of a
+/// Part IV row hold, a digit a box: eleven digits of pesos at most, no sign
+/// and no part of a centavo.
+fn boxed_amount(amount: &str) -> Option<(String, String)> {
+    let plain = amount.replace([',', ' '], "");
+    let (pesos, centavos) = plain.split_once('.').unwrap_or((&plain, ""));
+    let digits = pesos.bytes().chain(centavos.bytes());
+    if pesos.len() + centavos.len() == 0 || !digits.clone().all(|digit| digit.is_ascii_digit()) {
+        return None;
     }
-    wrote_any |= put_if_fits(&mut line, num_off, 6, num_text);
-    wrote_any |= put_if_fits(&mut line, date_off, 8, &date_digits);
+    let pesos = Some(pesos.trim_start_matches('0')).filter(|pesos| !pesos.is_empty());
+    let pesos = pesos.unwrap_or("0");
+    let (centavos, part) = centavos.split_at(centavos.len().min(2));
+    let fits = pesos.len() <= 11 && part.bytes().all(|digit| digit == b'0');
+    fits.then(|| (pesos.to_string(), format!("{centavos:0<2}")))
+}
 
-    if !amt_trim.is_empty() && !amt_trim.starts_with('-') && !amt_trim.starts_with('(') {
-        let amt_clean: String = amt_trim
-            .chars()
-            .filter(|c| *c != ',' && *c != ' ')
-            .collect();
-        let valid_chars = amt_clean.chars().all(|c| c.is_ascii_digit() || c == '.');
-        let dot_count = amt_clean.chars().filter(|c| *c == '.').count();
-        if valid_chars && dot_count <= 1 {
-            let (whole_raw, frac_raw) = amt_clean.split_once('.').unwrap_or((&amt_clean, ""));
-            if !whole_raw.is_empty() || !frac_raw.is_empty() {
-                let whole_trimmed = whole_raw.trim_start_matches('0');
-                let whole = if whole_trimmed.is_empty() {
-                    "0"
-                } else {
-                    whole_trimmed
-                };
-                let frac_fits = frac_raw.len() <= 2 || frac_raw[2..].chars().all(|c| c == '0');
-                if whole.len() <= 11 && frac_fits {
-                    let whole_chars: Vec<char> = whole.chars().collect();
-                    let dst_start = peso_off + (11 - whole_chars.len());
-                    for (i, ch) in whole_chars.into_iter().enumerate() {
-                        line[dst_start + i] = ch;
-                    }
-                    let mut frac_chars: Vec<char> = frac_raw.chars().take(2).collect();
-                    while frac_chars.len() < 2 {
-                        frac_chars.push('0');
-                    }
-                    line[peso_off + 11] = frac_chars[0];
-                    line[peso_off + 12] = frac_chars[1];
-                    wrote_any = true;
-                }
+/// One Part IV payment row in the comb its columns share on the sheet, under
+/// `key`: 5 boxes for the bank (none on Item 27, Tax Debit Memo), 6 for the
+/// number, 8 for the date (`MMDDYYYY`) and 14 for the amount: the pesos up to
+/// the point the form prints in a box of its own, which takes no digit, and
+/// two centavos. A bank, a number or an amount that its boxes do not hold, a
+/// letter a box, prints whole over them: `{key}@{first box}-{last box}`.
+fn part4_payment_comb(
+    key: &str,
+    bank: Option<&str>,
+    number: &str,
+    date: &str,
+    amount: &str,
+) -> BTreeMap<String, String> {
+    let number_at = if bank.is_some() { 5 } else { 0 };
+    let (date_at, amount_at) = (number_at + 6, number_at + 14);
+    let date: String = date.chars().filter(char::is_ascii_digit).collect();
+    let mut line = vec![' '; amount_at + 13];
+    let mut values = BTreeMap::new();
+    let mut over = |first: usize, last: usize, text: &str| {
+        values.insert(format!("{key}@{first}-{last}"), text.to_string());
+    };
+    for (first, boxes, text) in [
+        (0, 5, bank.unwrap_or_default().trim()),
+        (number_at, 6, number.trim()),
+        (date_at, 8, date.as_str()),
+    ] {
+        if text.chars().count() > boxes {
+            over(first, first + boxes - 1, text);
+        } else {
+            for (slot, letter) in line[first..].iter_mut().zip(text.chars()) {
+                *slot = letter;
             }
         }
     }
-
-    if !wrote_any {
-        return String::new();
+    let amount = amount.trim();
+    if let Some((pesos, centavos)) = boxed_amount(amount) {
+        let first = amount_at + 11 - pesos.len();
+        let digits = pesos.chars().chain(centavos.chars());
+        for (slot, digit) in line[first..].iter_mut().zip(digits) {
+            *slot = digit;
+        }
+    } else if !amount.is_empty() {
+        over(amount_at, amount_at + 13, amount);
     }
-    line.into_iter().collect()
+    let line: String = line.into_iter().collect();
+    let line = if line.trim().is_empty() {
+        String::new()
+    } else {
+        line
+    };
+    values.insert(key.to_string(), line);
+    values
 }
 
 /// `isAmountWithinAllowedPrecision`: at most 12 integer digits.
@@ -1021,7 +1012,8 @@ impl Form2200ADraft {
     /// The print preview's map: the submit map plus `derived:` keys for the
     /// printed combs that Items 8-9, the three Item 10 levels and the three
     /// Item 11 levels share (one 40-slot comb each, values placed under their
-    /// own captions). The email prints as typed. `derived:page_header` is the
+    /// own captions; the levels print as names, the upload carries their
+    /// PSGC codes). The email prints as typed. `derived:page_header` is the
     /// page 2 and 3 header comb (TIN then name, one 40-slot comb on this
     /// sheet); `derived:address_line1` / `derived:line:address_line2` put
     /// Item 7 over both its lines.
@@ -1051,17 +1043,10 @@ impl Form2200ADraft {
             ("place_of_production", &self.place_of_production),
             ("place_of_removal", &self.place_of_removal),
         ] {
-            put(
-                key,
-                super::excise_places::shared_comb_line(
-                    &[
-                        (0, place.region.trim()),
-                        (10, place.province.trim()),
-                        (24, place.city.trim()),
-                    ],
-                    40,
-                ),
-            );
+            let place = [&place.region, &place.province, &place.city].map(String::as_str);
+            for (key, value) in super::excise_places::shared_place_comb(key, place, PLACE_BOXES) {
+                put(&key, value);
+            }
         }
         put(
             "page_header",
@@ -1071,42 +1056,42 @@ impl Form2200ADraft {
         let (line1, line2) = super::print_map::split_print_line(&address, 40);
         put("address_line1", line1);
         put("line:address_line2", line2);
-        put(
-            "part4_cash",
-            part4_payment_comb_line(
-                Some(&self.payment.cash_bank),
-                &self.payment.cash_number,
-                &self.payment.cash_date,
-                &self.payment.cash_amount,
+        let payment = &self.payment;
+        for (key, bank, number, date, amount) in [
+            (
+                "part4_cash",
+                Some(&payment.cash_bank),
+                &payment.cash_number,
+                &payment.cash_date,
+                &payment.cash_amount,
             ),
-        );
-        put(
-            "part4_check",
-            part4_payment_comb_line(
-                Some(&self.payment.check_bank),
-                &self.payment.check_number,
-                &self.payment.check_date,
-                &self.payment.check_amount,
+            (
+                "part4_check",
+                Some(&payment.check_bank),
+                &payment.check_number,
+                &payment.check_date,
+                &payment.check_amount,
             ),
-        );
-        put(
-            "part4_tdm",
-            part4_payment_comb_line(
+            (
+                "part4_tdm",
                 None,
-                &self.payment.tax_number,
-                &self.payment.tax_date,
-                &self.payment.tax_amount,
+                &payment.tax_number,
+                &payment.tax_date,
+                &payment.tax_amount,
             ),
-        );
-        put(
-            "part4_others",
-            part4_payment_comb_line(
-                Some(&self.payment.others_bank),
-                &self.payment.others_number,
-                &self.payment.others_date,
-                &self.payment.others_amount,
+            (
+                "part4_others",
+                Some(&payment.others_bank),
+                &payment.others_number,
+                &payment.others_date,
+                &payment.others_amount,
             ),
-        );
+        ] {
+            let bank = bank.map(String::as_str);
+            for (key, value) in part4_payment_comb(key, bank, number, date, amount) {
+                put(&key, value);
+            }
+        }
         super::print_map::blank_unset_date_parts(
             &mut fields,
             &[
@@ -1342,18 +1327,20 @@ impl Form2200ADraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 70 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer's Name on Item 6.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            70,
+            "Please enter a valid Taxpayer's Name on Item 6.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            150,
+            "Please enter Taxpayer's Registered Address on Item 7.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
@@ -1408,15 +1395,13 @@ impl Form2200ADraft {
         // Not checked by validateForm, but needed for a meaningful return
         // and for the submission filename.
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.chars().count() > 60
-        {
+        if email.is_empty() {
             err(
                 "email",
                 "Enter the email address BIR sends the filing confirmation to (Item 9).",
             );
+        } else if let Some(why) = crate::validation::email_asked(email, Some("9")) {
+            err("email", &why);
         }
         if self.schedule.len() > FORM_2200A_FIXED_ROW_COUNT {
             err("schedule", "Schedule 1 has 60 fixed rows.");
@@ -1523,6 +1508,7 @@ impl Form2200ADraft {
                 "Totals are out of date. Recompute the return.",
             );
         }
+        errors.extend(self.payment.amount_errors());
         errors
     }
 }
@@ -1741,8 +1727,38 @@ mod tests {
         assert_eq!(&line[12..], "Me@Example.ph");
         assert_eq!(
             print["derived:place_of_removal"],
-            "010000000 012800000     012801000"
+            "     ILOCOS NORTE       ADAMS"
         );
+        assert_eq!(print["derived:place_of_removal@0-4"], "REGION I");
+    }
+
+    #[test]
+    fn a_payment_row_prints_every_part_whole_in_its_own_boxes() {
+        // A letter a box: bank 5, number 6, date 8, pesos 11, centavos 2.
+        let row = part4_payment_comb("row", Some("BDO"), "123456", "03/15/2025", "1,234.5");
+        let line = "BDO  12345603152025       123450".to_string();
+        assert_eq!(row, BTreeMap::from([("row".to_string(), line)]));
+        // What its boxes do not hold stands over them, the point's box with
+        // the amount's.
+        let row = part4_payment_comb(
+            "row",
+            Some("Landbank"),
+            "CHK-0012345",
+            "03/15/2025",
+            "(1,234.567)",
+        );
+        assert_eq!(row["row"], format!("{:11}03152025{:13}", "", ""));
+        assert_eq!(row["row@0-4"], "Landbank");
+        assert_eq!(row["row@5-10"], "CHK-0012345");
+        assert_eq!(row["row@19-32"], "(1,234.567)");
+        assert_eq!(row.len(), 4);
+        // Item 27 has no bank, so its columns begin five boxes earlier.
+        let row = part4_payment_comb("row", None, "TDM-0012345", "", "123456789012.00");
+        assert_eq!(row["row"], "");
+        assert_eq!(row["row@0-5"], "TDM-0012345");
+        assert_eq!(row["row@14-27"], "123456789012.00");
+        let row = part4_payment_comb("row", None, " ", "", "");
+        assert_eq!(row, BTreeMap::from([("row".to_string(), String::new())]));
     }
 
     #[test]

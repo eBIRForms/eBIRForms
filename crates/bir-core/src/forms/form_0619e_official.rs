@@ -17,7 +17,7 @@ use super::form_0619e::{ATC_CODE, Form0619EDraft, TAX_TYPE_CODE, WithholdingAgen
 use super::official_inputs::has_cent_precision;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
-use crate::official_xml::{js_escape, js_unescape, official_amount, parse_official_amount};
+use crate::official_xml::{official_amount, parse_official_amount};
 
 /// Rule-package id of the official layout.
 pub const FORM_0619E_LAYOUT_ID: &str = "0619e-v2018";
@@ -29,12 +29,6 @@ pub const FORM_0619E_FORM_TYPE: &str = "0619E";
 /// shows it on a filed month instead of opening an amendment.
 pub const FORM_0619E_AMENDED_ALERT: &str = "If your intention is to make an amended return, kindly tick Amended Return to 'Yes' before hitting 'Save' or 'Final Copy' or 'Submit'.";
 
-/// `loadBGData` splits the escaped, upper-cased address at this length.
-const ADDRESS_SPLIT: usize = 127;
-
-/// Why an address whose official cut lands inside an escape is refused.
-pub(crate) const ADDRESS_SPLIT_REFUSAL: &str = "BIR's program splits this address at character 127, inside a special character. Reword or shorten it near that point.";
-
 fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
@@ -43,26 +37,9 @@ fn digits_only(value: &str) -> bool {
     value.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// `txtAddress` / `txtAddress2` as `loadBGData` fills them, or `None` when
-/// the address cannot be represented the way the official page splits it:
-/// a character outside Latin-1, or the official cut at character 127 of
-/// the escaped address landing inside a `%XX` escape (the official runtime
-/// cuts there literally; the port refuses rather than file different
-/// lines).
-pub(super) fn official_address_lines(address: &str) -> Option<(String, String)> {
-    if address.chars().any(|c| u32::from(c) > 0xFF) {
-        return None;
-    }
-    let escaped = js_escape(address).to_ascii_uppercase();
-    if escaped.len() <= ADDRESS_SPLIT {
-        return Some((js_unescape(&escaped)?, String::new()));
-    }
-    // A cut inside a %XX sequence would leave literal fragments.
-    let cut = &escaped[..ADDRESS_SPLIT];
-    if cut.ends_with('%') || cut.as_bytes()[ADDRESS_SPLIT - 2] == b'%' {
-        return None;
-    }
-    Some((js_unescape(cut)?, js_unescape(&escaped[ADDRESS_SPLIT..])?))
+/// `txtAddress` / `txtAddress2` as `loadBGData` fills them, in capitals.
+pub(super) fn official_address_lines(address: &str) -> [String; 2] {
+    super::profile_lines::address_boxes("0619E", &address.to_ascii_uppercase())
 }
 
 fn split_tin(tin: &str) -> (String, String, String, String) {
@@ -223,8 +200,6 @@ impl Form0619EDraft {
                 "registered_address",
                 "Item 10 has a character BIR's program cannot carry (outside Latin-1); remove it.",
             );
-        } else if official_address_lines(&self.full_address()).is_none() {
-            err("registered_address", ADDRESS_SPLIT_REFUSAL);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() {
@@ -233,8 +208,10 @@ impl Form0619EDraft {
             err("zip_code", "Item 10A holds at most 12 digits.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err("email", "Please enter valid Email Address on Item 13.");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter valid Email Address on Item 13.")
+        {
+            err("email", &why);
         }
         if self.line_of_business.chars().count() > 150 {
             err(
@@ -322,7 +299,7 @@ impl Form0619EDraft {
             "frm0619E:txtLineBus",
             self.line_of_business.trim().to_string(),
         );
-        let (line1, line2) = official_address_lines(&self.full_address()).unwrap_or_default();
+        let [line1, line2] = official_address_lines(&self.full_address());
         put("frm0619E:txtAddress", line1);
         put("frm0619E:txtAddress2", line2);
         put("frm0619E:txtZipCode", self.zip_code.trim().to_string());
@@ -534,22 +511,21 @@ mod tests {
     #[test]
     fn long_addresses_split_like_load_bg_data() {
         let address = "A".repeat(130);
-        let (one, two) = official_address_lines(&address).unwrap();
+        let [one, two] = official_address_lines(&address);
         assert_eq!(one.len(), 127);
         assert_eq!(two, "AAA");
-        // 126 plain characters then a space: the cut would split "%20", as
-        // would 125 (the cut after "%2"). The official runtime cuts there
-        // literally; the port refuses.
-        let tricky = format!("{} x", "a".repeat(126));
-        assert_eq!(official_address_lines(&tricky), None);
-        let tricky = format!("{} x", "a".repeat(125));
-        assert_eq!(official_address_lines(&tricky), None);
-        // 124: the escape ends before the cut, and the lines split there.
-        let fine = format!("{} x", "a".repeat(124));
-        let (one, two) = official_address_lines(&fine).unwrap();
-        assert_eq!(format!("{one}{two}"), fine.to_ascii_uppercase());
-        // A character outside Latin-1 is refused too.
-        assert!(official_address_lines("UNIT \u{4E00} CITY").is_none());
+        // A cut that would fall inside "%20" is made before the space, and the
+        // return passes Check.
+        for letters in [124, 125, 126] {
+            let address = format!("{} x", "a".repeat(letters));
+            let [one, two] = official_address_lines(&address);
+            assert_eq!(format!("{one}{two}"), address.to_ascii_uppercase());
+            assert_eq!(one.len(), if letters == 124 { 125 } else { letters });
+            let mut draft = sample();
+            draft.registered_address = address;
+            draft.registered_address_2.clear();
+            assert_eq!(QueueableForm::validate(&draft), Vec::new());
+        }
     }
 
     #[test]

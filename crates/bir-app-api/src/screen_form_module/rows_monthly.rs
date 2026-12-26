@@ -32,6 +32,9 @@
 //!   reported ([`removes`]) so the page asks first and offers Undo. This is
 //!   the same contract as PR 2's `rows_withholding::removes`, kept per form
 //!   here so the integration merge can join the two.
+//! - 1600PT and 1600VT: where BIR's message names its program's item number,
+//!   the page names the printed one ([`PRINTED_MESSAGES`], decision D6); the
+//!   checks and the filed data are unchanged.
 //!
 //! Field keys, the official XML and the print map are the forms' own and
 //! unchanged.
@@ -728,6 +731,30 @@ fn pesos(amount: f64) -> String {
         grouped.push(c);
     }
     format!("{}{grouped}.{cents:02}", if negative { "-" } else { "" })
+}
+
+/// Decision D6: `(form, BIR's message, the same message naming the printed
+/// item)`. The sheets of 1600PT and 1600VT print the email address at item 11.
+pub(super) const PRINTED_MESSAGES: &[(&str, &str, &str)] = &[
+    (
+        "1600PT",
+        "Please enter a valid e-mail address on page 1 item 10",
+        "Please enter a valid e-mail address on page 1 item 11",
+    ),
+    (
+        "1600VT",
+        "Please enter a valid e-mail address on page 1 item 10",
+        "Please enter a valid e-mail address on page 1 item 11",
+    ),
+];
+
+/// The printed-number wording of BIR's `message` on `kind`, if D6 rewrites it.
+pub(super) fn printed_message(kind: AgentFormKind, message: &str) -> Option<&'static str> {
+    let code = kind.form_code();
+    PRINTED_MESSAGES
+        .iter()
+        .find(|(form, official, _)| *form == code && *official == message)
+        .map(|(_, _, printed)| *printed)
 }
 
 /// 1600PT's and 1600VT's Part I text fields that a stored draft may lack

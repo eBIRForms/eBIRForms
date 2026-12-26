@@ -841,19 +841,38 @@ impl Form1601EqDraft {
         draft
     }
 
-    /// Item 4. "No" clears Part II's ATCs like `changeTaxWithheldNO`.
+    /// Item 4. "No" clears Part II like `changeTaxWithheldNO`.
     pub fn set_any_tax_withheld(&mut self, withheld: bool) {
         self.any_tax_withheld = Some(withheld);
         if !withheld {
-            self.schedule.clear();
+            self.clear_part_ii();
         }
         self.recompute();
     }
 
-    /// Item 11. Changing the category clears the ATCs like `changeCategory`.
+    /// Part II with its ATCs taken away: items 19 to 30 start again, the
+    /// penalties the filer typed included. With no ATC chosen the official
+    /// page clears nothing.
+    fn clear_part_ii(&mut self) {
+        if self.schedule.is_empty() {
+            return;
+        }
+        self.schedule.clear();
+        self.remittance_first_month = 0.0;
+        self.remittance_second_month = 0.0;
+        self.tax_remitted_previous = 0.0;
+        self.over_remittance_previous_quarter = 0.0;
+        self.surcharge = 0.0;
+        self.interest = 0.0;
+        self.compromise = 0.0;
+        self.penalty.clear_overrides();
+        self.over_remittance = Form1601EqOverRemittance::None;
+    }
+
+    /// Item 11. Changing the category clears Part II like `changeCategory`.
     pub fn set_category(&mut self, category: Form1601EqCategory) {
         if self.category != Some(category) {
-            self.schedule.clear();
+            self.clear_part_ii();
         }
         self.category = Some(category);
         self.recompute();
@@ -1044,9 +1063,10 @@ impl Form1601EqDraft {
             &p("txtLineBus"),
             crate::official_xml::js_escape(self.line_of_business.trim()),
         );
-        // Address lines 1 and 2 are written back to back into one value.
-        put(&p("txtAddress"), text(&self.registered_address));
-        put(&p("txtAddress2"), String::new());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1601EQ", &text(&self.registered_address));
+        put(&p("txtAddress"), address);
+        put(&p("txtAddress2"), address_2);
         put(&p("txtZipCode"), self.zip_code.trim().to_string());
         put(&p("txtTelNum"), self.contact_number.trim().to_string());
         put(
@@ -1286,11 +1306,12 @@ impl Form1601EqDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 7.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 50 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            50,
+            "Please enter a valid Taxpayer Name on Item 8.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() || phone.len() > 20 || !digits_only(phone) {
@@ -1301,19 +1322,22 @@ impl Form1601EqDraft {
         }
         let address = self.registered_address.trim();
         // Two address lines of 150 characters each.
-        if address.is_empty() || address.chars().count() > 300 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 9.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            300,
+            "Please enter Taxpayer's Registered Address on Item 9.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
             err("zip_code", "Please enter Taxpayer's Zip Code on Item 9A.");
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err("email", "Please enter valid Email Address on Item 12.");
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter valid Email Address on Item 12.")
+        {
+            err("email", &why);
         }
         if self.line_of_business.trim().chars().count() > 150 {
             err(
@@ -1840,24 +1864,49 @@ mod tests {
         assert!(draft.validate_on(today()).is_empty());
     }
 
+    /// Item 4 "No" and another category start items 19 to 30 again
+    /// (rules/forms/1601eq-v2018/validations.json 1601eq-change-004 and
+    /// -002): the amounts, the penalties and the over-remittance choice go
+    /// with the ATCs. With no ATC chosen they stay.
     #[test]
-    fn withheld_no_clears_atcs_and_still_files() {
+    fn items_4_and_11_clear_part_ii() {
+        let changes: [fn(&mut Form1601EqDraft); 2] = [
+            |draft| draft.set_any_tax_withheld(false),
+            |draft| draft.set_category(Form1601EqCategory::Government),
+        ];
+        for change in changes {
+            let mut draft = sample();
+            draft.is_amended = true;
+            draft.remittance_second_month = 20_000.0;
+            draft.tax_remitted_previous = 30.0;
+            draft.over_remittance_previous_quarter = 40.0;
+            draft.recompute();
+            draft.over_remittance = Form1601EqOverRemittance::Refund;
+            assert!(draft.total_amount_due < 0.0);
+            change(&mut draft);
+            assert!(draft.schedule.is_empty());
+            let fields = draft.to_bir_field_map();
+            for item in 19..=30 {
+                assert_eq!(fields[&format!("frm1601EQ:txtTax{item}")], "0.00", "{item}");
+            }
+            assert_eq!(draft.over_remittance, Form1601EqOverRemittance::None);
+
+            draft.remittance_first_month = 100.0;
+            change(&mut draft);
+            draft.set_any_tax_withheld(false);
+            assert_eq!(draft.remittance_first_month, 100.0);
+        }
+    }
+
+    #[test]
+    fn withheld_no_still_files() {
         let mut draft = sample();
         draft.set_any_tax_withheld(false);
-        assert!(draft.schedule.is_empty());
-        draft.recompute();
-        assert_eq!(draft.total_amount_due, -90.0);
-        assert!(
-            messages(&draft)
-                .iter()
-                .any(|m| m == "Please select an Overpayment option in Part II Item 30.")
-        );
-        draft.over_remittance = Form1601EqOverRemittance::CarriedOver;
         assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1601EQ:txtTotalOtherTax"], "");
-        assert_eq!(fields["frm1601EQ:ifCarriedOver"], "true");
-        assert_eq!(fields["frm1601EQ:txtTax30"], "-90.00");
+        assert_eq!(fields["frm1601EQ:ifCarriedOver"], "false");
+        assert_eq!(fields["frm1601EQ:txtTax30"], "0.00");
     }
 
     #[test]

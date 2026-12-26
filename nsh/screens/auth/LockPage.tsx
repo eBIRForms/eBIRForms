@@ -11,6 +11,9 @@ const BIOMETRIC_LABEL = {
   windows_hello: "Unlock with Windows Hello",
 } as const;
 
+/** The reset call itself failed; every answer it does give brings its own words. */
+const RESET_FAILED = "The PIN reset did not go through. Try again.";
+
 function clock(secs: number): string {
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 }
@@ -22,7 +25,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const clientEnded = signal(false);
   const readRetry = signal(false);
   const forgotNote = signal(false);
-  const forgotMessage = signal("PIN reset is not available yet. Try again later.");
+  const forgotMessage = signal(RESET_FAILED);
   const resetOpen = signal(false);
   const resetCode = signal("");
   const resetError = signal(false);
@@ -85,16 +88,16 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
             resetCode.set("");
             resetOpen.set(true);
           } else {
-            forgotMessage.set(started.message || "PIN reset is not available yet. Try again later.");
+            forgotMessage.set(started.message || RESET_FAILED);
             forgotNote.set(true);
           }
         } catch {
-          forgotMessage.set("PIN reset is not available yet. Try again later.");
+          forgotMessage.set(RESET_FAILED);
           forgotNote.set(true);
         }
       })
       .catch(() => {
-        forgotMessage.set("PIN reset is not available yet. Try again later.");
+        forgotMessage.set(RESET_FAILED);
         forgotNote.set(true);
       });
   };
@@ -108,11 +111,11 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
         return;
       }
       resetError.set(result.kind === "wrong");
-      resetMessage.set(result.message || (result.kind === "expired" ? "That reset code has expired. Ask for a new one." : "PIN reset is not available yet. Try again later."));
+      resetMessage.set(result.message || (result.kind === "expired" ? "That reset code has expired. Ask for a new one." : RESET_FAILED));
     }).catch(() => {
       resetCode.set("");
       resetError.set(false);
-      resetMessage.set("PIN reset is not available yet. Try again later.");
+      resetMessage.set(RESET_FAILED);
     });
   };
   const signOutPressed = () => {

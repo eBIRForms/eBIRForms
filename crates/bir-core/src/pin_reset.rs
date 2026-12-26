@@ -20,8 +20,16 @@ pub struct PinResetVerified {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PinResetError {
-    /// The route is absent, not implemented, unreachable, unintelligible, or the credential is not accepted.
+    /// The route is absent or not implemented.
     Unavailable,
+    /// The Buwiz server could not be reached.
+    Offline,
+    /// Nobody is signed in, or the sign-in has ended.
+    SignedOut,
+    /// The reset code's request is spent, or belongs to another sign-in.
+    CodeSpent,
+    /// The server answered with a failure of its own, or with nothing the app can read.
+    Trouble,
     /// The server refused with its contract's JSON error.
     Refused {
         code: String,
@@ -31,26 +39,33 @@ pub enum PinResetError {
 }
 
 impl PinResetError {
+    /// What the lock page says: the server's own words for a refusal, else what is true of this one.
     pub fn sentence(&self) -> String {
         match self {
             Self::Unavailable => "PIN reset is not available yet. Try again later.".into(),
-            Self::Refused {
-                message,
-                retry_after,
-                ..
-            } => {
-                let message = message.trim();
-                if !message.is_empty() {
-                    return message.to_owned();
-                }
-                match retry_after {
-                    Some(seconds) if *seconds > 0 => format!(
-                        "Too many tries. Try again in {} minutes.",
-                        ((seconds + 59) / 60).max(1)
-                    ),
-                    _ => "PIN reset is not available yet. Try again later.".into(),
-                }
+            Self::Offline => "No connection. Check your internet and try again.".into(),
+            Self::SignedOut => "Your sign-in has ended. Sign out and sign in again.".into(),
+            Self::CodeSpent => "That reset code can no longer be used. Ask for a new one.".into(),
+            Self::Trouble => "Buwiz could not do the PIN reset just now. Try again later.".into(),
+            Self::Refused { code, .. } if code == "invalid_token" => Self::SignedOut.sentence(),
+            Self::Refused { code, .. } if code == "internal" => Self::Trouble.sentence(),
+            Self::Refused { message, .. } if !message.trim().is_empty() => {
+                message.trim().to_owned()
             }
+            Self::Refused {
+                retry_after: Some(seconds),
+                ..
+            } if *seconds > 0 => format!(
+                "Too many tries. Try again in {} minutes.",
+                ((seconds + 59) / 60).max(1)
+            ),
+            Self::Refused { code, .. } => match code.as_str() {
+                "too_many_tries" | "too_many_attempts" => {
+                    "Too many wrong codes. Ask for a new reset code.".into()
+                }
+                "rate_limited" => "Too many tries. Try again later.".into(),
+                _ => "Buwiz refused the PIN reset. Try again later.".into(),
+            },
         }
     }
 }
@@ -70,17 +85,14 @@ fn post(
         body: body.to_string(),
     };
     let response = http.exchange(&request).map_err(|error| match error {
-        CloudError::Network(_)
-        | CloudError::InvalidGrant
-        | CloudError::TimedOut
-        | CloudError::Url(_) => PinResetError::Unavailable,
-        _ => PinResetError::Unavailable,
+        CloudError::Network(_) => PinResetError::Offline,
+        CloudError::InvalidGrant => PinResetError::SignedOut,
+        _ => PinResetError::Trouble,
     })?;
     if response.status == 404 || response.status == 501 {
         return Err(PinResetError::Unavailable);
     }
-    let value: Value =
-        serde_json::from_str(&response.body).map_err(|_| PinResetError::Unavailable)?;
+    let value: Value = serde_json::from_str(&response.body).map_err(|_| PinResetError::Trouble)?;
     if (400..=599).contains(&response.status) {
         let error = value.get("error").unwrap_or(&Value::Null);
         return Err(PinResetError::Refused {
@@ -98,7 +110,7 @@ fn post(
         });
     }
     if response.status != 200 {
-        return Err(PinResetError::Unavailable);
+        return Err(PinResetError::Trouble);
     }
     Ok((response.status, value))
 }
@@ -124,7 +136,7 @@ pub fn start(
         .and_then(Value::as_i64)
         .unwrap_or_default();
     if request_id.is_empty() || expires_in <= 0 {
-        return Err(PinResetError::Unavailable);
+        return Err(PinResetError::Trouble);
     }
     Ok(PinResetStarted {
         request_id: request_id.to_owned(),
@@ -148,7 +160,7 @@ pub fn verify(
         json!({"request_id": request_id, "code": code}),
     )?;
     if value.get("verified").and_then(Value::as_bool) != Some(true) {
-        return Err(PinResetError::Unavailable);
+        return Err(PinResetError::Trouble);
     }
     Ok(PinResetVerified {
         device: value
@@ -247,7 +259,85 @@ mod tests {
         };
         assert_eq!(
             verify(&mut wrong_shape, "http://server.test", "a", "r1", "1"),
-            Err(PinResetError::Unavailable)
+            Err(PinResetError::Trouble)
+        );
+    }
+
+    struct NoAnswer;
+    impl Http for NoAnswer {
+        fn exchange(&mut self, _request: &HttpRequest) -> Result<HttpResponse, CloudError> {
+            Err(CloudError::Network("dns error".into()))
+        }
+    }
+
+    fn sentence_of(status: u16, body: &str) -> String {
+        let mut http = Fake {
+            status,
+            body: body.into(),
+            seen: None,
+        };
+        start(&mut http, "http://server.test", "a", None)
+            .unwrap_err()
+            .sentence()
+    }
+
+    #[test]
+    fn without_a_connection_the_words_name_the_connection() {
+        let offline = "No connection. Check your internet and try again.";
+        assert_eq!(
+            start(&mut NoAnswer, "http://server.test", "a", None)
+                .unwrap_err()
+                .sentence(),
+            offline
+        );
+        assert_eq!(
+            verify(&mut NoAnswer, "http://server.test", "a", "r1", "246810")
+                .unwrap_err()
+                .sentence(),
+            offline
+        );
+    }
+
+    #[test]
+    fn an_ended_sign_in_a_refusal_and_too_many_tries_each_say_so() {
+        assert_eq!(
+            sentence_of(
+                401,
+                r#"{"error":{"code":"invalid_token","message":"sign in again"}}"#
+            ),
+            "Your sign-in has ended. Sign out and sign in again."
+        );
+        assert_eq!(
+            sentence_of(
+                409,
+                r#"{"error":{"code":"device_not_registered","message":"This device is not registered."}}"#
+            ),
+            "This device is not registered."
+        );
+        assert_eq!(
+            sentence_of(403, r#"{"error":{"code":"forbidden"}}"#),
+            "Buwiz refused the PIN reset. Try again later."
+        );
+        assert_eq!(
+            sentence_of(429, r#"{"error":{"code":"too_many_tries"}}"#),
+            "Too many wrong codes. Ask for a new reset code."
+        );
+        assert_eq!(
+            sentence_of(429, r#"{"error":{"code":"rate_limited"}}"#),
+            "Too many tries. Try again later."
+        );
+    }
+
+    #[test]
+    fn a_server_in_trouble_says_so() {
+        let trouble = "Buwiz could not do the PIN reset just now. Try again later.";
+        assert_eq!(sentence_of(502, "<html>Bad gateway</html>"), trouble);
+        assert_eq!(
+            sentence_of(
+                500,
+                r#"{"error":{"code":"internal","message":"something went wrong"}}"#
+            ),
+            trouble
         );
     }
 

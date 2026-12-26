@@ -555,8 +555,11 @@ fn return_rows(db: &Database, which: &str) -> Result<Vec<Value>, HostError> {
         row.insert(
             "confirmation_owner_only".into(),
             json!(
-                db.draft_confirmation_owner_only(summary.id)
-                    .map_err(error)?
+                !db.letter_comes_here(
+                    &summary.tin,
+                    db.draft_confirmation_owner_only(summary.id)
+                        .map_err(error)?,
+                )
             ),
         );
         row.insert(
@@ -1464,7 +1467,11 @@ mod tests {
                         &format!(
                             "UPDATE form_drafts SET status = 'Submitted',
                                     data_json = json_set(data_json,
+                                        '$.status', 'Submitted',
                                         '$.submitted_via_relay', json('{via_relay}'),
+                                        '$.submission_filename',
+                                        '{HEAD}-1601Cv2018-{month:02}2026#123456788@buwiz.com#.xml',
+                                        '$.relay_receipt', 'signed',
                                         '$.confirmation_owner_only', json('{owner_only}'))
                              WHERE id = ?1"
                         ),
@@ -1491,17 +1498,24 @@ mod tests {
         );
         assert_eq!(relayed(3), false, "a real send keeps BIR's wording");
         assert_eq!(relayed(1), false, "a draft was never sent");
-        let owner_only = |month: u64| {
-            rows.as_array()
-                .unwrap()
-                .iter()
-                .find(|r| r["period"] == month)
-                .unwrap()["confirmation_owner_only"]
-                .clone()
+        let row = |month: u64| {
+            let rows = to_json(&list_returns(&args(&["all"])).unwrap());
+            let mut rows = rows.as_array().unwrap().iter();
+            rows.find(|r| r["period"] == month).unwrap().clone()
         };
+        let owner_only = |month: u64| row(month)["confirmation_owner_only"].clone();
         assert_eq!(owner_only(3), true, "the file-grant fact reaches the row");
+        assert_eq!(row(3)["send"]["line"], crate::send_state::OWNER_SENT_LINE);
         assert_eq!(owner_only(2), false);
         assert_eq!(owner_only(1), false, "a draft was never sent");
+
+        with_database(|db| {
+            crate::mail_module::tests::lend_mail(db, "123-456-788", "00000");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(owner_only(3), false, "the owner lets this account read");
+        assert_eq!(row(3)["send"]["line"], crate::send_state::FEED_SENT_LINE);
     }
 
     /// Each row says what the screens say about its send (send_state.rs):

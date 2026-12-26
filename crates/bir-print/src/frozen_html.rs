@@ -12053,7 +12053,7 @@ no bundle
             comb_text(&html, "p1c24"),
             "UNIT 1 FIXTURE TOWER, 123 SAMPLE STREET,"
         );
-        assert!(comb_text(&html, "p1c25").starts_with(" BARANGAY EXAMPLE, QUEZON CITY"));
+        assert!(comb_text(&html, "p1c25").starts_with("BARANGAY EXAMPLE, QUEZON CITY"));
         assert!(comb_text(&html, "p1c25").ends_with("1100"));
         assert_eq!(comb_text(&html, "p2c5"), "12345678800000");
         assert_eq!(named_values(&html, "p1c96"), vec!["TRA-9".to_string()]);
@@ -12127,7 +12127,7 @@ no bundle
         draft.recompute();
         let html = filled_document("1604e-2018", &draft.to_print_field_map()).unwrap();
         assert_eq!(comb_text(&html, "p1c22"), "ANNUAL FIXTURE CORP");
-        assert_eq!(comb_text(&html, "p1c25"), " BARANGAY EXAMPLE, QUEZON CITY");
+        assert_eq!(comb_text(&html, "p1c25"), "BARANGAY EXAMPLE, QUEZON CITY");
         assert_eq!(named_values(&html, "p1c71"), vec!["TRA4".to_string()]);
         assert_eq!(named_values(&html, "p1c72"), vec!["250,000.00".to_string()]);
         assert_eq!(named_values(&html, "p1c78"), vec!["250,000.00".to_string()]);
@@ -12434,11 +12434,9 @@ no bundle
         let html = filled_document("2200a-2020", &draft.to_print_field_map()).unwrap();
         // Items 8-9 share comb p1c34: contact from slot 0, email (as typed) from slot 12.
         assert_eq!(comb_text(&html, "p1c34"), "09171234567 Me@Example.ph");
-        // Item 10 comb p1c39: region from slot 0, province from 10, city from 24.
-        assert_eq!(
-            comb_text(&html, "p1c39"),
-            "010000000 012800000     012801000"
-        );
+        // Item 10 comb p1c39: province from slot 5, city from 24. The region,
+        // longer than its five slots, is a value of its own.
+        assert_eq!(comb_text(&html, "p1c39"), "     ILOCOS NORTE       ADAMS");
         assert_eq!(comb_text(&html, "p1c44"), "");
         // Others row 2: ATC p3c103, description p3c104, bracket p3c105, rate p3c106
         // (the sheet prints in capitals; only the email stays as typed).
@@ -12541,11 +12539,10 @@ no bundle
             named_values(&html, "p2c126"),
             vec![fields["frm2200C:ACexciseTotal"].clone()]
         );
-        // Item 11 shares comb p1c41: region from slot 0, province from 10, city from 24.
-        assert_eq!(
-            comb_text(&html, "p1c41"),
-            "010000000 012800000     012801000"
-        );
+        // Item 11 shares comb p1c41: province from slot 5, city from 24. The
+        // region, longer than its five slots, is a value of its own.
+        assert_eq!(comb_text(&html, "p1c41"), "     ILOCOS NORTE       ADAMS");
+        assert_eq!(fields["derived:place@0-4"], "REGION I");
     }
 
     fn withholding_profile(code: &str) -> bir_core::profile::TaxpayerProfile {
@@ -12787,9 +12784,9 @@ no bundle
         assert_eq!(comb_text(&html, "p1c37"), "SAMPLE DUMMY CORPORATION");
         assert_eq!(
             comb_text(&html, "p1c40"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
+            "123 SAMPLE STREET, BARANGAY EXAMPLE,"
         );
-        assert_eq!(comb_text(&html, "p1c41"), "UEZON CITY");
+        assert_eq!(comb_text(&html, "p1c41"), "QUEZON CITY");
         assert_eq!(comb_text(&html, "p1c47"), "sample@example.com");
         assert_eq!(comb_text(&html, "p2c5"), "123456788");
         assert_eq!(comb_text(&html, "p2c55"), "     5000001");
@@ -13675,9 +13672,7 @@ no bundle
     /// overflowing item 10. The inputs are synthetic: the address typed
     /// into the two writer keys as 111 characters (the trailing space
     /// included) and 89, the shape the review's screenshot showed; the print
-    /// rejoins the lines either way. (BIR's character-127 cut of the escaped
-    /// address does not apply: this address's cut lands inside a %20, so
-    /// form_0619e_official refuses it.) By the old estimate, line 2 printed
+    /// rejoins the lines wherever the file cuts them. By the old estimate, line 2 printed
     /// at 8.61 pt and measured 453.1 pt in Arimo, past its 446.5 pt cell,
     /// cut at the 10A ZIP Code caption. Measured, each line's text at its
     /// size fits its cell less the input's 1 pt left padding, so line 2 ends

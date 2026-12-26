@@ -1,10 +1,11 @@
 // Settings > Import / Export: the import from BIR's official eBIRForms (the old Windows program). The host picks the folder itself
 // (its folder dialog) or, on Windows, scans a standard place the page names by index; the page never hands it a path. A scan is held
 // on the host until it is imported or cancelled; the page shows its counts for review first. Module signals: one owner, the card reads.
-import { signal } from "nsh";
+import { platform, signal } from "nsh";
 import { bir, type LegacyImportReport, type LegacyScanAnswer, type LegacyScanSummary, type LegacyStandardFolder } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app, store, toast } from "../../shell";
+import { importedSentence, oldProgramWords } from "../../lib/oldProgram";
+import { app, ownScreens, store, toast } from "../../shell";
 
 /** Where the card is: nothing under way, reading a folder, the review, importing, the result, or a folder that cannot be imported. */
 export type LegacyPhase = "idle" | "scanning" | "review" | "importing" | "done" | "problem";
@@ -28,10 +29,6 @@ export const legacy = {
   standardFolders: (): LegacyStandardFolder[] =>
     store.read("legacy_standard_folders", () => bir.legacy_standard_folders(), [] as LegacyStandardFolder[]),
 };
-
-export const NOT_EBIRFORMS =
-  "This is not an eBIRForms folder. Choose the folder the old program is installed in (C:\\eBIRForms), or the profile or IAF_RDO_Copy folder inside it.";
-export const NOTHING_FOUND = "Nothing to import here: this eBIRForms folder has no taxpayer profiles and no filed returns.";
 
 /** Lets a frame paint the busy state before a sync host call blocks the engine. */
 const paint = () => new Promise<void>((done) => setTimeout(done, 0));
@@ -60,7 +57,7 @@ function show(answer: LegacyScanAnswer): void {
   summary.set(answer);
   if (answer.kind === "scanned") phase.set("review");
   else {
-    problem.set(answer.kind === "empty" ? NOTHING_FOUND : NOT_EBIRFORMS);
+    problem.set(answer.kind === "empty" ? oldProgramWords(platform.os).nothingFound : oldProgramWords(platform.os).notItsFolder);
     phase.set("problem");
   }
 }
@@ -76,7 +73,7 @@ export async function chooseLegacyFolder(): Promise<void> {
   if (!start()) return;
   const began = session;
   try {
-    const answer = await bir.legacy_scan_folder();
+    const answer = await ownScreens.scanLegacyFolder();
     if (began !== session) {
       // The folder dialog outlived the session it was opened in: the scan is not this session's to review.
       if (answer.kind === "scanned") letGo();
@@ -112,7 +109,7 @@ export async function importLegacyScan(): Promise<void> {
     const done = store.write("legacy_import", scan.scan);
     report.set(done);
     phase.set("done");
-    toast(importedSentence(done), "upload");
+    toast(importedSentence(done, platform.os), "upload");
   } catch (error) {
     failed(error, "Nothing was imported");
     toast(`Import failed: ${errorText(error)}`, "triangle-alert");
@@ -151,18 +148,6 @@ function reset(): void {
   report.set(null);
   problem.set("");
   phase.set("idle");
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** The toast after an import. */
-export function importedSentence(r: LegacyImportReport): string {
-  const added: string[] = [];
-  if (r.taxpayers_created > 0) added.push(plural(r.taxpayers_created, "taxpayer", "taxpayers"));
-  if (r.returns_imported > 0) added.push(plural(r.returns_imported, "filed return", "filed returns"));
-  if (added.length > 0) return `Imported ${added.join(" and ")} from eBIRForms.`;
-  if (r.taxpayers_updated > 0) return `Filled in details for ${plural(r.taxpayers_updated, "taxpayer", "taxpayers")} from eBIRForms.`;
-  return "Nothing new: everything in that folder is already here.";
 }
 
 // A lock, sign-out or sign-in starts the card over and lets a held scan go.

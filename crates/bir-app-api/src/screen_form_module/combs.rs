@@ -387,6 +387,22 @@ pub(super) fn pool_text(kind: AgentFormKind, pool: &Pool, draft: &Value) -> Stri
     text
 }
 
+/// The text a box shows, read from the draft: a pool's whole address, or the
+/// field the box is bound to, with the second line a form keeps beside it.
+pub(super) fn box_text(kind: AgentFormKind, key: &str, draft: &Value) -> String {
+    let in_pool = |pool: &Pool| pool.keys.iter().any(|line| line == key);
+    if let Some(pool) = pools(kind.form_code()).into_values().find(in_pool) {
+        return pool_text(kind, &pool, draft);
+    }
+    let Some(path) = text_path(kind.definition(), key) else {
+        return String::new();
+    };
+    let second = read(draft, &format!("{path}_2"));
+    format!("{} {}", read(draft, path).trim(), second.trim())
+        .trim()
+        .to_string()
+}
+
 /// 1601C's address: two lines that are two fields of their own (`<path>` and
 /// `<path>_2`, each an official control), not one text the form cuts.
 fn two_fields(def: &AgentFormDef, pool: &Pool) -> bool {

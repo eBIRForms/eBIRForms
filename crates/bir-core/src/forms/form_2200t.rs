@@ -1095,18 +1095,20 @@ impl Form2200TDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 5.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 70 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer's Name on Item 6.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            70,
+            "Please enter a valid Taxpayer's Name on Item 6.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            150,
+            "Please enter Taxpayer's Registered Address on Item 7.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
@@ -1153,15 +1155,13 @@ impl Form2200TDraft {
         // Not checked by validateForm, but needed for a meaningful return
         // and for the submission filename.
         let email = self.email.trim();
-        if email.is_empty()
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.chars().count() > 60
-        {
+        if email.is_empty() {
             err(
                 "email",
                 "Enter the email address BIR sends the filing confirmation to (Item 9).",
             );
+        } else if let Some(why) = crate::validation::email_asked(email, Some("9")) {
+            err("email", &why);
         }
         if self.schedule.len() > FORM_2200T_FIXED_ROW_COUNT {
             err("schedule", "Schedule 1 has 59 fixed rows.");
@@ -1247,6 +1247,7 @@ impl Form2200TDraft {
                 "Totals are out of date. Recompute the return.",
             );
         }
+        errors.extend(self.payment.amount_errors());
         errors
     }
 }

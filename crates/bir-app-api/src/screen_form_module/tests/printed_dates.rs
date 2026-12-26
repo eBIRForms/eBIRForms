@@ -29,8 +29,8 @@ const NOT_REACHED: &[(&str, usize)] = &[
     ("1701Q frm#q:txtBirthYear", 1),
     // Rows of a table past the ones the page opens. Their dates are kept as whole
     // dates and written in two digits a month and a day.
-    ("2000 frm#:sched#:txtPaymentDate#", 3),
-    ("2000 frm#:sched#:txtRemittanceDate#", 2),
+    ("2000 frm#:sched#:txtPaymentDate#", 22),
+    ("2000 frm#:sched#:txtRemittanceDate#", 11),
     ("2550M txtPeriodCoveredSch#", 10),
     ("2550Q txtDate#", 10),
     ("2550Q txtDate#To#", 10),

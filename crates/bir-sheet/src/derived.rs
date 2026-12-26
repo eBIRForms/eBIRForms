@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 /// operations, `line` spreads one value over its target cell, `concat`
 /// concatenates sources in order, `short_date` places month, day and the
 /// year's last two digits in their own pairs of a six-slot comb, and `whole`
-/// and `tenths` print a rate's whole part and its first decimal digit in the
-/// two boxes either side of a printed point.
+/// and `tenths` print a rate's whole part and its decimals in the two boxes
+/// either side of a printed point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
@@ -126,27 +126,28 @@ pub const NATIVE_NOT_JOINED: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The whole part and the tenths digit of a rate such as `25.00`, `5.0` or
-/// `12.5%`: `("25", "0")`, `("5", "0")`, `("12", "5")`. Leading zeros of the
-/// whole part drop (`05` prints `5`). Anything that is not a plain rate, or is
-/// blank, answers `None` and prints nothing. So does a rate with a digit
-/// other than 0 past the tenths (`12.55`): the boxes hold one decimal, and
-/// that rate is listed in full on the extra sheet ([`rate_beyond_tenths`]).
+/// Rates the form prints as text where a return may file another one:
+/// `(sheet, caption, writer key)`. The filed rate prints in the place and
+/// type of the caption; without one the form keeps its own text.
+pub const PRINTED_RATES: &[(&str, &str, &str)] = &[
+    // Interest on foreign currency deposits: the 2019 page says 15%, and a
+    // return for July 2025 or later files 20%.
+    ("1602q-2019", "p2t89", "frm1602Q:txtSched1TaxRate13"),
+    ("1602q-2019", "p2t95", "frm1602Q:txtSched1TaxRate14"),
+];
+
+/// The whole part and the decimals of a rate such as `25.00`, `5.0`, `12.5%`
+/// or `12.55`: `("25", "0")`, `("5", "0")`, `("12", "5")`, `("12", "55")`.
+/// Leading zeros of the whole part drop (`05` prints `5`), and zeros after
+/// the tenths. Anything that is not a plain rate, or is blank, answers `None`
+/// and prints nothing.
 pub fn rate_parts(value: &str) -> Option<(String, String)> {
     let (whole, fraction) = plain_rate(value)?;
-    if fraction.bytes().skip(1).any(|byte| byte != b'0') {
-        return None;
-    }
     let whole = whole.trim_start_matches('0');
     let whole = if whole.is_empty() { "0" } else { whole };
     let tenths = fraction.get(..1).unwrap_or("0");
-    Some((whole.to_string(), tenths.to_string()))
-}
-
-/// Whether `value` is a plain rate whose digits past the tenths are not all
-/// 0 (`12.55`, `5.125`): its boxes stay blank and the extra sheet lists it.
-pub fn rate_beyond_tenths(value: &str) -> bool {
-    plain_rate(value).is_some_and(|(_, fraction)| fraction.bytes().skip(1).any(|byte| byte != b'0'))
+    let further = fraction.get(1..).unwrap_or("").trim_end_matches('0');
+    Some((whole.to_string(), format!("{tenths}{further}")))
 }
 
 /// A rate's whole part and decimals, `%` and spaces dropped; `None` unless

@@ -1,14 +1,16 @@
-//! Every value a return files for a row added to a table is on its paper.
+//! Every value a return files for a row added to a table is on its paper,
+//! and every box of such a row leads somewhere in the form guide.
 //!
 //! The rows are found by what the return files, not by a list of tables: a
 //! sample draft's own arrays are filled up row by row, and every control its
 //! XML then holds beyond the return with one row is an added row's (or a
 //! printed row's the return did not hold before). Each such control that
 //! carries a value must print it, on one page, in a cell of its own key or
-//! of the print-only key named for it in [`PRINTED_THROUGH`]; a value too
+//! of the print-only key named for it in [`ADDED_ROWS`]; a value too
 //! long for its cell must be listed whole under the form's pages. A control
 //! that has neither fails by name.
 
+use super::print_keys::{ADDED_ROWS, key_in, row_in};
 use super::*;
 use bir_core::forms::queueable::QueueableForm;
 
@@ -16,161 +18,6 @@ const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/v2-print-input
 
 /// Added rows checked past a table's printed ones, besides its own most.
 const ROWS: &[usize] = &[1, 10, 15, 27, 40];
-
-/// A row's value that its sheet prints through print-only keys: `(form, the
-/// filed control, the keys that print it)`, `{n}` the row, `{n+1}` the row
-/// counted from 1 where the control counts from 0.
-const PRINTED_THROUGH: &[(&str, &str, &[&str])] = &[
-    (
-        "1600PT",
-        "frm1600PT:txtPg1P2TaxRate{n}",
-        &["derived:rate{n}"],
-    ),
-    (
-        "1600VT",
-        "frm1600VT:txtPg1P2TaxRate{n}",
-        &["derived:rate{n}"],
-    ),
-    (
-        "1601FQ",
-        "frm1601FQ:txtTaxRate{n}",
-        &["derived:rate{n}_whole", "derived:rate{n}_tenths"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2I4_{n}PartVIEmployerTIN1",
-        &["derived:employer4_{n}_tin"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2I4_{n}PartVIEmployerTIN2",
-        &["derived:employer4_{n}_tin"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2I4_{n}PartVIEmployerTIN3",
-        &["derived:employer4_{n}_tin"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2I4_{n}PartVIEmployerBranchCode",
-        &["derived:employer4_{n}_tin"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2ISched1c_4_{n}REG",
-        &["derived:amount_sched1_4_{n}c"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2ISched1d_4_{n}CIFR",
-        &["derived:amount_sched1_4_{n}d"],
-    ),
-    (
-        "1700",
-        "frm1700:txtPg2ISched1e_4_{n}TW",
-        &["derived:amount_sched1_4_{n}e"],
-    ),
-    (
-        "1701A",
-        "frm1701A:txtmodalPartIVA_{n}C2",
-        &["derived:amount:txtmodalPartIVA_{n}C2"],
-    ),
-    (
-        "1701A",
-        "frm1701A:txtmodalPartIVA_{n}C3",
-        &["derived:amount:txtmodalPartIVA_{n}C3"],
-    ),
-    (
-        "1701A",
-        "frm1701A:txtmodalPartIVB_{n}C2",
-        &["derived:amount:txtmodalPartIVB_{n}C2"],
-    ),
-    (
-        "1701A",
-        "frm1701A:txtmodalPartIVB_{n}C3",
-        &["derived:amount:txtmodalPartIVB_{n}C3"],
-    ),
-    (
-        "1702EX",
-        "frm1702EX:txtPg3Pt6S1I17_{n}Col2",
-        &["derived:amount:txtPg3Pt6S1I17_{n}Col2"],
-    ),
-    (
-        "1702EX",
-        "frm1702EX:txtPg3Pt6S2I4_{n}Col3",
-        &["derived:amount:txtPg3Pt6S2I4_{n}Col3"],
-    ),
-    (
-        "1702EX",
-        "frm1702EX:txtPg3Pt6S3I3_{n}Col2",
-        &["derived:amount:txtPg3Pt6S3I3_{n}Col2"],
-    ),
-    (
-        "1702EX",
-        "frm1702EX:txtPg3Pt6S3I6_{n}Col2",
-        &["derived:amount:txtPg3Pt6S3I6_{n}Col2"],
-    ),
-    (
-        "1702EX",
-        "frm1702EX:txtPg3Pt6S3I8_{n}Col2",
-        &["derived:amount:txtPg3Pt6S3I8_{n}Col2"],
-    ),
-    // Row 5 shows its popup's subtotal; `{n}` is the schedule.
-    (
-        "2552",
-        "Pg2Pt5Sch{n}SubTotal",
-        &["frm2552:txtPg2Pt5Sch{n}TaxDue5"],
-    ),
-    ("2550Q", "txtDateCovered3{n}", &["derived:sched3_period{n}"]),
-    (
-        "2550Q",
-        "txtDateCovered3To{n}",
-        &["derived:sched3_period{n}"],
-    ),
-    ("2550Q", "txtDate4{n}", &["derived:sched4_period{n}"]),
-    ("2550Q", "txtDate4To{n}", &["derived:sched4_period{n}"]),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo19Description{n}",
-        &["derived:item19_{n+1}_description"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo19Amount{n}",
-        &["derived:item19_{n+1}_amount"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo42Description{n}",
-        &["derived:item42_{n+1}_description"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo42Amount{n}",
-        &["derived:item42_{n+1}_amount"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo47Description{n}",
-        &["derived:item47_{n+1}_description"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo47Amount{n}",
-        &["derived:item47_{n+1}_amount"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo56Description{n}",
-        &["derived:item56_{n+1}_description"],
-    ),
-    (
-        "2550Q",
-        "frm2550qv2024:totalTaxPayableNo56Amount{n}",
-        &["derived:item56_{n+1}_amount"],
-    ),
-];
 
 /// A row's tick boxes: `(form, the filed control, the box on the form's own
 /// last row)`.
@@ -388,15 +235,6 @@ fn filed(kind: AgentFormKind, draft: &Value) -> Result<BTreeMap<String, String>,
         .collect())
 }
 
-/// `template`'s row in `key`, if the key is one of its rows'.
-fn row_in(template: &str, key: &str) -> Option<usize> {
-    let (before, after) = template.split_once("{n}")?;
-    let middle = key.strip_prefix(before)?.strip_suffix(after)?;
-    (!middle.is_empty() && middle.bytes().all(|byte| byte.is_ascii_digit()))
-        .then(|| middle.parse().ok())
-        .flatten()
-}
-
 fn squeezed(text: &str) -> String {
     text.chars()
         .filter(|c| c.is_alphanumeric())
@@ -441,14 +279,77 @@ fn row_number(key: &str) -> Option<(&str, usize)> {
     Some((column, key[column.len()..].parse().ok()?))
 }
 
+/// What the forms' samples show with their tables filled up.
+#[derive(Default)]
+struct Found {
+    /// How many filed values of added rows were looked for on the paper.
+    values: usize,
+    /// The arrays that grow.
+    growing: BTreeSet<String>,
+    /// The filed values the paper leaves out, each named.
+    left_out: Vec<String>,
+    /// The boxes of added rows, by form and cell, each by its added row: the
+    /// field or the note the form guide leads it to, or the key it has none for.
+    boxes: BTreeMap<(String, String), BTreeMap<usize, Result<String, String>>>,
+}
+
+impl Found {
+    fn add(&mut self, other: Self) {
+        self.values += other.values;
+        self.growing.extend(other.growing);
+        self.left_out.extend(other.left_out);
+        for (at, rows) in other.boxes {
+            self.boxes.entry(at).or_default().extend(rows);
+        }
+    }
+}
+
+/// The added rows' boxes on a filled form: each copy of a box the form prints
+/// a value in, by that box's id. A copy leads to a field of the page or says
+/// in a note what it holds.
+fn guide_boxes(code: &str, form: &bir_sheet::SheetData, filled: &bir_sheet::FilledSheet) -> Found {
+    let boxes = form.papers.iter().flat_map(|paper| &paper.pages);
+    let boxes: BTreeSet<&str> = boxes
+        .flat_map(|page| &page.cells)
+        .filter(|cell| cell.fillable() && !cell.writer_key.is_empty())
+        .map(|cell| cell.id.as_str())
+        .collect();
+    let (entry, fields) = (schema_entry(code).expect("form schema"), schema_keys(code));
+    let mut found = Found::default();
+    let pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+    for cell in pages.flat_map(|page| &page.cells).map(|cell| &cell.cell) {
+        // A copy's id is its box's, the table and the added row (0 their total).
+        let copy = cell.id.split_once('+').filter(|(id, _)| boxes.contains(id));
+        let Some((id, row)) = copy.and_then(|(id, copy)| Some((id, copy.split_once('-')?.1)))
+        else {
+            continue;
+        };
+        let row = row.parse().unwrap_or_else(|_| panic!("{code} {}", cell.id));
+        let key = cell.writer_key.as_str();
+        let field = entry["print_keys"][key].as_str().unwrap_or(key);
+        let leads = fields.contains(field) || entry["print_notes"][key].is_string();
+        let led = if leads && cell.fillable() {
+            Ok(field.to_string())
+        } else {
+            Err(key.to_string())
+        };
+        let rows = found.boxes.entry((code.into(), id.into())).or_default();
+        rows.insert(row, led);
+    }
+    found
+}
+
 /// The values of the rows a return holds beyond its first that its paper
-/// leaves out, each named.
-fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, Vec<String>) {
+/// leaves out, and the boxes of the rows it adds.
+fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> Found {
     let kind = AgentFormKind::from_code(code).expect("form kind");
-    let mut failures = Vec::new();
+    let nothing = |error: String| Found {
+        left_out: vec![error],
+        ..Found::default()
+    };
     let (before, after) = match (filed(kind, one_row), filed(kind, draft)) {
         (Ok(before), Ok(after)) => (before, after),
-        (Err(error), _) | (_, Err(error)) => return (0, vec![format!("{name}: no XML: {error}")]),
+        (Err(error), _) | (_, Err(error)) => return nothing(format!("{name}: no XML: {error}")),
     };
     let slug = crate::bir_module::print_slug_for(code).expect("print sheet");
     let sheet = bir_sheet::embedded_sheet(slug).expect("sheet");
@@ -480,14 +381,14 @@ fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, V
         })
         .collect();
     if added.is_empty() {
-        return (0, failures);
+        return Found::default();
     }
     let fields = with_database(|db| print_map(db, kind, draft))
         .unwrap_or_else(|error| panic!("{name} prints: {error:?}"))
         .0;
     let filled = match bir_sheet::fill_sheet(&sheet, &fields) {
         Ok(filled) => filled,
-        Err(error) => return (0, vec![format!("{name}: fill error {error:?}")]),
+        Err(error) => return nothing(format!("{name}: fill error {error:?}")),
     };
     // What each key prints, and where: one page, one row.
     let mut cells: BTreeMap<&str, (String, BTreeSet<(usize, usize, i64)>)> = BTreeMap::new();
@@ -519,7 +420,7 @@ fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, V
         }
     }
     let listed = squeezed(&listed);
-    let mut checked = 0;
+    let mut found = guide_boxes(code, &sheet, &filled);
     for (key, value) in added {
         let value = value.trim();
         // An unticked choice is no value.
@@ -531,7 +432,7 @@ fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, V
         }) {
             continue;
         }
-        checked += 1;
+        found.values += 1;
         let ticked = TICKED
             .iter()
             .filter(|(form, ..)| *form == code)
@@ -543,37 +444,32 @@ fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, V
                     .is_some_and(|copy| copy.ends_with(&format!("-{row}")))
             });
             if !marked {
-                failures.push(format!("{name}: {key} is not ticked"));
+                found.left_out.push(format!("{name}: {key} is not ticked"));
             }
             continue;
         }
-        let through = PRINTED_THROUGH
+        let through = ADDED_ROWS
             .iter()
             .filter(|(form, ..)| *form == code)
             .find_map(|(_, template, keys)| {
                 let row = row_in(template, key)?;
-                Some(
-                    keys.iter()
-                        .map(|key| {
-                            key.replace("{n+1}", &(row + 1).to_string())
-                                .replace("{n}", &row.to_string())
-                        })
-                        .collect::<Vec<_>>(),
-                )
+                Some(keys.iter().map(|key| key_in(key, row)).collect::<Vec<_>>())
             })
             .unwrap_or_else(|| vec![key.clone()]);
         let mut printed = String::new();
         let mut missing = false;
         for print_key in &through {
             let Some((text, places)) = cells.get(print_key.as_str()) else {
-                failures.push(format!(
+                found.left_out.push(format!(
                     "{name}: {key} = {value:?} has no cell ({print_key})"
                 ));
                 missing = true;
                 continue;
             };
             if places.len() != 1 {
-                failures.push(format!("{name}: {key} prints in {} places", places.len()));
+                found
+                    .left_out
+                    .push(format!("{name}: {key} prints in {} places", places.len()));
             }
             printed.push_str(text);
         }
@@ -584,12 +480,12 @@ fn left_out(code: &str, one_row: &Value, draft: &Value, name: &str) -> (usize, V
             continue;
         }
         if !listed.contains(&squeezed(value)) {
-            failures.push(format!(
+            found.left_out.push(format!(
                 "{name}: {key} = {value:?} prints {printed:?} and is listed nowhere"
             ));
         }
     }
-    (checked, failures)
+    found
 }
 
 /// How many of a row's values say something.
@@ -601,14 +497,11 @@ fn informative(row: &Value) -> usize {
 }
 
 /// One form's samples: as they are, and with each of their arrays filled up.
-fn form_failures(
-    code: &str,
-    samples: &[(String, Value)],
-) -> (usize, BTreeSet<String>, Vec<String>) {
+fn form_found(code: &str, samples: &[(String, Value)]) -> Found {
     use_ephemeral_database();
     let kind = AgentFormKind::from_code(code).expect("form kind");
-    let (mut checked, mut growing, mut failures) = (0, BTreeSet::new(), Vec::new());
-    let mut fixed = BTreeSet::new();
+    let mut all = Found::default();
+    let (mut growing, mut fixed) = (BTreeSet::new(), BTreeSet::new());
     let mut filled_up = BTreeSet::new();
     for (stem, draft) in samples {
         let mut found = Vec::new();
@@ -632,7 +525,8 @@ fn form_failures(
                 // The draft's own type holds this many, no more and no fewer.
                 Err(error) if error.contains("expected an array of length") => continue,
                 Err(error) => {
-                    failures.push(format!("{stem} {pointer} with 1 row: {error}"));
+                    all.left_out
+                        .push(format!("{stem} {pointer} with 1 row: {error}"));
                     continue;
                 }
             };
@@ -641,18 +535,19 @@ fn form_failures(
                 match with(rows) {
                     Ok(draft) => {
                         let name = format!("{stem} {pointer} with {count} rows");
-                        let (values, found) = left_out(code, &one_row, &draft, &name);
-                        failures.extend(found);
+                        let found = left_out(code, &one_row, &draft, &name);
+                        let values = found.values;
+                        all.add(found);
                         values
                     }
                     Err(error) => {
-                        failures.push(format!("{stem} {pointer} with {count} rows: {error}"));
+                        all.left_out
+                            .push(format!("{stem} {pointer} with {count} rows: {error}"));
                         0
                     }
                 }
             };
             let values = check(rows.clone());
-            checked += values;
             // The fullest row, repeated: every value of a row is filled.
             let fullest = rows
                 .iter()
@@ -687,27 +582,34 @@ fn form_failures(
                 fixed.insert(format!("{code} {pointer}"));
                 continue;
             }
-            checked += first;
             growing.insert(format!("{code} {pointer}"));
             for rows in ROWS
                 .iter()
                 .map(|added| len + added)
                 .filter(|rows| most.is_none_or(|most| *rows < most))
             {
-                checked += check(up_to(rows));
+                check(up_to(rows));
             }
         }
     }
     for name in fixed.difference(&growing) {
         if !FIXED.iter().any(|(array, _)| array == name) {
-            failures.push(format!("{name}: a row more files nothing more"));
+            all.left_out
+                .push(format!("{name}: a row more files nothing more"));
         }
     }
-    (checked, growing, failures)
+    all.growing = growing;
+    all
 }
 
-#[test]
-fn every_filed_value_of_an_added_row_is_on_the_paper() {
+/// Every form's samples with their tables filled up, walked once for the
+/// tests below.
+fn all_forms() -> &'static Found {
+    static FOUND: std::sync::OnceLock<Found> = std::sync::OnceLock::new();
+    FOUND.get_or_init(walk)
+}
+
+fn walk() -> Found {
     let mut forms: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
     let mut held: BTreeMap<String, usize> = BTreeMap::new();
     let mut paths: Vec<_> = std::fs::read_dir(SAMPLES)
@@ -743,35 +645,97 @@ fn every_filed_value_of_an_added_row_is_on_the_paper() {
     let forms: Vec<_> = forms.into_iter().collect();
     // The forms share out over a few threads; each has its own database.
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let results = std::sync::Mutex::new((0usize, BTreeSet::new(), Vec::new()));
+    let found = std::sync::Mutex::new(Found::default());
     std::thread::scope(|scope| {
         for _ in 0..2 {
             scope.spawn(|| {
                 while let Some((code, samples)) =
                     forms.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                 {
-                    let (checked, growing, failures) = form_failures(code, samples);
-                    let mut results = results.lock().unwrap();
-                    results.0 += checked;
-                    results.1.extend(growing);
-                    results.2.extend(failures);
+                    let of_form = form_found(code, samples);
+                    found.lock().unwrap().add(of_form);
                 }
             });
         }
     });
-    let (checked, growing, failures) = results.into_inner().unwrap();
+    found.into_inner().unwrap()
+}
+
+#[test]
+fn every_filed_value_of_an_added_row_is_on_the_paper() {
+    let found = all_forms();
+    let growing: Vec<&str> = found.growing.iter().map(String::as_str).collect();
     println!(
-        "{checked} filed values; {} arrays grow:\n  {}",
+        "{} filed values; {} arrays grow:\n  {}",
+        found.values,
         growing.len(),
-        growing.iter().cloned().collect::<Vec<_>>().join("\n  ")
+        growing.join("\n  ")
     );
     assert!(
-        failures.is_empty(),
+        found.left_out.is_empty(),
         "{} filed values of added rows are not on the paper:\n  {}",
-        failures.len(),
-        failures.join("\n  ")
+        found.left_out.len(),
+        found.left_out.join("\n  ")
     );
     assert!(growing.len() >= 40, "only {} arrays grow", growing.len());
     // Its return files all ten rows, blank or not; the sheet prints six.
-    assert!(growing.contains("1600WP /schedule"), "1600WP does not grow");
+    assert!(
+        growing.contains(&"1600WP /schedule"),
+        "1600WP does not grow"
+    );
+}
+
+/// The first field of the page's table that holds `field`, and how many of
+/// its rows there are from that field's on.
+fn table_from(code: &str, field: &str) -> Option<(String, usize)> {
+    let form = schema_entry(code).expect("form schema");
+    form["parts"]
+        .as_array()?
+        .iter()
+        .flat_map(|part| part["items"].as_array().into_iter().flatten())
+        .filter_map(|item| item["keys"].as_array())
+        .find_map(|rows| {
+            let holds = |row: &Value| {
+                row.as_array()
+                    .is_some_and(|row| row.contains(&json!(field)))
+            };
+            let at = rows.iter().position(holds)?;
+            Some((rows[0][0].as_str()?.to_string(), rows.len() - at))
+        })
+}
+
+/// Every box of an added row leads to its field of the page, or its note says
+/// what it holds: hovering it in the form guide never shows nothing. Left out,
+/// and named in the output, are the rows past the last one the page's table
+/// holds: a return with more has them on its paper, and the page no field.
+#[test]
+fn every_box_of_an_added_row_leads_somewhere() {
+    let boxes = &all_forms().boxes;
+    let mut nowhere = Vec::new();
+    let mut past: BTreeMap<(&str, String), usize> = BTreeMap::new();
+    for ((code, id), rows) in boxes {
+        let first = rows.get(&1).and_then(|led| led.as_deref().ok());
+        let table = first.and_then(|field| table_from(code, field));
+        for (row, led) in rows {
+            match (led, &table) {
+                (Ok(_), _) => {}
+                (Err(_), Some((table, held))) if row > held => {
+                    past.insert((code, table.clone()), *held);
+                }
+                (Err(key), _) => nowhere.push(format!("{code} {id}, added row {row}: {key}")),
+            }
+        }
+    }
+    let forms: BTreeSet<&str> = boxes.keys().map(|(code, _)| code.as_str()).collect();
+    println!("{} boxes on {} forms", boxes.len(), forms.len());
+    for ((code, table), held) in &past {
+        println!("left out: {code}, table of {table}: rows past the {held} added ones it holds");
+    }
+    assert!(
+        nowhere.is_empty(),
+        "{} boxes of added rows lead nowhere:\n  {}",
+        nowhere.len(),
+        nowhere.join("\n  ")
+    );
+    assert!(forms.len() >= 20, "added rows on {} forms", forms.len());
 }

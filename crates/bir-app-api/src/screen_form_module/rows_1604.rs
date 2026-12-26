@@ -359,14 +359,18 @@ const PRINTED_ITEM_NUMBERS: [(&str, &str, &str, &str); 5] = [
 pub(super) fn printed_item_numbers(kind: AgentFormKind, errors: &mut [(String, String)]) {
     let code = kind.form_code();
     for (field, message) in errors.iter_mut() {
+        let (sentence, reason) = bir_core::validation::sentence_and_reason(message);
         if let Some((_, _, official, printed)) =
             PRINTED_ITEM_NUMBERS
                 .iter()
                 .find(|(form, name, official, _)| {
-                    *form == code && field == name && message.ends_with(official)
+                    *form == code && field == name && sentence.ends_with(official)
                 })
         {
-            *message = format!("{}{printed}", &message[..message.len() - official.len()]);
+            *message = format!(
+                "{}{printed}{reason}",
+                &sentence[..sentence.len() - official.len()]
+            );
         }
     }
 }

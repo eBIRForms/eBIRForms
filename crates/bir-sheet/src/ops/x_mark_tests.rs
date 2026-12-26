@@ -109,11 +109,17 @@ fn every_x_mark_stands_in_the_middle_of_its_drawn_box() {
         failures.len(),
         failures.join("\n")
     );
-    assert_eq!(undrawn, [""; 0], "X marks the page draws no box for");
+    // BIR's page shows the box of the itemized deduction as a picture, which
+    // form_1702mx_ticks_the_method_of_deduction measures.
+    assert_eq!(
+        undrawn,
+        ["1702MX-1225 p1c162b", "1702MX-1225-sched6 p1c162b"],
+        "X marks the page draws no box for"
+    );
     assert_eq!(
         forms.len(),
         43,
         "forms whose samples check a box: {forms:?}"
     );
-    assert_eq!(marks, 501, "X marks measured");
+    assert_eq!(marks, 503, "X marks measured");
 }

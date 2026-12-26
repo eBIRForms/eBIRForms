@@ -115,14 +115,20 @@ pub(super) fn cell(kind: AgentFormKind, key: &str) -> Option<(Schedule, usize, u
 /// Earlier rows first within a batch, and every base amount before the
 /// editable tax box(es) its blur handler fills (`13A` before `13B` and
 /// `txtlessStdTaxSched4`, `18E/G/I/K/N` before `18F/H/J/L/O`, and schedule
-/// row amounts before their input tax).
+/// row amounts before their input tax). Item 13A comes before Schedule 4's
+/// amounts and Item 15 before Schedule 5's, which they open.
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> Option<usize> {
     if kind.form_code() == "2550M" {
         match key {
-            "frm2550m:txtTax13A" | "frm2550m:txtTax18E" | "frm2550m:txtTax18G"
-            | "frm2550m:txtTax18I" | "frm2550m:txtTax18K" | "frm2550m:txtTax18N" => return Some(0),
+            "frm2550m:txtTax13A" | "frm2550m:txtTax15" | "frm2550m:txtTax18E"
+            | "frm2550m:txtTax18G" | "frm2550m:txtTax18I" | "frm2550m:txtTax18K"
+            | "frm2550m:txtTax18N" => return Some(0),
             "frm2550m:txtTax13B"
             | "txtlessStdTaxSched4"
+            | "txtinputtaxSched4"
+            | "txtInputTaxnotDirectSched4"
+            | "txtinputtaxSched5"
+            | "txtAmountInputnotDirectSched5"
             | "frm2550m:txtTax18F"
             | "frm2550m:txtTax18H"
             | "frm2550m:txtTax18J"
@@ -436,6 +442,10 @@ mod tests {
         for (base, tax) in [
             ("frm2550m:txtTax13A", "frm2550m:txtTax13B"),
             ("frm2550m:txtTax13A", "txtlessStdTaxSched4"),
+            ("frm2550m:txtTax13A", "txtinputtaxSched4"),
+            ("frm2550m:txtTax13A", "txtInputTaxnotDirectSched4"),
+            ("frm2550m:txtTax15", "txtinputtaxSched5"),
+            ("frm2550m:txtTax15", "txtAmountInputnotDirectSched5"),
             ("frm2550m:txtTax18E", "frm2550m:txtTax18F"),
             ("frm2550m:txtTax18G", "frm2550m:txtTax18H"),
             ("frm2550m:txtTax18I", "frm2550m:txtTax18J"),

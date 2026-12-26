@@ -460,14 +460,6 @@ fn capitalized(value: &str) -> String {
     value.trim().to_uppercase()
 }
 
-/// `loadBGData` splits the registered address at 80 characters.
-fn split_address(address: &str) -> (String, String) {
-    let upper: Vec<char> = address.trim().to_uppercase().chars().collect();
-    let first: String = upper.iter().take(80).collect();
-    let second: String = upper.iter().skip(80).take(80).collect();
-    (first, second)
-}
-
 impl Form1600PtDraft {
     pub const FORM_CODE: &'static str = "1600PT";
 
@@ -673,7 +665,8 @@ impl Form1600PtDraft {
         put("rdoPg1Pt1I6RDO", rdo);
         let name = capitalized(&self.agent_name);
         put("txtPg1Pt1I7WithholdingAgentsName", name.clone());
-        let (address1, address2) = split_address(&self.registered_address);
+        let [address1, address2] =
+            super::profile_lines::address_boxes("1600PT", &capitalized(&self.registered_address));
         put("txtPg1Pt1I8RegisteredAddress", address1);
         put("txtPg1Pt1I8RegisteredAddress2", address2);
         put("txPg1I8ZipCode", self.zip_code.trim().to_string());
@@ -815,6 +808,11 @@ impl Form1600PtDraft {
                 .unwrap_or(rate);
             fields.insert(format!("derived:rate{}", index + 1), rate.to_string());
         }
+        super::print_map::whole_address(
+            &mut fields,
+            "frm1600PT:txtPg1Pt1I8RegisteredAddress2",
+            &capitalized(&self.registered_address),
+        );
         super::print_map::match_upload_case("1600pt-v2018", &mut fields, None);
         fields
     }
@@ -954,11 +952,11 @@ impl FormValidator for Form1600PtDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 11 is required.");
-        } else if email.len() > 112 || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if self.tax_relief && self.tax_relief_specify.trim().is_empty() {
             err(

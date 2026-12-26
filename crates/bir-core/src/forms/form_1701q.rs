@@ -670,7 +670,7 @@ impl Form1701QDraft {
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         let last_name = if self.taxpayer_last_name.trim().is_empty() {
-            self.taxpayer_name.split(',').next().unwrap_or_default()
+            super::profile_lines::later_page_name(&self.taxpayer_name)
         } else {
             self.taxpayer_last_name.as_str()
         };
@@ -680,6 +680,18 @@ impl Form1701QDraft {
         );
         let tin_digits = super::print_map::header_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), tin_digits);
+        // An estate or a trust files no spouse, so Part II (Items 17 to 25)
+        // is empty on its paper; the draft keeps it for a filer who changes
+        // back.
+        if !self.spouse_active() {
+            for (key, value) in &mut fields {
+                if key.starts_with("frm1701q:txtSpouse") {
+                    value.clear();
+                } else if key.starts_with("frm1701q:optSpouse") {
+                    *value = "false".to_string();
+                }
+            }
+        }
         let official = self.to_official_field_map();
         super::print_map::match_upload_case("1701q-v2018", &mut fields, Some(&official));
         fields

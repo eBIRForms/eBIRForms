@@ -23,7 +23,8 @@
 
 Buwiz Forms is an offline-first desktop app to prepare, validate, print and
 submit Philippine BIR returns. It is a native app: a Rust back end and screens
-built on NSH (Native Shell). It covers 43 eBIRForms 7.9.6.2.1 forms.
+built on NSH (Native Shell). It covers 44 BIR forms: the 43 of
+eBIRForms 7.9.6.2.1 and the certificate 2307. 39 of them can be filed from the app.
 Queue files through Buwiz; a practice account is refused before the return is
 sealed or uploaded (see "Sending goes through Buwiz" below). Profiles, TINs and
 drafts stay in a SQLite database on your own machine. The app does not encrypt
@@ -32,9 +33,8 @@ that file; see [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 A new install asks you to sign in to a Buwiz account before it can be
 used (the account server is [buwiz-com](https://github.com/buwiz-com/buwiz-com),
 which serves `account.buwiz.com` and `api.buwiz.com`). Sign-in is
-passwordless: the app opens your browser to `account.buwiz.com`, you
-sign in with a six-digit code mailed to your address, and approving the
-device signs the app in. Release builds call `https://api.buwiz.com`.
+passwordless and happens inside the app: you type your email address, then
+the six-digit code mailed to it. Release builds call `https://api.buwiz.com`.
 Debug builds use `http://localhost:3008`. A build can bake in
 `BUWIZ_SERVER_URL` and `BUWIZ_ACCOUNT_URL`. A running process can still
 override those with the same variable names. The app does not ask for
@@ -148,9 +148,9 @@ received.
 
 **Print preview.** Print preview fills the frozen printed sheet of the
 exact BIR revision with your data. It never changes the return's
-status. It opens in its own window — a web view on macOS, sheet images
-drawn in-app by Blitz and `vello_cpu` on Windows and Linux
-(`nsh/src/print.rs`). Export what you want to keep.
+status. On macOS, Windows and Linux it opens in its own window and draws
+the sheet natively from the committed sheet data in `sheets/`
+(`nsh/screens/print/SheetCanvas.tsx`). Export what you want to keep.
 
 **Notifications drawer.** The bell in the top bar opens a drawer with alerts
 and receipts. It closes when you change page.

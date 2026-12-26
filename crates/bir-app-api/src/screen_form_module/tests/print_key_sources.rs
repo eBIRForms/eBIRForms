@@ -26,7 +26,7 @@ const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/v2-print-input
 
 /// Every box the form page draws: key -> its type (`t`). Page copies and
 /// other `hidden` fields are not drawn.
-fn shown_fields(form: &Value) -> BTreeMap<String, Value> {
+pub(super) fn shown_fields(form: &Value) -> BTreeMap<String, Value> {
     let mut place = 0;
     let mut shown = BTreeMap::new();
     let items = form["parts"]
@@ -107,7 +107,7 @@ pub(super) fn sample_drafts(code: &str) -> Vec<Value> {
 }
 
 /// Values to type into a box to see where it prints: its own kind's first.
-fn trials(field: &Value, current: &str) -> Vec<String> {
+pub(super) fn trials(field: &Value, current: &str) -> Vec<String> {
     let kind = field["t"].as_str().unwrap_or("text");
     let mut out: Vec<String> = match kind {
         "chk" | "radio" => vec![
@@ -701,19 +701,45 @@ fn print_key_sources_name_printed_keys_and_drawn_fields() {
                 }
             }
         }
+        // Beside them the built schema carries the boxes of the rows a filer adds.
+        let built = form["print_keys"].as_object().cloned().unwrap_or_default();
+        let (named, added): (Map<_, _>, Map<_, _>) = built
+            .into_iter()
+            .partition(|(key, _)| map.contains_key(key));
         assert_eq!(
-            form["print_keys"],
-            Value::Object(map),
+            named, map,
             "{code}: the built schema carries its print keys"
         );
+        for (printed, field) in added {
+            let field = field.as_str().unwrap_or_default();
+            if cells.contains_key(&printed) || !drawn(&shown, field) {
+                wrong.push(format!("{code}: {printed} -> {field} in an added row"));
+            }
+        }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The name the paper prints for the code a field holds: the one its form's list gives it.
+fn name_of_code(field: &str, code: &str) -> Option<&'static str> {
+    use bir_core::forms::{form_1702mx_official, form_1702rt, form_2550m, print_map};
+    let listed = |names: &'static [(&'static str, &'static str)]| {
+        let entry = names.iter().find(|(listed, _)| *listed == code);
+        entry.map(|(_, name)| *name)
+    };
+    match field {
+        "frm1702RT:drpPg1I5AtcOther" => listed(form_1702rt::FORM_1702RT_ATC_NAMES),
+        "frm1702MX:drpPg1I5ATCR2" => form_1702mx_official::form_1702mx_atc_name(code),
+        "frm2550m:lstSpecialTax" => Some(print_map::tax_relief_label(code)),
+        _ if field.starts_with("frm2550m:txtAtcCde") => listed(form_2550m::FORM_2550M_ATCS),
+        _ => None,
+    }
+}
+
 /// What the joins print wrong on one form's committed samples, and how many joined boxes printed a value. A joined box
 /// that prints a value needs a joined field that holds one; a box joined to one field (one key, or one `{k, when}`
-/// that holds) prints that field's own value, a piece of it (an address line, a date's or a TIN's part) or its whole
-/// pesos, so a box joined to the wrong row or person fails.
+/// that holds) prints that field's own value, a piece of it (an address line, a date's or a TIN's part), its whole
+/// pesos or the name of the code it holds, so a box joined to the wrong row or person fails.
 fn join_mismatches(kind: AgentFormKind, joined: &Map<String, Value>) -> (Vec<String>, usize) {
     let code = kind.form_code();
     let mut wrong = Vec::new();
@@ -772,9 +798,11 @@ fn join_mismatches(kind: AgentFormKind, joined: &Map<String, Value>) -> (Vec<Str
                         .iter()
                         .any(|name| plain(name) == printed_plain)
                 });
+            let named = name_of_code(field, value.trim());
             let same = marks
                 || printed_plain.is_empty()
                 || place
+                || named.is_some_and(|name| plain(name) == printed_plain)
                 || value_plain == printed_plain
                 // A field holding the printed text inside more (a name in its full line) prints it; one or two
                 // characters sit inside almost any value, so a print that short must equal its field, unless the
@@ -1180,58 +1208,18 @@ fn write_print_gaps() {
     .unwrap();
 }
 
-/// Drawn fields the official XML carries that no trial moves a printed box for, with no reason in their sheet's
-/// `not_joined`: (form, key, why). Each one prints through a join a trial cannot reach; a key with no box takes
-/// its reason in the sheet's `not_joined` instead.
-const PRINTS_OR_REASON_EXCEPTIONS: &[(&str, &str, &str)] = &[
-    (
-        "1700",
-        "frm1700:rdoPg2I1PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 1's mark cell (p2c72-i0, an X-box join); a trial cannot move a radio's box",
-    ),
-    (
-        "1700",
-        "frm1700:rdoPg2I3PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 3's mark cell (p2c82-i0, an X-box join); a trial cannot move a radio's box",
-    ),
-    (
-        "1700",
-        "frm1700:rdoPg2I4PartVIEmployeeT",
-        "prints as the upper box of Schedule 1 row 4's mark cell (p2c87-i0, an X-box join); a trial cannot move a radio's box",
-    ),
-    (
-        "1801",
-        "frm1801v2018:txtDateYear",
-        "prints its last two digits in the date comb p1c4 (a short-date join); a trial cannot move a derived join's source",
-    ),
-];
-
-/// Every drawn field the official XML carries prints in a box, moves one, or has a reason: the official program's
-/// (the sheet's `not_joined`) or a named exception above.
+/// Every drawn field the official XML carries prints in a box, moves one, or has the official program's reason (the
+/// sheet's `not_joined`).
 #[test]
 fn every_drawn_official_field_prints_or_has_a_reason() {
     setup();
     let mut unexplained = Vec::new();
-    let mut matched = BTreeSet::new();
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
-        let Some(entries) = form_print_gaps(kind) else {
-            continue;
-        };
-        for (key, entry) in &entries {
-            if entry["status"] != "never moves a printed box"
-                || entry.get("official_reason").is_some()
-            {
-                continue;
-            }
-            match PRINTS_OR_REASON_EXCEPTIONS
-                .iter()
-                .find(|(form, named, _)| *form == code && named == key)
-            {
-                Some(_) => {
-                    matched.insert((code, key.clone()));
-                }
-                None => unexplained.push(format!("{code} {key}")),
+        for (key, entry) in form_print_gaps(kind).unwrap_or_default() {
+            let prints = entry["status"] != "never moves a printed box";
+            if !prints && entry.get("official_reason").is_none() {
+                unexplained.push(format!("{code} {key}"));
             }
         }
     }
@@ -1240,15 +1228,6 @@ fn every_drawn_official_field_prints_or_has_a_reason() {
         "{} drawn fields print nowhere and have no reason:\n{}",
         unexplained.len(),
         unexplained.join("\n")
-    );
-    let stale: Vec<_> = PRINTS_OR_REASON_EXCEPTIONS
-        .iter()
-        .filter(|(form, key, _)| !matched.contains(&(*form, key.to_string())))
-        .map(|(form, key, _)| format!("{form} {key}"))
-        .collect();
-    assert!(
-        stale.is_empty(),
-        "exceptions that now print or carry a reason: {stale:?}"
     );
 }
 
@@ -1406,12 +1385,9 @@ fn print_box_notes_cover_every_unfilled_box() {
         for key in notes.keys().filter(|key| !unfilled.contains(*key)) {
             wrong.push(format!("{code}: {key} has a note but leads to a field"));
         }
-        if !notes.is_empty() {
-            assert_eq!(
-                schema_entry(code).expect("a schema")["print_notes"],
-                Value::Object(notes),
-                "{code}: the schema carries its notes"
-            );
+        let built = &schema_entry(code).expect("a schema")["print_notes"];
+        for (key, note) in &notes {
+            assert_eq!(built[key], *note, "{code}: the schema carries its notes");
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "A filled 1702Q (Q2 2025) whose continuation strips are clipped opens its print preview on the native canvas: the sheet loads, all three pages show and the error bar stays empty. A made-up taxpayer is saved and the 1702Q return opened first, so the app's frame is up (no preview opens behind first-run setup or a lock). Every system: `just e2e <target> preview-clip-suite` under the four safety variables; no sign-in (the test environment's account bypass).",
+ "description": "A filled 1702Q (Q2 2025) opens its print preview on the native canvas: the sheet loads, both pages of the form show, no third page follows and the error bar stays empty. A made-up taxpayer is saved and the 1702Q return opened first, so the app's frame is up (no preview opens behind first-run setup or a lock). Every system: `just e2e <target> preview-clip-suite` under the four safety variables; no sign-in (the test environment's account bypass).",
  "recipes": [
   {
    "name": "setup-1702q_2025q2",

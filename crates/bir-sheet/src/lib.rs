@@ -30,14 +30,19 @@ mod page_shape;
 pub mod pdf;
 mod print_keys;
 mod print_state;
+mod printable;
 pub mod raster;
-mod rule6;
+mod tall_rows;
 pub mod validate;
 
 #[cfg(test)]
 mod branch_tests;
 #[cfg(test)]
 mod grow_tests;
+#[cfg(test)]
+mod line_words_tests;
+#[cfg(test)]
+mod long_text_tests;
 #[cfg(test)]
 mod p2b_safety_tests;
 
@@ -57,7 +62,7 @@ pub use print_state::*;
 pub use validate::*;
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_sheets.rs"));
@@ -102,8 +107,8 @@ pub fn screen_cell_metadata(slug: &str) -> &'static [ScreenCellMetadata] {
         .unwrap_or(&[])
 }
 
-fn embedded_cache() -> &'static Mutex<HashMap<String, SheetData>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, SheetData>>> = OnceLock::new();
+fn embedded_cache() -> &'static Mutex<HashMap<String, Arc<SheetData>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Arc<SheetData>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -111,14 +116,22 @@ fn embedded_cache() -> &'static Mutex<HashMap<String, SheetData>> {
 /// slug. Parsed sheets are cached; callers receive a clone, so no caller can
 /// mutate the shared parse.
 pub fn embedded_sheet(slug: &str) -> Result<SheetData, SheetDataError> {
+    shared_sheet(slug).map(|data| SheetData::clone(&data))
+}
+
+/// [`embedded_sheet`] without the copy, for what only reads it.
+pub(crate) fn shared_sheet(slug: &str) -> Result<Arc<SheetData>, SheetDataError> {
     let mut cache = embedded_cache()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(data) = cache.get(slug) {
-        return Ok(data.clone());
+        return Ok(Arc::clone(data));
     }
-    let data = embedded_sheet_from_registry(slug, embedded::EMBEDDED_SHEETS)?;
-    cache.insert(slug.to_owned(), data.clone());
+    let data = Arc::new(embedded_sheet_from_registry(
+        slug,
+        embedded::EMBEDDED_SHEETS,
+    )?);
+    cache.insert(slug.to_owned(), Arc::clone(&data));
     Ok(data)
 }
 

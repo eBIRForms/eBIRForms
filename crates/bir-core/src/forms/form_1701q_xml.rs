@@ -850,7 +850,11 @@ impl Form1701QDraft {
             atc,
             taxpayer_name: field(fields, "frm1701q:txtTaxpayerName").to_string(),
             taxpayer_last_name: field(fields, "frm1701q:txtPg2TaxpayerName").to_string(),
-            registered_address: field(fields, "frm1701q:txtAddress").to_string(),
+            registered_address: super::profile_lines::one_address(
+                "1701Q",
+                field(fields, "frm1701q:txtAddress"),
+                field(fields, "frm1701q:txtAddress2"),
+            ),
             registered_address_2: String::new(),
             zip_code: field(fields, "frm1701q:txtZipCode").to_string(),
             date_of_birth: joined_date(fields),

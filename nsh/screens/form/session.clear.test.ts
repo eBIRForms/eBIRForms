@@ -6,7 +6,9 @@
 // disagreed and a save wrote the old number. Now a refused blank is staged as the host's cleared value, zero.
 // Tests in this file share one database, in order; each uses its own form or period.
 import { expect, test } from "nsh/test";
+import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
+import { onePeriods } from "./schema";
 import { FormSession, type FormTarget, type SessionHooks } from "./session";
 
 // The first form call of a process builds every form's schema (the host does it lazily, once per process); a test's JS call has 2 s on the
@@ -15,15 +17,18 @@ warmForms();
 
 const at = (formCode: string, year: number, period: number): FormTarget => ({ tin: DEMO.tin, formCode, year, period, mode: "return" });
 
-function hooks(): SessionHooks & { toasts: string[] } {
+function hooks(): SessionHooks & { toasts: string[]; undo: () => void } {
   const toasts: string[] = [];
-  return {
+  const h = {
     toasts,
-    toast: (message) => {
+    undo: () => {},
+    toast: ((message, options) => {
       toasts.push(message);
+      if (options?.action?.label === "Undo") h.undo = options.action.onPress;
       return "t" + toasts.length;
-    },
+    }) as SessionHooks["toast"],
   };
+  return h;
 }
 
 async function opened(target: FormTarget, h?: SessionHooks): Promise<FormSession> {
@@ -154,6 +159,128 @@ test("F7-1: a box the host holds blank stays blank: nothing is staged as zero", 
   s.dispose();
 });
 
+// 2000 Schedule 1, a row whose tax due the form works out and the filer may type over (DS103, DS109).
+const row2000 = (n: number) => ({ atc: "drpATCCode" + n, base: "frm2000:sched1:txtTaxBase" + n, due: "frm2000:sched1:txtTaxDue" + n });
+const atc2000 = (s: FormSession, n: number, code: string) => ({ [row2000(n).atc]: s.box(row2000(n).atc).options().find((o) => o.label.startsWith(code))!.value });
+const TYPED_OVER = "You typed this amount. Clear it and the form works the tax out again.";
+
+const SAMPLE_2000: FormTarget = { tin: DEMO.tin, formCode: "2000", year: 0, period: 0, mode: "sample" };
+
+/** A 2000 sample whose first row is DS103 on 5,000 with 37.50 typed over its tax due; its month is not set yet. */
+async function sample2000(h?: SessionHooks): Promise<FormSession> {
+  const s = await opened(SAMPLE_2000, h);
+  s.choose(atc2000(s, 0, "DS103"));
+  s.edit(row2000(0).base, "5000");
+  await s.idle();
+  s.edit(row2000(0).due, "37.50");
+  await s.idle();
+  expect(s.valueOf(row2000(0).due)).toBe("37.50");
+  return s;
+}
+
+async function setMonth2000(s: FormSession, text: string) {
+  const period = s.schema!.parts.flatMap((part) => part.items.flatMap(onePeriods)).find((p) => p.month.k === "frm2000:txtMonth")!;
+  s.edit(period.periodKey, text);
+  await s.idle();
+}
+
+test("2000: an amount typed over the form's own gives way to it when the box is emptied, and no note names another amount", async () => {
+  const { base, due } = row2000(0);
+  const s = await opened(at("2000", 2025, 3));
+  expect(s.box(due).locked()).toBe(true);
+  expect(s.box(due).note?.()).toBe("");
+  s.choose(atc2000(s, 0, "DS103"));
+  s.edit(base, "5000");
+  await s.idle();
+  expect([s.valueOf(due), s.box(due).value()]).toEqual(["3,750.00", "3,750.00"]);
+  expect(s.box(due).locked()).toBe(false);
+  expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
+  s.edit(due, "37.50");
+  await s.idle();
+  expect(s.valueOf(due)).toBe("37.50");
+  expect(s.valueOf("frm2000:txtTax14")).toBe("37.50");
+  expect(s.box(due).note?.()).toBe(TYPED_OVER);
+  s.edit(due, "");
+  await s.idle();
+  expect([s.valueOf(due), s.box(due).value()]).toEqual(["3,750.00", "3,750.00"]);
+  expect(s.boxNoteOf(due)).toBe("");
+  expect(s.boxMessageOf(due)).toBe("");
+  expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
+  // No tax due at all: the line names the amount that brings the form's own back, for the box draws a zero as empty.
+  s.edit(due, "0");
+  await s.idle();
+  expect(s.valueOf("frm2000:txtTax14")).toBe("0.00");
+  expect(s.box(due).note?.()).toBe("You typed 0. To use the form's own tax again, type 3,750.00.");
+  s.edit(due, "3750");
+  await s.idle();
+  expect(s.valueOf("frm2000:txtTax14")).toBe("3,750.00");
+  expect(s.box(due).note?.()).toContain("BIR's program takes 75% of the tax base.");
+  expect(s.saveState().state).toBe("saved");
+  s.dispose();
+});
+
+test("2000 sample: once its period is set, an amount typed over the form's own is still there and open, one that gave way is not", async () => {
+  const [first, second] = [row2000(0), row2000(1)];
+  const s = await sample2000();
+  s.choose(atc2000(s, 1, "DS109"));
+  s.edit(second.base, "300000");
+  await s.idle();
+  s.edit(second.due, "5.50");
+  await s.idle();
+  expect([s.valueOf(first.due), s.valueOf(second.due)]).toEqual(["37.50", "5.50"]);
+  s.edit(second.base, "500000");
+  await s.idle();
+  expect(s.valueOf(second.due)).toBe("50.00");
+
+  await setMonth2000(s, "04/2025");
+  expect([s.valueOf(first.due), s.valueOf(second.due)]).toEqual(["37.50", "50.00"]);
+  expect([s.box(first.due).locked(), s.box(second.due).locked()]).toEqual([false, false]);
+  expect(s.box(first.due).note?.()).toBe(TYPED_OVER);
+  s.dispose();
+});
+
+test("2000 sample: once its period is set, the first row is as the page showed it: another ATC, deleted, or brought back", async () => {
+  const { atc, base, due } = row2000(0);
+  const total = "frm2000:txtTax14";
+  const row = (s: FormSession) => [atc, base, due, total].map((k) => s.valueOf(k));
+
+  const other = await sample2000();
+  other.choose(atc2000(other, 0, "DS010"));
+  await other.idle();
+  const shown = row(other);
+  expect(shown.slice(1)).toEqual(["5,000.00", "0.00", "0.00"]);
+  await setMonth2000(other, "05/2025");
+  expect(row(other)).toEqual(shown);
+  other.dispose();
+
+  // A return nothing was typed in, for the same month.
+  const fresh = await opened(SAMPLE_2000);
+  await setMonth2000(fresh, "06/2025");
+  const none = row(fresh);
+  fresh.dispose();
+  const drawer = [atc, base, "frm2000:sched1:txtTaxRate0", due];
+  const deleted = await sample2000();
+  deleted.deleteRow(drawer);
+  await deleted.idle();
+  await setMonth2000(deleted, "06/2025");
+  expect(row(deleted)).toEqual(none);
+  expect(deleted.valueOf(total)).toBe("0.00");
+  deleted.dispose();
+
+  const h = hooks();
+  const back = await sample2000(h);
+  const before = row(back);
+  back.deleteRow(drawer);
+  await back.idle();
+  expect(back.valueOf(total)).toBe("0.00");
+  h.undo();
+  await back.idle();
+  await setMonth2000(back, "07/2025");
+  expect(row(back)).toEqual(before);
+  expect(back.box(due).note?.()).toBe(TYPED_OVER);
+  back.dispose();
+});
+
 test("B19/F7-1: a box the host refuses keeps what was typed, with the reason on the box", async () => {
   const K = "txtATCAmt1";
   const s = await opened(at("2551Q", 2023, 2));
@@ -259,4 +386,62 @@ test("an agent's fill that dropped the ATC and the rate alone asks first: Cancel
   await left.idle();
   expect(left.valueOf("frm1701q:optATC_1")).not.toBe("true");
   left.dispose();
+});
+
+const EXEMPT_SALES = "frm2550qv2024:exemptSales";
+const INPUT_TAX_DIRECT = "frm2550qv2024:sched2InputTaxDirect";
+const INPUT_TAX_SHARED = "frm2550qv2024:sched2AmountInputTax";
+/** An amount box left with `text`: it reports once, as it is left. */
+async function leave(s: FormSession, k: string, text: string) {
+  s.focus(k);
+  s.edit(k, text);
+  s.blur(k);
+  await s.idle();
+}
+
+test("2550Q Item 33: another amount there keeps the input taxes of Schedule 2, a blank one takes them with it and says so once", async () => {
+  const s = await opened(at("2550Q", 2025, 1));
+  const schedule2 = s.row(s.itemIdForKey(INPUT_TAX_SHARED)!);
+  expect(s.box(INPUT_TAX_SHARED).locked()).toBe(true);
+  expect(schedule2().notes).toEqual(["Opens with an amount in Item 33, Exempt Sales."]);
+  await leave(s, EXEMPT_SALES, "8888");
+  expect(s.box(INPUT_TAX_SHARED).locked()).toBe(false);
+  await leave(s, INPUT_TAX_DIRECT, "5");
+  await leave(s, INPUT_TAX_SHARED, "1111");
+  await leave(s, EXEMPT_SALES, "9000");
+  expect(s.valueOf(EXEMPT_SALES)).toBe("9,000.00");
+  expect(s.valueOf(INPUT_TAX_DIRECT)).toBe("5.00");
+  expect(s.valueOf(INPUT_TAX_SHARED)).toBe("1,111.00");
+  await leave(s, EXEMPT_SALES, "");
+  expect(s.valueOf(EXEMPT_SALES)).toBe("0.00");
+  expect(s.box(INPUT_TAX_DIRECT).value()).toBe("0.00");
+  expect(s.box(INPUT_TAX_SHARED).value()).toBe("0.00");
+  expect(s.box(INPUT_TAX_SHARED).locked()).toBe(true);
+  expect(schedule2().notes).toEqual(["The input tax typed in Schedule 2 was cleared: Item 33, Exempt Sales, has no amount."]);
+  await leave(s, "frm2550qv2024:vatableSales", "100000");
+  expect(schedule2().notes).toEqual(["Opens with an amount in Item 33, Exempt Sales."]);
+  s.dispose();
+});
+
+test("2550Q Schedule 2: an input tax stored without Item 33 can be typed over, and its box shuts once it is left blank", async () => {
+  const target = at("2550Q", 2025, 3);
+  const first = await opened(target);
+  await leave(first, "frm2550qv2024:vatableSales", "100000");
+  first.saveNow();
+  await first.idle();
+  first.dispose();
+  const draft = bir.get_form_draft(DEMO.tin, "2550Q", 2025, 3) as { status: string; schedule_2: Record<string, number> };
+  const schedule_2 = { ...draft.schedule_2, input_tax_not_directly_attributable: 1111 };
+  bir.save_form_draft(DEMO.tin, "2550Q", 2025, 3, draft.status, { ...draft, schedule_2 });
+  const s = await opened(target);
+  expect(s.valueOf(INPUT_TAX_SHARED)).toBe("1,111.00");
+  expect(s.box(INPUT_TAX_SHARED).locked()).toBe(false);
+  expect(s.box(INPUT_TAX_DIRECT).locked()).toBe(false);
+  await leave(s, INPUT_TAX_SHARED, "999");
+  expect(s.valueOf(INPUT_TAX_SHARED)).toBe("999.00");
+  await leave(s, INPUT_TAX_SHARED, "");
+  expect(s.valueOf(INPUT_TAX_SHARED)).toBe("0.00");
+  expect(s.box(INPUT_TAX_SHARED).locked()).toBe(true);
+  expect(s.box(INPUT_TAX_DIRECT).locked()).toBe(true);
+  s.dispose();
 });

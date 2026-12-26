@@ -391,7 +391,7 @@ fn capitalize(value: &str) -> String {
 }
 
 /// Split `text` into pieces of at most `width` characters, as `loadBGData`
-/// fills the name (60) and address (80) lines.
+/// fills the name (60) lines.
 fn split_lines(text: &str, width: usize) -> [String; 3] {
     let chars: Vec<char> = text.chars().collect();
     let piece = |from: usize, to: usize| -> String {
@@ -421,21 +421,6 @@ fn parse_form_date(text: &str) -> Option<NaiveDate> {
     }
     let date = NaiveDate::parse_from_str(text, "%m/%d/%Y").ok()?;
     (date.year() >= 1800).then_some(date)
-}
-
-/// Split `text` over the sheet's comb lines of the given widths.
-fn print_lines(text: &str, widths: &[usize]) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut from = 0;
-    widths
-        .iter()
-        .map(|width| {
-            let to = (from + width).min(chars.len());
-            let line: String = chars[from.min(chars.len())..to].iter().collect();
-            from = to;
-            line
-        })
-        .collect()
 }
 
 /// An upload amount as its 12-slot comb prints it
@@ -895,7 +880,10 @@ impl Form1702ExDraft {
         put("txtPg1Pt1I8RegisteredName3", name[2].clone());
         put("txtPg2RegisteredName", name[0].clone());
         put("txtPg3RegisteredName", name[0].clone());
-        let address = split_lines(&self.registered_address.trim().to_uppercase(), 80);
+        let address: [String; 3] = super::profile_lines::address_boxes(
+            "1702EX",
+            &self.registered_address.trim().to_uppercase(),
+        );
         put("txtPg1Pt1I9RegisteredAddress", address[0].clone());
         put("txtPg1Pt1I9RegisteredAddress2", address[1].clone());
         put("txtPg1Pt1I9RegisteredAddress3", address[2].clone());
@@ -1264,11 +1252,17 @@ impl Form1702ExDraft {
             put(key, value.to_string());
         }
         let name = self.registered_name.trim().to_uppercase();
-        for (index, line) in print_lines(&name, &[38, 38, 38]).into_iter().enumerate() {
+        for (index, line) in super::print_map::split_print_lines(&name, &[38, 38, 38])
+            .into_iter()
+            .enumerate()
+        {
             put(&format!("name_line{}", index + 1), line);
         }
         let address = self.registered_address.trim().to_uppercase();
-        for (index, line) in print_lines(&address, &[38, 38, 30]).into_iter().enumerate() {
+        for (index, line) in super::print_map::split_print_lines(&address, &[38, 38, 30])
+            .into_iter()
+            .enumerate()
+        {
             put(&format!("address_line{}", index + 1), line);
         }
         for (stem, date) in [
@@ -1487,18 +1481,18 @@ impl Form1702ExDraft {
             );
         }
         let name = self.registered_name.trim();
-        if name.is_empty() || name.chars().count() > 180 {
-            err(
-                "registered_name",
-                "Please enter a valid name on Page 1 Item 8",
-            );
+        if let Some(why) =
+            crate::validation::text_refusal(name, 180, "Please enter a valid name on Page 1 Item 8")
+        {
+            err("registered_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 240 {
-            err(
-                "registered_address",
-                "Please enter a valid Registered Address on Page 1 Item 9.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            240,
+            "Please enter a valid Registered Address on Page 1 Item 9.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || !zip.bytes().all(|b| b.is_ascii_digit()) {
@@ -1542,29 +1536,11 @@ impl Form1702ExDraft {
                 "Please enter a valid Contact Number on Page 1 Item 11",
             );
         }
-        let email = self.email.trim();
-        let email_ok = {
-            let mut parts = email.splitn(2, '@');
-            let local = parts.next().unwrap_or("");
-            let domain = parts.next().unwrap_or("");
-            let labels: Vec<&str> = domain.split('.').collect();
-            !local.is_empty()
-                && local
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c))
-                && labels.len() >= 2
-                && labels.iter().all(|l| {
-                    !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-                })
-                && labels.last().is_some_and(|tld| {
-                    tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic())
-                })
-        };
-        if !email_ok {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 12",
-            );
+        if let Some(why) = crate::validation::email_refusal(
+            &self.email,
+            "Please enter a valid e-mail address on page 1 item 12",
+        ) {
+            err("email", &why);
         }
         if self.deduction == Form1702ExDeduction::Unanswered {
             err(
@@ -1671,7 +1647,16 @@ impl Form1702ExDraft {
         };
         for (index, row) in self.other_credits.iter().enumerate() {
             let label = format!("Page 2 Part 4 Item {}", 48 + index);
-            described(std::slice::from_ref(row), &label, &mut err);
+            // The message stands at the box of the row that is missing.
+            let missing = if row.description.is_empty() {
+                "description"
+            } else {
+                "amount"
+            };
+            let mut at_box = |_: &str, message: &str| {
+                err(&format!("other_credits[{index}].{missing}"), message);
+            };
+            described(std::slice::from_ref(row), &label, &mut at_box);
         }
         described(
             fixed_slice(&self.other_deductions, FORM_1702EX_OTHER_DEDUCTION_ROWS),
@@ -2074,6 +2059,74 @@ mod tests {
         assert!(messages(&d).is_empty(), "{:?}", messages(&d));
     }
 
+    /// Items 47 to 49: the tax paid with the return an amended one replaces
+    /// and both other tax credits count in item 50; on an original return
+    /// item 47 is empty.
+    #[test]
+    fn the_tax_already_paid_and_both_other_credits_count() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        let mut d = sample();
+        d.is_amended = true;
+        d.previously_filed = 300.0;
+        d.other_credits = vec![credit("Credit A", 1_500.0), credit("Credit B", 700.0)];
+        d.recompute();
+        // The sample's 1,000.00 withheld in the fourth quarter, and these.
+        assert_eq!(d.total_credits, 3_500.0);
+        assert_eq!(d.net_payable, -3_500.0);
+        assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+        let filed = d.to_bir_field_map();
+        for (key, text) in [
+            ("txtPg2Pt4I47TaxPaidInReturnPrevFiled", "300.00"),
+            ("txtPg2Pt4I48OtherTaxCrPmtAmt", "1,500.00"),
+            ("txtPg2Pt4I49OtherTaxCrPmtDesc", "CREDIT B"),
+            ("txtPg2Pt4I49OtherTaxCrPmtAmt", "700.00"),
+        ] {
+            assert_eq!(filed[&format!("frm1702EX:{key}")], text, "{key}");
+        }
+        d.is_amended = false;
+        d.recompute();
+        assert_eq!(d.previously_filed, 0.0);
+        assert_eq!(d.total_credits, 3_200.0);
+    }
+
+    /// An amount in item 48 or 49 without its description is asked for at
+    /// that item's description, a description without an amount at its amount.
+    #[test]
+    fn an_unfinished_other_credit_is_asked_for_at_its_own_box() {
+        let credit = |description: &str, amount| Form1702ExRow {
+            description: description.to_string(),
+            amount,
+        };
+        for (index, item) in [(0, 48), (1, 49)] {
+            for (row, missing, said) in [
+                (
+                    credit("", 700.0),
+                    "description",
+                    format!("You have an empty data on Page 2 Part 4 Item {item}."),
+                ),
+                (
+                    credit("Credit B", 0.0),
+                    "amount",
+                    format!(
+                        "You entered a data on Page 2 Part 4 Item {item}. The amount should not be zero."
+                    ),
+                ),
+            ] {
+                let mut d = sample();
+                d.other_credits = vec![credit("Credit A", 1_500.0); index];
+                d.other_credits.push(row);
+                d.recompute();
+                assert_eq!(
+                    d.validate_on(today()),
+                    [(format!("other_credits[{index}].{missing}"), said)]
+                );
+            }
+        }
+    }
+
     #[test]
     fn field_map_uses_official_formats() {
         let d = sample();
@@ -2132,11 +2185,8 @@ mod tests {
         assert_eq!(get("attachments"), "  0");
         assert_eq!(get("name_line1"), "SAMPLE DUMMY FOUNDATION INC");
         assert_eq!(get("name_line2"), "");
-        assert_eq!(
-            get("address_line1"),
-            "123 SAMPLE STREET, BARANGAY EXAMPLE, Q"
-        );
-        assert_eq!(get("address_line2"), "UEZON CITY");
+        assert_eq!(get("address_line1"), "123 SAMPLE STREET, BARANGAY EXAMPLE,");
+        assert_eq!(get("address_line2"), "QUEZON CITY");
     }
 
     fn popup_rows(d: &mut Form1702ExDraft) {

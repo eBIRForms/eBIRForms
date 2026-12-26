@@ -1,7 +1,7 @@
 """scripts/android_bundle.py against bundles made from real aapt2 manifests.
 
 The fixtures are the protobuf manifests `aapt2 link --proto-format` (build-tools 36.0.0) wrote, the form a bundle carries:
-- android_bundle_manifest.pb: the Play shape (com.buwiz.ebirforms, versionCode 27, target 36, backup off, as
+- android_bundle_manifest.pb: the Play shape (com.buwiz.forms, versionCode 27, target 36, backup off, as
   nsh.json `android.allowBackup: false` makes NSH write it).
 - android_bundle_manifest_dev.pb: a development shape (dev.goldcoders.bir, versionCode 26, target 35, backup as Android
   has it, debuggable).
@@ -23,7 +23,7 @@ import android_bundle  # noqa: E402
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 PLAY = (FIXTURES / "android_bundle_manifest.pb").read_bytes()
 DEV = (FIXTURES / "android_bundle_manifest_dev.pb").read_bytes()
-PLAY_ARGS = {"package": "com.buwiz.ebirforms", "version_code": 27, "target_sdk": 36}
+PLAY_ARGS = {"package": "com.buwiz.forms", "version_code": 27, "target_sdk": 36}
 
 
 # A library as a release build's reads: ELF, the production addresses, nothing a debug build carries.
@@ -51,7 +51,7 @@ def write_bundle(path: Path, manifest: bytes, abis=("arm64-v8a",), updater=True,
 class ManifestTests(unittest.TestCase):
     def test_reads_aapt2_protobuf_manifest(self):
         manifest = android_bundle.read_manifest(PLAY)
-        self.assertEqual(manifest.get("package", ""), "com.buwiz.ebirforms")
+        self.assertEqual(manifest.get("package", ""), "com.buwiz.forms")
         self.assertEqual(manifest.get("versionCode"), "27")
         self.assertEqual(manifest.find("uses-sdk")[0].get("targetSdkVersion"), "36")
         self.assertEqual(manifest.find("uses-sdk")[0].get("minSdkVersion"), "26")
@@ -141,13 +141,13 @@ class BundleTests(unittest.TestCase):
         self.assertIn("no Google client id", on[0])
 
     def test_a_library_over_its_ceiling_is_a_problem(self):
-        # Cargo's default release profile: 122,876,080 bytes on arm64 (job 59), over the ceiling.
-        problems = android_bundle.library_problems("arm64-v8a", 122_876_080, RELEASE_LIBRARY)
+        # Cargo's default release profile, over the ceiling: about 212 MB on arm64 and 182 MB on armeabi-v7a.
+        problems = android_bundle.library_problems("arm64-v8a", 212_000_000, RELEASE_LIBRARY)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("did not reach the build", problems[0])
-        self.assertEqual(android_bundle.library_problems("arm64-v8a", 88_396_528, RELEASE_LIBRARY), [])
-        self.assertEqual(android_bundle.library_problems("armeabi-v7a", 76_143_608, RELEASE_LIBRARY), [])
-        self.assertEqual(len(android_bundle.library_problems("armeabi-v7a", 99_077_356, RELEASE_LIBRARY)), 1)
+        self.assertEqual(android_bundle.library_problems("arm64-v8a", 177_047_640, RELEASE_LIBRARY), [])
+        self.assertEqual(android_bundle.library_problems("armeabi-v7a", 159_015_872, RELEASE_LIBRARY), [])
+        self.assertEqual(len(android_bundle.library_problems("armeabi-v7a", 182_000_000, RELEASE_LIBRARY)), 1)
 
     def test_a_bundle_whose_library_is_a_debug_build_fails_the_check(self):
         write_bundle(self.built, PLAY, library=RELEASE_LIBRARY + b"http://localhost:3008")
@@ -204,9 +204,9 @@ class BundleTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             self.assertEqual(android_bundle.main(["prepare", str(self.built), str(self.ready)]), 0)
-            self.assertEqual(android_bundle.main(["check", str(self.ready), "--package", "com.buwiz.ebirforms",
+            self.assertEqual(android_bundle.main(["check", str(self.ready), "--package", "com.buwiz.forms",
                                                   "--version-code", "27", "--target-sdk", "36"]), 0)
-            self.assertEqual(android_bundle.main(["check", str(self.built), "--package", "com.buwiz.ebirforms",
+            self.assertEqual(android_bundle.main(["check", str(self.built), "--package", "com.buwiz.forms",
                                                   "--version-code", "27", "--target-sdk", "36"]), 1)
             self.assertEqual(android_bundle.main(["check", str(self.dir / "missing.aab"), "--package", "x",
                                                   "--version-code", "1", "--target-sdk", "36"]), 1)
@@ -274,7 +274,7 @@ def proto_intent(action: str | None, mime_types: list[str] | tuple[str, ...] = (
     return proto_element("intent", {}, children)
 
 
-def proto_manifest(*, package="com.buwiz.ebirforms", version_code="27", target_sdk="36",
+def proto_manifest(*, package="com.buwiz.forms", version_code="27", target_sdk="36",
                    uses_permissions=(), permissions=(), queries=()) -> bytes:
     """A minimal but well-formed protobuf manifest: the Play fixture's shape with chosen permission/query entries."""
     sdk = proto_element("uses-sdk", {"minSdkVersion": "26", "targetSdkVersion": target_sdk})
@@ -299,7 +299,7 @@ class PermissionTests(unittest.TestCase):
             write_bundle(bundle, manifest, updater=False, signed=False)
             return android_bundle.check(bundle, **PLAY_ARGS)
 
-    RECEIVER = "com.buwiz.ebirforms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    RECEIVER = "com.buwiz.forms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 
     def test_the_two_kit_permissions_pass_when_defined_signature(self):
         manifest = proto_manifest(
@@ -341,7 +341,7 @@ class PermissionTests(unittest.TestCase):
 
     def test_an_unrelated_defined_permission_is_refused(self):
         manifest = proto_manifest(uses_permissions=["android.permission.INTERNET"],
-                                  permissions=[{"name": "com.buwiz.ebirforms.SOMETHING_ELSE", "protectionLevel": "signature"}])
+                                  permissions=[{"name": "com.buwiz.forms.SOMETHING_ELSE", "protectionLevel": "signature"}])
         problems = self.check(manifest)
         self.assertTrue(any("SOMETHING_ELSE" in p for p in problems), problems)
 

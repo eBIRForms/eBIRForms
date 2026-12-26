@@ -176,11 +176,11 @@ for (const { name, size } of SIZES) {
     expect(app.texts()).not.toContain(name === "phone" ? "Admin · this computer" : "Admin · this device");
   }, 60_000);
 
-  test(`${name}: a practice account says its returns are simulated; a real account does not`, async () => {
+  test(`${name}: a practice account says its returns are never sent; a real account does not`, async () => {
     const app = await openSettings(size, { cloud: "practice", solo: true }, "account");
     await app.waitFor(ready);
     await app.waitFor("id:settings-account-practice");
-    expectTexts(app, ["Practice account", "Returns are simulated and never sent to the BIR"]);
+    expectTexts(app, ["Practice account", "You can prepare returns; Buwiz never sends them to the BIR"]);
     const real = await openSettings(size, { cloud: "in", solo: true }, "account");
     await real.waitFor(ready);
     await real.waitUntil(() => calls(real).includes("cloud_account_refresh"), { timeout: 15000 });
@@ -333,9 +333,9 @@ for (const { name, size } of SIZES) {
   }, 90_000);
 
   test(`${name}: the owner makes a new recovery key, and the old one is replaced`, async () => {
-    const app = await openSettings(size, { solo: true, pin: "1234", signin: true }, "account");
+    const app = await openSettings(size, { solo: true, pin: "1234", signin: true, macLogin: name === "desktop" }, "account");
     await app.waitFor(ready);
-    expect(app.texts()).toContain("None yet. Without one, only your Mac login can reset a forgotten PIN");
+    expect(app.texts()).toContain(name === "phone" ? "None yet. Make one: it signs you in if you forget the PIN" : "None yet. Without one, only your Mac login can reset a forgotten PIN");
     await app.press("id:settings-recovery-btn");
     await app.waitFor("id:settings-recovery-key");
     expect(app.texts()).toContain("Write it down now. It is shown once and works once.");
@@ -372,5 +372,16 @@ for (const { name, size } of SIZES) {
     expect(app.texts()).toContain("Asked when you sign in with your TIN");
     expect(app.shows("id:settings-pin-clear")).toBe(true);
     expect(app.shows("id:settings-recovery-key")).toBe(false);
+  }, 60_000);
+}
+
+for (const [os, macLogin, hint] of [
+  ["windows", true, "None yet. Without one, only this computer's login can reset a forgotten PIN"],
+  ["linux", false, "None yet. Make one: it signs you in if you forget the PIN"],
+] as const) {
+  test(`${os}: the recovery key's hint names only the ways in that are there`, async () => {
+    const app = await openSettings({ ...WIDE, platform: os } as unknown as typeof WIDE, { solo: true, pin: "1234", signin: true, macLogin }, "account");
+    await app.waitFor("id:settings-security");
+    expect(app.texts()).toContain(hint);
   }, 60_000);
 }

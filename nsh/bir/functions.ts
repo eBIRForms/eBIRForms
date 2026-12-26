@@ -56,6 +56,9 @@ export const change_to_helpdesk = (...args: Parameters<typeof Host.change_to_hel
 export const check_inbox_now = (...args: Parameters<typeof Host.check_inbox_now>): ReturnType<typeof Host.check_inbox_now> =>
   Door.callAsync("check_inbox_now", args) as unknown as ReturnType<typeof Host.check_inbox_now>;
 
+export const check_mail = (...args: Parameters<typeof Host.check_mail>): ReturnType<typeof Host.check_mail> =>
+  Door.callAsync("check_mail", args) as unknown as ReturnType<typeof Host.check_mail>;
+
 export const client_handoff_state = (...args: Parameters<typeof Host.client_handoff_state>): ReturnType<typeof Host.client_handoff_state> =>
   Door.call("client_handoff_state", args) as ReturnType<typeof Host.client_handoff_state>;
 
@@ -245,6 +248,9 @@ export const list_form_templates = (...args: Parameters<typeof Host.list_form_te
 export const list_legacy_filed_returns = (...args: Parameters<typeof Host.list_legacy_filed_returns>): ReturnType<typeof Host.list_legacy_filed_returns> =>
   Door.call("list_legacy_filed_returns", args) as ReturnType<typeof Host.list_legacy_filed_returns>;
 
+export const list_mail = (...args: Parameters<typeof Host.list_mail>): ReturnType<typeof Host.list_mail> =>
+  Door.call("list_mail", args) as ReturnType<typeof Host.list_mail>;
+
 export const list_rdos = (...args: Parameters<typeof Host.list_rdos>): ReturnType<typeof Host.list_rdos> =>
   Door.call("list_rdos", args) as ReturnType<typeof Host.list_rdos>;
 
@@ -272,6 +278,15 @@ export const lock_now = (...args: Parameters<typeof Host.lock_now>): ReturnType<
 export const mac_login = (...args: Parameters<typeof Host.mac_login>): ReturnType<typeof Host.mac_login> =>
   Door.callAsync("mac_login", args) as unknown as ReturnType<typeof Host.mac_login>;
 
+export const mail_state = (...args: Parameters<typeof Host.mail_state>): ReturnType<typeof Host.mail_state> =>
+  Door.call("mail_state", args) as ReturnType<typeof Host.mail_state>;
+
+export const mail_waiting = (...args: Parameters<typeof Host.mail_waiting>): ReturnType<typeof Host.mail_waiting> =>
+  Door.call("mail_waiting", args) as ReturnType<typeof Host.mail_waiting>;
+
+export const mark_mail_read = (...args: Parameters<typeof Host.mark_mail_read>): ReturnType<typeof Host.mark_mail_read> =>
+  Door.call("mark_mail_read", args) as ReturnType<typeof Host.mark_mail_read>;
+
 export const migration_offer_answer = (...args: Parameters<typeof Host.migration_offer_answer>): ReturnType<typeof Host.migration_offer_answer> =>
   Door.call("migration_offer_answer", args) as ReturnType<typeof Host.migration_offer_answer>;
 
@@ -289,6 +304,9 @@ export const move_taxpayer_tin = (...args: Parameters<typeof Host.move_taxpayer_
 
 export const open_account_confirmation = (...args: Parameters<typeof Host.open_account_confirmation>): ReturnType<typeof Host.open_account_confirmation> =>
   Door.call("open_account_confirmation", args) as ReturnType<typeof Host.open_account_confirmation>;
+
+export const open_mail_letter = (...args: Parameters<typeof Host.open_mail_letter>): ReturnType<typeof Host.open_mail_letter> =>
+  Door.callAsync("open_mail_letter", args) as unknown as ReturnType<typeof Host.open_mail_letter>;
 
 export const open_taxpayer_with_admin_pin = (...args: Parameters<typeof Host.open_taxpayer_with_admin_pin>): ReturnType<typeof Host.open_taxpayer_with_admin_pin> =>
   Door.call("open_taxpayer_with_admin_pin", args) as ReturnType<typeof Host.open_taxpayer_with_admin_pin>;
@@ -394,6 +412,9 @@ export const screen_form_queue = (...args: Parameters<typeof Host.screen_form_qu
 
 export const screen_form_queue_check = (...args: Parameters<typeof Host.screen_form_queue_check>): ReturnType<typeof Host.screen_form_queue_check> =>
   Door.call("screen_form_queue_check", args) as ReturnType<typeof Host.screen_form_queue_check>;
+
+export const screen_form_receipt_answer = (...args: Parameters<typeof Host.screen_form_receipt_answer>): ReturnType<typeof Host.screen_form_receipt_answer> =>
+  Door.call("screen_form_receipt_answer", args) as ReturnType<typeof Host.screen_form_receipt_answer>;
 
 export const screen_form_remove_row = (...args: Parameters<typeof Host.screen_form_remove_row>): ReturnType<typeof Host.screen_form_remove_row> =>
   Door.call("screen_form_remove_row", args) as ReturnType<typeof Host.screen_form_remove_row>;
@@ -583,9 +604,17 @@ export type {
   TaxDeadline,
   ImportResult,
   ExportResult,
+  PrintPreview,
   BackgroundJob,
   JobLogTail,
   AccountConfirmationRow,
+  MailBranch,
+  MailBox,
+  MailState,
+  MailPeriod,
+  MailLetter,
+  MailLetterText,
+  MailWaiting,
   CloudAccountStatus,
   CloudAccountGate,
   CloudEmailStep,
@@ -642,6 +671,7 @@ export type {
   AccountAccessRequest,
   AccountAccessRequestList,
   ScreenFormIndexEntry,
+  ReceiptQuestion,
   ScreenFormError,
   ScreenFormStatus,
   ScreenFormProfilePrerequisite,
@@ -696,6 +726,7 @@ export const bir = {
   change_owner,
   change_to_helpdesk,
   check_inbox_now,
+  check_mail,
   client_handoff_state,
   cloud_account_email_cancel,
   cloud_account_email_pending,
@@ -759,6 +790,7 @@ export const bir = {
   list_background_jobs,
   list_form_templates,
   list_legacy_filed_returns,
+  list_mail,
   list_rdos,
   list_returns,
   list_send_grants,
@@ -768,12 +800,16 @@ export const bir = {
   list_zip_codes,
   lock_now,
   mac_login,
+  mail_state,
+  mail_waiting,
+  mark_mail_read,
   migration_offer_answer,
   migration_state,
   migration_try_again,
   move_branch_code,
   move_taxpayer_tin,
   open_account_confirmation,
+  open_mail_letter,
   open_taxpayer_with_admin_pin,
   open_taxpayer_with_admin_totp,
   owner_biometric_state,
@@ -809,6 +845,7 @@ export const bir = {
   screen_form_profile_asked,
   screen_form_queue,
   screen_form_queue_check,
+  screen_form_receipt_answer,
   screen_form_remove_row,
   screen_form_sample,
   screen_form_sample_period,
@@ -888,6 +925,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "change_owner", kind: "sync" },
   { name: "change_to_helpdesk", kind: "sync" },
   { name: "check_inbox_now", kind: "async" },
+  { name: "check_mail", kind: "async" },
   { name: "client_handoff_state", kind: "sync" },
   { name: "cloud_account_email_cancel", kind: "sync" },
   { name: "cloud_account_email_pending", kind: "sync" },
@@ -951,6 +989,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "list_background_jobs", kind: "sync" },
   { name: "list_form_templates", kind: "sync" },
   { name: "list_legacy_filed_returns", kind: "sync" },
+  { name: "list_mail", kind: "sync" },
   { name: "list_rdos", kind: "sync" },
   { name: "list_returns", kind: "sync" },
   { name: "list_send_grants", kind: "sync" },
@@ -960,12 +999,16 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "list_zip_codes", kind: "sync" },
   { name: "lock_now", kind: "sync" },
   { name: "mac_login", kind: "async" },
+  { name: "mail_state", kind: "sync" },
+  { name: "mail_waiting", kind: "sync" },
+  { name: "mark_mail_read", kind: "sync" },
   { name: "migration_offer_answer", kind: "sync" },
   { name: "migration_state", kind: "sync" },
   { name: "migration_try_again", kind: "sync" },
   { name: "move_branch_code", kind: "sync" },
   { name: "move_taxpayer_tin", kind: "sync" },
   { name: "open_account_confirmation", kind: "sync" },
+  { name: "open_mail_letter", kind: "async" },
   { name: "open_taxpayer_with_admin_pin", kind: "sync" },
   { name: "open_taxpayer_with_admin_totp", kind: "sync" },
   { name: "owner_biometric_state", kind: "async" },
@@ -1001,6 +1044,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "screen_form_profile_asked", kind: "sync" },
   { name: "screen_form_queue", kind: "sync" },
   { name: "screen_form_queue_check", kind: "sync" },
+  { name: "screen_form_receipt_answer", kind: "sync" },
   { name: "screen_form_remove_row", kind: "sync" },
   { name: "screen_form_sample", kind: "async" },
   { name: "screen_form_sample_period", kind: "async" },

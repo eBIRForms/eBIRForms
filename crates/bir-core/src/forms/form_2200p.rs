@@ -32,6 +32,9 @@ use crate::profile::TaxpayerProfile;
 
 /// Rule-package id of the official layout.
 pub const FORM_2200P_FORM_ID: &str = "2200p-v2020";
+/// Where Region, Province and City start in the comb they share (Items 10 and 11):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 24], 40);
 /// Schedule 1 rows the page loads with; `addRowSched1` appends more.
 pub const FORM_2200P_SCHEDULE_ROWS: usize = 27;
 /// Upper bound on rows the editor lets the filer add (the page has none).
@@ -410,17 +413,6 @@ fn last_day_of_month(year: u16, month: u8) -> u8 {
         .unwrap_or(28)
 }
 
-/// `validateEmail`'s pattern, searched (not anchored) like `String.match`.
-fn email_matches_official_pattern(email: &str) -> bool {
-    static PATTERN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    PATTERN
-        .get_or_init(|| {
-            regex::Regex::new(r"\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b")
-                .expect("official email pattern")
-        })
-        .is_match(email)
-}
-
 impl Form2200PDraft {
     pub const FORM_CODE: &'static str = "2200P";
 
@@ -552,7 +544,8 @@ impl Form2200PDraft {
     /// The print preview's map: the submit map plus `derived:` keys for the
     /// printed combs that Items 8-9, the three Item 10 levels and the three
     /// Item 11 levels share (one 40-slot comb each, values placed under their
-    /// own captions), and `derived:page_header`, the page 2 header comb (TIN
+    /// own captions; the levels print as names, the upload carries their
+    /// PSGC codes), and `derived:page_header`, the page 2 header comb (TIN
     /// then name, one 40-slot comb on this sheet).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
@@ -574,17 +567,10 @@ impl Form2200PDraft {
             ("place_of_production", &self.place_of_production),
             ("place_of_removal", &self.place_of_removal),
         ] {
-            put(
-                key,
-                super::excise_places::shared_comb_line(
-                    &[
-                        (0, place.region.as_str()),
-                        (10, place.province.as_str()),
-                        (24, place.city.as_str()),
-                    ],
-                    40,
-                ),
-            );
+            let place = [&place.region, &place.province, &place.city].map(String::as_str);
+            for (key, value) in super::excise_places::shared_place_comb(key, place, PLACE_BOXES) {
+                put(&key, value);
+            }
         }
         put(
             "page_header",
@@ -597,6 +583,11 @@ impl Form2200PDraft {
                 "frm2200P:txtPg1I1Day",
                 "frm2200P:txtPg1I1Year",
             ],
+        );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2200P:txtPg1Pt1I7RegisteredAddress2",
+            &capitalize(&self.registered_address),
         );
         super::print_map::match_upload_case("2200p-v2020", &mut fields, None);
         fields
@@ -633,20 +624,14 @@ impl Form2200PDraft {
         let rdo = self.rdo_code.trim().to_string();
         put("txtPg1I5RDO", rdo.clone());
         put("rdoPg1Pt1I6RDO", rdo);
-        // loadBGData uppercases the profile name and address and splits the
-        // address at 80 characters into Item 7 and its second line.
+        // loadBGData uppercases the profile name and address.
         let name = capitalize(&self.taxpayer_name);
         put("txtPg1Pt1I6RegisteredName", name.clone());
         put("txtPg2RegisteredName", name);
-        let address: Vec<char> = capitalize(&self.registered_address).chars().collect();
-        let line = |range: std::ops::Range<usize>| -> String {
-            address
-                .get(range.start.min(address.len())..range.end.min(address.len()))
-                .map(|chars| chars.iter().collect())
-                .unwrap_or_default()
-        };
-        put("txtPg1Pt1I7RegisteredAddress", line(0..80));
-        put("txtPg1Pt1I7RegisteredAddress2", line(80..160));
+        let [address1, address2] =
+            super::profile_lines::address_boxes("2200P", &capitalize(&self.registered_address));
+        put("txtPg1Pt1I7RegisteredAddress", address1);
+        put("txtPg1Pt1I7RegisteredAddress2", address2);
         put("txPg1I7ZipCode", self.zip_code.trim().to_string());
         put(
             "txtPg1Pt1I8ContactNumber",
@@ -933,11 +918,11 @@ impl Form2200PDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 10 is required.");
-        } else if !email_matches_official_pattern(email) || email.chars().count() > 50 {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if let Some(message) =
             Self::place_errors(&self.place_of_production, "10", "Place of Production")
@@ -1325,9 +1310,11 @@ mod tests {
         let line = &print["derived:contact_email"];
         assert!(line.starts_with(draft.contact_number.trim()));
         assert_eq!(&line[12..], draft.email.trim());
-        let place = &print["derived:place_of_production"];
-        assert!(place.starts_with(draft.place_of_production.region.as_str()));
-        assert_eq!(&place[24..], draft.place_of_production.city.as_str());
+        // The names print, the upload carries the codes.
+        assert_eq!(
+            print["derived:place_of_production"],
+            "NCR  NCR THIRD DISTRICT CITY OF PASIG"
+        );
     }
 
     #[test]

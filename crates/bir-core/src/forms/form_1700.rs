@@ -287,23 +287,6 @@ fn check_digit_ok(tin: &str) -> bool {
         || crate::validation::official_tin_check_code(&format!("{a}{b}{c}")) == 0
 }
 
-/// `text` over two print combs: the first `width` characters, cut back to
-/// the last word break, then the rest.
-fn split_print_line(text: &str, width: usize) -> (String, String) {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= width {
-        return (text.to_string(), String::new());
-    }
-    let cut = chars[..=width]
-        .iter()
-        .rposition(|ch| *ch == ' ')
-        .filter(|at| *at > 0)
-        .unwrap_or(width);
-    let first: String = chars[..cut].iter().collect();
-    let rest: String = chars[cut..].iter().collect();
-    (first.trim_end().to_string(), rest.trim_start().to_string())
-}
-
 /// `computeTaxDue`: the table for the taxable year, `toFixed(2)` then the
 /// `toFixed(0)` the caller applies.
 pub fn form_1700_graduated_tax(year: u16, income: f64) -> f64 {
@@ -697,16 +680,12 @@ impl Form1700Draft {
         put("txtPg1I7TaxpayerName", name.clone());
         put(
             "txtPg2TaxpayerName",
-            name.split(',').next().unwrap_or("").to_string(),
+            super::profile_lines::later_page_name(&name).to_string(),
         );
-        // loadBGData splits the address at 127 characters.
         let address = self.registered_address.trim().to_uppercase();
-        let split = address
-            .char_indices()
-            .nth(127)
-            .map_or(address.len(), |(at, _)| at);
-        put("txtPg1I8Address", address[..split].to_string());
-        put("txtPg1I8Address2", address[split..].to_string());
+        let [address, address_2] = super::profile_lines::address_boxes("1700", &address);
+        put("txtPg1I8Address", address);
+        put("txtPg1I8Address2", address_2);
         put("txtPg1I8AZipCode", self.zip_code.trim().to_string());
         put("txtPg1I9BirthDate", self.birth_date.trim().to_string());
         // loadBGData shows Item 10 in capitals; the IAF filename keeps it.
@@ -1136,7 +1115,7 @@ impl Form1700Draft {
         }
 
         let address = self.registered_address.trim().to_uppercase();
-        let (line1, line2) = split_print_line(&address, 40);
+        let (line1, line2) = super::print_map::split_print_line(&address, 40);
         derived.insert("address_line1".to_string(), line1);
         derived.insert("address_line2".to_string(), line2);
         let mut parts = self.birth_date.trim().split('/');
@@ -1206,18 +1185,20 @@ impl Form1700Draft {
             err("taxpayer_type", "Please select Taxpayer Type on Item no. 6");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 50 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 7.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            50,
+            "Please enter a valid Taxpayer Name on Item 7.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 227 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            227,
+            "Please enter Taxpayer's Registered Address on Item 8.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !zip.bytes().all(|b| b.is_ascii_digit()) {
@@ -1426,11 +1407,8 @@ impl Form1700Draft {
             }
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
         for (field, text, limit) in [
             ("citizenship", &self.citizenship, 20),

@@ -28,6 +28,9 @@ use super::{apply_screen_edits, lifecycle_pointer, set_draft_path, values_json};
 pub(super) const FROM_LAST: &str = "last";
 pub(super) const FROM_TEMPLATE: &str = "template";
 
+/// How often the carried answers are written at most.
+const ROUNDS: usize = 4;
+
 /// Each box's value as the page shows it: a radio item as its group box's
 /// option value.
 fn shown(kind: AgentFormKind, values: &Value) -> BTreeMap<String, String> {
@@ -65,6 +68,12 @@ fn edit_of(kind: AgentFormKind, key: &str, value: &str) -> Option<(String, Value
         return Some((member, json!("true")));
     }
     Some((key.to_string(), json!(value)))
+}
+
+/// A row's boxes in the order of the rows: row 2 before row 10.
+fn by_row(key: &str) -> (&str, u32) {
+    let name = key.trim_end_matches(|c: char| c.is_ascii_digit());
+    (name, key[name.len()..].parse().unwrap_or(0))
 }
 
 /// Write `edits` to `draft` as the page's fill does, skipping what the
@@ -160,28 +169,37 @@ pub(super) fn carry_into(
             wanted.insert(key, (value, from));
         }
     }
-    // Only what the new return does not show already is written.
-    let mut edits = Map::new();
-    for (key, (value, _)) in &wanted {
-        if now.get(*key).map(|shown| shown.trim()) == Some(value.trim()) {
-            continue;
-        }
-        if let Some((edit, value)) = edit_of(kind, key, value) {
-            edits.insert(edit, value);
-        }
-    }
+    // Only what the new return does not show already is written. One answer
+    // can open the box of another or write over it, so what is still not
+    // shown is written again, until a round changes nothing.
     let mut next = draft.clone();
-    if !edits.is_empty() {
-        replay(kind, &mut next, &edits);
-        next = match with_row_ids(kind, next) {
-            Some(prepared) if opens(kind, &prepared) => prepared,
-            _ => {
-                tracing::warn!("{code}: the carried answers left a draft that does not open");
-                draft.clone()
-            }
+    let mut after = now.clone();
+    for _ in 0..ROUNDS {
+        let mut missing: Vec<(&str, &str)> = wanted
+            .iter()
+            .map(|(key, (value, _))| (*key, value.as_str()))
+            .filter(|(key, value)| after.get(*key).map(|shown| shown.trim()) != Some(value.trim()))
+            .collect();
+        missing.sort_by_key(|(key, _)| by_row(key));
+        let edits: Map<String, Value> = missing
+            .into_iter()
+            .filter_map(|(key, value)| edit_of(kind, key, value))
+            .collect();
+        if edits.is_empty() {
+            break;
+        }
+        let mut written = next.clone();
+        replay(kind, &mut written, &edits);
+        let Some(written) = with_row_ids(kind, written).filter(|draft| opens(kind, draft)) else {
+            tracing::warn!("{code}: the carried answers left a draft that does not open");
+            break;
         };
+        let shown = page_values(kind, &written).unwrap_or_default();
+        if shown == after {
+            break;
+        }
+        (next, after) = (written, shown);
     }
-    let after = page_values(kind, &next).unwrap_or_default();
     let kept: BTreeMap<String, String> = wanted
         .iter()
         .filter(|(key, (value, _))| {

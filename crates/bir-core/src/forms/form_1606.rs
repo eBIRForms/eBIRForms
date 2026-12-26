@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::official_inputs::has_cent_precision;
-use super::queueable::{QueueableForm, SubmissionLifecycle};
+use super::queueable::{QueueableForm, Sale, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
 use crate::profile::TaxpayerProfile;
@@ -943,6 +943,11 @@ impl Form1606Draft {
             Some(Form1606PropertyClass::Others) => self.property_class_other.trim().to_uppercase(),
             None => String::new(),
         };
+        // A return without a market value, as on a foreclosure sale, holds the
+        // class all the same: it prints on row 1, beside the area.
+        let no_value = [land.0, land.1, improvement.0, improvement.1]
+            .iter()
+            .all(Option::is_none);
         for (row, kind, (a, b)) in [(1, "LOT", land), (2, "IMPROVEMENT", improvement)] {
             let shown = a.is_some() || b.is_some();
             put(
@@ -951,7 +956,7 @@ impl Form1606Draft {
             );
             put(
                 &format!("sched1_class{row}"),
-                if shown {
+                if shown || row == 1 && no_value {
                     sched1_class.clone()
                 } else {
                     String::new()
@@ -1183,6 +1188,12 @@ impl FormValidator for Form1606Draft {
                 "tct_number",
                 "Item 17 TCT/OCT/CCT No. holds at most 20 letters, digits or dashes.",
             );
+        } else if !tct.chars().any(|c| c.is_ascii_alphanumeric()) {
+            // The filename drops the dashes, and would name no title.
+            err(
+                "tct_number",
+                "The TCT/OCT/CCT No. needs at least one letter or digit.",
+            );
         }
         let area = self.area_sold.trim();
         if area.len() > 20 || !digits_only(area) {
@@ -1351,11 +1362,8 @@ impl FormValidator for Form1606Draft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, None) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -1435,6 +1443,21 @@ impl QueueableForm for Form1606Draft {
     fn amended_return_answer(&self) -> Option<bool> {
         Some(self.is_amended)
     }
+    fn sale(&self) -> Option<Sale> {
+        Some(Sale {
+            date: (
+                self.transaction_month,
+                self.transaction_day,
+                self.transaction_year,
+            ),
+            title: self.tct_number.clone(),
+            tax_declaration: self.tax_declaration_number.clone(),
+            party: "seller",
+            party_tin: self.seller_tin.clone(),
+            party_name: self.seller_name.clone(),
+            amended: self.is_amended,
+        })
+    }
     fn draft_id(&self) -> Option<i64> {
         self.id
     }
@@ -1483,7 +1506,7 @@ impl QueueableForm for Form1606Draft {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     pub(crate) fn sample() -> Form1606Draft {
@@ -1784,6 +1807,10 @@ mod tests {
             "Please select an option for Item 20.",
         );
         check(
+            &|d| d.tct_number = "--".into(),
+            "The TCT/OCT/CCT No. needs at least one letter or digit.",
+        );
+        check(
             &|d| d.tct_number = "T/123".into(),
             "Item 17 TCT/OCT/CCT No. holds at most 20 letters, digits or dashes.",
         );
@@ -1858,5 +1885,15 @@ mod tests {
         let p = draft.to_print_field_map();
         assert_eq!(p["derived:sched1_class1"], "CL");
         assert_eq!(p["derived:sched1_class2"], "CL");
+
+        draft.fmv_land_tax_declaration = None;
+        draft.fmv_land_zonal = None;
+        draft.fmv_improvements_tax_declaration = None;
+        draft.fmv_improvements_bir = None;
+        let p = draft.to_print_field_map();
+        assert_eq!(p["derived:sched1_class1"], "CL");
+        for key in ["class2", "kind1", "kind2", "fmv1", "fmv2"] {
+            assert_eq!(p[&format!("derived:sched1_{key}")], "", "{key}");
+        }
     }
 }

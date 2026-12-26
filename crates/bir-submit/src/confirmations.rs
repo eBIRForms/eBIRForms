@@ -7,6 +7,7 @@
 use serde_json::Value;
 
 use crate::client::{ClientError, Submitter};
+use crate::mail::MailAccess;
 
 /// The largest raw confirmation the protocol serves.
 pub const RAW_CONFIRMATION_LIMIT: usize = 131_072;
@@ -33,6 +34,12 @@ pub struct BirConfirmation {
     pub ticket: Option<String>,
     /// The ticket belongs to a send another account made through a file grant.
     pub sent_through_share: bool,
+    /// Whose letter it is for this account; the own one's on a server from before Mail.
+    pub access: MailAccess,
+    /// A test letter, not from the BIR.
+    pub test: bool,
+    /// Nobody of this account has read it.
+    pub is_new: bool,
 }
 
 impl std::fmt::Debug for BirConfirmation {
@@ -50,6 +57,9 @@ impl std::fmt::Debug for BirConfirmation {
             .field("size_bytes", &self.size_bytes)
             .field("ticket", &self.ticket.as_ref().map(|_| "•••"))
             .field("sent_through_share", &self.sent_through_share)
+            .field("access", &self.access)
+            .field("test", &self.test)
+            .field("is_new", &self.is_new)
             .finish()
     }
 }
@@ -64,16 +74,23 @@ pub struct BirConfirmationPage {
 }
 
 impl Submitter {
-    /// Read one feed page. `cursor` must be the server's `next_cursor` exactly
-    /// as it came; the app never interprets it.
+    /// Read one feed page: every letter this account may read, or only those
+    /// of the row `profile_id`. `cursor` must be the server's `next_cursor`
+    /// exactly as it came; the app never interprets it.
+    ///
+    /// `mail=1` asks for lent and test letters too. A server from before Mail
+    /// does not know it and gives the account's own letters, as ever.
     pub async fn bir_confirmations(
         &self,
         cursor: Option<&str>,
+        profile_id: Option<&str>,
     ) -> Result<BirConfirmationPage, ClientError> {
-        let path = match cursor.filter(|cursor| !cursor.is_empty()) {
-            Some(cursor) => format!("{FEED_PATH}?cursor={}", encode(cursor)),
-            None => FEED_PATH.to_owned(),
-        };
+        let mut path = format!("{FEED_PATH}?mail=1");
+        for (name, value) in [("profile_id", profile_id), ("cursor", cursor)] {
+            if let Some(value) = value.filter(|value| !value.is_empty()) {
+                path.push_str(&format!("&{name}={}", encode(value)));
+            }
+        }
         let body = self.bearer_get(&path).await?;
         parse_page(&body)
     }
@@ -181,6 +198,8 @@ fn parse_item(row: &Value) -> Result<BirConfirmation, ClientError> {
             .map(Some)
             .ok_or_else(|| unreadable(&format!("{key} is not an integer or null"))),
     };
+    // Of Mail: a server from before it sends none of these.
+    let flag = |key: &str| row.get(key).and_then(Value::as_bool).unwrap_or(false);
     Ok(BirConfirmation {
         id: text("id")?,
         profile_id: text("profile_id")?,
@@ -200,6 +219,12 @@ fn parse_item(row: &Value) -> Result<BirConfirmation, ClientError> {
             .get("sent_through_share")
             .and_then(Value::as_bool)
             .ok_or_else(|| unreadable("sent_through_share is not a boolean"))?,
+        access: match row.get("access").and_then(Value::as_str) {
+            Some("lent") => MailAccess::Lent,
+            _ => MailAccess::Own,
+        },
+        test: flag("test"),
+        is_new: flag("new"),
     })
 }
 
@@ -280,7 +305,7 @@ mod tests {
         let (url, seen) = serve(move |_| Answer::json(200, &answer));
         let client = submitter(&url, true, Vec::new());
         let page = client
-            .bir_confirmations(Some("cursor/with+padding="))
+            .bir_confirmations(Some("cursor/with+padding="), None)
             .await
             .unwrap();
         assert_eq!(page.confirmations[0].id, "c1");
@@ -288,9 +313,45 @@ mod tests {
         assert_eq!(request.method, "GET");
         assert_eq!(
             request.path,
-            "/api/bir-confirmations?cursor=cursor%2Fwith%2Bpadding%3D"
+            "/api/bir-confirmations?mail=1&cursor=cursor%2Fwith%2Bpadding%3D"
         );
         assert_eq!(request.header("authorization"), Some("Bearer a"));
+    }
+
+    #[tokio::test]
+    async fn the_letters_of_one_row_are_asked_for_by_its_id() {
+        let answer = json!({"confirmations": [], "next_cursor": null});
+        let (url, seen) = serve(move |_| Answer::json(200, &answer));
+        let client = submitter(&url, true, Vec::new());
+        client.bir_confirmations(None, Some("p-1")).await.unwrap();
+        client
+            .bir_confirmations(Some("next"), Some("p-1"))
+            .await
+            .unwrap();
+        let paths: Vec<String> = (seen.lock().unwrap().iter())
+            .map(|request| request.path.clone())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "/api/bir-confirmations?mail=1&profile_id=p-1",
+                "/api/bir-confirmations?mail=1&profile_id=p-1&cursor=next",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_letter_says_whose_it_is_and_an_older_server_means_the_own() {
+        let older = parse_item(&item("c1", 100)).unwrap();
+        assert_eq!(older.access, MailAccess::Own);
+        assert!(!older.test && !older.is_new);
+        let mut row = item("c2", 100);
+        row["access"] = json!("lent");
+        row["test"] = json!(true);
+        row["new"] = json!(true);
+        let letter = parse_item(&row).unwrap();
+        assert_eq!(letter.access, MailAccess::Lent);
+        assert!(letter.test && letter.is_new);
     }
 
     #[tokio::test]
@@ -365,7 +426,8 @@ mod tests {
         let answer = json!({"error":{"code":"huge_error","message":huge}});
         let (url, _) = serve(move |_| Answer::json(500, &answer));
         let client = submitter(&url, true, Vec::new());
-        let Err(ClientError::Server { status, code, .. }) = client.bir_confirmations(None).await
+        let Err(ClientError::Server { status, code, .. }) =
+            client.bir_confirmations(None, None).await
         else {
             panic!("the server refusal did not fail the read");
         };
@@ -386,7 +448,7 @@ mod tests {
             code,
             wait_until,
             ..
-        }) = client.bir_confirmations(None).await
+        }) = client.bir_confirmations(None, None).await
         else {
             panic!("the read did not answer rate_limited");
         };

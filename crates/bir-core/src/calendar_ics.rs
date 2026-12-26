@@ -31,7 +31,7 @@ pub fn profile_calendar_ics(
     let mut out = String::new();
     push_line(&mut out, "BEGIN:VCALENDAR");
     push_line(&mut out, "VERSION:2.0");
-    push_line(&mut out, "PRODID:-//Goldcoders//eBIRForms//EN");
+    push_line(&mut out, "PRODID:-//Goldcoders//Buwiz Forms//EN");
     push_line(&mut out, "CALSCALE:GREGORIAN");
     // Publish, not request: importers must not email invitations to anyone.
     push_line(&mut out, "METHOD:PUBLISH");

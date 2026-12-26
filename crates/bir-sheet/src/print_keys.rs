@@ -76,11 +76,34 @@ mod tests {
         ("1602q-2019", "frm1602Q:txtPage3Agent"),
     ];
 
+    /// The keys of the boxes the frozen pages name no answer for or only draw
+    /// (`convert/drawn_boxes.rs`): the sheets alone print them.
+    const SHEET_ONLY_KEYS: [(&str, &str); 14] = [
+        ("1701ms-2024", "frm1701MS:authorizeRepresentative"),
+        ("1701ms-2024", "frm1701MS:printedName"),
+        ("1702mx-2018c", "derived:atc_description"),
+        ("1702rt-2018c", "derived:atc_description"),
+        ("2550m-2007", "derived:line:tax_relief_specify"),
+        ("2550m-2007", "derived:sched1_industry1"),
+        ("2550m-2007", "derived:sched1_industry2"),
+        ("2550m-2007", "derived:sched1_industry3"),
+        ("2550m-2007", "derived:sched1_industry4"),
+        ("2550m-2007", "txtAmountInputnotDirectSched5"),
+        ("2550m-2007", "txtInputTaxnotDirectSched4"),
+        ("2550q-2024", "frm2550qv2024:sched2AmountInputTax"),
+        ("2550q-2024", "frm2550qv2024:sched2TotalSales"),
+        ("2550q-2024", "frm2550qv2024:sched2VatExemptSale"),
+    ];
+
     #[test]
     fn printed_writer_keys_match_the_html_metadata_contract() {
         for slug in crate::embedded_slugs() {
-            let committed = printed_writer_keys(slug);
+            let mut committed = printed_writer_keys(slug);
             let mut html = bir_print::frozen_html::printed_writer_keys(slug);
+            for (_, key) in SHEET_ONLY_KEYS.iter().filter(|(s, _)| *s == slug) {
+                assert!(!html.contains_key(*key), "{slug}: the page names {key}");
+                assert!(committed.remove(*key).is_some(), "{slug}: {key} is stale");
+            }
             for (_, key) in HEADER_ONLY_PAGE_KEYS.iter().filter(|(s, _)| *s == slug) {
                 assert!(html.remove(*key).is_some(), "{slug}: {key} is stale");
             }

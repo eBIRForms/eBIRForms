@@ -419,51 +419,39 @@ fn donor_estate_derived_joins_remove_superseded_exclusions() {
     }
 }
 
+/// Every place a value prints in is a box to press: the cell a join names, or
+/// the one that holds the input it names, is fillable and carries its key. No
+/// such box is also listed with a reason to stay blank.
 #[test]
-fn every_join_target_is_keyed_or_routes_by_html_input_id() {
-    let mut keyed = 0usize;
-    let mut input_targets = 0usize;
-    let mut promoted = 0usize;
+fn every_join_target_is_a_box_with_its_key() {
+    let mut targets = 0usize;
+    let mut wrong = Vec::new();
     for slug in slugs() {
         let (data, _) = converted(&slug);
-        let cells: BTreeMap<_, _> = data
+        let mut cells = BTreeMap::new();
+        for cell in data
             .papers
             .iter()
             .flat_map(|paper| &paper.pages)
             .flat_map(|page| &page.cells)
-            .map(|cell| (cell.id.as_str(), cell))
-            .collect();
-        let input_ids = data_input_ids(&data);
+        {
+            cells.insert(cell.id.as_str(), cell);
+            cells.extend(cell.inputs.iter().map(|input| (input.id.as_str(), cell)));
+        }
         let mut check = |kind: &str, id: &str, key: &str| {
-            if let Some(cell) = cells.get(id) {
-                if cell.writer_key == key {
-                    keyed += 1;
-                    return;
-                }
-                let is_promoted_join_input = cell.field_kind.is_none()
-                    && cell.hit_box.is_none()
-                    && cell.inputs.len() == 1
-                    && cell.inputs[0].name == id
-                    && cell.inputs[0].id == format!("{id}-i");
-                assert!(
-                    is_promoted_join_input,
-                    "{slug}: {kind} target cell {id} neither carries {key} nor routes by html_id input"
-                );
-                promoted += 1;
-            } else {
-                assert!(
-                    input_ids.contains(id),
-                    "{slug}: {kind} target {id} is neither a cell nor a committed input id"
-                );
-                input_targets += 1;
+            targets += 1;
+            let boxed = |cell: &&bir_sheet::CellData| cell.fillable() && cell.writer_key == key;
+            if !cells.get(id).is_some_and(boxed) {
+                wrong.push(format!("{slug}: {id} is no box of the {kind} {key}"));
             }
         };
-        for join in &data.writer_cells.joins {
+        let joins = &data.writer_cells;
+        for join in &joins.joins {
             for id in &join.html_ids {
                 check("text", id, &join.writer_key);
             }
         }
-        for join in &data.writer_cells.money_joins {
+        for join in &joins.money_joins {
             for money_cells in &join.cells {
                 for id in [
                     Some(money_cells.peso_html_id.as_str()),
@@ -477,12 +465,12 @@ fn every_join_target_is_keyed_or_routes_by_html_input_id() {
                 }
             }
         }
-        for join in &data.writer_cells.peso_joins {
+        for join in &joins.peso_joins {
             for id in &join.html_ids {
                 check("peso", id, &join.writer_key);
             }
         }
-        for join in &data.writer_cells.date_joins {
+        for join in &joins.date_joins {
             for id in [
                 Some(join.mm_html_id.as_str()),
                 join.dd_html_id.as_deref(),
@@ -494,18 +482,24 @@ fn every_join_target_is_keyed_or_routes_by_html_input_id() {
                 check("date", id, &join.writer_key);
             }
         }
-        for join in &data.writer_cells.xbox_joins {
+        for join in &joins.xbox_joins {
             for id in &join.html_ids {
-                check("xbox", id, &join.writer_key);
+                check("tick", id, &join.writer_key);
+            }
+        }
+        for join in &joins.derived_joins {
+            check("derived value", &join.html_id, &join.writer_key);
+        }
+        for row in &joins.not_joined_cells {
+            let cell = cells.get(row.html_id.as_str());
+            if let Some(cell) = cell.filter(|cell| !cell.writer_key.is_empty()) {
+                let id = &cell.id;
+                wrong.push(format!("{slug}: {id} has a key and a reason to stay blank"));
             }
         }
     }
-    assert_eq!(keyed, 7074, "join target cells keyed on their hit boxes");
-    assert_eq!(promoted, 2, "1600WP promoted html_id-input targets");
-    assert_eq!(
-        input_targets, 22,
-        "xbox targets naming one input inside a cell"
-    );
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(targets, 7135, "places the forms print a value in");
 }
 
 #[test]
@@ -1021,11 +1015,187 @@ fn one_form_structurally_matches_the_html_oracle() {
     }
 }
 
+/// Lines the sheets draw where BIR's own page shows them (`convert/lines.rs`):
+/// again after the white field over them, and how many...
+const DRAWN_AGAIN: [(&str, usize); 2] = [("0605-1999", 2), ("2550m-2007", 17)];
+/// ...or raised by their own height, over the line of their row.
+const RAISED: [(&str, usize); 3] = [("1702mx-2018c", 2), ("2200a-2020", 3), ("2200t-2020", 3)];
+/// Lines the sheets draw up to the line they stop short of on BIR's page: two
+/// corners of the boxes for the tax codes, and two pieces of a page's frame.
+const REACH_FURTHER: [(&str, usize); 5] = [
+    ("1702ex-2018", 2),
+    ("1702mx-2018c", 2),
+    ("1702q-2018", 2),
+    ("1702rt-2018c", 2),
+    ("2550m-2007", 2),
+];
+
+/// The boxes only the sheets have an input for: those BIR's page only draws
+/// (`convert/drawn_boxes.rs`), and the totals the HTML gives an input when it
+/// is filled.
+const DRAWN_BOXES: &[(&str, &[&str])] = &[
+    ("1600wp-2010", &["p1c241", "p1c243"]),
+    ("1701ms-2024", &["p1c286b"]),
+    ("1702mx-2018c", &["p1c162b"]),
+    ("2550m-2007", &["p2c217b", "p2c223b"]),
+    ("2550q-2024", &["p2c254b", "p2c254c", "p2c256b"]),
+];
+
+/// The second of two ticks in one cell of the HTML, which the sheets give a
+/// box of its own (`convert/tick_cells.rs`).
+const SECOND_TICKS: &[(&str, &[&str])] = &[
+    (
+        "1700-2018",
+        &[
+            "p1c13b", "p1c60b", "p1c75b", "p2c72b", "p2c77b", "p2c82b", "p2c87b",
+        ],
+    ),
+    ("1701-2018", &["p2c36b", "p2c54b", "p2c59b"]),
+    ("1701a-2018", &["p2c139b"]),
+];
+
+fn boxes_of(slug: &str, lists: &[(&str, &[&'static str])]) -> Vec<&'static str> {
+    let of_form = lists.iter().filter(|(form, _)| *form == slug);
+    of_form
+        .flat_map(|(_, cells)| cells.iter().copied())
+        .collect()
+}
+
+/// The boxes that end where one of those starts, that lead to the other of
+/// their cell's two ticks, or that are the letter boxes beside a cell's words:
+/// the HTML's are another size.
+const OWN_SIZES: [(&str, &str); 13] = [
+    ("1604f-2018", "p1c36"),
+    ("1700-2018", "p1c60"),
+    ("1701ms-2024", "p1c286"),
+    ("1800-2018", "p1c15"),
+    ("1800-2018", "p1c26"),
+    ("1801-2018", "p1c13"),
+    ("1801-2018", "p1c31"),
+    ("1801-2018", "p1c32"),
+    ("1801-2018", "p1c33"),
+    ("1801-2018", "p1c112"),
+    ("2200a-2020", "p1c111"),
+    ("2200s-2018", "p1c29"),
+    ("2552-2018", "p1c28"),
+];
+
+/// The form's boxes in the HTML with what only the sheets know of them, and
+/// how many the HTML gives no key.
+fn as_the_sheet_has_them(
+    slug: &str,
+    oracle: &[sheetdoc::CellBox],
+    sheet: &[sheetdoc::CellBox],
+) -> (Vec<sheetdoc::CellBox>, usize) {
+    let mut keyed = 0;
+    let boxes = oracle.iter().map(|cell| {
+        let mut cell = cell.clone();
+        let own = sheet.iter().find(|own| own.id == cell.id);
+        if let Some(own) = own.filter(|own| cell.writer_key != own.writer_key) {
+            if cell.writer_key.is_empty() {
+                cell.writer_key.clone_from(&own.writer_key);
+                keyed += 1;
+            }
+        }
+        if let Some(own) = own.filter(|_| OWN_SIZES.contains(&(slug, cell.id.as_str()))) {
+            let (was, is) = (
+                [cell.x, cell.y, cell.w, cell.h],
+                [own.x, own.y, own.w, own.h],
+            );
+            assert_ne!(was, is, "{slug} {}: the HTML's size", cell.id);
+            [cell.x, cell.y, cell.w, cell.h] = is;
+        }
+        cell
+    });
+    (boxes.collect(), keyed)
+}
+
+/// Takes the lines out of both that go further at one end in `sheet` than in
+/// `oracle`, by a line's weight or a row at most, and counts them.
+fn without_lines_that_reach_further(
+    sheet: &mut Vec<sheetdoc::Rule>,
+    oracle: &mut Vec<sheetdoc::Rule>,
+) -> usize {
+    let is_line = |rule: &sheetdoc::Rule| {
+        !rule.image && rule.path.is_empty() && rule.fill == "#000000" && rule.w.min(rule.h) < 2.0
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 0.006;
+    let further = |rule: &sheetdoc::Rule, line: &sheetdoc::Rule| {
+        let ends = |from: f64, length: f64, was_from: f64, was_length: f64| {
+            let more = length - was_length;
+            (0.4..=9.2).contains(&more)
+                && (near(from, was_from) || near(from + length, was_from + was_length))
+        };
+        near(rule.x, line.x)
+            && near(rule.w, line.w)
+            && line.h > line.w
+            && ends(rule.y, rule.h, line.y, line.h)
+            || near(rule.y, line.y)
+                && near(rule.h, line.h)
+                && line.w > line.h
+                && ends(rule.x, rule.w, line.x, line.w)
+    };
+    let mut count = 0;
+    let mut at = 0;
+    while at < oracle.len() {
+        let line = &oracle[at];
+        let longer = sheet
+            .iter()
+            .position(|rule| is_line(line) && is_line(rule) && further(rule, line));
+        match longer {
+            Some(longer) if !sheet.contains(line) => {
+                sheet.remove(longer);
+                oracle.remove(at);
+                count += 1;
+            }
+            _ => at += 1,
+        }
+    }
+    count
+}
+
+/// Takes the lines `sheet` draws later than `oracle` out of both, and counts
+/// them: black, as wide as they were, their foot where it was.
+fn without_lines_drawn_again(
+    sheet: &mut Vec<sheetdoc::Rule>,
+    oracle: &mut Vec<sheetdoc::Rule>,
+) -> usize {
+    let is_line = |rule: &sheetdoc::Rule| {
+        !rule.image && rule.path.is_empty() && rule.fill == "#000000" && rule.w.min(rule.h) < 1.0
+    };
+    let (mut at, mut count) = (0, 0);
+    while at < sheet.len().min(oracle.len()) {
+        let line = &oracle[at];
+        if sheet[at] == *line || !line.path.is_empty() && sheet[at].path == line.path {
+            at += 1;
+            continue;
+        }
+        let again = sheet[at..].iter().position(|rule| {
+            is_line(line)
+                && is_line(rule)
+                && (rule.x, rule.w) == (line.x, line.w)
+                && rule.y >= line.y
+                && (rule.y + rule.h - line.y - line.h).abs() < 0.006
+        });
+        let Some(later) = again.filter(|later| *later > 0) else {
+            break;
+        };
+        sheet.remove(at + later);
+        oracle.remove(at);
+        count += 1;
+    }
+    count
+}
+
 #[test]
 fn every_form_structurally_matches_the_html_oracle() {
     let mut failures = Vec::new();
+    let mut drawn_again: BTreeMap<String, usize> = BTreeMap::new();
+    let mut raised_lines: BTreeMap<String, usize> = BTreeMap::new();
+    let mut further_lines: BTreeMap<String, usize> = BTreeMap::new();
     let mut peso_strikes: BTreeMap<String, usize> = BTreeMap::new();
     let mut thicker_frames: BTreeMap<String, usize> = BTreeMap::new();
+    let (mut own_count, mut own_keys) = (0, 0);
     for slug in slugs() {
         let (data, oracle) = converted(&slug);
         let rebuilt = sheetdoc_from_data(&data);
@@ -1081,36 +1251,52 @@ fn every_form_structurally_matches_the_html_oracle() {
                     ));
                     break;
                 }
-                if left_page.cells != right_page.cells {
-                    let left_ids: std::collections::BTreeSet<_> = left_page
-                        .cells
-                        .iter()
-                        .map(|cell| cell.id.as_str())
-                        .collect();
-                    let right_ids: std::collections::BTreeSet<_> = right_page
-                        .cells
-                        .iter()
-                        .map(|cell| cell.id.as_str())
-                        .collect();
+                let own_boxes = [DRAWN_BOXES, SECOND_TICKS].map(|list| boxes_of(&slug, list));
+                let own_boxes = own_boxes.concat();
+                let left_cells: Vec<_> = left_page
+                    .cells
+                    .iter()
+                    .filter(|cell| !own_boxes.contains(&cell.id.as_str()))
+                    .cloned()
+                    .collect();
+                own_count += left_page.cells.len() - left_cells.len();
+                let (right_cells, keyed) =
+                    as_the_sheet_has_them(&slug, &right_page.cells, &left_cells);
+                own_keys += keyed;
+                if left_cells != right_cells {
+                    let left_ids: std::collections::BTreeSet<_> =
+                        left_cells.iter().map(|cell| cell.id.as_str()).collect();
+                    let right_ids: std::collections::BTreeSet<_> =
+                        right_cells.iter().map(|cell| cell.id.as_str()).collect();
                     let extra: Vec<_> = left_ids.difference(&right_ids).copied().collect();
                     failures.push(format!(
                         "{slug}: sheet {sheet_index} page {page_index} cells {}/{} extra {:?}",
-                        left_page.cells.len(),
+                        left_cells.len(),
                         right_page.cells.len(),
                         extra
                     ));
                     break;
                 }
-                if left_page.rules.len() != right_page.rules.len() {
+                let (mut left_rules, mut right_rules) =
+                    (left_page.rules.clone(), right_page.rules.clone());
+                if REACH_FURTHER.iter().any(|(form, _)| *form == slug) {
+                    *further_lines.entry(slug.clone()).or_default() +=
+                        without_lines_that_reach_further(&mut left_rules, &mut right_rules);
+                }
+                if DRAWN_AGAIN.iter().any(|(form, _)| *form == slug) {
+                    *drawn_again.entry(slug.clone()).or_default() +=
+                        without_lines_drawn_again(&mut left_rules, &mut right_rules);
+                }
+                if left_rules.len() != right_rules.len() {
                     failures.push(format!(
                         "{slug}: sheet {sheet_index} page {page_index} rules {}/{}",
-                        left_page.rules.len(),
-                        right_page.rules.len()
+                        left_rules.len(),
+                        right_rules.len()
                     ));
                     break;
                 }
                 for (rule_index, (left_rule, right_rule)) in
-                    left_page.rules.iter().zip(&right_page.rules).enumerate()
+                    left_rules.iter().zip(&right_rules).enumerate()
                 {
                     let same_kind = left_rule.image == right_rule.image
                         && left_rule.path.is_empty() == right_rule.path.is_empty();
@@ -1151,6 +1337,19 @@ fn every_form_structurally_matches_the_html_oracle() {
                         && left_rule.matrix == right_rule.matrix;
                     if placed_peso_strike {
                         *peso_strikes.entry(slug.clone()).or_default() += 1;
+                        continue;
+                    }
+                    let raised = same_kind
+                        && !left_rule.image
+                        && left_rule.path.is_empty()
+                        && left_rule.x == right_rule.x
+                        && (left_rule.w, left_rule.h) == (right_rule.w, right_rule.h)
+                        && left_rule.h < 1.0
+                        && (right_rule.y - left_rule.y - left_rule.h).abs() < 0.006
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.matrix == right_rule.matrix;
+                    if raised {
+                        *raised_lines.entry(slug.clone()).or_default() += 1;
                         continue;
                     }
                     // A frame closes as thick as its sides
@@ -1205,12 +1404,34 @@ fn every_form_structurally_matches_the_html_oracle() {
         ]),
         "peso-sign strikes placed on their P"
     );
+    let named = |lines: &[(&str, usize)]| -> BTreeMap<String, usize> {
+        lines
+            .iter()
+            .map(|(slug, count)| (slug.to_string(), *count))
+            .collect()
+    };
+    let listed = [DRAWN_BOXES, SECOND_TICKS].concat();
+    let listed: usize = listed.iter().map(|(_, cells)| cells.len()).sum();
+    assert_eq!(own_count, listed, "boxes only the sheets have");
+    assert_eq!(own_keys, 38, "boxes the HTML has and names no key for");
+    assert_eq!(drawn_again, named(&DRAWN_AGAIN), "lines drawn again");
+    assert_eq!(
+        raised_lines,
+        named(&RAISED),
+        "lines raised over their row's"
+    );
+    assert_eq!(
+        further_lines,
+        named(&REACH_FURTHER),
+        "lines drawn up to the line they close a box or the frame with"
+    );
     assert_eq!(
         thicker_frames
             .keys()
             .map(String::as_str)
             .collect::<Vec<_>>(),
         [
+            "0619f-2018",
             "1601c-2018",
             "1603q-2018",
             "2200a-2020",
@@ -1283,6 +1504,8 @@ fn expected_input_ids(slug: &str, data: &SheetData) -> BTreeSet<String> {
         let page = format!("p{}c", data.papers.len() + 1);
         out.retain(|id| !id.starts_with(&page));
     }
+    let drawn = boxes_of(slug, DRAWN_BOXES).into_iter();
+    out.extend(drawn.map(|cell| format!("{cell}-i")));
     let mut targets = BTreeSet::new();
     for join in &data.writer_cells.joins {
         targets.extend(join.html_ids.iter().cloned());

@@ -7,10 +7,11 @@
 //! the desktop assistant read one implementation: the page draws them and
 //! [`super::fill`] refuses them.
 //!
-//! [`draft_locks`] applies eleven layers, in this order, each named after the
+//! [`draft_locks`] applies twelve layers, in this order, each named after the
 //! page's row module it came from (the last after the rule it carries):
 //!
-//! 1. [`dst_pt_vat`] (PR 4): 2000's 15B and 15C, computed; 2553's
+//! 1. [`dst_pt_vat`] (PR 4): 2000's 15B and 15C, computed, and its
+//!    Schedule 1 tax due unless the row's ATC leaves it open; 2553's
 //!    classification boxes 14A-18A, its printed rows' ATC and rate, and its
 //!    quarter boxes (the return's own period).
 //! 2. [`annual_corporate`] (PR 8): the derived boxes 1702RT, 1707A and
@@ -23,7 +24,8 @@
 //!    says so instead ([`income_q`], [`annual_individual`], [`excise`]).
 //! 5. [`income_q`] (PR 5): 1701Q's spouse penalties, while column B is not
 //!    on the return, are taken off again: the page fades them with what
-//!    opens them, so no penalty lock stands beside that.
+//!    opens them, so no penalty lock stands beside that. 1702Q's two rates
+//!    are computed unless the form leaves them to the filer.
 //! 6. [`item_13`]: 2551Q's Item 13 on a later quarter whose filed Q1 this
 //!    app holds, locked to that Q1's answer.
 //! 7. [`item16_2551q`]: 2551Q Item 16 is shut unless Amended Return is Yes
@@ -32,10 +34,15 @@
 //!    Item 20 is an installment sale.
 //! 9. [`previous_payment`]: the previous-payment box of an unamended
 //!    return, shut with its item's amended-return reason.
-//! 10. [`schedule1_1601fq`]: 1601FQ Schedule 1 rows, shut until item 13 is
+//! 10. [`schedule4_2550m`]: 2550M's Schedule 4, which ended with December
+//!     2020, shut from January 2021.
+//! 11. [`schedule1_1601fq`]: 1601FQ Schedule 1 rows, shut until item 13 is
 //!     Yes and cleared row by stable row id when it closes.
-//! 11. [`gated_rows`]: the schedule and specification boxes whose own
-//!     recompute clears a typed value while the gate is shut.
+//! 12. [`gated_rows`]: the schedule and specification boxes whose own
+//!     recompute clears a typed value while the gate is shut, and those the
+//!     official page only shuts: the input taxes of 2550Q's Schedule 2 and
+//!     of 2550M's Schedules 4 and 5 open with the item whose sales share
+//!     them out.
 //!
 //! [`live_locks`] are the locks a page fill reports back (`relocks`), so a
 //! box shuts or opens as soon as the answer that decides it is typed.
@@ -55,8 +62,11 @@ use super::gated_rows;
 
 use super::AgentFormKind;
 
+/// The lock reason of a box the form computes.
+const COMPUTED: &str = "computed by BIR's own formulas";
+
 /// Lay the draft-dependent locks over `locks`, the base map
-/// ([`super::locks`]), the way the page's open does: the eleven layers of this
+/// ([`super::locks`]), the way the page's open does: the twelve layers of this
 /// module's note, in that order, with their own reasons. A layer may replace
 /// a base reason with an exact one (2000's 15B, which the probe calls
 /// derived, is computed), and the last one takes 1701Q's spouse penalty
@@ -86,7 +96,7 @@ pub fn draft_lock(
     locks.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
-/// The eleven layers; `only` limits the penalty layer to that key's group.
+/// The twelve layers; `only` limits the penalty layer to that key's group.
 fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, only: Option<&str>) {
     dst_pt_vat::relock(kind, draft, locks);
     annual_corporate::relock(kind, draft, locks);
@@ -106,6 +116,8 @@ fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, on
     installment_1606::relock(kind, draft, locks);
     // Previous payment applies only to an amended return.
     previous_payment::relock(kind, draft, locks);
+    // 2550M's Schedule 4 has no months after December 2020.
+    schedule4_2550m::relock(kind, draft, locks);
     schedule1_1601fq::relock(kind, draft, locks);
     gated_rows::relock(kind, draft, locks, only);
 }
@@ -113,15 +125,18 @@ fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, on
 /// The locks a fill leaves, each key with its reason or `null` (open), for
 /// the page to apply at once (`screen_form_fill`'s `relocks`): 1702RT's
 /// folded (Add more...) items and items 42, 40 and 57 (PR 8), an excise,
-/// 1800 or 1801 return's penalty groups (PR 11), and the amended-return
-/// amount gates whose answers can change in the fill. Empty for every other
-/// form.
+/// 1800 or 1801 return's penalty groups (PR 11), 2000's Schedule 1 tax due
+/// boxes, 1702Q's two rates, and the amended-return amount gates whose
+/// answers can change in the fill. Empty for every other form.
 pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     let mut relocks = annual_corporate::live_locks(kind, draft);
+    relocks.extend(dst_pt_vat::live_locks(kind, draft));
+    relocks.extend(income_q::live_locks(kind, draft));
     relocks.extend(excise::live_locks(kind, draft));
     relocks.extend(item16_2551q::live_locks(kind, draft));
     relocks.extend(installment_1606::live_locks(kind, draft));
     relocks.extend(previous_payment::live_locks(kind, draft));
+    relocks.extend(schedule4_2550m::live_locks(kind, draft));
     relocks.extend(schedule1_1601fq::live_locks(kind, draft));
     relocks.extend(gated_rows::live_locks(kind, draft));
     relocks
@@ -143,11 +158,15 @@ pub mod dst_pt_vat {
     //! any row hold any entry) keeps its ATC and rate open, so the filer can
     //! clear it or set the printed one. Every classification box follows the
     //! ATC chosen in its row. 2000's 15B and 15C are totals of Schedules 2
-    //! and 3 (`Form2000Draft::recompute`).
+    //! and 3 (`Form2000Draft::recompute`). A 2000 Schedule 1 tax due is
+    //! computed from the row's ATC and base; for DS010 the filer types it,
+    //! and for six ATCs the filer may type over it
+    //! (`Form2000AtcRow::tax_due_takes_typing`): its lock follows the ATC.
 
     use serde_json::{Map, Value, json};
 
     use crate::forms::agent::{AgentFormKind, Lock};
+    use crate::forms::form_2000::{FORM_2000_MAX_ROWS, Form2000AtcRow, Form2000Draft};
     use crate::forms::form_2553::{
         FORM_2553_ATC_OPTIONS, Form2553AtcOption, Form2553AtcRow, Form2553Draft,
     };
@@ -209,15 +228,90 @@ pub mod dst_pt_vat {
         (!same_entry(entry, printed)).then_some(entry)
     }
 
+    use super::COMPUTED;
+
+    /// The 2000 Schedule 1 row (from 0) of the ATC box `key`.
+    pub fn dst_atc_row(kind: AgentFormKind, key: &str) -> Option<usize> {
+        if kind.form_code() != "2000" {
+            return None;
+        }
+        key.strip_prefix("drpATCCode")?.parse().ok()
+    }
+
+    /// The 2000 Schedule 1 row (from 0) of the tax due box `key`, for the
+    /// rows whose ATC box the return binds.
+    pub fn dst_tax_due_row(kind: AgentFormKind, key: &str) -> Option<usize> {
+        if kind.form_code() != "2000" {
+            return None;
+        }
+        let row = key.strip_prefix("frm2000:sched1:txtTaxDue")?;
+        kind.definition()
+            .bindings
+            .contains_key(&format!("drpATCCode{row}"))
+            .then(|| row.parse().ok())?
+    }
+
+    /// The 2000 Schedule 1 tax due boxes that take typing as the return
+    /// stands: those of the rows whose ATC leaves them open.
+    pub fn open_dst_tax_due(kind: AgentFormKind, draft: &Value) -> Vec<String> {
+        if kind.form_code() != "2000" {
+            return Vec::new();
+        }
+        dst_tax_due_locks(kind, draft)
+            .into_iter()
+            .filter(|(_, lock)| lock.is_none())
+            .map(|(key, _)| key)
+            .collect()
+    }
+
+    /// Each 2000 Schedule 1 tax due box with its lock: open while the row's
+    /// ATC is one whose tax due takes typing, computed otherwise.
+    fn dst_tax_due_locks(
+        kind: AgentFormKind,
+        draft: &Value,
+    ) -> Vec<(String, Option<&'static str>)> {
+        let form = super::typed::<Form2000Draft>(draft).ok();
+        (0..FORM_2000_MAX_ROWS)
+            .map(|row| (row, format!("frm2000:sched1:txtTaxDue{row}")))
+            .filter(|(_, key)| dst_tax_due_row(kind, key).is_some())
+            .map(|(row, key)| {
+                let typed = form
+                    .as_ref()
+                    .and_then(|form| form.schedule1.get(row))
+                    .is_some_and(Form2000AtcRow::tax_due_takes_typing);
+                (key, (!typed).then_some(COMPUTED))
+            })
+            .collect()
+    }
+
+    /// The locks a fill leaves on 2000's Schedule 1 tax due boxes, which
+    /// open and shut with the row's ATC.
+    pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+        if kind.form_code() != "2000" {
+            return Map::new();
+        }
+        dst_tax_due_locks(kind, draft)
+            .into_iter()
+            .map(|(key, lock)| (key, json!(lock)))
+            .collect()
+    }
+
     /// The boxes this layer shuts, and why, over the probed locks: 2553's
     /// classification boxes (14A-18A), its printed rows' ATC and rate, its
-    /// quarter boxes (the return's own period), and 2000's 15B and 15C,
-    /// which `recompute` totals from Schedules 2 and 3.
+    /// quarter boxes (the return's own period), 2000's 15B and 15C,
+    /// which `recompute` totals from Schedules 2 and 3, and its Schedule 1
+    /// tax due of every row whose ATC does not leave it open.
     pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
         match kind.form_code() {
             "2000" => {
                 for key in ["frm2000:txtTax15B", "frm2000:txtTax15C"] {
-                    locks.insert(key.into(), json!("computed by BIR's own formulas"));
+                    locks.insert(key.into(), json!(COMPUTED));
+                }
+                for (key, lock) in dst_tax_due_locks(kind, draft) {
+                    match lock {
+                        Some(reason) => locks.insert(key, json!(reason)),
+                        None => locks.remove(&key),
+                    };
                 }
             }
             "2553" => {
@@ -262,15 +356,16 @@ pub mod annual_corporate {
     //! the keys and reasons here.
     //!
     //! - 1702RT item 42 MCIT Due takes an amount only while MCIT applies
-    //!   (the form's own `subject_to_mcit`) and, from 2020, item 39 is above
-    //!   zero; before 2020 the form computes it, 2% of item 33 (maintainer
-    //!   decision: pre-2020 MCIT is 2% of gross), and items 40 and 57 with
-    //!   it (maintainer decision: pre-2020 1702RT computed like BIR). Its
+    //!   (the form's own `subject_to_mcit`), after a net loss too; before
+    //!   2020 the form computes it, 2% of item 33 (maintainer decision:
+    //!   pre-2020 MCIT is 2% of gross), and items 40 and 57 with it
+    //!   (maintainer decision: pre-2020 1702RT computed like BIR). Its
     //!   (Add more...) items read OTHERS and the subtotal once their table
     //!   holds two or more rows: they are then the form's.
     //! - Computed boxes the probe left as "derived" say they are computed.
-    //! - 1702EX's "others" rows the official page keeps shut at load
-    //!   (maintainer decision: 1702EX shut rows locked like 1702MX).
+    //! - 1702EX's "others" rows of Schedules 1 and 2 that are entered in the
+    //!   schedule's (more...) rows (maintainer decision: 1702EX shut rows
+    //!   locked like 1702MX), and item 49 until item 48 is filled.
 
     use serde_json::{Map, Value, json};
 
@@ -320,12 +415,6 @@ pub mod annual_corporate {
     pub const RT_57_BEFORE_2020: &str =
         "For years before 2020, item 57 is item 35 times the 30% rate, which the form computes.";
 
-    /// Item 42's lock from 2020 while net taxable income is zero or less
-    /// (calculations.json 1702rt-item42-mcit: "2020+ leaves the enabled value
-    /// user-controlled except nonpositive net forces zero").
-    pub const RT_MCIT_NO_NET: &str =
-        "From 2020, MCIT is zero while net taxable income (item 39) is zero or less.";
-
     /// The lock of a 1702RT (Add more...) item once its table folds.
     pub const RT_FOLDED_LOCK: &str =
         "computed from its (Add more...) rows: OTHERS and their subtotal";
@@ -356,15 +445,6 @@ pub mod annual_corporate {
         serde_json::from_value(draft["more_rows"].clone()).unwrap_or_default()
     }
 
-    /// Maintainer decision (1702EX shut rows locked like 1702MX) (2026-10-19):
-    /// the 1702EX "others" rows the official page keeps shut at load
-    /// (rules/forms/1702ex-v2018c/fixtures/
-    /// runtime-control-inventory-v796.json records each `disabled: true`):
-    /// item 49 Other Tax Credits/Payments, Schedule 1 items 17e-17h and
-    /// Schedule 2 rows 2-3, each with its description (and legal basis).
-    /// They are locked the way 1702MX's others rows are, their amounts
-    /// computed as fields.json marks them. A draft stored with values there
-    /// still files them as stored (form_1702ex.rs is unchanged).
     /// 1702RT Part III items 23-26 (the payment rows): the official page
     /// keeps every one of these 16 controls disabled from the markup on
     /// (BIR-Form1702RTv2018C.hta lines 1027-1111, never re-enabled outside
@@ -417,14 +497,39 @@ pub mod annual_corporate {
     /// The lock both payment tables share, in a taxpayer's words (#851).
     pub const PAYMENT_LOCK: &str = "the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed";
 
-    pub const EX_ATTACHED_ROWS: [(&str, &[&str]); 7] = [
-        (
-            "Item 49",
-            &[
-                "txtPg2Pt4I49OtherTaxCrPmtDesc",
-                "txtPg2Pt4I49OtherTaxCrPmtAmt",
-            ],
-        ),
+    /// 1702EX item 49 Other Tax Credits/Payments: its description and amount.
+    pub const EX_ITEM_49: [&str; 2] = [
+        "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtDesc",
+        "frm1702EX:txtPg2Pt4I49OtherTaxCrPmtAmt",
+    ];
+
+    /// Item 49's lock until item 48 is filled.
+    pub const EX_ITEM_49_WAITS: &str = "Fill item 48 first: its description and its amount.";
+
+    /// Why 1702EX item 49 is shut, if it is: the official page opens it once
+    /// item 48 has a description and an amount (`enableCompleteRows`). One
+    /// that holds an entry stays open, so it can be corrected or cleared.
+    pub fn ex_item_49_lock(draft: &Value) -> Option<&'static str> {
+        let row = |index: usize| {
+            let row = &draft["other_credits"][index];
+            let described = row["description"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty());
+            let amount = row["amount"].as_f64().is_some_and(|amount| amount != 0.0);
+            (described, amount)
+        };
+        let filled = row(0) == (true, true);
+        let empty = row(1) == (false, false);
+        (!filled && empty).then_some(EX_ITEM_49_WAITS)
+    }
+
+    /// Maintainer decision (1702EX shut rows locked like 1702MX) (2026-10-19):
+    /// the "others" rows 17e-17h of Schedule 1 and rows 2-3 of Schedule 2,
+    /// each with its description (and legal basis). The official page opens
+    /// them one after the other; here a further entry goes in the schedule's
+    /// (more...) rows, so these rows stay shut. A draft stored with values
+    /// there still files them as stored.
+    pub const EX_ATTACHED_ROWS: [(&str, &[&str]); 6] = [
         (
             "Schedule 1 item 17e",
             &["txtPg3Pt6I17OthersEDesc", "txtPg3Pt6I17OthersEAmt"],
@@ -459,21 +564,19 @@ pub mod annual_corporate {
         ),
     ];
 
-    /// The lock and refusal of an [`EX_ATTACHED_ROWS`] box, naming the
-    /// schedule to fill on the form page.
-    pub const EX_ATTACHED_LOCK_ITEM_49: &str =
-        "filled from the Part IV Item 49 attached schedule; BIR's program keeps this row shut";
-    pub const EX_ATTACHED_LOCK_SCHED_1: &str = "filled from the Schedule 1 Item 17i (more...) attached schedule; BIR's program keeps this row shut";
-    pub const EX_ATTACHED_LOCK_SCHED_2: &str = "filled from the Schedule 2 Item 4 (more...) attached schedule; BIR's program keeps this row shut";
+    /// The lock and refusal of an [`EX_ATTACHED_ROWS`] or
+    /// [`EX_ATTACHED_MORE_ROWS`] box, naming the rows to fill instead.
+    pub const EX_ATTACHED_LOCK_SCHED_1: &str =
+        "not typed here: enter it in the Schedule 1 item 17 (more...) rows, which item 17i shows";
+    pub const EX_ATTACHED_LOCK_SCHED_2: &str =
+        "not typed here: enter it in the Schedule 2 (more...) rows, which item 4 shows";
 
-    /// The `(more...)` summary rows of Schedule 1 item 17i and Schedule 2
-    /// item 4 (`rules/forms/1702ex-v2018c/fixtures/runtime-control-inventory-v796.json`:
-    /// `txtPg3Pt6I17OthersIDesc`/`Amt`, `txtPg3Pt6S2I4Description`/`LegalBasis`/`Amount`).
-    /// BIR's program keeps all five shut as popup/attached-schedule-owned
-    /// controls; locking them here ensures both the form page and `form.fill`
-    /// refuse them by naming the attached schedule (including `LegalBasis`,
-    /// which is not computed, and overriding the generic `COMPUTED` lock on
-    /// the folded description/amount boxes).
+    /// The rows that show the `(more...)` rows: Schedule 1 item 17i and
+    /// Schedule 2 item 4 (`txtPg3Pt6I17OthersIDesc`/`Amt`,
+    /// `txtPg3Pt6S2I4Description`/`LegalBasis`/`Amount`). Locking them here
+    /// ensures both the form page and `form.fill` name the rows to fill
+    /// (`LegalBasis` too, which is not computed), in place of the generic
+    /// `COMPUTED` lock on the folded description and amount boxes.
     const EX_ATTACHED_MORE_ROWS: [(&str, &[&str]); 2] = [
         (
             "Schedule 1 item 17i",
@@ -498,9 +601,7 @@ pub mod annual_corporate {
             .chain(EX_ATTACHED_MORE_ROWS.iter())
             .find_map(|(label, stems)| {
                 stems.contains(&stem).then(|| {
-                    if *label == "Item 49" {
-                        EX_ATTACHED_LOCK_ITEM_49
-                    } else if label.starts_with("Schedule 1") {
+                    if label.starts_with("Schedule 1") {
                         EX_ATTACHED_LOCK_SCHED_1
                     } else {
                         EX_ATTACHED_LOCK_SCHED_2
@@ -524,76 +625,49 @@ pub mod annual_corporate {
             .map(|stem| format!("{EX}{stem}"))
     }
 
-    /// 1702MX's shut attached-schedule rows (maintainer decision P2-3:
-    /// `rules/forms/1702mx-v2018c/fixtures/runtime-control-inventory-v796.json`
-    /// L3377–3592 for Schedule 5 items 17d–17i, L3725–3755 for Schedule 6
-    /// rows 2–4; `calculation-function-inventory-v796.json` `computeToMainScD`,
-    /// `computeToMainScE`). Each is locked with a message naming the schedule.
-    pub const MX_ATTACHED_LOCK_SCHED_5: &str = "filled from the Schedule 5 Item 17d-17i attached schedule; BIR's program keeps this row shut";
-    pub const MX_ATTACHED_LOCK_SCHED_6: &str = "filled from the Schedule 6 (rows 2-4 / more...) attached schedule; BIR's program keeps this row shut";
+    /// 1702MX's Schedule 2 Item 18C, the minimum tax the filer types while
+    /// IC 055 applies (enableMCITFields; calculations.json
+    /// 1702mx-schedule2-item18-mcit).
+    const MX_MCIT_DUE: &str = "txtPg2Sc2It18C";
+    /// Its lock while IC 055 does not apply.
+    pub const MX_MCIT_REFUSAL: &str = "Schedule 2 item 18 applies once MCIT does: from the fourth taxable year after the year of incorporation (item 10).";
 
-    const MX_ATTACHED_SCHED_5_LETTERS: [char; 6] = ['d', 'e', 'f', 'g', 'h', 'i'];
-    const MX_ATTACHED_SCHED_6_STEMS: [&str; 9] = [
-        "txtPg6Sc6I2CA",
-        "txtPg3Sc6I2CB",
-        "txtPg6Sc6I2CC",
-        "txtPg6Sc6I3CA",
-        "txtPg4Sc6I3CB",
-        "txtPg6Sc6I3CC",
+    /// 1702MX's Schedule 6 item 4: shut with its table folded, like
+    /// 1702RT's (Add more...) items.
+    const MX_FOLDED_ROW: [&str; 5] = [
+        "txtPg3Sc6I4description",
+        "txtPg3Sc6I4legal",
         "txtPg3Sc6I4CA",
         "txtPg3Sc6I4CB",
         "txtPg3Sc6I4CC",
     ];
 
-    /// The schedule-specific lock/refusal for a 1702MX shut attached-schedule
-    /// box, by official key (`frm1702MX:...`).
-    pub fn mx_attached_lock(key: &str) -> Option<&'static str> {
-        let stem = key.strip_prefix(MX)?;
-        if let Some(rest) = stem.strip_prefix("txtPg3Sc5Itm17") {
-            let mut chars = rest.chars();
-            if let (Some(letter), Some(col), None) = (chars.next(), chars.next(), chars.next())
-                && MX_ATTACHED_SCHED_5_LETTERS.contains(&letter)
-                && matches!(col, 'A' | 'B' | 'C')
-            {
-                return Some(MX_ATTACHED_LOCK_SCHED_5);
-            }
-        }
-        if MX_ATTACHED_SCHED_6_STEMS.contains(&stem) {
-            return Some(MX_ATTACHED_LOCK_SCHED_6);
-        }
-        None
+    /// 1702MX's locks that follow the draft (see [`live_locks`]).
+    fn mx_live_locks(draft: &Value) -> Map<String, Value> {
+        let mcit = draft["atc"]["mcit_selected"] == json!(true);
+        let folded = draft["schedule_6"]["more_rows"]
+            .as_array()
+            .is_some_and(|rows| rows.len() >= 2);
+        let lock = |shut: bool, reason: &str| if shut { json!(reason) } else { Value::Null };
+        MX_FOLDED_ROW
+            .iter()
+            .map(|stem| (format!("{MX}{stem}"), lock(folded, RT_FOLDED_LOCK)))
+            .chain([(format!("{MX}{MX_MCIT_DUE}"), lock(!mcit, MX_MCIT_REFUSAL))])
+            .collect()
     }
 
-    /// Every 1702MX shut attached-schedule box, by official key.
-    pub fn mx_attached_keys() -> impl Iterator<Item = String> {
-        MX_ATTACHED_SCHED_5_LETTERS
-            .into_iter()
-            .flat_map(|letter| {
-                ['A', 'B', 'C']
-                    .into_iter()
-                    .map(move |col| format!("{MX}txtPg3Sc5Itm17{letter}{col}"))
-            })
-            .chain(
-                MX_ATTACHED_SCHED_6_STEMS
-                    .into_iter()
-                    .map(|stem| format!("{MX}{stem}")),
-            )
-    }
-
-    /// Why 1702RT item 42 is shut, if it is: the official computeP2Pt4I42
-    /// (calculations.json 1702rt-item42-mcit) leaves it to the filer only
-    /// from 2020, while MCIT applies (item 10's four years) and item 39 is
-    /// above zero. Before 2020 the form computes it while MCIT applies
-    /// (maintainer decision (pre-2020 MCIT is 2% of gross)), and clears it
-    /// otherwise, as from 2020.
+    /// Why 1702RT item 42 is shut, if it is: from 2020 the official page
+    /// leaves it to the filer while MCIT applies (enableMCITFields, item 10's
+    /// four years), whatever item 39 is. With a net loss item 41 is zero and
+    /// the MCIT is the tax due (computeP2Pt4I43). Before 2020 the form
+    /// computes it while MCIT applies (maintainer decision (pre-2020 MCIT is
+    /// 2% of gross)), and clears it otherwise, as from 2020.
     pub fn rt_item_42_lock(draft: &Value) -> Option<&'static str> {
         let typed: Form1702RTDraft = serde_json::from_value(draft.clone()).ok()?;
         if !typed.subject_to_mcit() {
             Some(RT_MCIT_REFUSAL)
         } else if typed.taxable_year < MCIT_ENTERED_FROM {
             Some(RT_MCIT_BEFORE_2020)
-        } else if typed.part_iv.item_39_net_taxable_income_or_loss.0 <= 0 {
-            Some(RT_MCIT_NO_NET)
         } else {
             None
         }
@@ -668,11 +742,20 @@ pub mod annual_corporate {
     /// The locks that follow the draft as it is filled, each key with its
     /// reason or `null` (open): 1702RT's (Add more...) items, shut while
     /// their table holds two or more rows, item 42 (see [`rt_item_42_lock`])
-    /// and items 40 and 57 (see [`rt_before_2020_lock`]). The page's open
-    /// applies them with the other locks; its fill returns them, so a box
-    /// shuts or opens as soon as the answer that decides it is typed.
+    /// and items 40 and 57 (see [`rt_before_2020_lock`]), 1702EX item 49 (see
+    /// [`ex_item_49_lock`]), and 1702MX's Schedule 6 item 4 and Schedule 2
+    /// item 18C. The page's open applies them with the other locks; its fill
+    /// returns them, so a box shuts or opens as soon as the answer that
+    /// decides it is typed.
     pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
         let mut locks = Map::new();
+        if kind.form_code() == "1702MX" {
+            return mx_live_locks(draft);
+        }
+        if kind.form_code() == "1702EX" {
+            let lock = ex_item_49_lock(draft).map_or(Value::Null, |reason| json!(reason));
+            locks.extend(EX_ITEM_49.map(|key| (key.to_string(), lock.clone())));
+        }
         if kind.form_code() != "1702RT" {
             return locks;
         }
@@ -709,13 +792,12 @@ pub mod annual_corporate {
     const DERIVED_IS_COMPUTED: [&str; 2] = ["1702RT", "1707A"];
 
     /// 1702MX's derived boxes the form computes: the MCIT ATC (from the
-    /// incorporation date), Schedule 2 item 15's tax due and the Schedule 7.1
-    /// and 8.1 item 7 years (this year's loss). Its other derived boxes (the
+    /// incorporation date), Schedule 2 item 15's regular tax due and the
+    /// Schedule 7.1 and 8.1 item 7 years (this year's loss). Its other derived boxes (the
     /// tax rates, which the draft keeps as a `PercentInput`) are the filer's
     /// entries the probe could not bind; they keep their reason.
-    const MX_COMPUTED: [&str; 5] = [
+    const MX_COMPUTED: [&str; 4] = [
         "frm1702MX:chkPg1I5ATCR1",
-        "frm1702MX:txtPg2Sc2It15B",
         "frm1702MX:txtPg2Sc2It15C",
         "frm1702MX:txtPg3IShed7_7Year",
         "frm1702MX:txtPg4IShed8_7Year",
@@ -732,7 +814,9 @@ pub mod annual_corporate {
         if !FORMS.contains(&code) {
             return;
         }
-        // 1702RT: a folded (Add more...) item and a shut item 42.
+        // 1702RT: a folded (Add more...) item and a shut item 42; 1702MX: a
+        // folded item and a shut item 18C; 1702EX: item 49 until item 48 is
+        // filled.
         for (key, lock) in live_locks(kind, draft) {
             if !lock.is_null() {
                 locks.insert(key, lock);
@@ -772,20 +856,11 @@ pub mod annual_corporate {
                 locks.insert(key, json!(COMPUTED));
             }
         }
-        // 1702EX's rows BIR's program keeps shut, each box (P4-8), including
-        // the Schedule 1 item 17i and Schedule 2 item 4 (more...) boxes.
+        // 1702EX's rows entered in the (more...) rows, each box (P4-8), and
+        // Schedule 1 item 17i and Schedule 2 item 4, which show those rows.
         if code == "1702EX" {
             for key in ex_attached_keys().chain(ex_attached_more_keys()) {
                 if let Some(reason) = ex_attached_lock(&key) {
-                    locks.insert(key, json!(reason));
-                }
-            }
-        }
-        // 1702MX's rows BIR's program keeps shut (P2-3): Schedule 5 17d-17i
-        // and Schedule 6 rows 2-4 name the attached schedule to fill.
-        if code == "1702MX" {
-            for key in mx_attached_keys() {
-                if let Some(reason) = mx_attached_lock(&key) {
                     locks.insert(key, json!(reason));
                 }
             }
@@ -1049,12 +1124,74 @@ pub mod penalties {
 
 pub mod income_q {
     //! PR 5's 1701Q penalty locks (bir-shell `rows_income_q` keeps the
-    //! column's join, the Civil Status and the gates).
+    //! column's join, the Civil Status and the gates), and 1702Q's two rates.
 
-    use serde_json::{Map, Value};
+    use serde_json::{Map, Value, json};
 
     use crate::forms::agent::AgentFormKind;
     use crate::forms::form_1701q::Form1701QDraft;
+    use crate::forms::form_1702q::Form1702qDraft;
+
+    /// A 1702Q rate the form sets from the ATC or the year, or leaves to the
+    /// filer.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum Rate {
+        /// Schedule 2 Item 10.
+        Regular,
+        /// Schedule 3 Item 5.
+        Mcit,
+    }
+
+    impl Rate {
+        const ALL: [Self; 2] = [Self::Regular, Self::Mcit];
+
+        const fn key(self) -> &'static str {
+            match self {
+                Self::Regular => "frm1702q:Sched2:txtTax10",
+                Self::Mcit => "frm1702q:Sched3:txtTax5",
+            }
+        }
+
+        /// The rate of the box `key`, if it is one.
+        pub fn of(kind: AgentFormKind, key: &str) -> Option<Self> {
+            Self::ALL
+                .into_iter()
+                .find(|rate| kind.form_code() == "1702Q" && rate.key() == key)
+        }
+
+        /// Whether the filer types it on this return.
+        pub fn is_typed(self, form: &Form1702qDraft) -> bool {
+            match self {
+                Self::Regular => form.regular_rate_open(),
+                Self::Mcit => form.mcit_rate_open(),
+            }
+        }
+    }
+
+    /// Whether `key` is a 1702Q rate the form sets on this return: then it is
+    /// no answer of the filer's.
+    pub fn sets_rate(kind: AgentFormKind, draft: &Value, key: &str) -> bool {
+        Rate::of(kind, key).is_some_and(|rate| {
+            super::typed::<Form1702qDraft>(draft).is_ok_and(|form| !rate.is_typed(&form))
+        })
+    }
+
+    /// Each 1702Q rate box with its lock: open while the filer types it,
+    /// computed otherwise.
+    pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+        if kind.form_code() != "1702Q" {
+            return Map::new();
+        }
+        let form = super::typed::<Form1702qDraft>(draft).ok();
+        Rate::ALL
+            .into_iter()
+            .map(|rate| {
+                let typed = form.as_ref().is_some_and(|form| rate.is_typed(form));
+                let lock = (!typed).then_some(super::COMPUTED);
+                (rate.key().to_string(), json!(lock))
+            })
+            .collect()
+    }
 
     /// The lock of a 1701Q penalty column that still holds the filer's own
     /// amounts (a draft stored, or a save file imported, before the penalty
@@ -1092,7 +1229,16 @@ pub mod income_q {
     /// The spouse's penalty boxes (64B-66B) while their column is not part
     /// of the return: the page fades them with what opens them (its gates or
     /// the form's own clearing), so no penalty lock stands beside the tag.
+    ///
+    /// 1702Q's rates carry their lock of [`live_locks`].
     pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
+        for (key, lock) in live_locks(kind, draft) {
+            if lock.is_null() {
+                locks.remove(&key);
+            } else {
+                locks.insert(key, lock);
+            }
+        }
         if !is_1701q(kind) {
             return;
         }
@@ -1530,7 +1676,7 @@ pub mod previous_payment {
         pub cleared: &'static str,
     }
 
-    pub const SPECS: [Spec; 9] = [
+    pub const SPECS: [Spec; 12] = [
         // BIR-Form0619E.hta: optAmend:N onclick disables txtTax15, sets
         // 0.00 and recomputes (:330); load/enableAllControl disable it
         // unless Amended is Yes (:1309-1313, :2490-2494).
@@ -1629,6 +1775,42 @@ pub mod previous_payment {
             no_key: "frm2550m:OptAmendedYN2",
             lock: "Item 23D applies only to an amended return.",
             cleared: "Item 23D was cleared: it applies only to an amended return.",
+        },
+        // BIR-Form1707v2021.hta: isAmended opens Item 16 for Amended Yes and
+        // zeroes and disables it for No (:4218-4226).
+        Spec {
+            form_code: "1707",
+            key: "frm1707:txtPg1P2I15TaxPaidInPrevRtrn",
+            item: "16",
+            path: "tax_paid_previous",
+            yes_key: "frm1707:rdoPg1I2AmendedYes",
+            no_key: "frm1707:rdoPg1I2AmendedNo",
+            lock: "Item 16 applies only to an amended return.",
+            cleared: "Item 16 was cleared: it applies only to an amended return.",
+        },
+        // BIR-Form1707Av2021.hta: checkAmendedForItem16A does the same for
+        // Item 18B (:3439-3448); the page spells its radios "Amemded".
+        Spec {
+            form_code: "1707A",
+            key: "frm1707Av2021:txtI16BTotalTaxPaid",
+            item: "18B",
+            path: "tax_paid_previous",
+            yes_key: "frm1707Av2021:rdoI2AmemdedYes",
+            no_key: "frm1707Av2021:rdoI2AmemdedNo",
+            lock: "Item 18B applies only to an amended return.",
+            cleared: "Item 18B was cleared: it applies only to an amended return.",
+        },
+        // BIR-Form1702EXv2018C.hta: Item 47 opens for Amended Yes, and is
+        // zeroed and disabled otherwise (:5355-5361).
+        Spec {
+            form_code: "1702EX",
+            key: "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled",
+            item: "47",
+            path: "previously_filed",
+            yes_key: "frm1702EX:rdoPg1I3AmendedYes",
+            no_key: "frm1702EX:rdoPg1I3AmendedNo",
+            lock: "Item 47 applies only to an amended return.",
+            cleared: "Item 47 was cleared: it applies only to an amended return.",
         },
     ];
 
@@ -1739,6 +1921,53 @@ pub mod previous_payment {
             );
         }
         locks
+    }
+}
+
+pub mod schedule4_2550m {
+    //! 2550M Schedule 4, Input Tax Attributable to Sale to Government (to
+    //! Item 20B). RMC 36-2021 closed it for periods from January 2021
+    //! (rules/forms/2550m-v2007/validations.json 2550m-s4-001); the official
+    //! page still opens its window for every month. The two amounts typed in
+    //! it are open up to December 2020 and shut after it, except on a return
+    //! that already holds the schedule: there they can be corrected or cleared.
+
+    use serde_json::{Map, Value, json};
+
+    use crate::forms::agent::AgentFormKind;
+    use crate::forms::form_2550m::{Form2550MDraft, SCHEDULE_4_ENDED};
+
+    /// The two input tax amounts: directly attributable, and not.
+    pub const KEYS: [&str; 2] = ["txtinputtaxSched4", "txtInputTaxnotDirectSched4"];
+    pub const LOCK: &str = SCHEDULE_4_ENDED;
+
+    /// The reason the boxes are shut on `draft`, or `None` where they are open.
+    pub fn lock_reason(draft: &Value) -> Option<&'static str> {
+        super::typed::<Form2550MDraft>(draft)
+            .is_ok_and(|draft| draft.schedule_4_ended())
+            .then_some(LOCK)
+    }
+
+    pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
+        if kind.form_code() == "2550M"
+            && let Some(reason) = lock_reason(draft)
+        {
+            for key in KEYS {
+                locks.insert(key.to_string(), json!(reason));
+            }
+        }
+    }
+
+    /// The boxes' locks as a fill leaves them (`null` opens them): clearing
+    /// both amounts of a later month's return takes the schedule off it.
+    pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
+        if kind.form_code() != "2550M" {
+            return Map::new();
+        }
+        let lock = lock_reason(draft).map_or(Value::Null, |reason| json!(reason));
+        KEYS.iter()
+            .map(|key| (key.to_string(), lock.clone()))
+            .collect()
     }
 }
 
@@ -2138,6 +2367,44 @@ mod tests {
         }
     }
 
+    /// A 2000 ATC given by its code takes the list's entry, description and
+    /// all. DS112 has two entries, which only the page's list tells apart.
+    /// Nothing is computed before the batch ends: DS106's term stays when it
+    /// is written before its ATC.
+    #[test]
+    fn a_2000_atc_takes_the_lists_entry_by_its_code() {
+        use crate::forms::form_2000::{Form2000Draft, form_2000_only_entry};
+        let kind = kind("2000");
+        let profile = profile("2000", "Corporation");
+        let mut draft = computed(kind, Form2000Draft::new_from_profile(&profile, 2025, 6));
+        for (key, value) in [
+            ("frm2000:numOfDays", "73"),
+            ("ds106mod", "Yes"),
+            ("frm2000:sched1:txtTaxBase1", "2000"),
+            ("drpATCCode0", "DS103"),
+            ("frm2000:sched1:txtTaxBase0", "1000"),
+            ("drpATCCode1", "DS106"),
+            ("drpATCCode2", "DS112"),
+        ] {
+            agent::fill(kind, &mut draft, key, &json!(value), None).unwrap();
+        }
+        let draft = computed(
+            kind,
+            serde_json::from_value::<Form2000Draft>(draft).unwrap(),
+        );
+        let form: Form2000Draft = serde_json::from_value(draft).unwrap();
+        // 75% of 1,000, and P1.50 for each P200 of 2,000 for 73 of 365 days.
+        for (row, code, due) in [(0, "DS103", 750.0), (1, "DS106", 3.0)] {
+            let held = &form.schedule1[row];
+            let entry = form_2000_only_entry(code).unwrap();
+            assert_eq!(held.description, entry.description, "{code}");
+            assert_eq!(held.tax_due, due, "{code}");
+        }
+        assert!(form_2000_only_entry("DS112").is_none());
+        assert_eq!(form.schedule1[2].atc_code, "DS112");
+        assert!(form.schedule1[2].option().is_none());
+    }
+
     /// 2553's quarter boxes pick which return this is, and each row's
     /// classification follows the ATC chosen in its row: refused with the
     /// page's reasons.
@@ -2166,8 +2433,8 @@ mod tests {
 
     /// 1702RT before 2020: the form computes item 42 (2% of gross income)
     /// and items 40 and 57, so the assistant is refused all three with the
-    /// page's reasons; from 2020, with net taxable income above zero,
-    /// item 42 is the filer's again.
+    /// page's reasons; from 2020 item 42 is the filer's again, with net
+    /// taxable income and with a loss.
     #[test]
     fn item_42_of_a_1702rt_before_2020_is_refused() {
         use crate::forms::form_1702rt::Form1702RTDraft;
@@ -2192,24 +2459,24 @@ mod tests {
                 agent::fill(kind, &mut draft.clone(), key, &json!("20000"), None).unwrap_err();
             assert_eq!(refused, format!("`{key}` {reason}"));
         }
-        let mut later = computed(kind, Form1702RTDraft::new_from_profile(&profile, 2025, 12));
-        agent::fill(
-            kind,
-            &mut later,
-            "frm1702RT:txtPg2Pt4I27Sales",
-            &json!("1000000"),
-            None,
-        )
-        .unwrap();
-        agent::compute(kind, &mut later).unwrap();
-        agent::fill(
-            kind,
-            &mut later,
-            annual_corporate::RT_MCIT_DUE,
-            &json!("20000"),
-            None,
-        )
-        .unwrap();
+        // A profit of 1,000,000 at 25%, and a loss of 500,000, where the MCIT
+        // is the tax due.
+        for (salaries, tax_due) in [("0", 250_000), ("1500000", 20_000)] {
+            let mut later = computed(kind, Form1702RTDraft::new_from_profile(&profile, 2025, 12));
+            later["deduction_method"] = json!("Itemized");
+            for (key, text) in [
+                (annual_corporate::RT_RATE, "25"),
+                ("frm1702RT:txtPg2Pt4I27Sales", "1000000"),
+                ("frm1702RT:txtPg3Sc1I13Salaries", salaries),
+            ] {
+                agent::fill(kind, &mut later, key, &json!(text), None).unwrap();
+            }
+            agent::compute(kind, &mut later).unwrap();
+            let key = annual_corporate::RT_MCIT_DUE;
+            agent::fill(kind, &mut later, key, &json!("20000"), None).unwrap();
+            agent::compute(kind, &mut later).unwrap();
+            assert_eq!(later["part_iv"]["item_43_tax_due"], tax_due, "{salaries}");
+        }
     }
 
     /// 1701Q's spouse penalties while column B is not on the return: the
@@ -2958,6 +3225,10 @@ pub mod pending_notices {
         {
             return incoming[spec.path].as_f64().unwrap_or(0.0).abs() >= 0.005;
         }
+        // Emptying the item clears these in the edit itself, never in a save.
+        if super::gated_rows::SalesInputTax::of_gate(gate).is_some() {
+            return false;
+        }
         if let Some(ids) = gate.strip_prefix("1601fq_schedule1:") {
             let ids: Vec<&str> = ids.split(',').collect();
             return incoming["schedule1"]
@@ -3215,7 +3486,7 @@ pub mod pending_notices {
         }
 
         #[test]
-        fn previous_payment_specs_cover_the_nine_officially_gated_forms() {
+        fn previous_payment_specs_cover_the_twelve_officially_gated_forms() {
             use crate::forms::agent::draft_locks::previous_payment::SPECS;
 
             let expected = [
@@ -3228,6 +3499,13 @@ pub mod pending_notices {
                 ("1606", "frm1606:txtLess", "33"),
                 ("1706", "frm1706:txtLess", "33"),
                 ("2550M", "frm2550m:txtTax23D", "23D"),
+                ("1707", "frm1707:txtPg1P2I15TaxPaidInPrevRtrn", "16"),
+                ("1707A", "frm1707Av2021:txtI16BTotalTaxPaid", "18B"),
+                (
+                    "1702EX",
+                    "frm1702EX:txtPg2Pt4I47TaxPaidInReturnPrevFiled",
+                    "47",
+                ),
             ];
             assert_eq!(SPECS.len(), expected.len());
             for (form_code, key, item) in expected {

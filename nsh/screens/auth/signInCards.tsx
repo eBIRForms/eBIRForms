@@ -1,6 +1,7 @@
 // The three pages of the Buwiz sign-in (signInFlow.ts), drawn on the account gate as open pages (parts.tsx OpenPage, the owner's
 // look B): the first page (the logo, one line, "Continue with email"), the email page (the address and Continue) and the code
-// page (six boxes that check by themselves, one "Send a new code" line, the back control that is Change email).
+// page (six boxes that check by themselves, one "Send a new code" line, how long a code works, the back control that is Change
+// email).
 //
 // Nothing moves when a sentence comes or goes: the line under the field and the line under the boxes keep one line's room in
 // every state (a sentence that wraps grows the page downward). Sizes: signInLook.ts.
@@ -10,7 +11,7 @@ import { app } from "../../shell";
 import { deviceCopy, PinCells, Spinner, T_MIN_H, Text, TextField, TOUCH } from "../../ui";
 import { BackControl, OpenPage, openTight, PageButton, PageHeading, SoftLine } from "./parts";
 import { dismissWaitingNotice, returnsWaitingNotice } from "../settings/cloud";
-import { codeSaid, emailSaid, resendLabel, type Said, signInFlow, type SignInState } from "./signInFlow";
+import { codeSaid, emailSaid, newestLine, resendLabel, type Said, signInFlow, type SignInState } from "./signInFlow";
 import { codeBoxWidth, OPEN_SIDE, openColumnMax, SAID_SLOT } from "./signInLook";
 
 /** The first page's line under the logo and its one button. */
@@ -139,12 +140,14 @@ export function EmailPage(props: { prefix: string }) {
 
 /**
  * The code page: the back control (Change email: the email page with the address kept), the title, where the code went, the
- * boxes (spent and dimmed after too many wrong tries), the line under them ("Checking…" while the check runs, or what the check
- * said), then the one "Send a new code" line: plain text with its countdown while locked, a link once a new code can be sent.
+ * boxes (spent and dimmed after too many wrong tries), the line under them ("Checking…" while the check runs, what the check
+ * said, or half a minute after a code was sent where its mail may be), then the one "Send a new code" line: plain text with its
+ * countdown while locked, a link once a new code can be sent. Last, under everything a person types or presses, which code works
+ * and for how long.
  */
 export function CodePage(props: { prefix: string }) {
   const page = () => signInFlow.state() as Extract<SignInState, { kind: "code" }>;
-  const said = () => codeSaid(page(), signInFlow.now());
+  const said = () => codeSaid(page(), signInFlow.now(), signInFlow.codeText() !== "");
   const locked = () => !page().tooMany && signInFlow.now() < page().request.resendAt;
   const column = () => Math.min(openColumnMax(TOUCH), windowSize().width - 2 * OPEN_SIDE);
   // The boxes' focus, kept from their mount for "Send a new code", which opens them again on the same page.
@@ -166,7 +169,7 @@ export function CodePage(props: { prefix: string }) {
           {page().request.email}
         </NText>
       </View>
-      <View class="mt-1 w-full items-center gap-2">
+      <View class={`${openTight() ? "" : "mt-1"} w-full items-center gap-2`}>
         <PinCells
           testID={`${props.prefix}-code-boxes`}
           label="Sign-in code"
@@ -188,20 +191,26 @@ export function CodePage(props: { prefix: string }) {
           </If>
         </View>
       </View>
-      <Button
-        testID={`${props.prefix}-resend`}
-        accessibilityLabel={resendLabel(page().request, signInFlow.now(), page().tooMany)}
-        disabled={locked()}
-        onPress={() => void (page().tooMany ? signInFlow.newCode() : signInFlow.resendCode()).then(() => focusWhenOpen(focusBoxes))}
-        class={`flex-row items-center justify-center gap-2 self-center rounded-(--radius-ctl) px-2 enabled:hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent-blue ${TOUCH ? T_MIN_H : "min-h-8"}`}
-      >
-        <If when={page().resending}>
-          <Spinner size={14} tone="fg2" label="Sending a new code" />
-        </If>
-        <NText class={locked() ? "text-muted-foreground" : "font-medium text-accent-blue"} style={{ fontSize: 14 }}>
-          {resendLabel(page().request, signInFlow.now(), page().tooMany)}
-        </NText>
-      </Button>
+      <View class="w-full items-center">
+        <Button
+          testID={`${props.prefix}-resend`}
+          accessibilityLabel={resendLabel(page().request, signInFlow.now(), page().tooMany)}
+          disabled={locked()}
+          onPress={() => void (page().tooMany ? signInFlow.newCode() : signInFlow.resendCode()).then(() => focusWhenOpen(focusBoxes))}
+          class={`flex-row items-center justify-center gap-2 self-center rounded-(--radius-ctl) px-2 enabled:hover:opacity-80 focus-visible:ring-2 focus-visible:ring-accent-blue ${TOUCH ? T_MIN_H : "min-h-8"}`}
+        >
+          <If when={page().resending}>
+            <Spinner size={14} tone="fg2" label="Sending a new code" />
+          </If>
+          <NText class={locked() ? "text-muted-foreground" : "font-medium text-accent-blue"} style={{ fontSize: 14 }}>
+            {resendLabel(page().request, signInFlow.now(), page().tooMany)}
+          </NText>
+        </Button>
+        {/* Under a touch target's own room, so the line sits as close to its words as on a computer. */}
+        <Text variant="meta" tone="fg2" class={`text-center ${TOUCH ? "-mt-1" : ""}`} testID={`${props.prefix}-code-newest`}>
+          {newestLine(page().request)}
+        </Text>
+      </View>
     </OpenPage>
   );
 }

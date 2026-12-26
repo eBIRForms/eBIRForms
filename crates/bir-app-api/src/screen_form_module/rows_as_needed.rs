@@ -2352,6 +2352,12 @@ pub(super) const PRINTED_MESSAGES: &[(&str, &str, &str)] = &[
         "Item 33 applies only to an amended return.",
         "Item 15 applies only to an amended return.",
     ),
+    // 2552 prints the email address at item 9.
+    (
+        "2552",
+        "Please enter a valid e-mail address on page 1 item 10",
+        "Please enter a valid e-mail address on page 1 item 9",
+    ),
 ];
 
 /// The page's wording of `message`: the printed item numbers where the

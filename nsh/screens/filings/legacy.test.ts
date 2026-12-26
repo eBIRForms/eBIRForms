@@ -3,7 +3,7 @@
 import { expect, test } from "nsh/test";
 import type { LegacyFiledReturn } from "../../bir";
 import {
-  amendedText, catalogFrequency, importedText, LEGACY_TITLE, legacyLines, legacyPeriodLabel, legacyRank, parseLegacyPeriod,
+  amendedText, catalogFrequency, importedText, legacyLines, legacyPeriodLabel, legacyRank, parseLegacyPeriod,
 } from "./legacy";
 
 const CATALOG = [
@@ -19,10 +19,6 @@ function row(over: Partial<LegacyFiledReturn>): LegacyFiledReturn {
     source_file: "demo.xml", imported_at: "2026-11-14 12:00:00", ...over,
   };
 }
-
-test("the title the group carries", () => {
-  expect(LEGACY_TITLE).toBe("Filed in BIR eBIRForms");
-});
 
 test("a period of the old program is read as its file names write it", () => {
   expect(parseLegacyPeriod("062025")).toEqual({ year: 2025, month: 6, quarter: null, day: null });

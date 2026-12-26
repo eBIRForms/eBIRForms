@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::form_2000::{
-    RowGroup, amount_in_official_range, cents, digits_only, email_is_plausible, fixed_cents,
-    layout_with_rows, split_tin, tin_error,
+    RowGroup, amount_in_official_range, cents, digits_only, fixed_cents, layout_with_rows,
+    split_tin, tin_error,
 };
 use super::official_inputs::has_cent_precision;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
@@ -501,8 +501,10 @@ impl Form2000OTDraft {
         put("txtRDOCode", text(&self.rdo_code));
         put("txtTaxpayerName", text(&self.taxpayer_name));
         put("txtPg2TaxpayerName", text(&self.taxpayer_name));
-        put("txtAddress", text(&self.registered_address));
-        put("txtAddress2", String::new());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("2000OT", &text(&self.registered_address));
+        put("txtAddress", address);
+        put("txtAddress2", address_2);
         put("txtZipCode", self.zip_code.trim().to_string());
         put("txtTelNum", self.contact_number.trim().to_string());
         put("txtLineBus", text(&self.line_of_business));
@@ -701,11 +703,12 @@ impl FormValidator for Form2000OTDraft {
             );
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            150,
+            "Please enter Taxpayer's Registered Address on Item 8.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
@@ -718,11 +721,12 @@ impl FormValidator for Form2000OTDraft {
             );
         }
         let other_name = self.other_party_name.trim();
-        if other_name.is_empty() || other_name.chars().count() > 130 {
-            err(
-                "other_party_name",
-                "Please enter a name for item 11A. The name that you will enter corresponds to your choice in item 11.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            other_name,
+            130,
+            "Please enter a name for item 11A. The name that you will enter corresponds to your choice in item 11.",
+        ) {
+            err("other_party_name", &why);
         }
         let other_tin = self.other_party_tin.trim();
         if other_tin.is_empty() || other_tin.len() > 14 || !digits_only(other_tin) {
@@ -739,11 +743,12 @@ impl FormValidator for Form2000OTDraft {
         }
         if self.nature.is_real_property() {
             let location = self.real_property_location.trim();
-            if location.is_empty() || location.chars().count() > 100 {
-                err(
-                    "real_property_location",
-                    "Please enter the address of the Location of Real Property in item 13.",
-                );
+            if let Some(why) = crate::validation::text_refusal(
+                location,
+                100,
+                "Please enter the address of the Location of Real Property in item 13.",
+            ) {
+                err("real_property_location", &why);
             }
         }
 
@@ -870,11 +875,8 @@ impl FormValidator for Form2000OTDraft {
                 "Item 17 tax due is zero; check Schedules 1 and 2.",
             );
         }
-        if !email_is_plausible(&self.email) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(&self.email, Some("10")) {
+            err("email", &why);
         }
         let mut expected = self.clone();
         expected.recompute();

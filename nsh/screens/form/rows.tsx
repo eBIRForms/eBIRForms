@@ -201,9 +201,16 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       // A table's radio column (1700 Schedule 1's Taxpayer / Spouse) is a tick box in the row's drawer; ticking one
       // unticks the row's other radio columns, as a radio does.
       const radio = col.t === "radio";
-      const f: SchemaField = { k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o };
+      const f: SchemaField = {
+        k, l: col.l, t: col.t === "hidden" ? "text" : radio ? "chk" : col.t, w: col.w, wp: col.wp, e: col.e, n: col.n, o: col.o,
+        // One row's amount can be worked out where another's is typed: it reads as a result only while it is.
+        get c() { return col.c ?? (col.t === "money" && s.worksOut(k) ? 1 : undefined); },
+      };
       const base = fieldProps(s, f, narrow, `${col.l}, row ${rowName(r)}`, controlWidth(f, 320));
-      if (!radio) return { ...base, amountStored: () => filled(r) };
+      if (!radio) {
+        const box = col.c || col.t !== "money" ? base.box : { ...base.box, get zeroWhenBlank() { return s.worksOut(k); } };
+        return { ...base, box, amountStored: () => filled(r) };
+      }
       return {
         ...base,
         onEdit: (text) => {
@@ -900,6 +907,12 @@ export function ItemRow(props: RowProps) {
           </View>
         </If>
         <Controls s={s} id={id} it={it} narrow={props.narrow} info={info} describedBy={describedBy} errorDescription={errorDescription} pulseOpacity={highlightOpacity} pulsedGroup={pulsedGroup} />
+        <If when={Boolean(info().heldRows)}>
+          <View testID={`fp-held-rows-${it.keys?.[0]?.[0] ?? id}`} class="mt-1.5 flex-row items-start gap-1.5">
+            <Icon name="info" size={14} tone="fg3" />
+            <Text variant="meta" tone="fg3" class="min-w-0 flex-1">{info().heldRows}</Text>
+          </View>
+        </If>
         <If when={info().extraPages}>
           {(pages) => (
             <View testID={`fp-extra-pages-${pages().key}`} class="mt-1.5 flex-row items-start gap-1.5">
@@ -951,6 +964,13 @@ export function ItemRow(props: RowProps) {
           {(c) => (
             <View class="mt-1 flex-row">
               <AppButton size="sm" variant="ghost" label={c().label} testID={`fp-checked-${c().token}`} onPress={() => s.markChecked(c().token)} />
+            </View>
+          )}
+        </Each>
+        <Each of={info().others}>
+          {(other) => (
+            <View class="mt-1 flex-row">
+              <AppButton size="sm" variant="ghost" label={other().label} testID={`fp-other-${other().target.year}-${other().target.period}`} onPress={() => s.openOther(other().target)} />
             </View>
           )}
         </Each>

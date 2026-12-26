@@ -303,20 +303,20 @@ start on a pull request just because the range is unknown. A `test/**` push comp
 the pull request's whole change. A `ci:suite*` label event compares the same range and uses the same choosing code.
 
 Most of `docs/` is read by people only. The exceptions are inputs to Python scripts or their tests:
-`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, and
-the local findings files under `docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them).
+`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`,
+`docs/stores/apple/privacy-answers.md`, and the local findings files under `docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them).
 `scripts/ci_plan.py` holds the one list;
 `scripts/tests/test_ci_plan.py` scans the scripts and tests so another docs input cannot be added without joining it.
 
 | Changed files | Pull request | `test/**` push |
 | --- | --- | --- |
 | Docs, except the script inputs above: `docs/`, top-level `*.md`, `crates/<crate>/docs/`, `.github/*.md`, Markdown under `nsh/`, `assets/brand/`, `assets/badges/`, `assets/readme/` (the README's pictures) | `changes` (including the two legacy scans), then `ci-ok` only | nothing |
-| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, `docs/form-findings/` | Python script tests | nothing |
-| Screen tests only: `nsh/**/*.test.ts`, `nsh/**/*.test.tsx` | NSH type check | screen tests |
-| Other `nsh/` files, except `nsh/src/` and `nsh/Cargo.*` | NSH type check | app build, app Rust tests, screen tests |
+| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/proof/E2E.md`, `docs/stores/apple/privacy-answers.md`, `docs/form-findings/` | Python script tests | nothing |
+| Screen tests only: `nsh/**/*.test.ts`, `nsh/**/*.test.tsx` | Python script tests, NSH type check | screen tests |
+| Other `nsh/` files, except `nsh/src/` and `nsh/Cargo.*` | Python script tests (some read the screens' sources), NSH type check | app build, app Rust tests, screen tests |
 | `nsh/src/`, `nsh/Cargo.toml`, `nsh/Cargo.lock` | quick checks, NSH type check | workspace tests, app build, app Rust tests, screen tests |
 | The crates the app is built on (`crates/bir-app-api`, `bir-core`, `bir-host-shim`, `bir-print`, `bir-rules`), `forms/`, `Cargo.toml`, `Cargo.lock`, `justfile`, `rust-toolchain.toml`, `scripts/ci_plan.py`, `scripts/nsh_screen_tests.sh`, `scripts/nsh_screen_shards.py`, `scripts/nsh_screen_test_times.json` | quick checks, NSH type check | everything above, plus the plain-SQLite core tests (Linux) |
-| Windows installer: `assets/windows/`, `packaging/windows/`, `scripts/{audit_final_setup,package_msix,package_nsh_windows,smoke_msix}.ps1`, `scripts/audit_installer_sources.py`, `release-windows.yml` | Python script tests | installer build and audit (Windows only) |
+| Windows installer: `assets/windows/`, `packaging/windows/`, `scripts/{audit_final_setup,package_msix,package_nsh_windows,smoke_msix,smoke_windows_release}.ps1`, `scripts/audit_installer_sources.py`, `release-windows.yml` | Python script tests | installer build and audit (Windows only) |
 | `.github/workflows/nsh.yml` | Python script tests, NSH type check | installer, app build, app Rust tests, screen tests, core tests |
 | `nsh/nsh.json`, `print-overrides/`, `assets/icon*.png`, `scripts/audit_no_legacy.py` | as their class above | the installer too |
 | macOS packaging (`assets/macos/`, `*entitlements*.plist`, the two macOS release scripts), `packaging/linux/`, setup scripts, release workflows, `scripts/tests/` | Python script tests | nothing |

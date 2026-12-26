@@ -29,6 +29,8 @@ const TABLE = {
   library: { label: "Form library", icon: "file-text", needsTaxpayer: false, layout: "wide" },
   calendar: { label: "Calendar", icon: "calendar", needsTaxpayer: false, layout: "page" },
   filings: { label: "Filings", icon: "history", needsTaxpayer: false, layout: "full" },
+  // There only while the account's server has Mail switched on (app.mailOn()); without it the frame shows Home instead.
+  mail: { label: "Mail", icon: "mail", needsTaxpayer: false, layout: "self" },
   settings: { label: "Settings", icon: "settings", needsTaxpayer: false, layout: "self" },
   profile: { label: "Tax profile", icon: "user", needsTaxpayer: true, layout: "page" },
   forms: { label: "Forms", icon: "file-text", needsTaxpayer: true, layout: "page" },
@@ -74,12 +76,13 @@ export interface Route {
   seq: number;
 }
 
-/** The four bottom tabs of the narrow layout, and the view each opens. */
+/** The bottom tabs of the narrow layout, and the view each opens. Mail's is there only while Mail is switched on. */
 export const TABS = [
   { view: "home", label: "Home", icon: "house" },
   { view: "library", label: "Forms", icon: "file-text" },
   { view: "filings", label: "Filings", icon: "history" },
   { view: "calendar", label: "Calendar", icon: "calendar" },
+  { view: "mail", label: "Mail", icon: "mail" },
 ] as const satisfies readonly { view: ViewName; label: string; icon: IconName }[];
 
 /** True for a name of ROUTES. */

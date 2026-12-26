@@ -29,7 +29,7 @@ fn code_option(code: &str, description: &str) -> Value {
 fn location(kind: AgentFormKind, key: &str) -> Option<(&str, usize)> {
     if !matches!(
         kind.form_code(),
-        "2200A" | "2200AN" | "2200C" | "2200M" | "2200P" | "2200S"
+        "2200A" | "2200AN" | "2200C" | "2200M" | "2200P" | "2200S" | "2200T"
     ) {
         return None;
     }
@@ -49,6 +49,17 @@ fn location(kind: AgentFormKind, key: &str) -> Option<(&str, usize)> {
     Some((base, level))
 }
 
+/// An answer that other boxes of its batch call for, so it keeps its place
+/// after them: 2000's DS106 question comes with a row's ATC, 1601EQ's choice
+/// for an over-remittance with the amounts that make one.
+pub(super) fn answered_late(kind: AgentFormKind, key: &str) -> bool {
+    match kind.form_code() {
+        "2000" => key.starts_with("ds106mod"),
+        "1601EQ" => key.starts_with("frm1601EQ:if"),
+        _ => false,
+    }
+}
+
 pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
     // A 2550M Schedule 1 amount needs its row, which choosing the ATC makes.
     if sales_2550m_row(kind, key).is_some() {
@@ -58,8 +69,19 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
     if kind.form_code() == "1600WP" && key.starts_with("frm1600WP:txtTaxBase") {
         return 1;
     }
-    if kind.form_code() == "1601EQ" && key.starts_with("frm1601EQ:txtTaxBase") {
-        return 1;
+    // 1601EQ's items 4 and 11 clear Part II, a tax base needs its row, and
+    // the choice for an over-remittance needs the amounts that make one.
+    if kind.form_code() == "1601EQ" {
+        return match key.trim_start_matches("frm1601EQ:") {
+            name if name.starts_with("opt") => 0,
+            name if name.starts_with("txtAtcCd") => 1,
+            name if name.starts_with("if") => 3,
+            _ => 2,
+        };
+    }
+    match agent::batch_order(kind, key) {
+        0 => {}
+        order => return order,
     }
     if let Some(order) = rows_2550m::edit_order(kind, key) {
         return order;
@@ -83,6 +105,9 @@ pub(super) fn edit_order(kind: AgentFormKind, key: &str) -> usize {
         return order;
     }
     if let Some(order) = rows_annual_individual::edit_order(kind, key) {
+        return order;
+    }
+    if let Some(order) = rows_annual_corporate::edit_order(kind, key) {
         return order;
     }
     if let Some(order) = rows_as_needed::edit_order(kind, key) {
@@ -152,6 +177,9 @@ pub(super) fn fill(
     }
     if let Some(row) = atc_1600wp_row(kind, key) {
         return fill_1600wp_atc(draft, row, value);
+    }
+    if waits_for_1600wp_atc(kind, draft, key, value) {
+        return Err("Choose this row's ATC first.".to_string());
     }
     if let Some(row) = atc_1601eq_row(kind, key) {
         return fill_1601eq_atc(draft, row, value);
@@ -583,9 +611,29 @@ fn atc_1600wp_row(kind: AgentFormKind, key: &str) -> Option<usize> {
     (1..=2).contains(&n).then(|| n - 1)
 }
 
+/// Whether `value` is a tax base for a Part II row without an ATC: the
+/// popup makes the rows, so the amount waits for it.
+fn waits_for_1600wp_atc(kind: AgentFormKind, draft: &Value, key: &str, value: &Value) -> bool {
+    if kind.form_code() != "1600WP" {
+        return false;
+    }
+    let Some(n) = key
+        .strip_prefix("frm1600WP:txtTaxBase")
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|n| (1..=2).contains(n))
+    else {
+        return false;
+    };
+    let named = draft["atc_rows"][n - 1]["atc_code"]
+        .as_str()
+        .is_some_and(|code| !code.is_empty());
+    !named && value.as_str().is_none_or(|text| !text.trim().is_empty())
+}
+
 /// Choose a Part II row's ATC: a new row ticks it, a changed row unticks
 /// the old ATC and ticks the new one (its tax base starts again, as on the
-/// page), blank unticks it. Rows keep the popup's order.
+/// page), blank unticks it. A row stored with an amount and no ATC takes the
+/// chosen one and keeps its amount. Rows keep the popup's order.
 fn fill_1600wp_atc(draft: &mut Value, row: usize, value: &Value) -> Result<(), String> {
     let code = value.as_str().unwrap_or_default().trim();
     let mut typed: form_1600wp::Form1600WpDraft =
@@ -597,11 +645,20 @@ fn fill_1600wp_atc(draft: &mut Value, row: usize, value: &Value) -> Result<(), S
     if !code.is_empty() && typed.atc_rows.iter().any(|r| r.atc_code == code) {
         return Err(format!("{code} is already in Part II."));
     }
-    if let Some(current) = current {
-        typed.toggle_atc(&current)?;
+    let mut kept = None;
+    match current.as_deref() {
+        Some("") => kept = Some(typed.atc_rows.remove(row).tax_base),
+        Some(current) => typed.toggle_atc(current)?,
+        None => {}
     }
     if !code.is_empty() {
         typed.toggle_atc(code)?;
+    }
+    if let Some(tax_base) = kept
+        && let Some(named) = typed.atc_rows.iter_mut().find(|r| r.atc_code == code)
+    {
+        named.tax_base = tax_base;
+        typed.recompute();
     }
     *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
     Ok(())
@@ -1061,6 +1118,25 @@ fn field_options(kind: AgentFormKind, key: &str, draft: &Value) -> Option<Vec<Va
         }
         _ => None,
     }
+}
+
+/// The value the page's list has for box `key` as `draft` stands, where it is
+/// not the code the return files: 2000's ATC list numbers its entries, for
+/// DS112 has two. An empty row's is the blank choice; `None` for every other
+/// box, and for a code the list does not offer.
+#[cfg(feature = "agent")]
+pub(super) fn listed_choice(kind: AgentFormKind, key: &str, draft: &Value) -> Option<String> {
+    let row = atc_2000_row(kind, key)?;
+    if draft["schedule1"][row]["atc_code"]
+        .as_str()
+        .unwrap_or("")
+        .is_empty()
+    {
+        return Some(String::new());
+    }
+    let listed = field_options(kind, key, draft)?;
+    let chosen = listed.iter().find(|option| option["selected"] == true)?;
+    chosen["value"].as_str().map(str::to_string)
 }
 
 /// Only supply missing lists. Reviewed schema options remain authoritative.

@@ -65144,7 +65144,12 @@
               "y": 131.78,
               "w": 57.92,
               "h": 17.04,
-              "hit_box": null,
+              "hit_box": {
+                "x": 284.45,
+                "y": 131.78,
+                "w": 42.24,
+                "h": 17.04
+              },
               "inputs": [],
               "comb": {
                 "capacity": 3,
@@ -69106,14 +69111,19 @@
             },
             {
               "id": "p1c26",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtZipCode",
               "field_name": "p1c26",
               "field_kind": "comb",
               "x": 470.66,
               "y": 202.22,
               "w": 113.9,
               "h": 16.32,
-              "hit_box": null,
+              "hit_box": {
+                "x": 527.26,
+                "y": 202.22,
+                "w": 56.52,
+                "h": 16.32
+              },
               "inputs": [],
               "comb": {
                 "capacity": 4,
@@ -73265,7 +73275,7 @@
             },
             {
               "id": "p1c57",
-              "writer_key": "",
+              "writer_key": "derived:line:pr10:p1c57",
               "field_name": "p1c57",
               "field_kind": "comb",
               "x": 314.33,

@@ -182,7 +182,10 @@
     "txtmodalTotalInputTaxSched3": "210,000.03",
     "txtmodalTotalSched6AppliedCurrent": "0.00",
     "txtmodalTotalSched7AppliedCurrent": "0.00",
-    "txtmodalTotalSched8AppliedCurrent": "0.00"
+    "txtmodalTotalSched8AppliedCurrent": "0.00",
+    "derived:line:tax_relief_specify": "",
+    "derived:sched1_industry1": "VAT -ON WHOLESALE AND RETAIL TRADE",
+    "derived:sched1_industry2": ""
   },
   "receipt_page": false,
   "test_send": false,

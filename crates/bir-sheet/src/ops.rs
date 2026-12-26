@@ -463,10 +463,11 @@ fn value_on_pixel_grid(text: &TextData, document_top: f64) -> TextData {
 }
 
 /// Whether `value_on_pixel_grid` places the run: a middle-anchored single
-/// line with a line height, in its frame's own axes.
+/// line with a line height, in its frame's own axes (its digits may be
+/// narrower than the face's).
 fn sits_on_pixel_grid(text: &TextData) -> bool {
     text.anchor == TextAnchor::Middle
-        && text.transform == crate::model::IDENTITY_MATRIX
+        && text.transform[1..] == crate::model::IDENTITY_MATRIX[1..]
         && !text.wrap
         && !text.text.contains('\n')
         && (text.line_height * PX_PER_PT).floor() > 0.0
@@ -549,12 +550,12 @@ pub(crate) fn ink_under_baseline(text: &TextData, marks: &str) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// How far the outline of the tallest character of `text` reaches over its
-/// baseline, in points of its frame.
-pub(crate) fn ink_over_baseline(text: &TextData) -> f64 {
+/// How far the outline of the tallest of `marks` reaches over the baseline
+/// of `text`, in points of its frame.
+pub(crate) fn ink_over_baseline(text: &TextData, marks: &str) -> f64 {
     let font = caption_font(&text.face, text.weight, text.italic);
     let face = font.measures(text.size);
-    text.text
+    marks
         .chars()
         .filter_map(|mark| {
             let bounds = face.glyphs.bounds(face.charmap.map(mark)?)?;
@@ -566,14 +567,17 @@ pub(crate) fn ink_over_baseline(text: &TextData) -> f64 {
 /// The least white between the ink of a one-line value and the line drawn
 /// under its box, in points of its frame.
 pub(crate) const VALUE_INK_CLEAR_PT: f64 = 0.25;
-/// The thickest line a form rules a row with.
-const ROW_LINE_MAX_PT: f64 = 1.5;
+/// The thickest line a form rules a row with: the frame of 2550M.
+const ROW_LINE_MAX_PT: f64 = 2.0;
 /// How far from the edge of a box its line is drawn at most, outside it or
 /// (the heavy rule along the foot of a box) inside it.
 const ROW_LINE_REACH_PT: f64 = 2.0;
 /// No character of a value reaches deeper under its baseline than this part
 /// of its type size.
 const DEEPEST_INK_EMS: f64 = 0.3;
+/// No character of a value reaches higher over its baseline than this part of
+/// its type size.
+const TALLEST_INK_EMS: f64 = 1.0;
 
 /// The black horizontal lines among the rules of one page or strip.
 pub(crate) fn row_lines(rules: &[RuleData]) -> Vec<&RectRule> {
@@ -635,21 +639,43 @@ pub(crate) fn line_over(lines: &[&RectRule], cell: &CellData) -> Option<f64> {
         .max_by(f64::total_cmp)
 }
 
+/// The largest type `text` can print in between two lines `white` points
+/// apart: its own ink, and that of any digit or comma, keeps
+/// `VALUE_INK_CLEAR_PT` from both.
+pub(crate) fn largest_type_between_lines(text: &TextData, white: f64) -> f64 {
+    if white >= (TALLEST_INK_EMS + DEEPEST_INK_EMS) * text.size + 2.0 * VALUE_INK_CLEAR_PT {
+        return text.size;
+    }
+    let marks = format!("0123456789,{}", text.text);
+    let ink = ink_over_baseline(text, &marks) + ink_under_baseline(text, &marks);
+    (text.size * (white - 2.0 * VALUE_INK_CLEAR_PT) / ink).min(text.size)
+}
+
 /// How far `text` can rise in `cell`: its top ink stays inside the box and
 /// `VALUE_INK_CLEAR_PT` under the line over it.
 fn room_over(lines: &[&RectRule], cell: &CellData, text: &TextData) -> f64 {
     let ceiling =
         line_over(lines, cell).map_or(cell.y, |line| (line + VALUE_INK_CLEAR_PT).max(cell.y));
-    (value_baseline(text) - ink_over_baseline(text) - ceiling).max(0.0)
+    (value_baseline(text) - ink_over_baseline(text, &text.text) - ceiling).max(0.0)
 }
 
-/// Raises the values of a table row whose ink would come nearer than
+/// How far `text` can sink in `cell`: its lowest ink stays inside the box and
+/// `VALUE_INK_CLEAR_PT` over the line under it.
+fn room_under(lines: &[&RectRule], cell: &CellData, text: &TextData) -> f64 {
+    let foot = cell.y + cell.h;
+    let floor =
+        line_under_box(lines, cell).map_or(foot, |line| (line - VALUE_INK_CLEAR_PT).min(foot));
+    (floor - value_baseline(text) - ink_under_baseline(text, &text.text)).max(0.0)
+}
+
+/// Moves the values of a table row whose ink would come nearer than
 /// `VALUE_INK_CLEAR_PT` to the line under its box: the one-line values of
 /// the row rise together by what the row lacks, so they keep one baseline,
 /// and no further than the top ink of each stays in its box and the same
-/// distance under the line over it. No box, line or type size changes. A
-/// value over a writing line inside its box stands where the fill put it.
-fn raise_rows_clear_of_their_lines(
+/// distance under the line over it. A row whose ink runs into the line over
+/// it sinks the same way. No line or type size changes. A value over a
+/// writing line inside its box stands where the fill put it.
+fn move_rows_clear_of_their_lines(
     placed: &mut [Vec<TextData>],
     cells: &[crate::model::FilledCell],
     rules: &[RuleData],
@@ -672,9 +698,20 @@ fn raise_rows_clear_of_their_lines(
     for mut row_cells in tops.into_values() {
         row_cells.sort_by(|a, b| a.0.total_cmp(&b.0));
         for row in row_cells.chunk_by(|lower, taller| taller.0 - lower.0 <= ROW_HEIGHT_REACH_PT) {
-            let mut lack = 0.0_f64;
+            let (mut lack, mut hidden) = (0.0_f64, 0.0_f64);
             for &(_, cell_index) in row {
                 let cell = &cells[cell_index].cell;
+                if let Some(line) = line_over(&lines, cell) {
+                    for text in placed[cell_index]
+                        .iter()
+                        .filter(|text| sits_on_pixel_grid(text))
+                    {
+                        let white = value_baseline(text) - line;
+                        if white < TALLEST_INK_EMS * text.size {
+                            hidden = hidden.max(ink_over_baseline(text, &text.text) - white);
+                        }
+                    }
+                }
                 let Some(line) = line_under_box(&lines, cell) else {
                     continue;
                 };
@@ -689,31 +726,56 @@ fn raise_rows_clear_of_their_lines(
                     }
                 }
             }
-            if lack <= 0.0 {
+            let room = |of: fn(&[&RectRule], &CellData, &TextData) -> f64| {
+                row.iter()
+                    .flat_map(|&(_, cell_index)| {
+                        let (cell, lines) = (&cells[cell_index].cell, &lines);
+                        placed[cell_index]
+                            .iter()
+                            .filter(|text| sits_on_pixel_grid(text))
+                            .map(move |text| of(lines, cell, text))
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let down = if lack > 0.0 {
+                -lack.min(room(room_over))
+            } else if hidden > 0.0 {
+                (hidden + VALUE_INK_CLEAR_PT).min(room(room_under))
+            } else {
                 continue;
-            }
-            let room = row
-                .iter()
-                .flat_map(|&(_, cell_index)| {
-                    let cell = &cells[cell_index].cell;
-                    let lines = &lines;
-                    placed[cell_index]
-                        .iter()
-                        .filter(|text| sits_on_pixel_grid(text))
-                        .map(move |text| room_over(lines, cell, text))
-                })
-                .fold(f64::INFINITY, f64::min);
-            let raise = lack.min(room);
-            if raise <= 0.0 {
-                continue;
-            }
+            };
             for &(_, cell_index) in row {
                 for text in &mut placed[cell_index] {
                     if sits_on_pixel_grid(text) {
-                        text.anchor_y -= raise;
+                        text.anchor_y += down;
                     }
                 }
             }
+        }
+    }
+}
+
+/// Opens the box of a one-line value to its ink, as far as its cell goes: the
+/// box leaves a margin inside the lines of its row, and painters clip to it,
+/// which in a low row would take the top off the value.
+fn open_boxes_to_their_ink(placed: &mut [Vec<TextData>], cells: &[crate::model::FilledCell]) {
+    for (texts, cell) in placed.iter_mut().zip(cells) {
+        let (cell_top, cell_foot) = (cell.cell.y, cell.cell.y + cell.cell.h);
+        for text in texts {
+            let baseline = value_baseline(text);
+            let foot = text.y + text.h;
+            let near = baseline - TALLEST_INK_EMS * text.size < text.y
+                || baseline + DEEPEST_INK_EMS * text.size > foot;
+            if !near || !text.clip || !sits_on_pixel_grid(text) {
+                continue;
+            }
+            let top = (baseline - ink_over_baseline(text, &text.text))
+                .max(cell_top)
+                .min(text.y);
+            let foot = (baseline + ink_under_baseline(text, &text.text))
+                .min(cell_foot)
+                .max(foot);
+            (text.y, text.h) = (top, foot - top);
         }
     }
 }
@@ -744,10 +806,11 @@ const ROW_HEIGHT_REACH_PT: f64 = 1.0;
 /// away sits in a different part of its cell and stays.
 ///
 /// Last, a row whose ink would come nearer than `VALUE_INK_CLEAR_PT` to the
-/// line drawn under its boxes (among `rules`) rises by what it lacks
-/// (`raise_rows_clear_of_their_lines`), off the grid: it ends less than one
-/// pixel above its exact place, which the grid may have put it up to a pixel
-/// under.
+/// line drawn under its boxes (among `rules`) rises by what it lacks, and one
+/// whose ink runs into the line over them sinks
+/// (`move_rows_clear_of_their_lines`), off the grid: it ends less than one
+/// pixel from its exact place. The box of a value then opens to its ink
+/// (`open_boxes_to_their_ink`).
 fn placed_values(
     cells: &[crate::model::FilledCell],
     rules: &[RuleData],
@@ -808,7 +871,8 @@ fn placed_values(
             }
         }
     }
-    raise_rows_clear_of_their_lines(&mut placed, cells, rules, matrix);
+    move_rows_clear_of_their_lines(&mut placed, cells, rules, matrix);
+    open_boxes_to_their_ink(&mut placed, cells);
     placed
 }
 
@@ -1276,7 +1340,7 @@ fn rule_pieces(
 /// that keeps its place among `areas` (a stub too short to be a line, the
 /// stretch of a line under a picture) is not drawn again where one of these
 /// lines draws it: the lines paint after every area, so that ink shows either
-/// way.
+/// way. Nor is a shape that lies whole inside one ([in_a_line]).
 fn lines_once(areas: &mut Vec<RuleData>, pieces: Vec<RuleData>) -> Vec<RuleData> {
     let mut lines = line_joins::drawn_once(pieces);
     lines.sort_by(|a, b| lightness(b).total_cmp(&lightness(a)));
@@ -1289,6 +1353,9 @@ fn lines_once(areas: &mut Vec<RuleData>, pieces: Vec<RuleData>) -> Vec<RuleData>
         .collect();
     let mut once = Vec::with_capacity(areas.len());
     for rule in areas.drain(..) {
+        if in_a_line(&rule, &ink) {
+            continue;
+        }
         let small = match &rule {
             RuleData::Rect(rect) => {
                 is_ink(&rect.fill) && !paints(&rect.stroke) && rect.w.min(rect.h) <= LINE_MAX_PT
@@ -1317,6 +1384,39 @@ fn lines_once(areas: &mut Vec<RuleData>, pieces: Vec<RuleData>) -> Vec<RuleData>
     }
     *areas = once;
     lines
+}
+
+/// How far a shape may reach out of a line and still lie whole inside it: rows
+/// that move carry both along, each rounded by itself.
+const INSIDE_PT: f64 = 0.01;
+
+/// Whether `rule` is a shape in the colour of one of `lines` and whole inside
+/// it, as the drawings squashed flat on 2550M's page are: it adds no ink, but
+/// would show beside the line where a screen draws lines on whole pixels.
+fn in_a_line(rule: &RuleData, lines: &[&RectRule]) -> bool {
+    reach_out_of_lines(rule, lines).is_some_and(|reach| reach <= INSIDE_PT)
+}
+
+/// How far a shape reaches out of the line of its colour that it lies in best.
+fn reach_out_of_lines(rule: &RuleData, lines: &[&RectRule]) -> Option<f64> {
+    let (RuleData::Path(_), Cover::OneColour(colour, shape)) = (rule, cover_of(rule)) else {
+        return None;
+    };
+    lines
+        .iter()
+        .filter(|line| same_colour(&line.fill, colour))
+        .map(|line| {
+            let around = rect_bounds(line);
+            [
+                around[0] - shape[0],
+                around[1] - shape[1],
+                shape[2] - around[2],
+                shape[3] - around[3],
+            ]
+            .into_iter()
+            .fold(0.0, f64::max)
+        })
+        .reduce(f64::min)
 }
 
 /// 0 for black, 1 for white; colours that are not `#rgb`/`#rrggbb` count as dark.
@@ -1552,6 +1652,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
         .iter_mut()
         .flatten()
         .map(|page_lines| {
+            let fills = page_lines.areas.clone();
             let moves = double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas);
             // A fill that ended on a stored line reaches the line it prints
             // as, whichever step joined, left out, thinned or moved it.
@@ -1559,6 +1660,7 @@ fn form_lines(filled: &FilledSheet) -> (Vec<Vec<PageLines>>, Vec<Vec<double_edge
             double_edges::fills_follow(&mut page_lines.areas, &printed_as);
             // Grey pieces thin enough to be line pieces are fills too.
             double_edges::fills_follow(&mut page_lines.lines, &printed_as);
+            double_edges::ground_ends_at_boxes(&mut page_lines.lines, &fills, &page_lines.areas);
             moves
         })
         .collect();
@@ -1731,7 +1833,9 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
             let (mut rules, first_line) =
                 rule_paint_order(&strip_rules, &backings_of(&strip.cells));
             let mut strip_lines = rules.split_off(first_line);
+            let fills = rules.clone();
             let _ = double_edges::edges_once(&mut strip_lines, &mut rules);
+            double_edges::ground_ends_at_boxes(&mut strip_lines, &fills, &rules);
             rules.extend(strip_lines);
             ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
@@ -3245,6 +3349,12 @@ mod continued_row_tests;
 pub(crate) mod row_line_clearance_tests;
 
 #[cfg(test)]
+mod whole_text_tests;
+
+#[cfg(test)]
+mod excise_place_tests;
+
+#[cfg(test)]
 mod x_mark_tests;
 
 mod line_joins;
@@ -3621,6 +3731,82 @@ mod paint_order_tests {
         let (ordered, first_line) = rule_paint_order(&rules, &[]);
         assert_eq!(first_line, 2);
         assert_eq!(ordered[..2], rules[..2]);
+    }
+
+    /// A shape without height, as BIR's own pages have them.
+    fn flat_shape(y: f64, colour: &str) -> RuleData {
+        let mut shape = path(&format!("M 30 {y} C 32 {y} 34 {y} 36 {y} Z"), "none");
+        if let RuleData::Path(shape) = &mut shape {
+            shape.stroke = colour.to_owned();
+            shape.stroke_width = 0.72;
+        }
+        shape
+    }
+
+    #[test]
+    fn a_shape_whole_inside_a_line_is_not_drawn_beside_it() {
+        let line = rect(20.0, 10.0, 70.0, 1.92, "#000000");
+        let rules = [flat_shape(10.48, "#000000"), line.clone()];
+        assert_eq!(rule_paint_order(&rules, &[]).0, vec![line.clone()]);
+        // Moved with the line, it may reach out of it by a rounding.
+        let rules = [flat_shape(10.355, "#000000"), line.clone()];
+        assert_eq!(rule_paint_order(&rules, &[]).0, vec![line.clone()]);
+        // One that reaches out of the line, and one of another colour, stay.
+        for shape in [flat_shape(10.2, "#000000"), flat_shape(10.48, "#808080")] {
+            let (ordered, _) = rule_paint_order(&[shape.clone(), line.clone()], &[]);
+            assert_eq!(ordered, vec![shape, line.clone()]);
+        }
+    }
+
+    /// The forms whose own pages have shapes inside their lines, and none of
+    /// these shapes is drawn, on a page of the form or an added one, however
+    /// far a text moves its rows; one that is drawn reaches clear of the line.
+    #[test]
+    fn no_page_draws_a_shape_inside_a_line() {
+        const CLEAR_PT: f64 = 0.05;
+        let mut forms = std::collections::BTreeSet::new();
+        let mut filled_sheets = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let line_of_business = "frm2550m:txtLineBus";
+            if sample.fields.contains_key(line_of_business) && !forms.contains(sample.slug) {
+                // Longer and longer texts, to several pages, move 2550M's
+                // rows down its page and to added ones.
+                for words in [20, 45, 80, 130, 210, 340, 500] {
+                    let mut fields = sample.fields.clone();
+                    fields.insert(line_of_business.to_owned(), "TRADE ".repeat(words));
+                    let filled = crate::fill_sheet(&sheet, &fields).expect("long text");
+                    filled_sheets.push((sample.slug, format!("{words} words"), filled));
+                }
+                forms.insert(sample.slug);
+            }
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            filled_sheets.push((sample.slug, sample.sample.to_string(), filled));
+        }
+        assert_eq!(forms.len(), 1, "2550M prints a long line of business");
+        forms.clear();
+        for (slug, name, filled) in &filled_sheets {
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                let drawn = lines_of_page(page);
+                let lines: Vec<&RectRule> = drawn
+                    .lines
+                    .iter()
+                    .filter_map(|rule| match rule {
+                        RuleData::Rect(line) if is_ink(&line.fill) => Some(line),
+                        _ => None,
+                    })
+                    .collect();
+                if page.rules.iter().any(|rule| in_a_line(rule, &lines)) {
+                    forms.insert(*slug);
+                }
+                let left = drawn.areas.iter().filter(|rule| {
+                    reach_out_of_lines(rule, &lines).is_some_and(|reach| reach < CLEAR_PT)
+                });
+                assert_eq!(left.count(), 0, "{slug} {name}");
+            }
+        }
+        let forms: Vec<&str> = forms.into_iter().collect();
+        assert_eq!(forms, ["0605-1999", "2550m-2007", "2553-1999"]);
     }
 
     #[test]

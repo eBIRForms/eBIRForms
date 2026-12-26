@@ -32,6 +32,8 @@ mod inbox_oauth;
 mod jobs;
 mod legacy_amendment;
 mod legacy_filed_returns;
+mod mail;
+pub use mail::{AccountMail, MailContents, ReturnWithoutLetter};
 mod migrations;
 mod notices;
 mod previous_return;
@@ -42,7 +44,10 @@ mod queueable;
 mod reader;
 pub(crate) mod receipts;
 mod setups;
-pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
+pub use queueable::{
+    AmendmentBase, ClaimQueueableResult, ReceiptQuestion, ReceiptQuestionReturn,
+    RevertedForAmendment, SameSale,
+};
 pub use receipts::{ReceiptConfirmationOutcome, ReceiptMailBodyReadState};
 pub use setups::SetupApplied;
 mod submissions;

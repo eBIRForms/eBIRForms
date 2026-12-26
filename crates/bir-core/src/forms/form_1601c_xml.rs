@@ -68,8 +68,12 @@ impl Form1601CDraft {
             "frm1601c:txtTaxpayerName",
             self.taxpayer_name.to_uppercase(),
         );
-        let [address, address_2] =
-            super::profile_lines::filed([&self.registered_address, &self.registered_address_2]);
+        // Two lines a return holds are filed as they are.
+        let [address, address_2] = if self.registered_address_2.trim().is_empty() {
+            super::profile_lines::address_boxes("1601C", &self.registered_address)
+        } else {
+            [&self.registered_address, &self.registered_address_2].map(Clone::clone)
+        };
         insert(&mut fields, "frm1601c:txtAddress", address.to_uppercase());
         // The upload writes the Address 2 control even when it is blank.
         insert(

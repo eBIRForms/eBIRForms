@@ -1525,9 +1525,9 @@ fn form_1601c_address_lines_are_one_pool() {
     let typed_in = |draft: &Value, text: &str| -> Value {
         fill_unlocked("1601C", draft, json!({ head: text }), &[head])
     };
-    // The draft's two lines, checked against the upload's field map: 100
-    // letters in txtAddress, the rest in txtAddress2 (form_1601c_xml.rs
-    // uppercases them).
+    // The draft's two lines, checked against the upload's field map: what
+    // takes 100 characters escape()d in txtAddress, the rest in txtAddress2
+    // (form_1601c_xml.rs uppercases them).
     let lines = |filled: &Value| {
         let one = filled["draft"]["registered_address"]
             .as_str()
@@ -1538,9 +1538,14 @@ fn form_1601c_address_lines_are_one_pool() {
             .unwrap()
             .to_string();
         let filed = agent::field_map(kind, &filled["draft"]).unwrap();
-        let cut = one.len().min(100);
-        assert_eq!(filed["frm1601c:txtAddress"], one[..cut].to_uppercase());
-        assert_eq!(filed["frm1601c:txtAddress2"], one[cut..].to_uppercase());
+        let [first, second] =
+            ["frm1601c:txtAddress", "frm1601c:txtAddress2"].map(|key| filed[key].as_str());
+        assert_eq!(format!("{first}{second}"), one.to_uppercase());
+        let escaped = |text: &str| bir_core::official_xml::js_escape(text).len();
+        assert!(escaped(first) <= 100, "{first}");
+        if let Some(next) = second.chars().next() {
+            assert!(escaped(&format!("{first}{next}")) > 100, "{first}|{second}");
+        }
         (one, two)
     };
     // Longer than line 1 of the paper: whole in the draft and in the file.

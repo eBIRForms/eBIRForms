@@ -130,7 +130,7 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "bir_form_open",
         action: Action::Host(HostCall::Invoke("form.open")),
-        description: "Open a draft return in BIR for one taxpayer and period, exactly as the form's page in BIR opens it (prefilled from the taxpayer profile; the saved draft if there is one). Any of BIR's 43 forms, by code (e.g. 1601C, 2551Q, 2550Q, 0619E, 1701, 1702RT). `period`: month 1-12 for monthly forms, quarter 1-4 for quarterly forms, 0 (or omitted) for annual returns, the return number for as-needed forms (0605, 1707). Only one form can be open at a time: if BIR answers \"form already open\", do NOT retry; ask the user to save the open draft (bir_form_save_draft) or dismiss it (bir_form_dismiss) first. `status` is the saved return's (Draft, Queued, Submitted, Confirmed, Paid). `dry_run` is null until a send has finished; then true for a test send (nothing reached the BIR) and false for a real one. `send` is the send state the app shows (stage, line), or null.",
+        description: "Open a draft return in BIR for one taxpayer and period, exactly as the form's page in BIR opens it (prefilled from the taxpayer profile; the saved draft if there is one). Any of BIR's 43 forms, by code (e.g. 1601C, 2551Q, 2550Q, 0619E, 1701, 1702RT). `period`: month 1-12 for monthly forms, quarter 1-4 for quarterly forms (both must be given), 0 (or omitted) for annual returns, the return number for as-needed forms (0605, 1707; omitted: 1). Only one form can be open at a time: if BIR answers \"form already open\", do NOT retry; ask the user to save the open draft (bir_form_save_draft) or dismiss it (bir_form_dismiss) first. `status` is the saved return's (Draft, Queued, Submitted, Confirmed, Paid). `dry_run` is null until a send has finished; then true for a test send (nothing reached the BIR) and false for a real one. `send` is the send state the app shows (stage, line), or null.",
         schema: open_schema,
         build_args: open_args,
     },
@@ -281,7 +281,7 @@ fn open_schema() -> Value {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 999,
-                "description": "Monthly forms: month 1-12. Quarterly forms: quarter 1-4. Annual returns: 0 (or omit). As-needed forms: the return number (1 for the first)."
+                "description": "Monthly forms: month 1-12. Quarterly forms: quarter 1-4. Both must be given. Annual returns: 0 (or omit). As-needed forms: the return number (1 for the first; omitted: 1)."
             },
             "tin": {
                 "type": "string",

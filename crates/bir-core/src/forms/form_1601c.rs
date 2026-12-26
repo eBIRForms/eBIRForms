@@ -25,7 +25,7 @@ use crate::penalties::{ComputedPenalties, PenaltyComponent, PenaltyProfile, Taxp
 use crate::profile::TaxpayerProfile;
 use crate::validation::{
     OFFICIAL_INVALID_RDO_MESSAGE, OFFICIAL_MIN_FORM_YEAR, OFFICIAL_OLD_VERSION_MESSAGE,
-    fits_official_maxlength, official_tax_relief_code, rdo_code_is_official_option, validate_email,
+    email_refusal, fits_official_maxlength, official_tax_relief_code, rdo_code_is_official_option,
     validate_ph_phone, validate_zip,
 };
 use chrono::{Datelike, NaiveDate};
@@ -295,10 +295,11 @@ pub struct Form1601CDraft {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
-    /// The `jti` inside that verified receipt, kept in plaintext so the
-    /// account confirmation feed can find this return without decoding every
-    /// row. Written and cleared with `relay_receipt`; never filed, printed or
-    /// part of the queued fingerprint.
+    /// The ticket of the Buwiz send, in plaintext: the account confirmation
+    /// feed finds this return by it. Written with `relay_receipt`, whose `jti`
+    /// it is, or from the note in `relay_pending` when that is dropped before
+    /// a receipt came. Cleared when the return goes back to Draft or is queued
+    /// again; never filed, printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
@@ -1171,11 +1172,8 @@ impl FormValidator for Form1601CDraft {
                 "email_address".to_string(),
                 "Email address is required for the reviewed IAF filename".to_string(),
             ));
-        } else if !validate_email(&self.email_address) {
-            errors.push((
-                "email_address".to_string(),
-                "Email address is invalid".to_string(),
-            ));
+        } else if let Some(why) = email_refusal(&self.email_address, "Email address is invalid") {
+            errors.push(("email_address".to_string(), why));
         }
 
         if self.rdo_code.trim().is_empty() {
@@ -1242,13 +1240,6 @@ impl FormValidator for Form1601CDraft {
             errors.push((
                 "line_of_business".to_string(),
                 "Line of business exceeds the official 60-character field".to_string(),
-            ));
-        }
-
-        if !fits_official_maxlength(&self.email_address, 60) {
-            errors.push((
-                "email_address".to_string(),
-                "Email address exceeds the official 60-character field".to_string(),
             ));
         }
 

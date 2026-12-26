@@ -636,7 +636,9 @@ fn hide_part_iii_1800(form: &mut Value) {
 /// 1801 item 1's parts show blank while the draft holds 0 ("not chosen",
 /// which the upload writes as `00`), and 1800 item 11 shows the email as
 /// typed (the upload keeps it in capitals, form_1800.rs; the print shows it
-/// as typed, `to_print_field_map`).
+/// as typed, `to_print_field_map`). 1800 items 8 and 9 show the whole
+/// address: past 100 characters the upload writes the rest in a second box
+/// the page has no place for.
 pub(super) fn values(
     kind: AgentFormKind,
     draft: &Value,
@@ -648,6 +650,16 @@ pub(super) fn values(
                 && map.contains_key("frm1800v2018:txtEmail")
             {
                 map.insert("frm1800v2018:txtEmail".into(), email.trim().to_string());
+            }
+            for (key, field) in [
+                ("frm1800v2018:txtRegAddress", "registered_address"),
+                ("frm1800v2018:txtResAddress", "residence_address"),
+            ] {
+                if let Some(address) = draft[field].as_str()
+                    && map.contains_key(key)
+                {
+                    map.insert(key.into(), address.trim().to_uppercase());
+                }
             }
             for (key, field) in [
                 ("frm1800v2018:txtMonth", "donation_month"),

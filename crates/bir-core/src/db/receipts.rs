@@ -50,6 +50,28 @@ pub(crate) fn receipt_content_key(
     hex::encode(hasher.finalize())
 }
 
+/// The name BIR knows a file by: no folder, `#email#` part, extension or
+/// letter case.
+pub(crate) fn receipt_file_base(name: &str) -> String {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let name = name.split('#').next().unwrap_or(name);
+    name.to_ascii_lowercase()
+        .trim_end_matches(".xml")
+        .to_string()
+}
+
+/// Whether a return confirmed at `confirmed_at` names this receipt: the same
+/// file, received at that time. An imported return keeps the receipt number of
+/// the computer it came from, which is another mail's here, so the number
+/// alone says nothing.
+fn is_receipt_of(receipt: &SubmissionReceipt, filename: &str, confirmed_at: &str) -> bool {
+    receipt_file_base(&receipt.filename) == receipt_file_base(filename)
+        && confirmed_at.starts_with(&format!(
+            "{}T{}",
+            receipt.received_date, receipt.received_time
+        ))
+}
+
 pub(super) fn is_audited_2551q_receipt_form_type(form_type: &str) -> bool {
     matches!(form_type, "2551Qv2018" | "2551Q")
 }
@@ -669,6 +691,90 @@ impl Database {
         )
     }
 
+    /// Whether this BIR mail has confirmed a return already: one mail answers
+    /// one file. The stored returns say so, and the history of the amended
+    /// ones, so it holds for every form and after a restart.
+    ///
+    /// A return is asked only about mails that name its file. The mail is the
+    /// one that confirmed it when it is the same stored receipt with the same
+    /// received time, or has the same message id. A copy that reached the app
+    /// another way is known by BIR's received time, unless the message ids
+    /// tell the two apart. The account server ties its receipt to one send by
+    /// ticket, so only the receipt itself counts there.
+    ///
+    /// An imported return keeps the receipt number of the computer it came
+    /// from, which is another mail's here: a number counts only where the
+    /// receipt stored under it has the return's file name and time.
+    pub(crate) fn receipt_is_spent(
+        &self,
+        receipt: &SubmissionReceipt,
+        source: ReceiptSource,
+    ) -> Result<bool, DbError> {
+        let Some(id) = receipt.id else {
+            return Ok(false);
+        };
+        let file = receipt_file_base(&receipt.filename);
+        let received = format!("{}T{}", receipt.received_date, receipt.received_time);
+        let messages = self.receipt_message_ids(id)?;
+        let mut stmt = self.conn.prepare(
+            "SELECT json_extract(data_json, '$.receipt_id'),
+                    json_extract(data_json, '$.confirmed_at'),
+                    json_extract(data_json, '$.submission_filename')
+             FROM form_drafts
+             WHERE json_valid(data_json)
+               AND (json_extract(data_json, '$.receipt_id') IS NOT NULL
+                    OR json_extract(data_json, '$.confirmed_at') IS NOT NULL)
+             UNION ALL
+             SELECT receipt_id, confirmed_at, submission_filename
+             FROM amendment_snapshots WHERE confirmed_at IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<i64>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (used, confirmed_at, name) = row?;
+            if name.is_none_or(|name| receipt_file_base(&name) != file) {
+                continue;
+            }
+            let confirmed_at = confirmed_at.unwrap_or_default();
+            let same_time = confirmed_at.starts_with(&received);
+            if used == Some(id) && same_time {
+                return Ok(true);
+            }
+            if source == ReceiptSource::AccountServer {
+                continue;
+            }
+            let theirs = match used {
+                Some(used) => match self.get_submission_receipt_by_id(used)? {
+                    Some(kept) if is_receipt_of(&kept, &receipt.filename, &confirmed_at) => {
+                        self.receipt_message_ids(used)?
+                    }
+                    _ => Vec::new(),
+                },
+                None => Vec::new(),
+            };
+            if messages.iter().any(|message| theirs.contains(message))
+                || (same_time && (messages.is_empty() || theirs.is_empty()))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn receipt_message_ids(&self, receipt_id: i64) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT message_id FROM receipt_mail_messages
+             WHERE receipt_id = ?1 AND message_id IS NOT NULL",
+        )?;
+        let ids = stmt.query_map(params![receipt_id], |row| row.get(0))?;
+        ids.collect::<Result<_, _>>().map_err(DbError::from)
+    }
+
     /// Provenance recorded for one stored receipt: `bir_email` for every row
     /// written before the account feed existed, `account_server` for a feed row.
     pub fn submission_receipt_source(&self, id: i64) -> Result<Option<String>, DbError> {
@@ -728,6 +834,19 @@ impl Database {
             .get_submission_receipt_by_content_key(&content_key)?
             .ok_or_else(|| DbError::Other("account receipt missing after save".into()))?;
         Ok((saved, changes > 0))
+    }
+
+    /// The receipt a confirmed return names by its number, or nothing where
+    /// the receipt under that number is another return's.
+    pub fn receipt_of_confirmed_return(
+        &self,
+        receipt_id: i64,
+        filename: &str,
+        confirmed_at: &str,
+    ) -> Result<Option<SubmissionReceipt>, DbError> {
+        Ok(self
+            .get_submission_receipt_by_id(receipt_id)?
+            .filter(|receipt| is_receipt_of(receipt, filename, confirmed_at)))
     }
 
     pub fn get_submission_receipt_by_id(
@@ -819,7 +938,9 @@ impl Database {
                 "A receipt must be persisted before it can confirm a submission".to_string(),
             )
         })?;
-        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+        if self.receipt_is_spent(receipt, source)?
+            || !self.receipt_mailbox_may_confirm(receipt, source)?
+        {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
 
@@ -931,7 +1052,9 @@ impl Database {
                 "A receipt must be persisted before it can confirm a submission".to_string(),
             )
         })?;
-        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+        if self.receipt_is_spent(receipt, source)?
+            || !self.receipt_mailbox_may_confirm(receipt, source)?
+        {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
 
@@ -1121,6 +1244,46 @@ mod tests {
             .unwrap();
         assert_eq!(amendment_row.raw_text, "amendment");
         assert_eq!(amendment_row.received_date, "2026-10-20");
+    }
+
+    /// The number a return names its receipt by counts only where the receipt
+    /// under it is the return's own: its file, at the time it was confirmed.
+    #[test]
+    fn a_receipt_number_counts_only_for_the_returns_own_file_and_time() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let (original, _) = db
+            .save_submission_receipt(&bir_receipt(10, "original"))
+            .unwrap();
+        let id = original.id.unwrap();
+        let read = |id: i64, filename: &str, confirmed_at: &str| {
+            db.receipt_of_confirmed_return(id, filename, confirmed_at)
+                .unwrap()
+                .map(|receipt| receipt.raw_text)
+        };
+        let filed_as = "123456789000-1601Cv2018-092026#filer@example.com#.xml";
+        for confirmed_at in ["2026-10-10T09:00:00", "2026-10-10T09:00:00+08:00"] {
+            assert_eq!(
+                read(id, filed_as, confirmed_at).as_deref(),
+                Some("original"),
+                "{confirmed_at}"
+            );
+        }
+        for (filename, confirmed_at, case) in [
+            (
+                "987654321000-1601Cv2018-092026#filer@example.com#.xml",
+                "2026-10-10T09:00:00",
+                "another taxpayer's return",
+            ),
+            (
+                "123456789000-1601Cv2018-082026#filer@example.com#.xml",
+                "2026-10-10T09:00:00",
+                "another month",
+            ),
+            (filed_as, "2026-10-20T09:00:00", "the month's amendment"),
+        ] {
+            assert_eq!(read(id, filename, confirmed_at), None, "{case}");
+        }
+        assert_eq!(read(id + 1, filed_as, "2026-10-10T09:00:00"), None);
     }
 
     /// #860 box 1: an exact redelivery — the same confirmation arriving again — is ignored:
@@ -1623,6 +1786,48 @@ Time received by BIR: 3:13 PM
             .unwrap()
             .unwrap();
         assert_eq!(confirmed.status, FilingStatus::Confirmed);
+    }
+
+    /// An imported return's receipt number is another computer's: a new mail
+    /// stored here under that number still confirms its own return.
+    #[test]
+    fn an_imported_returns_receipt_number_does_not_spend_a_new_1601c_mail() {
+        use crate::filing_queue::mandatory_lab_1601c_october_2026_draft;
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut imported = mandatory_lab_1601c_october_2026_draft();
+        imported.month = 9;
+        submit_lab_1601c(&db, imported);
+        db.conn
+            .execute(
+                "UPDATE form_drafts SET status = 'Confirmed', data_json = json_set(data_json,
+                     '$.status', 'Confirmed', '$.receipt_id', 1,
+                     '$.confirmed_at', '2026-10-05T08:00:00+08:00')",
+                [],
+            )
+            .unwrap();
+        let submitted = submit_lab_1601c(&db, mandatory_lab_1601c_october_2026_draft());
+        overwrite_1601c_generation_timestamps(
+            &db,
+            &submitted,
+            "2026-09-11T15:09:54+08:00",
+            "2026-09-11T15:17:25+08:00",
+        );
+        let (receipt, _) = db
+            .save_submission_receipt(&BirReceiptConfirmation {
+                filename: "00000000000000-1601Cv2018-102026.xml".to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 20, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "a new mail".to_string(),
+                raw_html: None,
+            })
+            .unwrap();
+        assert_eq!(receipt.id, Some(1));
+        assert_eq!(
+            db.confirm_simulated_submission_from_receipt(&receipt)
+                .unwrap(),
+            ReceiptConfirmationOutcome::Confirmed
+        );
     }
 
     /// #860 box 7: the amendment's receipt confirms the amendment with its own date, and the

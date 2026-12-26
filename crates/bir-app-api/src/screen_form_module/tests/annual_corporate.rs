@@ -1279,11 +1279,11 @@ fn pr8_form_1702ex_name_and_address_are_one_box_each() {
 /// 1702MX) changes it: item 48 is the draft's
 /// first other credit, and Schedule 1 item 17d and Schedule 2 row 1 are
 /// entries, as the official page enables them at load; each takes a typed
-/// amount and the totals recompute through the form's own compute. Item 49,
-/// Schedule 1 items 17e-17h and Schedule 2 rows 2-3, which the official page
-/// keeps shut at load (runtime-control-inventory-v796.json), are locked the
-/// way 1702MX's others rows are: refused with the reason, and their note
-/// says what fills them, over their 0.00 too.
+/// amount and the totals recompute through the form's own compute. Schedule 1
+/// items 17e-17h and Schedule 2 rows 2-3 are shut at load
+/// (runtime-control-inventory-v796.json) and stay so here: a further entry
+/// goes in the schedule's (more...) rows, which the refusal and the note
+/// say, over their 0.00 too.
 #[test]
 fn pr8_form_1702ex_other_credits_and_schedule_rows_take_entries() {
     setup();
@@ -1305,21 +1305,21 @@ fn pr8_form_1702ex_other_credits_and_schedule_rows_take_entries() {
         assert!(opened["locks"].get(ex(key)).is_none(), "{key} is open");
     }
     let attached: Vec<String> = rows_annual_corporate::ex_attached_keys().collect();
-    assert_eq!(attached.len(), 16);
+    assert_eq!(attached.len(), 14);
     let noted = strings(&opened["notes_always"]);
     for key in &attached {
         assert_eq!(inventory.get(key), Some(&true), "{key} is shut at load");
         let expected_lock = rows_annual_corporate::ex_attached_lock(key).expect(key);
         assert_eq!(opened["locks"][key], expected_lock, "{key}");
         assert_eq!(
-            opened["lock_notes"][key], "Filled from the attached schedule.",
+            opened["lock_notes"][key], "Enter it in the (more...) rows below.",
             "{key}"
         );
         if key.ends_with("Amt") || key.ends_with("Amount") {
             assert!(noted.contains(key), "{key} says so over its 0.00");
         } else {
             assert_eq!(
-                opened["waits"][key], "Filled from the attached schedule.",
+                opened["waits"][key], "Enter it in the (more...) rows below.",
                 "{key} says so in place while blank"
             );
         }
@@ -1383,13 +1383,88 @@ fn pr8_form_1702ex_other_credits_and_schedule_rows_take_entries() {
     );
 }
 
+/// 1702EX item 49, the second other tax credit: open once item 48 has a
+/// description and an amount, as on the official page (`enableCompleteRows`),
+/// and counted in item 50. Its note says to fill item 48 first; one batch may
+/// hold both rows, in any order.
+#[test]
+fn item_49_of_1702ex_opens_after_item_48_and_counts() {
+    setup();
+    let [desc, amt] = rows_annual_corporate::EX_ITEM_49;
+    let waits = "Fill item 48 first: its description and its amount.";
+    let opened = open("1702EX", 0);
+    for key in [desc, amt] {
+        assert_eq!(opened["locks"][key], waits, "{key}");
+        assert_eq!(opened["lock_notes"][key], waits, "{key}");
+    }
+    let refused = fill("1702EX", &opened["draft"], json!({ amt: "700" }));
+    assert_eq!(refused["rejected"][amt], waits);
+    assert_eq!(refused["draft"], opened["draft"]);
+    let zero = fill("1702EX", &opened["draft"], json!({ amt: "0", desc: "" }));
+    assert_eq!(zero["rejected"], json!({}), "clearing it is no entry");
+    // Item 48 needs both its boxes.
+    let half = fill(
+        "1702EX",
+        &opened["draft"],
+        json!({ ex("txtPg2Pt4I48OtherTaxCrPmtDesc"): "Credit A" }),
+    );
+    assert_eq!(half["relocks"][amt], waits);
+    let first = fill(
+        "1702EX",
+        &half["draft"],
+        json!({ ex("txtPg2Pt4I48OtherTaxCrPmtAmt"): "1500" }),
+    );
+    for key in [desc, amt] {
+        assert_eq!(first["relocks"][key], Value::Null, "{key} opens");
+    }
+    let both = fill(
+        "1702EX",
+        &first["draft"],
+        json!({ desc: "Credit B", amt: "700" }),
+    );
+    assert_eq!(both["rejected"], json!({}));
+    assert_eq!(
+        amount(&both["values"], &ex("txtPg2Pt4I50TotalTaxCrPmt")),
+        2200.0
+    );
+    // The same four boxes in one batch, item 49's first.
+    let batch = fill(
+        "1702EX",
+        &opened["draft"],
+        json!({
+            amt: "700",
+            desc: "Credit B",
+            ex("txtPg2Pt4I48OtherTaxCrPmtAmt"): "1500",
+            ex("txtPg2Pt4I48OtherTaxCrPmtDesc"): "Credit A",
+        }),
+    );
+    assert_eq!(batch["rejected"], json!({}));
+    assert_eq!(
+        batch["draft"]["other_credits"],
+        both["draft"]["other_credits"]
+    );
+    // Kept when saved and opened again, filed in its own boxes, printed.
+    save("1702EX", &both["draft"]);
+    let again = open("1702EX", 0);
+    assert_eq!(again["values"][amt], "700.00");
+    assert_eq!(again["locks"][amt], Value::Null);
+    let filed = agent::field_map(kind_of("1702EX").unwrap(), &again["draft"]).unwrap();
+    assert_eq!(filed[desc], "CREDIT B");
+    assert_eq!(filed[amt], "700.00");
+    let html = document("1702EX", &again["draft"]);
+    assert_eq!(
+        bir_print::frozen_html::printed_text(&html, &html_cell("1702ex-2018", desc)),
+        "CREDIT B"
+    );
+}
+
 /// Maintainer decision (1702EX shut rows locked like 1702MX) on a draft stored
 /// before it: a 1702EX draft holding
 /// values in item 49, Schedule 1 items 17e-17h and Schedule 2 rows 2-3
 /// (serialized by the code at e86b1424 from PR 8's stored fixture) keeps
 /// filing them unchanged: its field map is the stored draft's, the page
-/// shows them, each row says to check it, and the draft saves back byte for
-/// byte.
+/// shows them, each row it keeps shut says to check it, and the draft saves
+/// back byte for byte. Item 49 is open, so it can be corrected.
 #[test]
 fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
     let stored_on = chrono::NaiveDate::from_ymd_opt(2026, 10, 18).unwrap();
@@ -1412,6 +1487,9 @@ fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
             assert_eq!(map[&ex(key)], shown, "{key} files as stored");
             assert_eq!(opened["values"][ex(key)], shown, "{key} shows as stored");
         }
+        for key in rows_annual_corporate::EX_ITEM_49 {
+            assert_eq!(opened["locks"][key], Value::Null, "{key} is open");
+        }
         // And prints as stored.
         let html = document("1702EX", &opened["draft"]);
         for (key, text) in [
@@ -1430,11 +1508,10 @@ fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
             .unwrap()
             .iter()
             .filter_map(|error| error["message"].as_str())
-            .filter(|message| message.contains("BIR's program keeps shut"))
+            .filter(|message| message.contains("can't be changed on this page"))
             .map(str::to_string)
             .collect();
         let expected: Vec<String> = [
-            "Item 49",
             "Schedule 1 item 17e",
             "Schedule 1 item 17f",
             "Schedule 1 item 17g",
@@ -1487,11 +1564,11 @@ fn pr8_form_1702ex_folded_lines_say_what_fills_them() {
     for (stem, expected_note) in [
         (
             "txtPg3Pt6I17OthersIDesc",
-            "Filled from the attached schedule.",
+            "Enter it in the (more...) rows below.",
         ),
         (
             "txtPg3Pt6S2I4Description",
-            "Filled from the attached schedule.",
+            "Enter it in the (more...) rows below.",
         ),
         (
             "txtPg3Pt6S3I3NonDeductExpenseOtherIncomeDesc",
@@ -2778,16 +2855,14 @@ fn form_1702mx_rates_take_one_decimal_and_say_why() {
 }
 
 /// PR 8 review H4 and round 2 item 1: 1702RT item 42 MCIT Due follows the
-/// official computeP2Pt4I42 (rules/forms/1702rt-v2018c/calculations.json
-/// 1702rt-item42-mcit: "Before 2020 and when IC 055 is selected, MCIT is 2%
-/// of gross; 2020+ leaves the enabled value user-controlled except
-/// nonpositive net forces zero"). From 2020 it is the filer's entry while
-/// MCIT applies and item 39 is above zero; otherwise, and on every return
-/// before 2020 (where the form computes it while MCIT applies, decision
+/// official page (enableMCITFields, computeP2Pt4I42 and computeP2Pt4I43).
+/// From 2020 it is the filer's entry while MCIT applies, with net taxable
+/// income, with none and with a loss: item 43 is the higher of items 41 and
+/// 42, so after a loss the MCIT is the tax due. Otherwise, and on every
+/// return before 2020 (where the form computes it while MCIT applies,
 /// maintainer decision (pre-2020 MCIT is 2% of gross)), it is locked with its
-/// reason and a note, shows its value (0 on a
-/// new return), and a typed amount is refused. The lock follows the answers
-/// as they are typed (the fill's `relocks`).
+/// reason and a note, shows its value, and a typed amount is refused. The
+/// lock follows the answers as they are typed (the fill's `relocks`).
 #[test]
 fn pr8_form_1702rt_item_42_follows_the_official_mcit_rule() {
     setup();
@@ -2804,49 +2879,67 @@ fn pr8_form_1702rt_item_42_follows_the_official_mcit_rule() {
         &opened["draft"],
         json!({ rt("txtPg1Pt1I10"): "06/30/2019" }),
     );
-    // 2026, MCIT applies, item 39 is zero: locked at 0.
-    assert!(amount(&incorporated["values"], &rt("txtPg2Pt4I39NetTaxable")) <= 0.0);
-    assert_eq!(
-        incorporated["relocks"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET
-    );
-    assert_eq!(
-        incorporated["relock_notes"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET_NOTE
-    );
+    // 2026, MCIT applies: open, item 39 being zero too.
+    let [net, due, page_1] = [
+        "txtPg2Pt4I39NetTaxable",
+        "txtPg2Pt4I43TotalIncomeTax",
+        "txtPg1Pt2I14IncomeTax",
+    ]
+    .map(rt);
+    assert_eq!(amount(&incorporated["values"], &net), 0.0);
+    assert_eq!(incorporated["relocks"][&item_42], Value::Null);
     assert_eq!(amount(&incorporated["values"], &item_42), 0.0, "shows 0");
-    assert_eq!(
-        incorporated["draft"]["part_iv"]["item_42_mcit_due"],
-        json!(0)
-    );
-    let refused = fill(
+    let zero = typed(
         "1702RT",
         &incorporated["draft"],
         json!({ &item_42: "50000" }),
     );
-    assert_eq!(
-        refused["rejected"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET
+    assert_eq!(amount(&zero["values"], &due), 50_000.0);
+    // A loss of 500,000 on a gross income of 1,000,000: the 2% typed is the
+    // tax due, in item 43 and in Part II item 14, as on the official page.
+    let deduction = [
+        "rdoPg1Pt1I13ItemizedDeduction",
+        "rdoPg1Pt1I13OptionalStandard",
+    ]
+    .map(rt);
+    let names: Vec<&str> = deduction.iter().map(String::as_str).collect();
+    let itemized = typed(
+        "1702RT",
+        &incorporated["draft"],
+        pick(&names, &deduction[0]),
     );
-    assert_eq!(refused["draft"], incorporated["draft"]);
-    save("1702RT", &incorporated["draft"]);
-    assert_eq!(
-        open("1702RT", 0)["locks"][&item_42],
-        rows_annual_corporate::RT_MCIT_NO_NET,
-        "a reopened return keeps the lock"
+    let loss = typed(
+        "1702RT",
+        &itemized["draft"],
+        json!({
+            rt("txtPg2Pt4I27Sales"): "1000000",
+            rt("txtPg3Sc1I13Salaries"): "1500000",
+        }),
     );
+    assert_eq!(amount(&loss["values"], &net), -500_000.0);
+    assert_eq!(loss["relocks"][&item_42], Value::Null);
+    let owed = typed("1702RT", &loss["draft"], json!({ &item_42: "20000" }));
+    for key in [&item_42, &due, &page_1] {
+        assert_eq!(amount(&owed["values"], key), 20_000.0, "{key}");
+    }
+    save("1702RT", &owed["draft"]);
+    let reopened = open("1702RT", 0);
+    assert_eq!(reopened["locks"].get(&item_42), None);
+    for key in [&item_42, &due, &page_1] {
+        assert_eq!(amount(&reopened["values"], key), 20_000.0, "{key}");
+    }
     // Item 39 above zero: the filer's entry; item 43 follows.
     let earning = typed(
         "1702RT",
         &incorporated["draft"],
         json!({ rt("txtPg2Pt4I27Sales"): "1000000" }),
     );
-    assert!(amount(&earning["values"], &rt("txtPg2Pt4I39NetTaxable")) > 0.0);
-    assert_eq!(earning["relocks"][&item_42], Value::Null, "item 42 opens");
+    assert!(amount(&earning["values"], &net) > 0.0);
+    assert_eq!(earning["relocks"][&item_42], Value::Null);
     let mcit = typed("1702RT", &earning["draft"], json!({ &item_42: "500000" }));
     assert_eq!(mcit["draft"]["part_iv"]["item_42_mcit_due"], json!(500_000));
     assert_eq!(
-        amount(&mcit["values"], &rt("txtPg2Pt4I43TotalIncomeTax")),
+        amount(&mcit["values"], &due),
         500_000.0,
         "item 43 is the larger of items 41 and 42"
     );
@@ -3225,65 +3318,222 @@ fn pr8_stored_drafts_open_and_save_unchanged() {
     }
 }
 
-/// Maintainer decision P2-3 (open 1702MX's others rows as 1702EX's, row by
-/// row, only where BIR's runtime enables the box at load and nothing in the
-/// port computes it): no Schedule 5 17d-17i amount and no Schedule 6 row
-/// 2-4 amount qualifies. The official runtime disables every one at load
-/// (runtime-control-inventory-v796.json), where its 17a-17c and row 1
-/// amounts are enabled, and fills columns A and B from the attachment
-/// schedules (calculation-function-inventory-v796.json computeToMainScD,
-/// computeToMainScE), which this port does not hold. They stay locked.
+/// 1702MX's boxes that BIR's page opens while the return is filled in, which
+/// the corpus, reading the page as it loads, called computed (probe.rs
+/// MX_OPENED): Schedule 3 items 30 and 31, Schedule 5 items 17d to 17i,
+/// Schedule 6 rows 2 to 4, Schedule 10 items 2, 3 and 5 to 8, and Schedule 2
+/// items 15B and 18C. Each takes what the filer or the assistant types, and
+/// the return is saved, opened, printed and filed with it.
 #[test]
-fn pr8_form_1702mx_others_rows_stay_as_the_runtime_keeps_them() {
+fn form_1702mx_rows_and_taxes_the_page_opens_are_the_filers() {
     setup();
-    let inventory = disabled_at_load("1702mx-v2018c");
-    let opened = open("1702MX", 0);
-    let mut shut = Vec::new();
-    for letter in ['d', 'e', 'f', 'g', 'h', 'i'] {
-        for column in ['A', 'B', 'C'] {
-            shut.push(mx(&format!("txtPg3Sc5Itm17{letter}{column}")));
+    let boxes = |stem: &str| ["A", "B", "C"].map(|column| mx(&format!("{stem}{column}")));
+    let mut rows: Vec<(Vec<String>, [String; 3])> = Vec::new();
+    for item in ["30", "31"] {
+        let stem = format!("txtPg2Sc3It{item}");
+        rows.push((vec![mx(&stem)], boxes(&stem)));
+    }
+    for letter in ["d", "e", "f", "g", "h", "i"] {
+        rows.push((
+            vec![mx(&format!("txtPg3Sc5It17{letter}"))],
+            boxes(&format!("txtPg3Sc5Itm17{letter}")),
+        ));
+    }
+    for (row, page, amounts) in [
+        (2, 6, ["txtPg6Sc6I2CA", "txtPg3Sc6I2CB", "txtPg6Sc6I2CC"]),
+        (3, 6, ["txtPg6Sc6I3CA", "txtPg4Sc6I3CB", "txtPg6Sc6I3CC"]),
+        (4, 3, ["txtPg3Sc6I4CA", "txtPg3Sc6I4CB", "txtPg3Sc6I4CC"]),
+    ] {
+        rows.push((
+            ["description", "legal"]
+                .map(|text| mx(&format!("txtPg{page}Sc6I{row}{text}")))
+                .to_vec(),
+            amounts.map(mx),
+        ));
+    }
+    for item in [2, 3, 5, 6, 7, 8] {
+        let stem = format!("txtPg4Sc10Itm{item}");
+        rows.push((vec![mx(&stem)], boxes(&stem)));
+    }
+    let [special_tax, minimum_tax] = [mx("txtPg2Sc2It15B"), mx("txtPg2Sc2It18C")];
+
+    // The whole return in one fill, the taxes before what they depend on.
+    let mut edits = Map::new();
+    let mut shown: Vec<(String, String)> = Vec::new();
+    for (n, (texts, amounts)) in (1..).zip(&rows) {
+        for text in texts {
+            shown.push((text.clone(), format!("Row {n}")));
+        }
+        for (key, unit) in amounts.iter().zip([1, 10, 100]) {
+            shown.push((key.clone(), (unit * n).to_string()));
         }
     }
-    for ids in [
-        ["txtPg6Sc6I2CA", "txtPg3Sc6I2CB", "txtPg6Sc6I2CC"],
-        ["txtPg6Sc6I3CA", "txtPg4Sc6I3CB", "txtPg6Sc6I3CC"],
-        ["txtPg3Sc6I4CA", "txtPg3Sc6I4CB", "txtPg3Sc6I4CC"],
+    shown.push((special_tax.clone(), "75000".into()));
+    shown.push((minimum_tax.clone(), "600000".into()));
+    edits.extend(shown.iter().map(|(key, value)| (key.clone(), json!(value))));
+    for (stem, value) in [
+        ("txtPg1Pt1I8", "01/02/2015"),
+        ("rdoPg1Pt1I13MethodOfDeduc", "Itemized"),
+        ("txtPg2Sc2Itm1B", "2000000"),
+        ("txtPg2Sc2Itm2B", "500000"),
+        ("txtPg2Sc2Itm1C", "5000000"),
+        ("txtPg2Sc2It14B", "5"),
+        ("txtPg2Sc2It14C", "25"),
+        ("txtPg2Pt4I34SpecialTaxRate", "5"),
+        ("txtPg3Sc4Itm1B", "30000"),
+        ("txtPg2Sc4Itm2A", "1000"),
+        ("txtPg2Sc4Itm2B", "1000"),
+        ("txtPg2Sc4Itm2C", "1000"),
     ] {
-        shut.extend(ids.iter().map(|id| mx(id)));
+        edits.insert(mx(stem), json!(value));
     }
-    for key in &shut {
-        assert_eq!(inventory.get(key), Some(&true), "{key} is shut at load");
-        let expected_lock = rows_annual_corporate::mx_attached_lock(key).expect(key);
-        assert_eq!(opened["locks"][key], expected_lock, "{key} stays locked");
-        let refused = fill("1702MX", &opened["draft"], json!({ key: "100" }));
-        assert!(refused["rejected"].get(key).is_some(), "{key}");
-        let mut agent_draft = opened["draft"].clone();
-        let agent_err = agent::fill(
-            AgentFormKind::from_code("1702MX").unwrap(),
-            &mut agent_draft,
-            key,
-            &json!("100"),
-            None,
+    for (item, value) in [
+        (31, "Peza"),
+        (32, "Ra 7916"),
+        (33, "Export"),
+        (35, "01/01/2020"),
+        (36, "12/31/2026"),
+    ] {
+        for column in ["A", "B"] {
+            edits.insert(mx(&format!("txtPg2Pt4I{item}C{column}")), json!(value));
+        }
+    }
+    let opened = open_for(TIN, "1702MX", 2024, 0);
+    let all = typed("1702MX", &opened["draft"], Value::Object(edits.clone()));
+    let value = |of: &Value, stem: &str| amount(&of["values"], &mx(stem));
+    // Schedule 10 Item 1 is what makes its Item 10 Schedule 2 Item 13.
+    let all = typed(
+        "1702MX",
+        &all["draft"],
+        ["A", "B", "C"]
+            .into_iter()
+            .map(|column| {
+                let at = |stem: &str| value(&all, &format!("{stem}{column}"));
+                let first = at("txtPg2Sc2It13") - at("txtPg2Sc2Itm10");
+                (
+                    mx(&format!("txtPg4Sc10Itm1{column}")),
+                    json!(first.to_string()),
+                )
+            })
+            .collect(),
+    );
+    for (key, typed) in &shown {
+        let holds = all["values"][key].as_str().unwrap().replace(',', "");
+        assert_eq!(holds.to_uppercase(), typed.to_uppercase(), "{key}");
+    }
+    // Items 30 and 31, rows 3 to 8, rows 9 to 11 and rows 12 to 17.
+    for (stem, sum) in [
+        ("txtPg2Sc3It32", 1 + 2),
+        ("txtPg3Sc5Itm18", 3 + 4 + 5 + 6 + 7 + 8),
+        ("txtPg2Sc2Itm9", 9 + 10 + 11),
+        ("txtPg4Sc10Itm9", 14 + 15 + 16 + 17),
+    ] {
+        for (column, unit) in [("A", 1), ("B", 10), ("C", 100)] {
+            let key = format!("{stem}{column}");
+            assert_eq!(value(&all, &key), f64::from(unit * sum), "{key}");
+        }
+    }
+    assert_eq!(
+        value(&all, "txtPg2Sc2It15D"),
+        75_000.0 + value(&all, "txtPg2Sc2It15C")
+    );
+    let [regular, due] = ["txtPg2Sc2It15C", "txtPg2Sc2It19C"].map(|stem| value(&all, stem));
+    assert_eq!(due, regular.max(600_000.0));
+    let asked = validate("1702MX", &all["draft"]);
+    assert_eq!(asked["errors"], json!([]));
+
+    let saved = save("1702MX", &all["draft"]);
+    let reopened = open_for(TIN, "1702MX", 2024, 0);
+    assert_eq!(reopened["draft"], saved["draft"], "reopens as stored");
+    let html = app_print_document("1702MX", &reopened["draft"]);
+    let stored: bir_core::forms::form_1702mx::Form1702MXDraft =
+        serde_json::from_value(reopened["draft"].clone()).unwrap();
+    let payload = bir_core::official_xml::write(
+        bir_core::official_xml::layout(
+            bir_core::forms::form_1702mx_official::FORM_1702MX_LAYOUT_ID,
         )
-        .expect_err(key);
-        assert!(
-            agent_err.contains(expected_lock),
-            "{key}: expected `{expected_lock}` in `{agent_err}`"
-        );
-    }
-    for key in [
-        "txtPg3Sc5Itm17aA",
-        "txtPg3Sc5Itm17aC",
-        "txtPg6Sc6I1CA",
-        "txtPg6Sc6I1CC",
-    ] {
+        .unwrap(),
+        &stored.to_official_field_map(),
+    )
+    .unwrap();
+    for (key, typed) in &shown {
+        assert!(reopened["locks"].get(key).is_none(), "{key} is open");
+        assert!(!schema_computed("1702MX", key), "{key} is typed");
+        let holds = reopened["values"][key].as_str().unwrap();
+        let cell = html_cell(slug_of("1702MX"), key);
+        let paper = crate::static_html::cell_text(&html, &cell);
         assert_eq!(
-            inventory.get(&mx(key)),
-            Some(&false),
-            "{key} is open at load"
+            paper.replace([',', ' '], "").to_uppercase(),
+            typed.replace(' ', "").to_uppercase(),
+            "{key} on paper"
         );
-        assert!(opened["locks"].get(mx(key)).is_none(), "{key} is an entry");
+        assert!(
+            payload
+                .to_uppercase()
+                .contains(&format!("{key}={holds}{key}=").to_uppercase()),
+            "{key} in BIR's file"
+        );
     }
+
+    // The assistant writes each of them too.
+    let kind = AgentFormKind::from_code("1702MX").unwrap();
+    let mut by_assistant = reopened["draft"].clone();
+    for (key, _) in &shown {
+        let digits = all["values"][key].as_str().unwrap().replace(',', "");
+        let next = if digits.parse::<i64>().is_ok() {
+            "7"
+        } else {
+            "Another"
+        };
+        agent::fill(kind, &mut by_assistant, key, &json!(next), None)
+            .unwrap_or_else(|refused| panic!("{key}: {refused}"));
+        let now = values_json(kind, &by_assistant).unwrap();
+        let now = now[key].as_str().unwrap();
+        assert_eq!(now.to_uppercase(), next.to_uppercase(), "{key}");
+    }
+
+    // A row without its text or its amounts, and the minimum tax left blank,
+    // are asked for at their own box.
+    let keys_of = |edits: Value, says: &str| -> Vec<String> {
+        let changed = typed("1702MX", &reopened["draft"], edits);
+        let asked = validate("1702MX", &changed["draft"]);
+        let errors = asked["errors"].as_array().unwrap();
+        let error = errors
+            .iter()
+            .find(|error| error["message"].as_str().unwrap().contains(says))
+            .unwrap_or_else(|| panic!("{says}: {errors:?}"));
+        serde_json::from_value(error["keys"].clone()).unwrap()
+    };
+    let e = &rows[3];
+    assert_eq!(
+        keys_of(json!({ &e.0[0]: "" }), "Page 3 Schedule 5 Item 17e."),
+        e.0
+    );
+    assert_eq!(
+        keys_of(
+            json!({ &e.1[0]: "0", &e.1[1]: "0", &e.1[2]: "0" }),
+            "Page 3 Schedule 5 Item 17e."
+        ),
+        e.1
+    );
+    assert_eq!(
+        keys_of(json!({ &minimum_tax: "" }), "Schedule 2 Item 18C"),
+        [minimum_tax.clone()]
+    );
+
+    // Before the fourth year there is no minimum tax: the date asks before it
+    // clears one, and the box is shut, says why, and refuses an amount.
+    let young = fill(
+        "1702MX",
+        &reopened["draft"],
+        json!({ mx("txtPg1Pt1I8"): "01/02/2023" }),
+    );
+    assert!(young["removes"].to_string().contains("18"), "{young}");
+    let why = "Schedule 2 item 18 applies once MCIT does: from the fourth taxable year after the year of incorporation (item 10).";
+    assert_eq!(young["relocks"][&minimum_tax], why);
+    assert_eq!(value(&young, "txtPg2Sc2It18C"), 0.0);
+    let refused = fill("1702MX", &young["draft"], json!({ &minimum_tax: "5" }));
+    assert_eq!(refused["rejected"][&minimum_tax], why);
 }
 
 /// Stored drafts as the save path serialized them before PR 8 (pr0b-push
@@ -3883,6 +4133,34 @@ fn agent_fill_1702mx_writes_nolco_schedules_7_and_8() {
     assert_eq!(map["frm1702MX:txtPg4IShed8_4E"], "20,000");
     assert_eq!(map["frm1702MX:txtPg3IShed88D"], "15,000");
     assert_eq!(map["frm1702MX:txtPg2Sc2It10B"], "15000");
+}
+
+/// `wp` is one answer for a whole form: on every peso box of the forms that
+/// file whole pesos, on none of the other forms' ones.
+#[test]
+fn a_form_writes_every_peso_box_in_one_shape() {
+    let mut whole = Vec::new();
+    for form in form_schemas() {
+        let code = form.code.as_deref().unwrap();
+        let built = form.built();
+        let shapes: std::collections::BTreeSet<bool> = built["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|p| p["items"].as_array().unwrap())
+            .flat_map(|it| ["f", "cols"].map(|list| it[list].as_array()))
+            .flatten()
+            .flatten()
+            .filter(|f| f["t"] == "money")
+            .map(|f| f["wp"] == true)
+            .collect();
+        assert!(shapes.len() < 2, "{code}");
+        if shapes.contains(&true) {
+            whole.push(code.to_string());
+        }
+    }
+    whole.sort();
+    assert_eq!(whole, ["1701MS", "1702MX", "1702RT"]);
 }
 
 /// A message about a 1702RT (Add more...) row sits on that row, in its own

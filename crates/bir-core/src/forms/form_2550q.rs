@@ -16,7 +16,7 @@ use super::{FilingPeriod, FilingStatus, FormValidator};
 use crate::filing_queue::QueueAuthSource;
 use crate::form_rules::validate_form_2550q_raw_bindings;
 use crate::profile::{EoptTier, TaxpayerProfile};
-use crate::validation::{validate_email, validate_ph_phone, validate_zip};
+use crate::validation::{email_refusal, validate_ph_phone, validate_zip};
 
 pub const FORM_CODE: &str = "2550Q";
 pub const FORM_REVISION: &str = "2024";
@@ -2372,8 +2372,10 @@ fn validate_identity(draft: &Form2550QDraft, errors: &mut Vec<(String, String)>)
             "Contact number must be a valid Philippine mobile or landline number".to_string(),
         ));
     }
-    if !draft.email.trim().is_empty() && !validate_email(&draft.email) {
-        errors.push(("email".to_string(), "Email address is invalid".to_string()));
+    if !draft.email.trim().is_empty()
+        && let Some(why) = email_refusal(&draft.email, "Email address is invalid")
+    {
+        errors.push(("email".to_string(), why));
     }
 }
 
@@ -3692,6 +3694,34 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// Item 37 is item 34B less item 35 plus item 36, each in its own box.
+    #[test]
+    fn items_35_and_36_adjust_the_output_tax_due() {
+        let mut draft = Form2550QDraft::new_from_profile(&profile(), 2025, 1);
+        draft.part_iv.item_31a_vatable_sales = Some(100_000.0);
+        draft.recompute();
+        assert_eq!(
+            draft.part_iv.item_37b_adjusted_output_tax_due,
+            Some(12_000.0)
+        );
+        draft.part_iv.item_35b_less_output_vat_uncollected = Some(2_000.0);
+        draft.part_iv.item_36b_add_output_vat_recovered = Some(500.0);
+        draft.recompute();
+        assert_eq!(
+            draft.part_iv.item_37b_adjusted_output_tax_due,
+            Some(10_500.0)
+        );
+        let filed = draft.to_bir_field_map();
+        for (key, amount) in [
+            ("outputTaxDue", "12,000.00"),
+            ("lessOutputVat", "2,000.00"),
+            ("addOutputVat", "500.00"),
+            ("totalAdjOutput", "10,500.00"),
+        ] {
+            assert_eq!(filed[&format!("frm2550qv2024:{key}")], amount, "{key}");
+        }
     }
 
     #[test]

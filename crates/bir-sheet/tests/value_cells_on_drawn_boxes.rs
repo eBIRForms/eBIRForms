@@ -14,8 +14,18 @@ const TOL: f64 = 2.0;
 const TICKS: f64 = 0.6;
 
 /// Value cells a little off their drawn boxes whose values still print fully
-/// inside the box, kept exact as in the HTML oracle test.
-const KNOWN: &[(&str, &str)] = &[("1707-2021", "p1c217")];
+/// inside the box, kept exact as in the HTML oracle test, and those the page
+/// draws no whole box for: the tick box of 1702-MX that BIR's page shows as a
+/// picture, 1701-MS Items 33 and 34, which share one white row, and the
+/// amounts of 2550-M Schedules 4 and 5, which stand on a line.
+const KNOWN: &[(&str, &str)] = &[
+    ("1701ms-2024", "p1c286"),
+    ("1701ms-2024", "p1c286b"),
+    ("1702mx-2018c", "p1c162b"),
+    ("1707-2021", "p1c217"),
+    ("2550m-2007", "p2c217b"),
+    ("2550m-2007", "p2c223b"),
+];
 
 #[derive(Clone, Copy, Debug)]
 struct Rect {

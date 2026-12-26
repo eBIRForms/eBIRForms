@@ -2,6 +2,7 @@
 // strip, the picked list, every row's action, the as-needed list, the empty states and the welcome. Against a scratch database
 // with the demo taxpayer (HomeDemo.tsx; a test asks for variations with open's host params).
 import { type App, expect, open, test } from "nsh/test";
+import { bir } from "../../bir";
 import { MONTHS_LONG } from "../../lib/dates";
 
 const ENTRY = "../../HomeDemo.tsx";
@@ -16,6 +17,8 @@ const asking = (params: Record<string, unknown> = {}) => ({ host: { params: { ..
 /** A clock that stands still at the 5th of November 2026: the 1601C of October (due the 10th) is a week away. UTC noon is the same week in every time zone. */
 const NOV_5_TIME = Date.UTC(HOME_YEAR, 10, 5, 12, 0);
 const NOV_5 = () => ({ clock: { time: NOV_5_TIME } });
+/** How many forms the form chooser lists: the form library's own list. */
+const TOTAL = bir.screen_forms_index().length;
 /** The "when" of a deadline row: a chip or a plain line. Only the wide rows have it. */
 const WHEN = /^(In \d+ days?|Due today|Today)$/;
 
@@ -333,13 +336,28 @@ test("desktop: an archived taxpayer is left out of Home", async () => {
 });
 
 for (const { name, size } of SIZES) {
+  test(`${name}: taxpayers that could not be read say so with Try again, never the welcome`, async () => {
+    const app = await open(ENTRY, { ...size, ...asking({ unread: true }) });
+    await app.waitFor("id:home", { timeout: 30000 });
+    expect(app.shows("id:home-welcome")).toBe(false);
+    await app.waitFor("id:home-unread");
+    expect(app.texts()).toContain("Your tax profiles could not be read");
+    await app.press("id:home-unread-retry");
+    expect(app.shows("id:home-unread")).toBe(true);
+    await app.press("id:demo-taxpayers-heal");
+    await app.press("id:home-unread-retry");
+    await app.waitFor("id:home-dashboard");
+    expect(app.texts()).toContain("Juana Santos");
+  }, 60_000);
+
   test(`${name}: a fresh install shows the welcome with three steps, and the button adds the first taxpayer`, async () => {
     const app = await open(ENTRY, { ...size, ...asking({ demo: false, readout: true }) });
     await app.waitFor("id:home-welcome", { timeout: 30000 });
     const texts = app.texts();
     expect(texts).toContain("Welcome to Buwiz Forms");
-    expect(texts).toContain(`Prepare, print and track BIR returns for every taxpayer you handle. Everything stays on this ${name === "phone" ? "device" : "computer"}.`);
+    expect(texts).toContain("Prepare, file, print and track BIR returns for every taxpayer you handle.");
     for (const title of ["New tax profile", "Add a tax year", "Choose its forms"]) expect(texts).toContain(title);
+    expect(texts).toContain(`All ${TOTAL} BIR forms, or start from a setup`);
     for (const n of ["1", "2", "3"]) expect(app.shows(`id:welcome-step-${n}`)).toBe(true);
     expect(app.shows("id:home-dashboard")).toBe(false);
     await app.press("id:welcome-add-taxpayer");

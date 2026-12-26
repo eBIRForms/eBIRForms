@@ -1126,9 +1126,10 @@ impl Form1601FqDraft {
         put(&p("txtBranchCode"), branch.clone());
         put(&p("txtRDOCode"), self.rdo_code.trim().to_string());
         put(&p("txtTaxpayerName"), text(&self.taxpayer_name));
-        // Address lines 1 and 2 are written back to back into one value.
-        put(&p("txtAddress"), text(&self.registered_address));
-        put(&p("txtAddress2"), String::new());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1601FQ", &text(&self.registered_address));
+        put(&p("txtAddress"), address);
+        put(&p("txtAddress2"), address_2);
         put(&p("txtZipCode"), self.zip_code.trim().to_string());
         put(&p("txtTelNum"), self.contact_number.trim().to_string());
         put(
@@ -1395,11 +1396,12 @@ impl Form1601FqDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 7.");
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 50 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 8.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            50,
+            "Please enter a valid Taxpayer Name on Item 8.",
+        ) {
+            err("taxpayer_name", &why);
         }
         let phone = self.contact_number.trim();
         if phone.is_empty() || phone.len() > 20 || !digits_only(phone) {
@@ -1410,23 +1412,22 @@ impl Form1601FqDraft {
         }
         let address = self.registered_address.trim();
         // Address lines of 100 and 50 characters.
-        if address.is_empty() || address.chars().count() > 150 {
-            err(
-                "registered_address",
-                "Please enter Taxpayer's Registered Address on Item 9.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            150,
+            "Please enter Taxpayer's Registered Address on Item 9.",
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
             err("zip_code", "Please enter Taxpayer's Zip Code on Item 9A.");
         }
         let email = self.email.trim();
-        if email.is_empty()
-            || email.len() > 60
-            || !email.contains('@')
-            || email.contains(char::is_whitespace)
+        if let Some(why) =
+            crate::validation::email_refusal(email, "Please enter Email Address on Item 12.")
         {
-            err("email", "Please enter Email Address on Item 12.");
+            err("email", &why);
         }
         if self.category.is_none() {
             err("category", "Please select an option for Item 11.");

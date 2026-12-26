@@ -161,11 +161,103 @@ pub fn validate_zip(zip: &str) -> bool {
     zip.len() == 4 && zip.chars().all(|c| c.is_ascii_digit())
 }
 
+/// The most letters BIR's profile page holds of an email address (`txtEmail`
+/// in `BIRForms.hta`).
+pub const LONGEST_EMAIL: usize = 100;
+
+/// A whole email address, as BIR's profile page asks for one (`validateEmail`
+/// in `BIRForms.hta`) before any return takes it from there: a name, one `@`
+/// and a place that ends in a dot and at least two letters. Beyond that page
+/// it refuses only what the filed file cannot hold or nobody can see: a
+/// character outside Latin-1, a space, a hidden character.
 pub fn validate_email(email: &str) -> bool {
     static EMAIL_RE: OnceLock<Regex> = OnceLock::new();
+    let email = email.trim();
     EMAIL_RE
-        .get_or_init(|| Regex::new(r"^[^@\s]+@[^@\s]+\.[^@\s]+$").expect("valid email regex"))
-        .is_match(email.trim())
+        .get_or_init(|| {
+            Regex::new(concat!(
+                r#"^(?:[^<>()\[\]\\.,;:\s@"\p{C}]+(?:\.[^<>()\[\]\\.,;:\s@"\p{C}]+)*|"[^"\s\p{C}]+")"#,
+                r"@(?:\[[0-9]{1,3}(?:\.[0-9]{1,3}){3}\]|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,})$",
+            ))
+            .expect("valid email regex")
+        })
+        .is_match(email)
+        && email.chars().all(|letter| u32::from(letter) <= 0xFF)
+}
+
+/// How the length after a form's own sentence begins ([`text_refusal`]).
+pub const LENGTH_REASON: &str = " (The text ";
+
+/// A Check message as the form's own sentence and what [`text_refusal`] or
+/// [`email_refusal`] adds to it, empty where nothing is added.
+pub fn sentence_and_reason(message: &str) -> (&str, &str) {
+    let reason = [EMAIL_REASON, LENGTH_REASON]
+        .iter()
+        .find_map(|start| message.find(start));
+    message.split_at(reason.unwrap_or(message.len()))
+}
+
+/// What a form's Check says of a text it does not take: `sentence`, the form's
+/// own words, and in brackets, of a text longer than `most` characters, how
+/// long it is and how long it may be. `None` for a text it takes.
+pub fn text_refusal(text: &str, most: usize, sentence: &str) -> Option<String> {
+    let long = text.trim().chars().count();
+    if long == 0 {
+        return Some(sentence.to_string());
+    }
+    (long > most).then(|| {
+        format!("{sentence}{LENGTH_REASON}has {long} characters; this box takes at most {most}.)")
+    })
+}
+
+/// How the reason after a form's own sentence begins ([`email_refusal`]).
+pub const EMAIL_REASON: &str = " (The address ";
+
+/// What a form's Check says of an email address it does not take: `sentence`,
+/// the form's own words, and in brackets what is wrong where the filer cannot
+/// see it. `None` for a whole address.
+pub fn email_refusal(email: &str, sentence: &str) -> Option<String> {
+    static HIDDEN: OnceLock<Regex> = OnceLock::new();
+    let hidden = HIDDEN.get_or_init(|| Regex::new(r"[\s\p{C}]").expect("valid class"));
+    let email = email.trim();
+    let why = if hidden.is_match(email) {
+        "has a space or a hidden character in it; remove it."
+    } else if email.chars().any(|letter| u32::from(letter) > 0xFF) {
+        "has a character BIR's program cannot carry; remove it."
+    } else if !validate_email(email) {
+        return Some(sentence.to_string());
+    } else if email.chars().count() > LONGEST_EMAIL {
+        "holds at most 100 characters."
+    } else {
+        return None;
+    };
+    Some(format!("{sentence}{EMAIL_REASON}{why})"))
+}
+
+/// The same for a form whose own program has no words for it. `item` is the
+/// number of the email box on the form's paper.
+pub fn email_asked(email: &str, item: Option<&str>) -> Option<String> {
+    if email.trim().is_empty() {
+        return Some("Enter the email address BIR sends the filing confirmation to.".to_string());
+    }
+    email_refusal(email, &whole_email_asked(item))
+}
+
+/// [`email_asked`] of a form that takes no `#` in the address.
+pub fn email_without_number_sign(email: &str, item: Option<&str>) -> Option<String> {
+    email_asked(email, item).or_else(|| {
+        email
+            .contains('#')
+            .then(|| format!("{}{EMAIL_REASON}has a # in it.)", whole_email_asked(item)))
+    })
+}
+
+fn whole_email_asked(item: Option<&str>) -> String {
+    let ask = "nter the whole email address, such as name@example.com.";
+    match item {
+        Some(item) => format!("Item {item}: e{ask}"),
+        None => format!("E{ask}"),
+    }
 }
 
 pub fn validate_ph_phone(phone: &str) -> bool {
@@ -393,6 +485,94 @@ mod tests {
     }
 
     #[test]
+    fn an_email_address_is_whole_as_bir_s_profile_page_asks_for_it() {
+        for whole in [
+            "filer@example.com",
+            " filer@example.com ",
+            "santos.accounting@example.com",
+            "first.last+bir@mail.example.com.ph",
+            "a_b-c@x.co",
+            "name@firm.online",
+            "pe\u{F1}a@example.com",
+            "filer@[192.0.2.10]",
+        ] {
+            assert!(validate_email(whole), "{whole}");
+            assert_eq!(email_refusal(whole, "No."), None, "{whole}");
+        }
+        for cut in [
+            "",
+            "filer",
+            "filer@",
+            "@example.com",
+            "santos.accounting@ex",
+            "new.address@example.",
+            "filer@example.c",
+            "filer@@example.com",
+            "filer@example..com",
+            ".filer@example.com",
+            "filer.@example.com",
+            "one@example.com,two@example.com",
+            "filer@exa_mple.com",
+        ] {
+            assert!(!validate_email(cut), "{cut}");
+            assert_eq!(email_refusal(cut, "No."), Some("No.".into()), "{cut}");
+        }
+    }
+
+    #[test]
+    fn an_email_address_says_what_nobody_can_see_in_it() {
+        let hidden = "No. (The address has a space or a hidden character in it; remove it.)";
+        for (address, said) in [
+            ("a b@example.com".to_string(), hidden),
+            ("a\tb@example.com".to_string(), hidden),
+            ("a\u{A0}b@example.com".to_string(), hidden),
+            ("a\u{AD}b@example.com".to_string(), hidden),
+            ("ab@\u{2009}example.com".to_string(), hidden),
+            ("ab@exam\u{200B}ple.com".to_string(), hidden),
+            (
+                "a\u{1F600}b@example.com".to_string(),
+                "No. (The address has a character BIR's program cannot carry; remove it.)",
+            ),
+            (
+                format!("{}@example.com", "a".repeat(89)),
+                "No. (The address holds at most 100 characters.)",
+            ),
+        ] {
+            assert_eq!(
+                email_refusal(&address, "No."),
+                Some(said.into()),
+                "{address:?}"
+            );
+        }
+        let longest = format!("{}@example.com", "a".repeat(88));
+        assert_eq!(longest.len(), LONGEST_EMAIL);
+        assert_eq!(email_refusal(&longest, "No."), None);
+    }
+
+    #[test]
+    fn an_email_address_is_asked_for_by_its_item() {
+        let of = |said: Option<String>| said.unwrap_or_default();
+        assert_eq!(
+            of(email_asked(" ", Some("11"))),
+            "Enter the email address BIR sends the filing confirmation to."
+        );
+        assert_eq!(
+            of(email_asked("filer@ex", Some("11"))),
+            "Item 11: enter the whole email address, such as name@example.com."
+        );
+        assert_eq!(
+            of(email_asked("filer@ex", None)),
+            "Enter the whole email address, such as name@example.com."
+        );
+        assert_eq!(email_asked("fi#ler@example.com", None), None);
+        assert_eq!(
+            of(email_without_number_sign("fi#ler@example.com", None)),
+            "Enter the whole email address, such as name@example.com. (The address has a # in it.)"
+        );
+        assert_eq!(email_without_number_sign("filer@example.com", None), None);
+    }
+
+    #[test]
     fn tin_check_matches_the_official_chkt_exe() {
         // Expected codes are chkt.exe's own exit codes, captured by running
         // the shipped binary under emulation (not derived from this port).
@@ -487,6 +667,22 @@ mod tests {
         assert_eq!(official_tax_relief_code("3", false), None);
         assert_eq!(official_tax_relief_code("Special Law 123", true), None);
         assert_eq!(official_tax_relief_code("", true), None);
+    }
+
+    #[test]
+    fn a_long_text_is_refused_with_its_length_and_an_empty_one_with_the_forms_words() {
+        let ask = "Please enter a valid Taxpayer Name on Item 8.";
+        assert_eq!(text_refusal(" ", 50, ask).as_deref(), Some(ask));
+        assert_eq!(
+            text_refusal(&format!(" {} ", "Ñ".repeat(50)), 50, ask),
+            None
+        );
+        assert_eq!(
+            text_refusal(&"Ñ".repeat(51), 50, ask).as_deref(),
+            Some(
+                "Please enter a valid Taxpayer Name on Item 8. (The text has 51 characters; this box takes at most 50.)"
+            )
+        );
     }
 
     #[test]

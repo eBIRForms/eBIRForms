@@ -275,7 +275,10 @@ fn verify_1702mx_sample(stem: &str) -> Vec<String> {
         if key.starts_with("derived:") {
             let expected = map.get(key).map(String::as_str).unwrap_or("");
             let printed = first_cell(&cells, &join.html_ids);
-            if !values_match(expected, printed, kind_of(key, expected, &amounts)) {
+            // A name prints in capitals, on two lines where one is short.
+            let named = key == "derived:atc_description"
+                && printed.replace('\n', " ") == expected.to_ascii_uppercase();
+            if !named && !values_match(expected, printed, kind_of(key, expected, &amounts)) {
                 failures.push(format!(
                     "{stem} derived {key}: map={expected:?} printed={printed:?}"
                 ));

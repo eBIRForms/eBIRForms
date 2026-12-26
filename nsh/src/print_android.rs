@@ -876,7 +876,7 @@ fn adapter_class<'a>(env: &mut JNIEnv<'a>, activity: &JObject<'a>) -> Result<JCl
             .l()
             .map_err(|error| error.to_string())?;
     let name = JObject::from(java(
-        env.new_string("com.buwiz.ebirforms.print.NativePdfPrintDocumentAdapter"),
+        env.new_string("com.buwiz.forms.print.NativePdfPrintDocumentAdapter"),
     )?);
     let class = java(env.call_method(
         loader,

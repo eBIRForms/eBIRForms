@@ -1684,6 +1684,40 @@ mod tests {
         assert_eq!(state()["unlocked"], true);
     }
 
+    /// On Android a file panel is another app's screen: the room can lock under it, and open again, before the
+    /// file arrives. The page was told "cancelled" at that lock, so the file is not used either.
+    #[test]
+    fn a_file_that_arrives_after_a_lock_is_not_used_where_the_panel_is_another_app() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _room = Room::open("user-lock-file-panel");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let picked = |asked_at: Option<u64>, locks_under_the_panel: bool| {
+            let future = crate::bir_module::after_path_prompt_asked_at(
+                asked_at,
+                |answer| {
+                    if locks_under_the_panel {
+                        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+                        call("verify_owner_pin", pin("0817")).unwrap();
+                        assert_eq!(state()["unlocked"], true);
+                    }
+                    answer(crate::hooks::PathChoice::Picked("backup.zip".into()));
+                    true
+                },
+                |path| Ok(HostValue::Bool(path == std::path::Path::new("backup.zip"))),
+            );
+            futures::executor::block_on(future.unwrap()).unwrap()
+        };
+
+        let asked_at = crate::account_gate::room_lock_generation();
+        assert_eq!(picked(Some(asked_at), false), HostValue::Bool(true));
+        let late = crate::bir_module::to_json(&picked(Some(asked_at), true));
+        assert_eq!(late["kind"], "cancelled");
+        // Where the panel is the app's own window, the work itself checks the lock.
+        assert_eq!(picked(None, true), HostValue::Bool(true));
+    }
+
     #[test]
     fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
         if crate::test_isolation::isolate() {
@@ -2910,7 +2944,7 @@ mod tests {
         }
         let room = Room::open("user-lost");
         call("set_owner_pin", pin("0817")).unwrap();
-        bir_core::rooms::release_held_device_stores();
+        bir_core::rooms::release_held_device_store(&Layout::at(room._folder.path()));
         for file in ["device.db", "device.db-wal", "device.db-shm"] {
             match std::fs::remove_file(room._folder.path().join(file)) {
                 Ok(()) => {}
@@ -3750,6 +3784,44 @@ mod tests {
                 )
                 .unwrap(),
             HostValue::Bool(true)
+        );
+    }
+
+    #[test]
+    fn pin_reset_names_a_lost_connection_an_ended_sign_in_and_a_spent_code() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        struct NoAnswer;
+        impl bir_core::cloud_account::Http for NoAnswer {
+            fn exchange(
+                &mut self,
+                _request: &bir_core::cloud_account::HttpRequest,
+            ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+            {
+                Err(bir_core::cloud_account::CloudError::Network(
+                    "dns error".into(),
+                ))
+            }
+        }
+        let message = |answer: HostValue| crate::bir_module::to_json(&answer)["message"].clone();
+        let start =
+            |now| message(crate::cloud_pin_reset::start_now(&mut NoAnswer, None, now).unwrap());
+        assert_eq!(
+            start(1_000),
+            "Your sign-in has ended. Sign out and sign in again."
+        );
+        write_pin_reset_account("user-pin-reset-words");
+        let offline = "No connection. Check your internet and try again.";
+        assert_eq!(start(1_000), offline, "the reset request itself");
+        assert_eq!(
+            start(5_000),
+            offline,
+            "the renewal of the sign-in before it"
+        );
+        assert_eq!(
+            message(crate::cloud_pin_reset::verify_now(&mut NoAnswer, "246810", 1_000).unwrap()),
+            "That reset code can no longer be used. Ask for a new one."
         );
     }
 

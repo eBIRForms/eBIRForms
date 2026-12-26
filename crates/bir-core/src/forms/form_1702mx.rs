@@ -186,6 +186,23 @@ pub struct Form1702MXSchedule2 {
     pub items: [Form1702MXRegimeAmounts; 19],
     pub item_14_special_rate: PercentInput,
     pub item_14_regular_rate: PercentInput,
+    /// Item 15 at the special rate as the filer typed it over the form's own
+    /// figure ([`Form1702MXDraft::set_item_15_special`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_15_special_typed: Option<Form1702MXTypedTax>,
+    /// Whether Item 18C is the filer's to type: IC 055 applies. While it
+    /// does not, the item holds a zero, which is not an answer once it does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub item_18_open: bool,
+}
+
+/// A tax the filer typed over the form's own figure. It stands while that
+/// figure stays `over`: a change to the rate or to an amount behind it
+/// brings the form's figure back, as the official page does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct Form1702MXTypedTax {
+    pub amount: WholePeso,
+    pub over: WholePeso,
 }
 
 /// Schedule 3 has Items 20 through 33 (fourteen fixed rows).
@@ -428,6 +445,7 @@ impl Form1702MXDraft {
     ///   combs.
     /// - `derived:year_end_mm1` / `_mm2` / `_yy1` / `_yy2`: Item 2 Year
     ///   Ended (MM/20YY) over its four digit boxes.
+    /// - `derived:atc_description`: the name of Item 5's other code.
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
         let mut fields = self.to_bir_field_map();
         // Overlay every official field value onto the sheet-aligned print map
@@ -451,6 +469,14 @@ impl Form1702MXDraft {
         fields.insert(
             "derived:tin_digits".to_string(),
             super::print_map::header_tin(&self.tin),
+        );
+        let name = fields
+            .get("frm1702MX:drpPg1I5ATCR2")
+            .filter(|_| self.atc.other_selected)
+            .and_then(|code| super::form_1702mx_official::form_1702mx_atc_name(code));
+        fields.insert(
+            "derived:atc_description".to_string(),
+            name.unwrap_or_default().to_string(),
         );
         // Item 9's first line prints the registered address the return
         // files there (the official map's `txtPg1Pt1I10RegisteredAddress`),
@@ -583,6 +609,26 @@ impl Form1702MXDraft {
             }
         }
         self.official_recompute();
+    }
+
+    /// Schedule 2 Item 15 at the special rate, typed over the form's own
+    /// figure ([`Form1702MXTypedTax`]). An emptied item shows that figure.
+    pub fn set_item_15_special(&mut self, typed: Option<WholePeso>) {
+        self.schedule_2.item_15_special_typed = None;
+        self.recompute();
+        let over = self.schedule_2.items[14].special.value_or_zero();
+        self.schedule_2.item_15_special_typed = typed
+            .filter(|amount| *amount != over)
+            .map(|amount| Form1702MXTypedTax { amount, over });
+        self.recompute();
+    }
+
+    /// Schedule 2 Item 18C, the minimum tax the filer types while IC 055
+    /// applies. An emptied item is blank, not a zero.
+    pub fn set_item_18_mcit(&mut self, typed: Option<WholePeso>) {
+        self.schedule_2.items[17].regular =
+            typed.map_or_else(WholePesoInput::blank, WholePesoInput::from_amount);
+        self.recompute();
     }
 }
 

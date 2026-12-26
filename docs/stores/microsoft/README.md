@@ -1,24 +1,24 @@
-# Microsoft Store material for 1.0.2
+# Microsoft Store material for 1.0.3
 
-Paste-ready and answer-sheet text for the Microsoft Store 1.0.2 listing and review. Nothing here is submitted by a machine.
+Paste-ready and answer-sheet text for the Microsoft Store 1.0.3 listing and review. Nothing here is submitted by a machine.
 
 ## Owner-only steps before submission
 
-1. Re-check every line of this folder against the exact 1.0.2 tag after the version cut.
-2. Publish the updated privacy policy page at `https://ebirforms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
+1. Re-check every line of this folder against the exact 1.0.3 tag after the version cut.
+2. Publish the updated privacy policy page at `https://forms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
 3. Enter the app name `Buwiz Forms`, listing text, the exact keywords `BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q`, reviewer notes, data-safety answers and age-rating answers in Partner Center.
-4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN and registered name.
+4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN, its registered name and the profile details synced for it, and the TIN's letters once the owner allows that.
 5. Upload the package in Partner Center; Partner Center signs the Store package. This job never opens Partner Center and never presses release.
 
 ## Files
 
 - `listing.md` — app name, short description, full description and exact Microsoft keywords. It covers account sync, optional photo/PDF verification and sharing.
 - `whats-new.md` — paste-ready `What's new in this version` text within the Microsoft Store's 1,500-character limit.
-- `review-notes.md` — plain-text reviewer notes within Partner Center's 2,000-character limit, using the 1.0.2 screen names and Windows practice-account verification/sharing behavior.
+- `review-notes.md` — plain-text reviewer notes within Partner Center's 2,000-character limit, using the 1.0.3 screen names and Windows practice-account verification/sharing behavior.
 - `data-safety.md` — data-safety answer sheet for the owner.
 - `age-rating.md` — factual age-rating answer sheet, updated for limited account sharing.
-- `claim-audit.md` — claim-by-claim TRUE / PROTOCOL / OWNER audit for the 1.0.2 claims.
+- `claim-audit.md` — claim-by-claim TRUE / PROTOCOL / OWNER audit for the 1.0.3 claims.
 
-Owner-only inputs not in these files: Partner Center test-account provisioning with its fixed sign-in code and active reserved test TIN rows, publisher/legal/contact fields, screenshots, pricing/availability, final privacy declarations that depend on server-side retention, the `.msix` to upload, and the actual Partner Center upload/release/signing.
+Owner-only inputs not in these files: Partner Center test-account provisioning with its fixed sign-in code and its reserved test TIN 111-111-114, prepared and tried on the final build as step 5 of `docs/stores/google/README.md` says, publisher/legal/contact fields, screenshots, pricing/availability, final privacy declarations that depend on server-side retention, the `.msix` to upload, and the actual Partner Center upload/release/signing.
 
-The audit base is `origin/main` `be097c2218de55c633c0d4df378b4a4b86a447c7`.
+The audit base is `origin/main` `e3c3f065bffbf5f09183e226afbff774450d65a4`.

@@ -2104,11 +2104,8 @@ fn totp_matches(secret: Option<&str>, token: &str) -> bool {
 
 fn generate_totp_secret(arguments: &gpui_shell::HostArguments) -> HostResult {
     let account = arguments.string(0)?;
-    let (secret, qr_path) = bir_core::crypto::generate_totp_secret(account);
-    Ok(HostObject::new()
-        .field("secret", secret)
-        .field("qr_path", qr_path.display().to_string())
-        .into())
+    let secret = bir_core::crypto::generate_totp_secret(account);
+    Ok(HostObject::new().field("secret", secret).into())
 }
 
 /// Deleted from `device_settings` and from the open database, so the
@@ -3740,6 +3737,10 @@ fn resolve_unknown_send(arguments: &gpui_shell::HostArguments) -> HostResult {
                 }))
             }
         })();
+        if received && result.is_ok() {
+            // The BIR's confirmation may be in the Buwiz account already.
+            bir_core::background_cron::reconcile_account_confirmation_poll(db);
+        }
         result.map(|()| HostValue::Null)
     })
 }
@@ -3980,14 +3981,45 @@ fn receipt_page_from_row(
     }
 }
 
+/// The page of one stored receipt, always made from a mail the BIR sent. A receipt confirmed through the
+/// Buwiz account carries no mail of its own: its page is made from the original mail kept on this device,
+/// and while that mail is not here there is no page.
+fn receipt_page_from_its_mail(
+    db: &Database,
+    mut receipt: bir_core::db::SubmissionReceipt,
+    mailbox: &str,
+) -> Option<bir_sheet::ReceiptPage> {
+    if receipt.raw_text.trim().is_empty() && receipt.raw_html.is_none() {
+        let raw = db
+            .account_confirmation_raw_for_receipt(receipt.id?)
+            .ok()
+            .flatten()?;
+        let mail = bir_core::confirmations::parse_account_confirmation_raw(&raw).ok()?;
+        if mail.body_text.trim().is_empty() {
+            return None;
+        }
+        receipt.source_from = mail.from_address;
+        receipt.email_received_at = mail.date.or(receipt.email_received_at);
+        receipt.raw_text = mail.body_text;
+        receipt.raw_html = mail.body_html;
+    }
+    Some(receipt_page_from_row(&receipt, mailbox))
+}
+
+/// The receipt page of a confirmed return. The receipt under its number has to be its own: see
+/// [`Database::receipt_of_confirmed_return`].
 pub(crate) fn receipt_page(
     db: &Database,
     receipt_id: Option<i64>,
+    submission_filename: Option<&str>,
+    confirmed_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_sheet::ReceiptPage> {
-    let receipt_id = receipt_id?;
-    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
-    Some(receipt_page_from_row(&receipt, mailbox))
+    let receipt = db
+        .receipt_of_confirmed_return(receipt_id?, submission_filename?, confirmed_at?)
+        .ok()
+        .flatten()?;
+    receipt_page_from_its_mail(db, receipt, mailbox)
 }
 
 #[cfg(test)]
@@ -4028,20 +4060,20 @@ fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
     submission_filename: Option<&str>,
+    confirmed_at: Option<&str>,
     authorized_at: Option<&str>,
     submitted_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_sheet::ReceiptPage> {
-    if let Some(page) = receipt_page(db, receipt_id, mailbox) {
+    if let Some(page) = receipt_page(db, receipt_id, submission_filename, confirmed_at, mailbox) {
         return Some(page);
     }
     let filename = submission_filename?;
-    let receipt = db
-        .get_submission_receipts_by_filename(filename)
+    db.get_submission_receipts_by_filename(filename)
         .ok()?
         .into_iter()
-        .find(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))?;
-    Some(receipt_page_from_row(&receipt, mailbox))
+        .filter(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))
+        .find_map(|receipt| receipt_page_from_its_mail(db, receipt, mailbox))
 }
 
 /// The stored draft's print field map (writer key -> value) and, for a
@@ -4076,6 +4108,7 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft.confirmed_at.as_deref(),
                 draft
                     .queue_authorization
                     .as_ref()
@@ -4100,6 +4133,7 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft.confirmed_at.as_deref(),
                 draft
                     .queue_authorization
                     .as_ref()
@@ -4129,6 +4163,7 @@ pub(crate) fn print_fields(
                     db,
                     draft.lifecycle().receipt_id,
                     draft.lifecycle().submission_filename.as_deref(),
+                    draft.lifecycle().confirmed_at.as_deref(),
                     draft
                         .lifecycle()
                         .queue_authorization
@@ -4359,14 +4394,34 @@ pub(crate) fn reset_database() -> Result<(), HostError> {
 /// and answers through [`crate::hooks::PathAnswer`], on the thread that owns
 /// the database slot, outside any UI borrow; `work` runs in that answer. The
 /// promise answers `{ kind: "cancelled" }` when the panel is dismissed.
+///
+/// On Android the panel is another app's screen: the room can lock, and open
+/// again, before the path arrives. The page counted its request as dismissed at
+/// that lock (`nsh/lib/ownScreen.ts`), so the path is not used either.
 pub(crate) fn after_path_prompt(
+    prompt: impl FnOnce(crate::hooks::PathAnswer) -> bool,
+    work: impl FnOnce(std::path::PathBuf) -> HostResult + 'static,
+) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
+    let asked_at = cfg!(target_os = "android").then(crate::account_gate::room_lock_generation);
+    after_path_prompt_asked_at(asked_at, prompt, work)
+}
+
+/// [`after_path_prompt`] with the room's lock generation at the request. With
+/// one, a path that arrives after any later lock is answered as cancelled.
+pub(crate) fn after_path_prompt_asked_at(
+    asked_at: Option<u64>,
     prompt: impl FnOnce(crate::hooks::PathAnswer) -> bool,
     work: impl FnOnce(std::path::PathBuf) -> HostResult + 'static,
 ) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
     use crate::hooks::PathChoice;
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
     let answer: crate::hooks::PathAnswer = Box::new(move |choice| {
+        let locked_since =
+            asked_at.is_some_and(|locks| locks != crate::account_gate::room_lock_generation());
         let result = match choice {
+            PathChoice::Picked(_) if locked_since => {
+                Ok(HostObject::new().field("kind", "cancelled").into())
+            }
             PathChoice::Picked(path) => {
                 let done = work(path);
                 if let Err(error) = &done {
@@ -5796,7 +5851,15 @@ pub(crate) fn fill_standing(
     let joined = added_rows::joined(kind, draft, fields);
     let mut refused = joined.refused.clone();
     added_rows::before_writes(kind, draft, joined.fields.keys());
-    for (key, value) in &joined.fields {
+    // The message means its final answers, not the order its boxes come in:
+    // the same order as the assistant's own fill (`Session::form_fill`).
+    let mut ordered: Vec<_> = joined.fields.iter().collect();
+    ordered.sort_by_key(|(key, value)| !bir_core::forms::agent::not_chosen(kind, key, value));
+    if kind.form_code() == "1701MS" {
+        ordered.sort_by_key(|(key, value)| bir_core::forms::agent::ms_part_reset_order(key, value));
+    }
+    ordered.sort_by_key(|(key, _)| bir_core::forms::agent::batch_order(kind, key));
+    for (key, value) in ordered {
         if let Err(why) = bir_core::forms::agent::fill(kind, draft, key, value, None) {
             refused.insert(key.clone(), why.into());
         }
@@ -5810,7 +5873,7 @@ pub(crate) fn fill_standing(
 }
 
 #[cfg(feature = "agent")]
-fn accept_device_filing(
+pub(crate) fn accept_device_filing(
     db: &bir_core::db::Database,
     filing: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
@@ -5829,10 +5892,6 @@ fn accept_device_filing(
         .get("tax_year")
         .and_then(|value| value.as_u64())
         .unwrap_or(0) as u16;
-    let period = filing
-        .get("period")
-        .and_then(|value| value.as_u64())
-        .unwrap_or(0) as u8;
     if let Some(client) =
         crate::client_session::client_scope(db).map_err(|error| error.to_string())?
     {
@@ -5867,6 +5926,26 @@ fn accept_device_filing(
             "message": "A filing is waiting for a standing OK.",
         }));
     }
+    // The return the form's page would open: a filing that names no month or
+    // quarter for a form that needs one says so, and nothing is queued.
+    let given = filing
+        .get("period")
+        .and_then(|value| value.as_i64())
+        .unwrap_or(0);
+    let period = match crate::screen_form_module::page_period(kind.form_code(), given) {
+        Ok(period) => period,
+        Err(why) => {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "status": "invalid",
+                "pending": false,
+                "queued": false,
+                "filed": false,
+                "form": kind.form_code(),
+                "message": why,
+            }));
+        }
+    };
     let profile = db
         .get_profile_for_year(&tin, year)
         .map_err(|error| error.to_string())?
@@ -5988,6 +6067,7 @@ pub fn module() -> HostModule {
         .function("pull_device_filings", |_| pull_device_filings())
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::account_confirmations_module::register(module);
+    let module = crate::mail_module::register(module);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
     let module = crate::cloud_pin_reset::register(module);
@@ -6003,8 +6083,9 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             crate::account_confirmations_module::DECLARATIONS,
+            crate::mail_module::DECLARATIONS,
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
             crate::cloud_pin_reset::DECLARATIONS,
@@ -6113,7 +6194,6 @@ export interface ProfileAuth {
 }
 export interface TotpSecret {
     secret: string;
-    qr_path: string;
 }
 export interface RecoveryKey {
     /** Shown once, e.g. "7K3M-Q9TB-0XWD-H2RE"; only its hash is kept. */
@@ -7206,6 +7286,165 @@ mod tests {
         .unwrap();
     }
 
+    /// A return confirmed through the Buwiz account has a receipt without a mail of its own. Its receipt page is
+    /// made from the BIR's mail once that mail is on this device; until then, and for a mail without words, the
+    /// print has no page that could pass for one.
+    #[test]
+    fn an_account_confirmed_return_prints_a_receipt_page_only_from_the_birs_mail() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let profile = demo_profile();
+        let tin = profile.tin.full();
+        let mut draft =
+            bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+        draft.email = "000123453@buwiz.com".to_string();
+        draft.status = bir_core::forms::FilingStatus::Submitted;
+        draft.submission_filename =
+            Some("00012345300000-2551Qv2018-122026Q1#000123453@buwiz.com#.xml".to_string());
+        draft.submitted_at = Some("2026-06-02T15:00:00+08:00".to_string());
+        draft.relay_ticket_jti = Some("ticket-1".to_string());
+        let draft_json = serde_json::to_string(&draft).unwrap();
+        let at = |time: &str| {
+            chrono::DateTime::parse_from_rfc3339(time)
+                .unwrap()
+                .timestamp()
+        };
+        let confirmation = bir_core::bir_submit::BirConfirmation {
+            id: "confirmation-1".into(),
+            profile_id: "profile-row".into(),
+            tin: "000-123-453-00000".into(),
+            file_name: Some("00012345300000-2551Qv2018-122026Q1.xml".into()),
+            form_type: Some("2551Qv2018".into()),
+            period: Some("122026Q1".into()),
+            bir_received_at: Some(at("2026-06-02T15:05:00+08:00")),
+            received_at: at("2026-06-02T15:08:00+08:00"),
+            stored_at: at("2026-06-02T15:08:10+08:00"),
+            size_bytes: 600,
+            ticket: Some("ticket-1".into()),
+            sent_through_share: false,
+            access: bir_core::bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
+        };
+        let mail = concat!(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
+            "To: 000123453@buwiz.com\r\n",
+            "Subject: Tax Return Receipt Confirmation\r\n",
+            "Date: Tue, 02 Jun 2026 15:06:00 +0800\r\n",
+            "MIME-Version: 1.0\r\n",
+            "Content-Type: text/plain; charset=utf-8\r\n",
+            "\r\n",
+            "This confirms receipt of your submission with the following details subject to validation by BIR:\r\n",
+            "\r\n",
+            "File name: 00012345300000-2551Qv2018-122026Q1.xml\r\n",
+            "Date received by BIR: 2 June 2026\r\n",
+            "Time received by BIR: 03:05 PM\r\n",
+        );
+
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Submitted', ?2, '2026-06-02 15:00:00')",
+                    (&tin, &draft_json),
+                )
+                .map_err(db_error)?;
+            db.insert_account_confirmation("server", "account", &confirmation)
+                .map_err(db_error)?;
+            let report =
+                bir_core::confirmations::match_account_confirmations(db, "server", "account")
+                    .map_err(db_error)?;
+            assert_eq!(report.confirmed, 1);
+            let confirmed = db
+                .get_2551q_draft(&tin, 2026, 1)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("confirmed 2551Q missing"))?;
+            assert!(confirmed.receipt_id.is_some());
+
+            let page = || {
+                let page = receipt_page_for_send(
+                    db,
+                    confirmed.receipt_id,
+                    confirmed.submission_filename.as_deref(),
+                    confirmed.confirmed_at.as_deref(),
+                    None,
+                    confirmed.submitted_at.as_deref(),
+                    &confirmed.email,
+                );
+                assert_eq!(
+                    page,
+                    receipt_page(
+                        db,
+                        confirmed.receipt_id,
+                        confirmed.submission_filename.as_deref(),
+                        confirmed.confirmed_at.as_deref(),
+                        &confirmed.email,
+                    ),
+                    "the app's own print looks the page up the same way"
+                );
+                page
+            };
+            assert_eq!(page(), None, "the BIR's mail is not on this device");
+
+            db.store_account_confirmation_raw(
+                "server",
+                "account",
+                "confirmation-1",
+                mail.as_bytes(),
+            )
+            .map_err(db_error)?;
+            let printed = page().expect("the BIR's mail is on this device");
+            assert_eq!(printed.subject, "Tax Return Receipt Confirmation");
+            assert_eq!(printed.from, "ebirforms-noreply@bir.gov.ph");
+            assert_eq!(printed.to, "000123453@buwiz.com");
+            assert_eq!(printed.received_at, "2 June 2026, 03:05 PM");
+            assert!(printed.email_received_at.is_some());
+            assert_eq!(
+                printed.email_received_at,
+                bir_core::receipt::display_email_received_at("2026-06-02T15:06:00+08:00"),
+                "the mail's own date"
+            );
+            assert_eq!(printed.authentication_line, None);
+            assert_eq!(
+                receipt_page(
+                    db,
+                    confirmed.receipt_id,
+                    Some("00098765400000-2551Qv2018-122026Q1#000987654@buwiz.com#.xml"),
+                    confirmed.confirmed_at.as_deref(),
+                    "000987654@buwiz.com",
+                ),
+                None,
+                "a return that names another return's receipt by number prints none of it"
+            );
+            let words = mail.split_once("\r\n\r\n").expect("the mail's body").1;
+            assert_eq!(
+                printed.body_text.replace("\r\n", "\n"),
+                words.replace("\r\n", "\n")
+            );
+            assert!(
+                printed
+                    .body_html
+                    .as_deref()
+                    .is_some_and(|html| html.contains("Time received by BIR: 03:05 PM")),
+                "{:?}",
+                printed.body_html
+            );
+
+            db.conn_for_tests()
+                .execute(
+                    "UPDATE account_confirmations SET raw_mail = ?1",
+                    [b"Subject: Tax Return Receipt Confirmation\r\n\r\n".as_slice()],
+                )
+                .map_err(db_error)?;
+            assert_eq!(page(), None, "a mail without words makes no page");
+            Ok(())
+        })
+        .unwrap();
+    }
+
     /// F10: the export's default name carries no TIN — no digit run longer than the date's eight (and the date is
     /// not a TIN's 9/12/14).
     #[test]
@@ -7468,6 +7707,44 @@ mod tests {
         }
     }
 
+    /// The send's ticket stays on the return, and the Buwiz account is asked for the BIR's
+    /// confirmation from then on: it may be there already.
+    #[test]
+    fn the_email_came_keeps_the_ticket_and_looks_for_the_confirmation() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        for (code, period, reason_key) in SHAPES {
+            let id = unknown_outcome(code, period, reason_key);
+            with_database(|db| {
+                let filename =
+                    format!("{TIN}-{code}v2018-{period:02}2024#123456788@buwiz.com#.xml");
+                let conn = db.conn_for_tests();
+                conn.execute(
+                    "UPDATE form_drafts SET data_json = json_set(data_json,
+                        '$.relay_ticket_jti', 'jti-1', '$.submission_filename', ?1) WHERE id = ?2",
+                    (filename, id),
+                )
+                .unwrap();
+                conn.execute("DELETE FROM job_queue", []).unwrap();
+                Ok(())
+            })
+            .unwrap();
+            resolve(code, period, "received").unwrap();
+            assert_eq!(stored_row(id).1["relay_ticket_jti"], "jti-1", "{code}");
+            let looks = with_database(|db| {
+                let command = bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND;
+                let jobs = db.list_jobs().unwrap().into_iter();
+                Ok(jobs
+                    .filter(|job| job.command.as_deref() == Some(command))
+                    .map(|job| job.status)
+                    .collect::<Vec<_>>())
+            });
+            assert_eq!(looks.unwrap(), ["Queued"], "{code}");
+        }
+    }
+
     /// #527 box 20: when the pending relay send belongs to a server the device no longer signs
     /// into, the row is resolvable by hand. "Received" closes it as the filing truth the person
     /// confirmed; "not received" releases it to Draft. Both clear the pending relay record.
@@ -7492,9 +7769,36 @@ mod tests {
             })
             .unwrap();
             let pending = r#"{"submission_id":"s1","server":"https://server-left.example"}"#;
-            for (code, period, reason_key, answer, wanted) in [
-                ("2551Q", 1, "last_error", "received", "Submitted"),
-                ("1601C", 2, "submission_error", "not_received", "Draft"),
+            let with_ticket = r#"{"submission_id":"s1","server":"https://server-left.example",
+                "jti":"jti-1","xml_sha256":"","opening":true,"noted_at":"2024-04-10T01:00:01Z"}"#;
+            for (code, period, reason_key, answer, wanted, pending, ticket) in [
+                (
+                    "2551Q",
+                    1,
+                    "last_error",
+                    "received",
+                    "Submitted",
+                    pending,
+                    None,
+                ),
+                (
+                    "1601C",
+                    2,
+                    "submission_error",
+                    "not_received",
+                    "Draft",
+                    with_ticket,
+                    None,
+                ),
+                (
+                    "0619E",
+                    3,
+                    "submission_error",
+                    "received",
+                    "Submitted",
+                    with_ticket,
+                    Some("jti-1"),
+                ),
             ] {
                 let id = unknown_outcome(code, period, reason_key);
                 with_database(|db| {
@@ -7523,6 +7827,7 @@ mod tests {
                         .is_none_or(serde_json::Value::is_null),
                     "{code}: relay_pending survived the manual clear: {stored}"
                 );
+                assert_eq!(stored["relay_ticket_jti"].as_str(), ticket, "{code}");
             }
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
@@ -10387,6 +10692,27 @@ mod tests {
             Some("ok"),
             "the child ran"
         );
+    }
+
+    /// Setting up the authenticator answers the key alone and writes no file:
+    /// an empty temporary folder stays empty.
+    #[test]
+    fn the_authenticator_key_comes_without_a_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let scratch = ScratchDir::new("authenticator");
+        let folder = scratch.path();
+        let temp = ["TMPDIR", "TMP", "TEMP"].map(|name| (name, Some(folder)));
+        let answer = bir_core::test_env::with_vars(temp, || {
+            assert_eq!(std::env::temp_dir(), folder);
+            generate_totp_secret(&args(vec![HostValue::from("Buwiz Forms admin")])).unwrap()
+        });
+        let answer = to_json(&answer);
+        let key = answer["secret"].as_str().expect("the key");
+        assert_eq!(answer, serde_json::json!({ "secret": key }), "nothing else");
+        assert!(key.len() >= 32, "a whole key");
+        assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0, "no file");
     }
 
     /// #523: only the newest three safety copies per account are kept; the

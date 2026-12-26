@@ -35,6 +35,9 @@ pub const FORM_2200C_FORM_ID: &str = "2200c-v2018";
 /// Rows of Part V Schedule 1.
 pub const FORM_2200C_ROWS: usize = 10;
 const PLACE_FORM: &str = "2200C";
+/// Where Region, Province and City start in the comb they share (Item 11):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 24], 40);
 /// `xml/taxRate.xml` `exciseTaxColumnH` (the page multiplies by literal 0.05).
 pub const FORM_2200C_EXCISE_RATE: f64 = 0.05;
 /// `xml/taxRate.xml` `vatColumnI`.
@@ -391,7 +394,8 @@ impl Form2200CDraft {
 
     /// The print preview's map: the submit map plus `derived:` keys for the
     /// printed combs that Items 9-10 and the three Item 11 levels share
-    /// (one 40-slot comb each, values placed under their own captions), and
+    /// (one 40-slot comb each, values placed under their own captions; the
+    /// levels print as names, the upload carries their PSGC codes), and
     /// `derived:page_header`, the page 2 header comb (TIN then name, one
     /// 40-slot comb on this sheet).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
@@ -410,17 +414,11 @@ impl Form2200CDraft {
                 40,
             ),
         );
-        put(
-            "place",
-            super::excise_places::shared_comb_line(
-                &[
-                    (0, self.place.region.as_str()),
-                    (10, self.place.province.as_str()),
-                    (24, self.place.city.as_str()),
-                ],
-                40,
-            ),
-        );
+        let place =
+            [&self.place.region, &self.place.province, &self.place.city].map(String::as_str);
+        for (key, value) in super::excise_places::shared_place_comb("place", place, PLACE_BOXES) {
+            put(&key, value);
+        }
         put(
             "page_header",
             super::print_map::tin_name_header(&self.tin, &self.taxpayer_name),
@@ -432,6 +430,11 @@ impl Form2200CDraft {
                 "frm2200C:txtPg1I1Day",
                 "frm2200C:txtPg1I1Year",
             ],
+        );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2200C:txtPg1Pt1I8RegisteredAddress2",
+            self.registered_address.trim(),
         );
         super::print_map::match_upload_case("2200c-v2018", &mut fields, None);
         fields
@@ -467,20 +470,15 @@ impl Form2200CDraft {
         put("txtPg1I6RDO", self.rdo_code.trim().to_string());
         put("rdoPg1Pt1I6RDO", self.rdo_code.trim().to_string());
         // loadBGData uppercases the name only; the address keeps the profile
-        // casing and splits at 80 characters into the second box.
+        // casing.
         put(
             "txtPg1Pt1I7RegisteredName",
             self.taxpayer_name.trim().to_uppercase(),
         );
-        let address: Vec<char> = self.registered_address.trim().chars().collect();
-        put(
-            "txtPg1Pt1I8RegisteredAddress",
-            address.iter().take(80).collect(),
-        );
-        put(
-            "txtPg1Pt1I8RegisteredAddress2",
-            address.iter().skip(80).take(80).collect(),
-        );
+        let [address1, address2] =
+            super::profile_lines::address_boxes("2200C", self.registered_address.trim());
+        put("txtPg1Pt1I8RegisteredAddress", address1);
+        put("txtPg1Pt1I8RegisteredAddress2", address2);
         put("txPg1I8ZipCode", self.zip_code.trim().to_string());
         put(
             "txtPg1Pt1I9ContactNumber",
@@ -631,11 +629,16 @@ impl FormValidator for Form2200CDraft {
             err("taxpayer_name", "Name field on Page 1 Item 7 is required.");
         }
         let address = self.registered_address.trim();
-        if address.is_empty() || address.chars().count() > 160 {
-            err(
-                "registered_address",
-                "Registered Address field on Page 1 Item 8 is required.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            address,
+            160,
+            if address.is_empty() {
+                "Registered Address field on Page 1 Item 8 is required."
+            } else {
+                "Please shorten the Registered Address on Page 1 Item 8."
+            },
+        ) {
+            err("registered_address", &why);
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !digits_only(zip) {
@@ -649,10 +652,15 @@ impl FormValidator for Form2200CDraft {
             );
         }
         let email = self.email.trim();
-        // validateAll only checks presence (checkMandatory); the page never
-        // calls validateEmail, so there is no format alert to raise here.
+        // validateAll only checks presence (checkMandatory); the shape is the one
+        // BIR's profile page asks for, where the page takes the address from.
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 10 is required.");
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if self.place.region.is_empty() {
             err(
@@ -1102,17 +1110,23 @@ mod tests {
         let line = &print["derived:contact_email"];
         assert!(line.starts_with(draft.contact_number.trim()));
         assert_eq!(&line[13..], draft.email.trim());
+        // The names print, the upload carries the codes.
+        assert_eq!(
+            print["derived:place"],
+            "NCR  NCR THIRD DISTRICT QUEZON CITY"
+        );
     }
 
     #[test]
-    fn email_is_checked_for_presence_only_like_validate_all() {
+    fn an_email_that_is_not_whole_is_named_as_on_bir_s_profile_page() {
         let mut draft = sample();
+        let named = |draft: &Form2200CDraft| {
+            let errors = FormValidator::validate(draft);
+            errors.iter().any(|(key, _)| key == "email")
+        };
+        assert!(!named(&draft));
         draft.email = "abc".into();
-        assert!(
-            FormValidator::validate(&draft)
-                .iter()
-                .all(|(key, _)| key != "email")
-        );
+        assert!(named(&draft));
     }
 
     #[test]

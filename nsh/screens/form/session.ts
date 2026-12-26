@@ -23,6 +23,7 @@ import { registerFormBridge, storedPreviewKey, type PreviewTarget } from "../pri
 import {
   bir,
   type IncomeTaxElectionReadiness,
+  type ReceiptQuestion,
   type ScreenFormAsk,
   type ScreenFormError,
   type ScreenFormExisting,
@@ -50,9 +51,10 @@ import { dateRange } from "./dateRules";
 import { extraPagesText } from "./extraPages";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { addSentence, choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, receiptQuestionWords, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, splitOptionKey, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { shownPesos } from "./controls/model";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
-import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
+import { gateRefusal, hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
 /** The boxes that hold a number: emptied, the host holds zero in them where it holds no blank (see FormSession.fill). */
 const NUMBER_KINDS = new Set(["money", "num", "pct", "int"]);
@@ -64,6 +66,10 @@ type Filled = ScreenFormFilled & { cleared?: string[] };
 
 /** What a device with no second window says for Print preview (screens/print/host.tsx and src/print.rs say the same). */
 const NO_PREVIEW = "Print preview is not available on this device.";
+
+/** How long a print waits for the BIR's email that its receipt page is made from, and after how long it says that it does. */
+const PRINT_MAIL_WAIT = 10_000;
+const PRINT_MAIL_NOTE = 1_000;
 
 /** What Check says of the items that need attention. */
 const attentionText = (n: number) => `${n} item${n > 1 ? "s need" : " needs"} attention.`;
@@ -108,7 +114,7 @@ export interface FormTarget {
   newKey?: number | null;
   newKeyFrom?: string | null;
   /** sample from New return: its answer, the period the form opens with (`screen_form_sample_period`'s parts); empty when the form asks for it. */
-  start?: Record<string, string | number>;
+  start?: Record<string, string | number | boolean>;
   /** Parts open when the page first mounts (default only the first); the shell start/test fixtures use this to open a deep box. */
   openParts?: number[];
 }
@@ -140,9 +146,13 @@ export interface SessionHooks {
   onSaved?(target: FormTarget): void;
   /** The session now shows another return (a sample became its return, an offer loaded one, Undo came back). moved: the same return's old target, when a date typed in item 1 moved it. */
   onRetarget?(target: FormTarget, moved?: FormTarget): void;
+  /** Open another stored return in its own right: Back comes to this one again. */
+  onOpen?(target: FormTarget): void;
   /** The return was queued or taken out of the queue. */
   onQueueChanged?(target: FormTarget): void;
   onOpenProfile?(section: string, year: number): void;
+  /** A client's sign-in: it reads no BIR emails, they are the owner's. */
+  clientSignIn?(): boolean;
 }
 
 export type SaveState =
@@ -209,6 +219,8 @@ export interface RowInfo {
   boxNotes?: { key: string; sentence: string }[];
   /** The line under the attachment count box about the return's lettered pages, while the box takes typing; null for none. */
   extraPages: { key: string; sentence: string } | null;
+  /** What a table says of the rows the return holds past its last one; "" when every row shows. */
+  heldRows: string;
   /** G1: every drawn box of the row is one another answer keeps shut — the whole row (number and title too) is not drawn. */
   hidden: boolean;
   /** G1: the row's drawn box keys that are gated away; the rest draw (a schedule's cells are never listed: its grid stays). */
@@ -250,6 +262,8 @@ export interface RowInfo {
   electionSaved: string;
   /** Notices the filer may mark checked. */
   checkable: { token: string; label: string }[];
+  /** Stored returns this row's messages are about. */
+  others: { label: string; target: FormTarget }[];
   /** "Use it" from another item: its line, or "". */
   from: string;
 }
@@ -285,11 +299,15 @@ export interface HeaderInfo {
   filedOriginal: boolean;
   /** On the filed original: its strip, or "". */
   filedOriginalView: { status: string; filed_on: string | null } | null;
+  /** On the filed original: the Buwiz account has the BIR's confirmation of it. */
+  originalConfirmed: boolean;
   /**
    * "Sent to BIR … Nothing here can be changed." ("Dry run …, not sent to BIR" for a dry-run send), or "". Where the host says what the
    * send is (`send`), its words instead: a Queued return's ("Queued to send.", a held or waiting send with its next time), a sent one's.
    */
   submittedLine: string;
+  /** A BIR confirmation that fits this Submitted return and another one: the question and its answers, or null. */
+  receiptQuestion: ReturnType<typeof receiptQuestionWords> | null;
   /** A Draft the worker put back (`send` refused): the reason, shown as a notice on opening, or "". */
   sendNotice: string;
   /** A Queue press dropped because the return changed during the account read: the persistent line, or "". */
@@ -379,6 +397,10 @@ interface St {
   poolTexts: Record<string, string>;
   /** The lettered pages the added rows print on (the host's `extra_pages`), or null: only the line under the count box reads it. */
   extraPages: ScreenFormExtraPages | null;
+  /** The host's `held_rows`: a table's first box -> its line about the rows the page does not show. */
+  heldRows: Record<string, string>;
+  /** The host's `tips`: an open box the filer may type over -> the line under it. */
+  tips: Record<string, string>;
   typed: Set<string>;
   typedEdits: Record<string, string>;
   periodParts: Map<string, ScreenFormPeriodPart>;
@@ -406,6 +428,8 @@ interface St {
   send: SendState | null;
   /** The account-server confirmation matched to this return (the host's `account_confirmation`), or null. */
   accountConfirmation: ScreenFormOpened["account_confirmation"] | null;
+  /** A BIR confirmation that fits this return and another one alike (the host's `receipt_question`), or null. */
+  receiptQuestion: ReceiptQuestion | null;
   confirmedAt: string | null;
   amends: ScreenFormStatus | null;
   filedOriginal: { id: number; status: string; filed_on: string | null } | null;
@@ -432,7 +456,7 @@ interface St {
   factErrors: ScreenFormError[];
   profileSave: NonNullable<ScreenFormOpened["profile_save"]>;
   profileEdited: Set<string>;
-  /** Fields whose "Save to profile?" answer is already remembered (host's `profile_asked`, plus this session's). */
+  /** Fields answered "Only this return" (host's `profile_asked`, plus this session's): they are not asked about again. */
   profileAsked: Set<string>;
   profileAskUnknown: boolean;
   guessed: Set<string>;
@@ -473,6 +497,7 @@ interface St {
   boxNotes: Record<string, string>;
   formErrors: string[];
   checkable: Record<string, { token: string; label: string }[]>;
+  others: Record<string, RowInfo["others"]>;
   electionAt: string | null;
   electionPick: string | null;
   electionSavedAt: string | null;
@@ -513,16 +538,16 @@ function freshState(target: FormTarget): St {
     target, back: null, loading: true, error: "", draft: null, status: "Draft", editable: true, neverFiled: false, storedPeriod: null,
     values: {}, options: {}, locks: {}, lockNotes: {}, notesAlways: new Set(), profile: new Set(), profileEdit: new Set(),
     editing: new Set(), opened: new Set(), focusKey: null, profileOpen: new Set(), sample: target.mode === "sample",
-    blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {}, extraPages: null,
+    blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {}, extraPages: null, heldRows: {}, tips: {},
     typed: new Set(), typedEdits: {}, periodParts: new Map(), periodSet: false, periodValues: {}, periodHeld: null, periodIncomplete: false, periodAsked: null,
     periodAnswered: null, periodComplete: false, periodSeq: 0, periodToken: 0, periodInFlight: null, opens: null,
-    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, confirmedAt: null, amends: null, filedOriginal: null,
+    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, receiptQuestion: null, confirmedAt: null, amends: null, filedOriginal: null,
     filedOriginalView: null, profileUpdates: [], profileDiffers: [], profilePrerequisites: [], notes: [], saved: false, quiet: null, kept: {},
     autoStops: [], stopEdits: {}, stopKeys: new Set(), stoppable: new Set(), passed: new Set(), stepAt: null,
     stepFromTop: false, asks: [], askAt: new Map(), askPick: {}, askText: {}, askSavedAt: new Map(), factErrors: [],
     profileSave: {}, profileEdited: new Set(), profileAsked: new Set(), profileAskUnknown: false, guessed: new Set(), profileAskSeen: {}, profileAskMsg: {},
     askDone: new Set(), askDoneRaw: new Map(), profileChanged: [], errors: [], messages: {},
-    messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, electionAt: null, electionPick: null, electionSavedAt: null,
+    messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, others: {}, electionAt: null, electionPick: null, electionSavedAt: null,
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
     editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
     touched: new Set(), showAll: false, previewOpen: false, printed: new Set(), overlay: null, saveState: { state: "idle" },
@@ -763,7 +788,7 @@ export class FormSession {
               const col = (it.cols || [])[c];
               if (!col || col.t === "hidden") return;
               this.kindOf.set(k, col.t);
-              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, e: col.e, n: col.n, o: col.o });
+              this.fieldOf.set(k, { k, l: col.l, t: col.t, c: col.c, w: col.w, wp: col.wp, e: col.e, n: col.n, o: col.o });
               if (col.c) this.computedKeys.add(k);
               if (col.w) this.wholeKeys.add(k);
               this.allKeys.push(k);
@@ -1072,6 +1097,8 @@ export class FormSession {
   private amountEdited = new Set<string>();
   /** What a number box held when its current focus began: a refused amount typed in one go rolls back to it, not to a shorter prefix of the same typing that a mid-typing flush committed while it still fit. */
   private typeBase = new Map<string, string>();
+  /** Boxes another answer has shut since the page opened, until they open again (shutByAnswer). */
+  private shutKeys = new Set<string>();
 
   /** A control registers how to put the keyboard in its box (a pill step uses it). Radio groups: "radio:<row id>". */
   registerFocus(k: string, focus: () => void) {
@@ -1217,7 +1244,7 @@ export class FormSession {
   leftUnreadable(k: string, typed: string, kept: string) {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
-    s.amountNotes[k] = `amount unreadable|${kept}|${typed}`;
+    s.amountNotes[k] = `amount unreadable|${this.amountText(k, kept)}|${typed}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
@@ -1231,7 +1258,7 @@ export class FormSession {
   commaRead(k: string, typed: string, shown: string) {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
-    s.amountNotes[k] = `amount comma|${shown}|${typed}`;
+    s.amountNotes[k] = `amount comma|${this.amountText(k, shown)}|${typed}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
@@ -1247,8 +1274,7 @@ export class FormSession {
     const s = this.st;
     if (!s.draft || !s.editable || this.isShut(k)) return;
     // What was typed, in its money form, as "you typed ...; the return holds ..." names it.
-    const whole = (this.kindOf.get(k) === "money" || this.kindOf.get(k) === "num") && this.wholeKeys.has(k);
-    s.amountNotes[k] = `amount outside|${shown}|${exactMoney(typed.trim(), whole)}`;
+    s.amountNotes[k] = `amount outside|${this.amountText(k, shown)}|${this.amountText(k, typed.trim())}`;
     const id = this.keyIndex.get(k);
     if (id) s.touched.add(id);
     this.setErrors(s.errors);
@@ -1294,6 +1320,7 @@ export class FormSession {
     if (!keep) {
       this.st = freshState(target);
       this.typeBase.clear();
+      this.shutKeys.clear();
       this.bumpGuessed();
       if (target.mode === "filed_original") this.st.back = back;
       this.publish();
@@ -1398,6 +1425,7 @@ export class FormSession {
     s.confirmationOwnerOnly = Boolean(r.confirmation_owner_only);
     s.send = r.send ?? null;
     s.accountConfirmation = r.account_confirmation ?? null;
+    s.receiptQuestion = r.receipt_question ?? null;
     s.confirmedAt = r.confirmed_at || null;
     s.amends = r.amends || null;
     s.filedOriginal = r.filed_original || null;
@@ -1423,6 +1451,8 @@ export class FormSession {
     s.penalties = r.penalties || [];
     s.poolTexts = r.pools || {};
     s.extraPages = r.extra_pages ?? null;
+    s.heldRows = r.held_rows || {};
+    s.tips = r.tips || {};
     s.profileUpdates = r.profile_updates || [];
     s.profileDiffers = r.profile_differs || [];
     s.profilePrerequisites = r.profile_prerequisites || [];
@@ -1530,6 +1560,9 @@ export class FormSession {
   edit(k: string, text: string) {
     const s = this.st;
     if (!s.editable || !s.draft) return;
+    // A number box an answer shut while it had the keys says its text once more as it leaves the page. That text is older than the answer.
+    // (With a check on its way a later answer may have opened the box again: the host judges, and applyFill passes over a shut box.)
+    if (!s.checking && this.shutKeys.has(this.anchorKey(k))) return;
     const one = this.oneDates.get(k);
     if (one) return this.editOneDate(one.date, text);
     const period = this.onePeriods.get(k);
@@ -2141,8 +2174,12 @@ export class FormSession {
     const kind = one || period ? "date" : this.kindOf.get(k);
     const v = this.sValue.get(k);
     const raw = untracked(() => v());
-    if ((kind === "money" || kind === "num") && !this.isShut(k)) v.set(formatMoney(raw, this.wholeKeys.has(k)));
-    else if (kind === "date" && !this.isShut(k)) {
+    if ((kind === "money" || kind === "num") && !this.isShut(k)) {
+      // A fraction typed in a whole box the host judges stays as typed, for its own message.
+      const f = this.fieldOf.get(k);
+      const typedFraction = f?.w && !f.e && /\.\d*[1-9]/.test(raw);
+      v.set(kind === "num" || typedFraction ? formatMoney(raw, this.wholeKeys.has(k)) : shownPesos(raw, f));
+    } else if (kind === "date" && !this.isShut(k)) {
       const date = parseTypedDate(raw);
       if (date && !(baseKey in s.rejected)) {
         v.set(formatLongDate(date));
@@ -2363,17 +2400,19 @@ export class FormSession {
     const blanked = Object.keys(edits).filter((k) => String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
     const refused = blanked.filter((k) => k in (r.rejected || {}));
     // A blank the host itself reads as zero (2551Q's Items 15, 16 and 17, as the official form does) is taken, not
-    // refused, so no refusal asks again: the box still holds the typed "" and is staged with the zero it stored.
-    const takenZero = blanked.filter((k) => !(k in (r.rejected || {})) && String((r.values ?? {})[k] ?? "").trim() !== "");
+    // refused, so no refusal asks again: the box still holds the typed "" and is staged with the zero it stored. Where
+    // the form puts its own amount back (2000's Schedule 1 tax due typed over), the box shows that and the edit stays the blank.
+    const taken = blanked.filter((k) => !(k in (r.rejected || {})) && String((r.values ?? {})[k] ?? "").trim() !== "");
+    const takenZero = taken.filter((k) => sameNumber("", String((r.values ?? {})[k])));
     if (!refused.length) {
-      if (!takenZero.length) return r;
+      if (!taken.length) return r;
       for (const k of takenZero) edits[k] = CLEARED;
-      return { ...r, cleared: takenZero };
+      return { ...r, cleared: taken };
     }
     const zero = Object.fromEntries(refused.map((k) => [k, CLEARED]));
     const z: Filled = bir.screen_form_fill(code, r.draft, zero, this.unlockedFor(zero));
     const cleared = refused.filter((k) => !(k in (z.rejected || {})));
-    if (!cleared.length && !takenZero.length) return r;
+    if (!cleared.length && !taken.length) return r;
     // The first answer's refusals stay for the boxes that could not be cleared either.
     const rejected = { ...r.rejected };
     for (const k of cleared) {
@@ -2381,7 +2420,7 @@ export class FormSession {
       edits[k] = CLEARED;
     }
     for (const k of takenZero) edits[k] = CLEARED;
-    return { ...z, rejected, cleared: [...cleared, ...takenZero] };
+    return { ...z, rejected, cleared: [...cleared, ...taken] };
   }
 
   /** Take what the host applied for edits. */
@@ -2401,24 +2440,18 @@ export class FormSession {
     const moved = r.moved_rows ?? {};
     if (Object.keys(moved).length) this.rekeyMovedRowState(moved);
     const changed = Object.keys(s.values).filter((k) => String(before[k] ?? "") !== String(s.values[k] ?? ""));
+    // A sample takes its typing again when its period is set (rebuild): what this answer cleared is not typed again.
+    for (const k of changed) {
+      const now = String(s.values[k] ?? "").trim();
+      if (k in s.typedEdits && !(k in edits) && (now === "false" || sameNumber(now, ""))) delete s.typedEdits[k];
+    }
     const fill: RowFill = { moved, resorted: r.rows_resorted === true, written: Object.keys(edits), changed, seq: ++this.rowFillSeq };
     this.rowFillLog = [...this.rowFillLog.slice(-31), fill];
     this.sRowFill.set(fill);
-    for (const [k, lock] of Object.entries(r.relocks || {})) {
-      const note = r.relock_notes?.[k];
-      if (lock == null) {
-        delete s.locks[k];
-        // An owner switch can clear a schedule row while its one shared box
-        // stays open for the new owner. That clearing is still reported on
-        // the open box; an ordinary open box has no note and drops it here.
-        if (note) s.lockNotes[k] = note;
-        else delete s.lockNotes[k];
-      } else {
-        s.locks[k] = lock;
-        if (note) s.lockNotes[k] = note;
-      }
-    }
+    this.takeLocks(r);
     const rej = r.rejected || {};
+    // The shut boxes the page knows are the last check's: an answer in this fill, or one filled since that check, may have shut more.
+    const answered = s.checking || Object.keys(edits).some((k) => !(k in rej));
     // A note whose amount moved (a deleted row's rows moved up) or whose box is shut now no longer says what is in that box.
     if (this.dropStaleNotes()) this.setErrors(s.errors);
     for (const k of Object.keys(edits)) {
@@ -2428,15 +2461,15 @@ export class FormSession {
       const typedEdit = this.amountEdited.delete(k);
       const typed = String(edits[k] ?? "");
       const stored = String(s.values[k] ?? "");
-      if (!typedEdit) continue;
+      // An emptied box the form filled again names no typed amount.
+      if (!typedEdit || !typed.trim()) continue;
       // A gate that zeroes the amount in the same batch is an outside change of identity, not a mistyped save.
       if (this.isShut(k)) continue;
       if (sameNumber(typed, stored)) continue;
-      const whole = (kind === "money" || kind === "num") && this.wholeKeys.has(k);
       // An amount is named in its money form; a percent or a count as it is typed and as the return holds it.
       const amount = kind === "money" || kind === "num";
-      const shownAmount = amount ? exactMoney(typed, whole) : typed.trim();
-      const storedAmount = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
+      const shownAmount = amount ? this.amountText(k, typed) : typed.trim();
+      const storedAmount = stored === "" ? "no amount" : amount ? this.amountText(k, stored) : stored.trim();
       if (shownAmount === storedAmount || sameNumber(shownAmount, stored)) continue;
       // The host stored another number than the one typed (a long number rounded, a clamp): the box shows what the return holds
       // (syncShown: the host changed it) and a note under it says what was typed. It holds no save.
@@ -2458,6 +2491,13 @@ export class FormSession {
       Object.keys(edits).length > 0 && Object.keys(edits).every((k) => k in rej && unfixableRefusal(rej[k]));
     // A refused box shows its own sentence under it; its message shows (its row is touched) until it is edited again.
     for (const [k, msg] of Object.entries(rej)) {
+      // Typed while the box was open, and shut by an answer given since: the answer stands and the typing goes, as it does when the
+      // answer comes after the typing was stored. No sentence stays on a box that leaves the page.
+      if (this.shutKeys.has(k) || (answered && !s.off[k] && gateRefusal(msg))) {
+        this.amountEdited.delete(k);
+        this.shutByAnswer(k);
+        continue;
+      }
       const sentence = this.refusalText(k, msg);
       s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
       const id = this.keyIndex.get(k);
@@ -2486,6 +2526,34 @@ export class FormSession {
     for (const k of r.cleared || []) if (!(k in s.pending)) this.sValue.get(k).set(this.shownText(k));
   }
 
+  /** The locks and the lines under open boxes as a fill leaves them. */
+  private takeLocks(r: Filled) {
+    const s = this.st;
+    for (const [k, lock] of Object.entries(r.relocks || {})) {
+      const note = r.relock_notes?.[k];
+      if (lock == null) {
+        delete s.locks[k];
+        if (!s.off[k]) this.shutKeys.delete(k);
+        // An owner switch can clear a schedule row while its one shared box
+        // stays open for the new owner. That clearing is still reported on
+        // the open box; an ordinary open box has no note and drops it here.
+        if (note) s.lockNotes[k] = note;
+        else delete s.lockNotes[k];
+      } else {
+        const wasOpen = s.locks[k] === undefined;
+        s.locks[k] = lock;
+        if (note) s.lockNotes[k] = note;
+        if (wasOpen) this.shutByAnswer(k);
+      }
+    }
+    s.tips = r.tips || {};
+    // An amount typed over the form's own that gave way to it again (its row's ATC or tax base changed) is not typed once
+    // more when a sample's period is set.
+    for (const k of Object.keys(s.tips)) {
+      if (k in s.typedEdits && !sameNumber(s.typedEdits[k], String(s.values[k] ?? ""))) delete s.typedEdits[k];
+    }
+  }
+
   /**
    * The rows moved under an open row drawer that held a refused box: what was typed there was never stored, and the row at that
    * number is now another row, so the refused text is dropped (each box shows what the return holds) and a note says so.
@@ -2495,11 +2563,7 @@ export class FormSession {
     let dropped = false;
     for (const k of rowKeys) {
       if (!(k in s.rejected)) continue;
-      delete s.rejected[k];
-      delete s.boxMessages[k];
-      s.unfixable.delete(k);
-      const id = this.keyIndex.get(k);
-      if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
+      this.dropRefusal(k);
       this.sValue.get(k).set(this.shownText(k));
       dropped = true;
     }
@@ -2509,17 +2573,39 @@ export class FormSession {
     this.toast(`The rows were re-sorted, so what row ${rowName} held that was not taken was dropped.`, "info");
   }
 
+  /** Box k's refusal goes, with its sentence. */
+  private dropRefusal(k: string) {
+    const s = this.st;
+    delete s.rejected[k];
+    delete s.boxMessages[k];
+    s.unfixable.delete(k);
+    const id = this.keyIndex.get(k);
+    if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
+  }
+
   /** A shut box whose gate opened since its refusal drops the stale sentence (R7). */
   private liftOpenGates() {
+    for (const k of [...this.st.unfixable]) if (!this.isShut(k)) this.dropRefusal(k);
+  }
+
+  /**
+   * Another answer has just shut box k (a gate, or a lock that follows the answer). The filer changed their mind, so what was typed there and
+   * refused goes with the box: it shows what the return holds, leaves the page when that is nothing, and leaves nothing to do. Until the box
+   * opens again, text it still reports is no typing (edit, applyFill).
+   */
+  private shutByAnswer(k: string) {
+    this.shutKeys.add(k);
+    if (k in this.st.rejected) this.dropRefusal(k);
+    this.sValue.get(k).set(this.shownText(k));
+  }
+
+  /** The gates as a check found them: the boxes the answers since the last check shut, and those they opened. */
+  private takeGates(off: Record<string, string>) {
     const s = this.st;
-    for (const k of [...s.unfixable]) {
-      if (this.isShut(k)) continue;
-      delete s.rejected[k];
-      delete s.boxMessages[k];
-      s.unfixable.delete(k);
-      const id = this.keyIndex.get(k);
-      if (id) s.messageKeys[id] = (s.messageKeys[id] || []).filter((x) => x !== k);
-    }
+    const before = s.off;
+    s.off = off;
+    for (const k of this.shutKeys) if (!off[k] && s.locks[k] === undefined) this.shutKeys.delete(k);
+    for (const k of Object.keys(off)) if (!before[k]) this.shutByAnswer(k);
   }
 
   /**
@@ -2535,10 +2621,9 @@ export class FormSession {
     if (!/amount|peso|centavo|digit/i.test(reason)) return;
     const kind = this.kindOf.get(k);
     const amount = kind === "money" || kind === "num";
-    const whole = (kind === "money" || kind === "num") && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
-    const shownStored = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
-    const shownTyped = amount ? exactMoney(typed, whole) : typed.trim();
+    const shownStored = stored === "" ? "no amount" : amount ? this.amountText(k, stored) : stored.trim();
+    const shownTyped = amount ? this.amountText(k, typed) : typed.trim();
     delete s.rejected[k];
     s.amountNotes[k] = `amount refused|${shownStored}|${shownTyped}|${reason}`;
     this.sValue.get(k).set(this.shownText(k));
@@ -2640,7 +2725,7 @@ export class FormSession {
   }
 
   /**
-   * Move box-keyed page state (refusals, notes, typed-amount markers) by `rekey`: a key it maps to another key moves there, a key it maps
+   * Move box-keyed page state (a sample's typing, refusals, notes, typed-amount markers) by `rekey`: a key it maps to another key moves there, a key it maps
    * to false is dropped, a key it maps to null stays. A row that moved (`withNotes`) takes its amount notes along; a delete drops them
    * where the amount below moved up (applyFill's own rule).
    */
@@ -2666,6 +2751,7 @@ export class FormSession {
       for (const [, to] of moves) set.add(to);
     };
     const s = this.st;
+    shiftRecord(s.typedEdits);
     shiftRecord(s.rejected);
     shiftRecord(s.boxMessages);
     shiftRecord(s.kept);
@@ -2710,6 +2796,14 @@ export class FormSession {
       if (p > n && i > n && i <= p) return `${m[1]}${i - 1}`;
       return null;
     }, true);
+    // A sample types its rows again from the first one on when its period is set (rebuild): a row takes the place its code gives it.
+    const typed = this.st.typedEdits;
+    const rows = Object.keys(typed).filter((key) => stems.has(split(key)?.[1] ?? ""));
+    for (const key of rows.sort((x, y) => Number(split(x)![2]) - Number(split(y)![2]))) {
+      const text = typed[key];
+      delete typed[key];
+      typed[key] = text;
+    }
   }
 
   /** Delete one schedule row at once (no confirmation); Undo restores the draft exactly. */
@@ -2725,6 +2819,7 @@ export class FormSession {
       if (s.removal || Object.keys(s.pending).length) return;
     }
     const draft = s.draft;
+    const typed = { ...s.typedEdits };
     this.retireRemovalUndo();
     let removedRow = true;
     try {
@@ -2749,7 +2844,7 @@ export class FormSession {
     this.markUnsaved();
     this.validate();
     const state = s;
-    const undo = () => this.undoRemoval(draft, state, undo);
+    const undo = () => this.undoRemoval(draft, typed, state, undo);
     this.removalUndo = undo;
     this.undoToast = this.toast("Row deleted.", "trash", { label: "Undo", onPress: undo });
     // Any save retires Undo (it would restore a draft older than the stored one), so autosave waits it out.
@@ -2782,11 +2877,12 @@ export class FormSession {
     if (!held) return;
     s.removal = null;
     s.overlay = null;
+    const typed = { ...s.typedEdits };
     this.applyFill(held.r, held.edits);
     s.dirty = true;
     this.validate();
     const state = s;
-    const undo = () => this.undoRemoval(held.draft, state, undo);
+    const undo = () => this.undoRemoval(held.draft, typed, state, undo);
     this.removalUndo = undo;
     this.undoToast = this.toast(`${held.r.removes!.done}.`, "trash", { label: "Undo", onPress: undo });
     // Any save retires the Undo (it would bring back a draft older than the stored one), so autosave waits it out.
@@ -2853,7 +2949,7 @@ export class FormSession {
   }
 
   /** Undo a removal: the draft from before the answer comes back, on the same page only. */
-  private undoRemoval(draft: object, state: St, undo: () => void) {
+  private undoRemoval(draft: object, typed: Record<string, string>, state: St, undo: () => void) {
     const s = this.st;
     if (s !== state || this.removalUndo !== undo || !s.editable) return;
     // U1: an amount box that still has the keys is left first: what it holds is stored on its own row before Undo brings back the
@@ -2861,7 +2957,7 @@ export class FormSession {
     // edit retired Undo (as any edit does), and the filer is told so, as for typing still pending.
     if (this.settleFocused(() => {
       if (this.st !== state) return;
-      if (this.removalUndo === undo) return this.undoRemoval(draft, state, undo);
+      if (this.removalUndo === undo) return this.undoRemoval(draft, typed, state, undo);
       this.toast(UNDO_TYPED_SINCE, "triangle-alert");
     }, "undo")) return;
     // V8: typing still pending is stored first, on its own keys. An edit retires Undo (Undo brings back a whole earlier draft, which
@@ -2880,6 +2976,7 @@ export class FormSession {
       const r = bir.screen_form_fill(s.target.formCode, draft, {}, []);
       const before = { ...s.values };
       this.applyFill(r, {});
+      s.typedEdits = typed;
       for (const k of this.allKeys) if (before[k] !== s.values[k]) this.sValue.get(k).set(this.shownText(k));
     } catch (e) {
       return this.toast(errorText(e), "triangle-alert");
@@ -2906,13 +3003,15 @@ export class FormSession {
         if (st.sample && Array.isArray(r.blank)) st.blank = new Set(r.blank);
         st.values = this.shown({ ...st.values, ...r.values });
         st.options = (r.options || {}) as Record<string, unknown[]>;
-        st.off = r.off || {};
+        this.takeGates(r.off || {});
         // A gate answer can arrive after the fill that zeroed its amount: a note on a box shut now goes (setErrors below redraws).
         this.dropStaleNotes();
         this.liftOpenGates();
         if (Array.isArray(r.penalties)) st.penalties = r.penalties;
         if (r.pools) st.poolTexts = r.pools;
         st.extraPages = r.extra_pages ?? null;
+        st.heldRows = r.held_rows || {};
+        Object.assign(st.waits, r.waits);
         st.factErrors = Array.isArray(r.fact_errors) ? r.fact_errors : [];
         this.syncComputed();
         this.setErrors(r.errors);
@@ -2958,6 +3057,11 @@ export class FormSession {
     return undefined;
   }
 
+  /** A number of box k as the box shows it: pesos in the form's one shape. */
+  private amountText(k: string, text: string): string {
+    return this.kindOf.get(k) === "money" ? shownPesos(text, this.fieldOf.get(k)) : exactMoney(text, this.wholeKeys.has(k));
+  }
+
   /** A refused fill's plain sentence for box k. */
   private refusalText(k: string, raw: string): string {
     return refusalSentence(this.refusalCtx(k, raw));
@@ -2983,6 +3087,7 @@ export class FormSession {
     s.boxMessages = {};
     s.boxNotes = {};
     s.checkable = {};
+    s.others = {};
     s.electionAt = null;
     const items = this.messageItems();
     // A refused edit's sentence sits on its box; it counts toward the row it belongs to.
@@ -3007,6 +3112,7 @@ export class FormSession {
         s.boxMessages[k] = addSentence(s.boxMessages[k], sentence);
         (s.messageKeys[id] ||= []).push(k);
         if (e.dismiss) (s.checkable[id] ||= []).push({ token: e.dismiss, label: e.dismiss_label || "Checked" });
+        this.offerOther(id, e.open);
         if (e.field === "annual_income_tax_election" && ELECTION_UNRECORDED.test(e.message)) s.electionAt = id;
         continue;
       }
@@ -3021,8 +3127,22 @@ export class FormSession {
       (s.messageKeys[id] ||= []).push(...(e.keys || []));
       s.messageCounts[id] = (s.messageCounts[id] || 0) + 1;
       if (e.dismiss) (s.checkable[id] ||= []).push({ token: e.dismiss, label: e.dismiss_label || "Checked" });
+      this.offerOther(id, e.open);
       if (e.field === "annual_income_tax_election" && ELECTION_UNRECORDED.test(e.message)) s.electionAt = id;
     }
+  }
+
+  /** The filer opens the return a message is about; the frame saves this one as it is left. */
+  openOther(target: FormTarget) {
+    this.hooks.onOpen?.(target);
+  }
+
+  /** The return a message is about, as a button on row id. */
+  private offerOther(id: string, open: ScreenFormError["open"]) {
+    const s = this.st;
+    if (!open) return;
+    const { label, ...at } = open;
+    (s.others[id] ||= []).push({ label, target: { tin: s.target.tin, formCode: s.target.formCode, ...at, mode: "return" } });
   }
 
   // ---------------------------------------------------------------- shown values
@@ -3062,7 +3182,8 @@ export class FormSession {
     if (kind === "money" || kind === "num") {
       const zero = kind === "money" && this.isShut(k) && (this.isComputedBox(k) || this.penaltyGroupOf(k) !== null);
       const v = raw || (zero && !this.reasonFor(k) ? "0" : "");
-      return v === "" ? "" : formatMoney(v, this.wholeKeys.has(k));
+      if (v === "") return "";
+      return kind === "num" ? formatMoney(v, this.wholeKeys.has(k)) : shownPesos(v, this.fieldOf.get(k));
     }
     if (kind === "date") return shownDate(raw);
     if (kind === "sel") return this.selShown(k).value;
@@ -3161,6 +3282,12 @@ export class FormSession {
 
   private isComputedBox(k: string): boolean {
     return this.computedKeys.has(k) || /^computed/.test(this.st.locks[k] || "");
+  }
+
+  /** The form works this table cell out as its row stands: the whole column is computed, or this row's box is (a 2000 Schedule 1
+   *  tax due, which the row's ATC leaves to the filer or not). */
+  worksOut(k: string): boolean {
+    return this.sLocked.get(k)() && this.isComputedBox(k);
   }
 
   private penaltyGroupOf(k: string): ScreenFormPenalties | null {
@@ -3452,7 +3579,7 @@ export class FormSession {
     const pesos = wholePesosOf(s.values[from.k]);
     if (!pesos) return;
     const shown = formatMoney(String(pesos.amount), true);
-    this.sValue.get(from.to).set(shown);
+    this.sValue.get(from.to).set(this.amountText(from.to, shown));
     s.pending[from.to] = shown;
     s.dirty = true;
     this.unquiet([from.to]);
@@ -3469,6 +3596,30 @@ export class FormSession {
       return this.toast(errorText(e), "triangle-alert");
     }
     this.validate();
+  }
+
+  /** The filer says which return the BIR's confirmation is for; null: they do not know, so it is asked again when a return is opened. */
+  answerReceipt(draftId: number | null) {
+    const s = this.st;
+    if (!s.draft || !s.receiptQuestion) return;
+    if (draftId === null) {
+      s.receiptQuestion = null;
+      this.publish();
+      return this.toast("Nothing was changed. You can answer when you open one of these returns again.", "info");
+    }
+    const own = (s.draft as { id?: number }).id === draftId;
+    let confirmed: boolean;
+    try {
+      confirmed = bir.screen_form_receipt_answer(s.target.formCode, s.draft, s.receiptQuestion.receipt_id, draftId);
+    } catch (e) {
+      return this.toast(errorText(e), "triangle-alert");
+    }
+    this.wrote("screen_form_receipt_answer");
+    this.toast(
+      !confirmed ? "That confirmation no longer fits the return. Nothing was changed." : own ? "This return is confirmed." : "The return you chose is confirmed.",
+      confirmed ? "circle-check" : "triangle-alert",
+    );
+    void this.reload();
   }
 
   private stopBoxes(it: SchemaItem): string[] {
@@ -3708,6 +3859,14 @@ export class FormSession {
     return null;
   }
 
+  /** The answer's line under the box, as long as it is true: "Saved" only while the box shows what the profile holds. */
+  private profileAskLine(id: string, keys: string[]): { text: string; ok: boolean } | null {
+    const s = this.st;
+    const line = s.profileAskMsg[id];
+    if (!line) return null;
+    return line.ok && this.profileDiffers(keys.filter((k) => s.profileSave[k])) ? null : line;
+  }
+
   /** The answer's line under the box: saved (ok) or kept on this return only (subtle). */
   private profileAskResult(ask: ProfileAsk, ok: boolean) {
     const id = this.askRowId(ask.keys);
@@ -3758,14 +3917,18 @@ export class FormSession {
       s.values = this.shown({ ...s.values, ...(r.values || {}) });
       if (r.pools) s.poolTexts = r.pools;
       this.syncShown(before, {});
-      for (const k of ask.keys) s.profileEdited.delete(k);
+      for (const k of ask.keys) {
+        s.profileEdited.delete(k);
+        // The profile holds what the box shows now: another value in it is asked about again.
+        const entry = s.profileSave[k];
+        if (entry) s.profileSave[k] = { ...entry, profile: String(s.values[k] ?? "") };
+      }
       try {
         bir.screen_form_profile_asked(s.target.tin, this.taxYear(), ask.field, "save");
         this.wrote("screen_form_profile_asked");
       } catch (_) {
-        // The profile write landed; a lost record only means a later return may ask again.
+        // The profile write landed; the record is only a note of the answer.
       }
-      s.profileAsked.add(ask.field);
       s.electionReady = undefined;
       this.profileAskResult(ask, true);
       const saved = (r.saved || []).join(", ");
@@ -4366,13 +4529,13 @@ export class FormSession {
     return s.showAll || !id || s.touched.has(id) ? sentence : "";
   }
 
-  /** A box's note as it shows, by the same rule as its sentence. */
+  /** A box's note as it shows, by the same rule as its sentence; else the host's line under a box the filer may type over. */
   private shownBoxNote(k: string): string {
     const s = this.st;
     const note = s.boxNotes[k];
-    if (!note) return "";
     const id = this.keyIndex.get(k);
-    return s.showAll || !id || s.touched.has(id) ? note : "";
+    if (note && (s.showAll || !id || s.touched.has(id))) return note;
+    return s.editable && !this.isShut(k) ? s.tips[k] || "" : "";
   }
 
   /** The line about the return's lettered pages when one of `keys` is the box that counts attachments and it takes typing. */
@@ -4929,7 +5092,8 @@ export class FormSession {
       const errors = count ? refusal.split(/;\s+(?=[a-z][a-z0-9_.]*: )/).map((entry) => {
         const at = entry.indexOf(": ");
         const field = entry.slice(0, at);
-        const error = { field, message: entry.slice(at + 2), keys: s.errors.find((old) => old.field === field)?.keys || [field] };
+        const told = s.errors.find((old) => old.field === field);
+        const error: ScreenFormError = { field, message: entry.slice(at + 2), keys: told?.keys || [field], open: told?.open };
         const row = this.refusalRow(error);
         if (row && !error.keys.some((key) => this.keyIndex.has(key))) error.keys = keysOf(this.items.get(row)!);
         return error;
@@ -5106,6 +5270,48 @@ export class FormSession {
     }
     if (s.amends && !s.saved) this.flush();
     else if (s.editable && !this.ensureSaved()) return;
+    const mail = this.mailForPrint();
+    if (mail) void this.printWithMail(mail);
+    else this.openPrint();
+  }
+
+  /** The BIR's email that this print's receipt page is made from, while it is not on this device. */
+  private mailForPrint(): string | null {
+    const s = this.st;
+    const c = s.accountConfirmation;
+    if (!c || c.raw_fetched || c.match_state !== "matched" || c.receipt_id === null || !s.confirmedAt || this.hooks.clientSignIn?.()) return null;
+    // An amendment keeps its original's row, so the confirmation may still be the original's: the return's own receipt says whose it is.
+    const draft = s.draft as { receipt_id?: number | null; lifecycle?: { receipt_id?: number | null } } | null;
+    return (draft?.receipt_id ?? draft?.lifecycle?.receipt_id) === c.receipt_id ? c.id : null;
+  }
+
+  /** The email a print waits for: another press meanwhile is the same print. */
+  private printWaitsFor: string | null = null;
+
+  /** Print once the email is here, or without its receipt page when it cannot be read in time. */
+  private async printWithMail(id: string): Promise<void> {
+    if (this.printWaitsFor === id) return;
+    this.printWaitsFor = id;
+    const token = this.token;
+    let late = () => {};
+    const limit = new Promise<boolean>((over) => (late = () => over(false)));
+    const timers = [
+      this.later(PRINT_MAIL_NOTE, () => this.toast("Reading the BIR's email for this print.", "printer")),
+      this.later(PRINT_MAIL_WAIT, () => late()),
+    ];
+    const here = await Promise.race([this.fetchMail(id).then(() => true, () => false), limit]);
+    for (const timer of timers) {
+      clearTimeout(timer);
+      this.timers.delete(timer);
+    }
+    if (this.printWaitsFor === id) this.printWaitsFor = null;
+    if (token !== this.token) return;
+    this.openPrint();
+    if (!here) this.toast("This print has no receipt page: the BIR's email could not be downloaded. Print again later.", "triangle-alert");
+  }
+
+  private openPrint() {
+    const s = this.st;
     try {
       const printed = bir.screen_form_print(s.target.formCode, s.draft!);
       s.printed.add(printed.preview_key);
@@ -5124,6 +5330,27 @@ export class FormSession {
     if (this.isDirty() && ((s.amends && !s.saved) || !this.ensureSaved())) return void this.toast("Save your edits first: viewing the filed original leaves this return.", "triangle-alert");
     s.back = { ...s.target };
     void this.open({ ...s.target, mode: "filed_original", snapshotId: s.filedOriginal.id });
+  }
+
+  /** The BIR's email about the filed original on screen: read from the account the first time, then opened from this device. */
+  async openOriginalConfirmation(): Promise<void> {
+    const id = this.st.filedOriginalView ? this.st.accountConfirmation?.id : undefined;
+    if (!id) return;
+    const token = this.token;
+    try {
+      await this.fetchMail(id);
+      if (token === this.token) bir.open_account_confirmation(id);
+    } catch (e) {
+      this.toast(errorText(e), "triangle-alert");
+    }
+  }
+
+  /** Read the BIR's email of a confirmation from the account; one that is on this device already is not read again. */
+  private async fetchMail(id: string): Promise<void> {
+    await bir.fetch_account_confirmation(id);
+    this.wrote("fetch_account_confirmation");
+    const c = this.st.accountConfirmation;
+    if (c?.id === id) this.st.accountConfirmation = { ...c, raw_fetched: true };
   }
 
   backToAmendment() {
@@ -5237,6 +5464,7 @@ export class FormSession {
         s.draft = f.draft;
         s.values = this.shown(f.values);
         s.options = (f.options || {}) as Record<string, unknown[]>;
+        this.takeLocks(f);
       } catch (e) {
         this.toast(errorText(e), "triangle-alert");
       }
@@ -5255,7 +5483,7 @@ export class FormSession {
   private offerExisting(existing: ScreenFormExisting) {
     const s = this.st;
     s.existing = existing;
-    if (existing.status === "Draft" && this.fastLane.drafts) return this.takeExisting("load", true);
+    if (existing.status === "Draft" && this.fastLane.drafts && !existing.actions.includes("another")) return this.takeExisting("load", true);
     s.overlay = { kind: "existing", existing };
     this.publish();
   }
@@ -5266,11 +5494,20 @@ export class FormSession {
   }
 
   /** The filer's choice for a stored return of the sample's period; each can be undone once. */
-  takeExisting(choice: "load" | "view" | "amend" | "keep", auto = false) {
+  takeExisting(choice: "load" | "view" | "amend" | "another" | "keep", auto = false) {
     const s = this.st;
     const existing = s.existing;
     this.closeOffer();
     if (!s.sample || !existing || !s.opens) return this.publish();
+    if (choice === "another") {
+      // The same day asked again, past the return that has it: the sample stays, with what was typed.
+      s.existing = null;
+      s.opens = null;
+      s.periodSeq++;
+      s.periodAsked = JSON.stringify({ ...s.periodValues, another: true });
+      this.publish();
+      return this.askPeriod(s.periodAsked);
+    }
     if (choice === "keep") {
       const before = this.snapshotPeriod();
       this.keepForm();
@@ -5318,7 +5555,7 @@ export class FormSession {
         draft: s.draft, values: { ...s.values }, options: s.options, locks: s.locks, lockNotes: s.lockNotes,
         notesAlways: s.notesAlways, blank: s.blank, needs: s.needs, whys: s.whys, errors: s.errors, messages: s.messages,
         formErrors: s.formErrors, periodValues: { ...s.periodValues }, periodAsked: s.periodAsked, periodSet: s.periodSet,
-        opens: s.opens, existing: s.existing,
+        opens: s.opens, existing: s.existing, tips: s.tips,
       },
       shown: Object.fromEntries([...this.allKeys, ...this.oneDates.keys(), ...this.onePeriods.keys()].map((k) => [k, this.shownOf(k)])),
     };
@@ -5484,7 +5721,7 @@ export class FormSession {
     let from = "";
     if (it.from && s.editable && !this.isShut(it.from.to)) {
       const pesos = wholePesosOf(s.values[it.from.k]);
-      if (pesos) from = `${it.from.l}: ₱${formatMoney(String(pesos.amount), true)}${pesos.rounded ? " (rounded to whole pesos)" : ""}`;
+      if (pesos) from = `${it.from.l}: ₱${this.amountText(it.from.to, String(pesos.amount))}${pesos.rounded ? " (rounded to whole pesos)" : ""}`;
     }
     const date = it.f ? dateParts(it.f) : null;
     // The boxes whose sentences the row prints as lines above its own message (rowPrints).
@@ -5552,6 +5789,7 @@ export class FormSession {
       boxMessages: shownKeys.map((k) => ({ key: k, sentence: s.boxMessages[k] })),
       boxNotes: keys.filter((k) => this.rowPrints(k) && this.shownBoxNote(k)).map((k) => ({ key: k, sentence: s.boxNotes[k] })),
       extraPages: this.extraPagesAt(keys),
+      heldRows: it.rows ? keys.map((k) => s.heldRows[k]).find(Boolean) || "" : "",
       hidden: this.rowHidden(id, it, todoHere, Boolean(shown[id])),
       hiddenBoxes,
       notes: this.lockNotesFor(it),
@@ -5574,7 +5812,7 @@ export class FormSession {
       tinLine: tin && !it.typed_tin && fs.length > 0 && fs.every((x) => this.isLocked(x.k)),
       canEdit: editKeys.length > 0 && s.editable,
       editing: editingHere,
-      profileAsk: s.profileAskMsg[id] ?? null,
+      profileAsk: this.profileAskLine(id, keys),
       gateHint: s.gateHint?.rowId === id && this.hiddenBox(s.gateHint.key) ? s.gateHint.text : "",
       penalty: penalty ? (penaltyOpen ? "computed" : "edit") : null,
       tucked,
@@ -5584,6 +5822,7 @@ export class FormSession {
       election: s.editable && s.electionAt === id ? this.electionCard() : null,
       electionSaved: s.electionSavedAt === id && s.electionAt !== id ? `Saved to the tax profile for ${this.taxYear()}. Later returns reuse it.` : "",
       checkable: s.editable ? s.checkable[id] || [] : [],
+      others: msgOpen ? s.others[id] || [] : [],
       from,
     };
   }
@@ -5643,7 +5882,9 @@ export class FormSession {
       amendUnsaved: Boolean(s.amends && !s.saved && s.editable),
       filedOriginal: Boolean(s.filedOriginal && !s.filedOriginalView),
       filedOriginalView: s.filedOriginalView,
+      originalConfirmed: Boolean(s.filedOriginalView) && s.accountConfirmation?.match_state === "matched",
       submittedLine: !s.editable && !s.filedOriginalView ? sendLine || sentLine : "",
+      receiptQuestion: s.receiptQuestion && !s.editable && !s.filedOriginalView ? receiptQuestionWords(s.receiptQuestion, new Date()) : null,
       queueDropNote: s.queueDropNote ?? "",
       sendNotice: send?.stage === "refused" && s.editable ? send.line : "",
       accountFix: send?.stage === "refused" && s.editable && ACCOUNT_FIX_CODES.includes(send.code ?? ""),

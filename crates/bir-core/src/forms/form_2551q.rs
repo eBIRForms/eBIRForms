@@ -388,10 +388,11 @@ pub struct Form2551QDraft {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
-    /// The `jti` inside that verified receipt, kept in plaintext so the
-    /// account confirmation feed can find this return without decoding every
-    /// row. Written and cleared with `relay_receipt`; never filed, printed or
-    /// part of the queued fingerprint.
+    /// The ticket of the Buwiz send, in plaintext: the account confirmation
+    /// feed finds this return by it. Written with `relay_receipt`, whose `jti`
+    /// it is, or from the note in `relay_pending` when that is dropped before
+    /// a receipt came. Cleared when the return goes back to Draft or is queued
+    /// again; never filed, printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
@@ -1241,7 +1242,8 @@ impl Form2551QDraft {
         Some((period_start, period_end))
     }
 
-    /// Filing deadline for the selected fiscal quarter.
+    /// Filing deadline for the selected fiscal quarter: the 25th after it, or
+    /// the next working day when that is not one, as the Calendar lists it.
     ///
     /// `taxable_year` is the year in which the selected taxable year ends. A
     /// fiscal year ending in June 2026 therefore places Q1/Q2 in calendar 2025
@@ -1265,6 +1267,7 @@ impl Form2551QDraft {
         };
 
         chrono::NaiveDate::from_ymd_opt(deadline_year, deadline_month, 25)
+            .map(super::penalty_items::next_business_day)
     }
 
     pub fn default_submission_filename(&self) -> String {
@@ -1692,7 +1695,7 @@ impl From<&Form2551QDraft> for FilingCalculationSnapshot {
 use super::FormValidator;
 use crate::validation::{
     OFFICIAL_INVALID_RDO_MESSAGE, OFFICIAL_MIN_FORM_YEAR, OFFICIAL_OLD_VERSION_MESSAGE,
-    fits_official_maxlength, rdo_code_is_official_option, validate_email, validate_ph_phone,
+    email_refusal, fits_official_maxlength, rdo_code_is_official_option, validate_ph_phone,
     validate_zip,
 };
 
@@ -2158,11 +2161,10 @@ impl FormValidator for Form2551QDraft {
             ));
         }
 
-        if !self.email.trim().is_empty() && !validate_email(&self.email) {
-            errors.push((
-                "email".to_string(),
-                "Email Address must be a valid email".to_string(),
-            ));
+        if !self.email.trim().is_empty()
+            && let Some(why) = email_refusal(&self.email, "Email Address must be a valid email")
+        {
+            errors.push(("email".to_string(), why));
         }
 
         // Official input caps (maxlength on the official form). The submitted
@@ -2182,7 +2184,6 @@ impl FormValidator for Form2551QDraft {
                 self.registered_address.as_str(),
                 100,
             ),
-            ("email", "Email address", self.email.as_str(), 50),
             (
                 "contact_number",
                 "Contact number",
@@ -3341,13 +3342,47 @@ mod tests {
         assert_eq!(draft.period_code(), "062026Q1");
         assert_eq!(
             draft.filing_deadline(),
-            chrono::NaiveDate::from_ymd_opt(2025, 10, 25)
+            chrono::NaiveDate::from_ymd_opt(2025, 10, 27)
         );
 
         draft.quarter = 4;
         assert_eq!(
             draft.filing_deadline(),
-            chrono::NaiveDate::from_ymd_opt(2026, 7, 25)
+            chrono::NaiveDate::from_ymd_opt(2026, 7, 27)
+        );
+    }
+
+    /// Penalties run from the due date the Calendar lists: a return filed on
+    /// the working day after a weekend 25th is on time.
+    #[test]
+    fn the_quarter_deadline_is_the_one_the_calendar_lists() {
+        use crate::calendar_rules::DeadlinePeriod;
+        let mut moved = 0;
+        for year in 2025..=2027 {
+            for quarter in 1..=4 {
+                let draft = Form2551QDraft::new_from_profile(&test_profile(), year, quarter);
+                let listed = crate::forms::penalty_items::resolve_due_date(
+                    "2551Q",
+                    &DeadlinePeriod::Quarterly {
+                        taxable_year: i32::from(year),
+                        quarter,
+                    },
+                    &[],
+                );
+                assert!(listed.is_some(), "{year} quarter {quarter}");
+                assert_eq!(draft.filing_deadline(), listed, "{year} quarter {quarter}");
+                moved += usize::from(listed.is_some_and(|date| date.day() != 25));
+            }
+        }
+        assert!(moved > 0, "some of these quarters fall due on a weekend");
+
+        // A fiscal quarter that ends in November falls due on Christmas Day.
+        let mut fiscal = Form2551QDraft::new_from_profile(&test_profile(), 2026, 4);
+        fiscal.tax_period_basis = TaxPeriodBasis::Fiscal;
+        fiscal.year_end_month = 11;
+        assert_eq!(
+            fiscal.filing_deadline(),
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 28)
         );
     }
 
@@ -3417,17 +3452,17 @@ mod tests {
         let errors = draft.validate();
         // `txtTaxReliefSpecify` records no official maxlength, so it is
         // deliberately absent from this list.
-        for field in [
-            "taxpayer_name",
-            "registered_address",
-            "email",
-            "contact_number",
+        for (field, word) in [
+            ("taxpayer_name", "official"),
+            ("registered_address", "official"),
+            ("email", "at most 100 characters"),
+            ("contact_number", "official"),
         ] {
             assert!(
                 errors.iter().any(|(error_field, message)| {
-                    error_field == field && message.contains("official")
+                    error_field == field && message.contains(word)
                 }),
-                "expected an official submission-limit error for {field}: {errors:?}"
+                "expected a submission-limit error for {field}: {errors:?}"
             );
         }
     }
@@ -5167,12 +5202,10 @@ mod tests {
         draft.registered_address = "A".repeat(101);
         draft.email = format!("{}@example.com", "e".repeat(40));
         let errors = draft.validate();
-        for field in ["taxpayer_name", "registered_address", "email"] {
-            assert!(
-                errors.iter().any(|(error_field, _)| error_field == field),
-                "expected an error for {field}: {errors:?}"
-            );
-        }
+        let named = |field: &str| errors.iter().any(|(error_field, _)| error_field == field);
+        assert!(named("taxpayer_name"), "{errors:?}");
+        assert!(named("registered_address"), "{errors:?}");
+        assert!(!named("email"), "{errors:?}");
     }
 
     /// Rule 8 on 2551Q: Items 20-22 compute by default; a component the

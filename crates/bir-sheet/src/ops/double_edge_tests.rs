@@ -6,7 +6,7 @@
 //! edge beside a lighter line sits on that line, which stays straight; and no
 //! ink line stops a hair short of the line across it.
 
-use super::double_edges::{APART, side_by_side};
+use super::double_edges::{APART, Kind, side_by_side};
 use super::line_presence_tests::form_pages;
 use super::line_weight_tests::documents;
 use super::{LINE_MAX_PT, Op, PageOps, is_ink, paints};
@@ -128,8 +128,6 @@ type OnLighterLine = (
 /// The box edges that lie beside a lighter line running past them, on the
 /// blank forms: (form, page, the edge's extent along the line, the line's
 /// middle, the line's weight, the box edge's weight, whether it has sides).
-/// The two of 1702MX's second page are short heavier underlines in a grey
-/// row, with no sides: one line, of the heavier weight where they lie.
 const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
     (
         "1701ms-2024",
@@ -143,24 +141,24 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
         ROUNDING,
     ),
     (
-        "1702mx-2018c",
-        2,
-        (32.76, 61.20),
-        561.670,
-        0.48,
-        0.60,
-        false,
+        "1701ms-2024",
+        1,
+        (328.02, 339.62),
+        108.150,
+        0.50,
+        1.00,
+        true,
         false,
         ROUNDING,
     ),
     (
-        "1702mx-2018c",
-        2,
-        (121.94, 140.42),
-        561.670,
-        0.48,
-        0.60,
-        false,
+        "1701ms-2024",
+        1,
+        (402.75, 414.13),
+        108.150,
+        0.50,
+        1.00,
+        true,
         false,
         ROUNDING,
     ),
@@ -312,15 +310,39 @@ const BOX_ON_A_LIGHTER_LINE: &[OnLighterLine] = &[
     ),
 ];
 
+/// The lines to write on and the underlines that stand under a point over the
+/// line of their row, as on BIR's own pages: the form, the line's ends and how
+/// many of them its page has. Each of the three rows "Others (specify)" has a
+/// line after its "XA" and "XT"; 1702-MX underlines "If Itemized" and "If OSD".
+const WRITING_LINES: &[(&str, (f64, f64), usize)] = &[
+    ("1702mx-2018c", (32.76, 61.20), 1),
+    ("1702mx-2018c", (121.94, 140.42), 1),
+    ("2200a-2020", (39.42, 57.57), 3),
+    ("2200t-2020", (38.94, 57.09), 3),
+];
+
 #[test]
 fn no_two_ink_lines_under_a_point_apart_run_side_by_side_on_any_form_or_sample() {
     let (mut pages, mut faults) = (0usize, Vec::new());
-    for (name, filled) in &documents() {
+    let mut writing_lines = std::collections::BTreeMap::new();
+    let documents = documents();
+    for (name, filled) in &documents {
         let laid = crate::layout(filled).expect("layout");
         for (number, areas) in drawn_by_frame(&laid) {
             pages += 1;
             for pair in side_by_side(&areas) {
                 let (a, b) = (areas[pair.first], areas[pair.second]);
+                let same = |x: f64, y: f64| (x - y).abs() <= ROUNDING;
+                let written_on = WRITING_LINES.iter().position(|(form, (from, to), _)| {
+                    pair.kind == Kind::WritingLine
+                        && filled.slug == *form
+                        && same(a[0], *from)
+                        && same(a[2], *to)
+                });
+                if let Some(at) = written_on {
+                    *writing_lines.entry((at, name, number)).or_insert(0) += 1;
+                    continue;
+                }
                 faults.push(format!(
                     "{name} p{number}: {} lines {a:.2?} and {b:.2?}, {:.2} apart ({:?})",
                     if pair.upright { "upright" } else { "level" },
@@ -336,6 +358,15 @@ fn no_two_ink_lines_under_a_point_apart_run_side_by_side_on_any_form_or_sample()
         "{} pairs of lines under {APART} pt apart: {:#?}",
         faults.len(),
         &faults[..faults.len().min(16)]
+    );
+    let found: std::collections::BTreeSet<usize> =
+        writing_lines.keys().map(|(at, ..)| *at).collect();
+    assert_eq!(found.len(), WRITING_LINES.len(), "{writing_lines:?}");
+    assert!(
+        writing_lines
+            .iter()
+            .all(|((at, ..), lines)| lines % WRITING_LINES[*at].2 == 0),
+        "each row has its line: {writing_lines:?}"
     );
 }
 
@@ -397,8 +428,7 @@ fn a_box_edge_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
             })
         };
         // The box edge: on the line's middle (within the entry's allowance),
-        // at the box's weight (an underline with no sides: the whole line at
-        // its weight).
+        // at the box's weight.
         if !level_at(edge_weight, off).any(|area| {
             if sides {
                 (area[0] - from).abs() < ROUNDING && (area[2] - to).abs() < ROUNDING
@@ -720,4 +750,223 @@ fn no_unpainted_strip_opens_between_a_fill_and_a_line_it_touched_as_stored() {
         "{} of {touched}: {faults:#?}",
         faults.len()
     );
+}
+
+/// `spans` in order, those that overlap or touch as one.
+fn joined(mut spans: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    for (from, to) in spans {
+        match out.last_mut() {
+            Some(last) if from <= last.1 + ROUNDING => last.1 = last.1.max(to),
+            _ => out.push((from, to)),
+        }
+    }
+    out
+}
+
+/// Where the outer frame of a page is open, and how many of its pieces were
+/// read. The frame is the outermost upright line at each side with its pieces
+/// one over the other. A gap between two pieces is the paper between two parts
+/// of the form, each closed by a line across; and the line at the top and at
+/// the foot of each part runs from side to side.
+fn open_frame(areas: &[Area]) -> (usize, Vec<String>) {
+    // A line of the frame, not of a box beside it.
+    const COLUMN: f64 = 2.4;
+    const LEVEL: f64 = 24.0;
+    // An end of a side and the line across it are drawn within this.
+    const END: f64 = 0.5;
+    // The least height of a part, and of a gap that could hold a row.
+    const PART: f64 = 10.0;
+    const ROW: f64 = 3.6;
+    let of_way = |upright: bool| -> Vec<Area> {
+        let lines = areas.iter().filter(|area| is_line(area) == Some(upright));
+        lines.copied().collect()
+    };
+    let (uprights, levels) = (of_way(true), of_way(false));
+    let levels: Vec<Area> = levels
+        .into_iter()
+        .filter(|level| level[2] - level[0] > LEVEL)
+        .collect();
+    let top = areas.iter().map(|area| area[1]).fold(f64::MAX, f64::min);
+    let foot = areas.iter().map(|area| area[3]).fold(f64::MIN, f64::max);
+    let middle = |area: &Area| f64::midpoint(area[0], area[2]);
+    let (mut faults, mut parts, mut sides) = (Vec::new(), Vec::new(), Vec::new());
+    for right in [false, true] {
+        let side = if right { "right" } else { "left" };
+        let mut from_the_edge = uprights.clone();
+        from_the_edge.sort_by(|a, b| {
+            if right {
+                b[2].total_cmp(&a[2])
+            } else {
+                a[0].total_cmp(&b[0])
+            }
+        });
+        let column_of = |line: &Area| -> Vec<Area> {
+            let near = |other: &&Area| (middle(other) - middle(line)).abs() < COLUMN;
+            uprights.iter().filter(near).copied().collect()
+        };
+        let extents = |lines: &[Area]| -> Vec<(f64, f64)> {
+            lines.iter().map(|line| (line[1], line[3])).collect()
+        };
+        let frame = from_the_edge.iter().find_map(|line| {
+            let column = column_of(line);
+            let length: f64 = joined(extents(&column)).iter().map(|s| s.1 - s.0).sum();
+            (length > (foot - top) * 0.08).then(|| (middle(line), column))
+        });
+        let Some((at, column)) = frame else {
+            faults.push(format!("no frame at the {side}"));
+            continue;
+        };
+        sides.push(at);
+        let over: Vec<Area> = levels
+            .iter()
+            .filter(|level| level[0] <= at + 0.7 && level[2] >= at - 0.7)
+            .copied()
+            .collect();
+        let pieces = joined([extents(&column), extents(&over)].concat());
+        let near = column.iter().map(|line| line[0]).fold(f64::MAX, f64::min);
+        let far = column.iter().map(|line| line[2]).fold(f64::MIN, f64::max);
+        let meets = |level: &&Area| level[0] <= far + 0.1 && level[2] >= near - 0.1;
+        for pair in pieces.windows(2) {
+            let (above, below) = (pair[0].1, pair[1].0);
+            let mut across = levels.iter().filter(meets);
+            let closed = across.any(|level| (level[3] - above).abs() <= END)
+                && levels
+                    .iter()
+                    .filter(meets)
+                    .any(|level| (level[1] - below).abs() <= END);
+            // A row whose side is missing has lines over and under it too.
+            let holds_a_row = below - above > ROW
+                && areas
+                    .iter()
+                    .any(|area| area[1] < below - ROUNDING && area[3] > above + ROUNDING);
+            if !closed || holds_a_row {
+                faults.push(format!("the {side} side is open {above:.2}..{below:.2}"));
+            }
+        }
+        if !right {
+            parts = pieces;
+        }
+    }
+    let mut read = 0;
+    if let [left, right] = sides[..] {
+        for (from, to) in parts.iter().filter(|(from, to)| to - from >= PART) {
+            for (edge, y, name) in [(1, from, "top"), (3, to, "foot")] {
+                read += 1;
+                let line = levels.iter().filter(|level| (level[edge] - y).abs() < 1.8);
+                let runs = joined(line.map(|level| (level[0], level[2])).collect());
+                let whole = runs
+                    .iter()
+                    .any(|run| run.0 <= left + ROW && run.1 >= right - ROW);
+                if !whole {
+                    faults.push(format!("the {name} line at {y:.2} is {runs:.2?}"));
+                }
+            }
+        }
+    }
+    (read, faults)
+}
+
+/// The corners of a page's boxes that no ink fills: two lines meet there at a
+/// point only.
+fn open_corners(areas: &[Area]) -> Vec<String> {
+    const MEET: f64 = 0.15;
+    let of_way = |upright: bool| -> Vec<&Area> {
+        let lines = areas.iter().filter(|area| is_line(area) == Some(upright));
+        lines.collect()
+    };
+    let mut out = Vec::new();
+    let levels = of_way(false);
+    for side in of_way(true) {
+        for level in &levels {
+            let beside = (level[2] - side[0]).abs() <= MEET || (level[0] - side[2]).abs() <= MEET;
+            let ends = (side[3] - level[1]).abs() <= MEET || (side[1] - level[3]).abs() <= MEET;
+            if !beside || !ends {
+                continue;
+            }
+            let (x, y) = (
+                f64::midpoint(side[0], side[2]),
+                f64::midpoint(level[1], level[3]),
+            );
+            let covers = |area: &Area| {
+                area[0] <= x + ROUNDING
+                    && x <= area[2] + ROUNDING
+                    && area[1] <= y + ROUNDING
+                    && y <= area[3] + ROUNDING
+            };
+            if !areas.iter().any(covers) {
+                out.push(format!("the corner at {x:.2},{y:.2} is open"));
+            }
+        }
+    }
+    out
+}
+
+/// The outer frame of every page is closed on all four sides, and the lines of
+/// every box meet at its corners.
+#[test]
+fn the_frame_of_every_page_and_the_corners_of_every_box_are_closed() {
+    let (mut read, mut faults) = (0usize, Vec::new());
+    for (name, filled) in &documents() {
+        let laid = crate::layout(filled).expect("layout");
+        for (number, areas) in drawn_by_frame(&laid) {
+            let (parts, open) = open_frame(&areas);
+            read += parts;
+            let open = open.into_iter().chain(open_corners(&areas));
+            faults.extend(open.map(|fault| format!("{name} p{number}: {fault}")));
+        }
+    }
+    assert!(read > 3_000, "top and foot lines of a frame read: {read}");
+    assert!(
+        faults.is_empty(),
+        "{} places are open:\n{}",
+        faults.len(),
+        faults
+            .iter()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+fn the_check_sees_a_gap_in_a_frame_and_an_open_corner() {
+    // Two parts of a form, each in its frame, the paper between them blank.
+    let part = |top: f64, foot: f64| -> Vec<Area> {
+        vec![
+            [20.0, top, 21.5, foot],
+            [590.0, top, 591.5, foot],
+            [20.0, top, 591.5, top + 1.5],
+            [20.0, foot - 1.5, 591.5, foot],
+        ]
+    };
+    let page = [part(20.0, 300.0), part(303.0, 900.0)].concat();
+    assert_eq!(open_frame(&page), (4, Vec::new()));
+    assert!(open_corners(&page).is_empty());
+
+    // The right side stops under a line across and goes on lower down.
+    let mut open = page.clone();
+    open[5] = [590.0, 303.0, 591.5, 400.0];
+    open.push([20.0, 398.5, 591.5, 400.0]);
+    open.push([590.0, 409.0, 591.5, 900.0]);
+    let fault = "the right side is open 400.00..409.00".to_string();
+    assert_eq!(open_frame(&open).1, [fault]);
+    // So it does beside a whole row, between the row's two lines.
+    open.push([20.0, 409.0, 591.5, 410.5]);
+    open.push([300.0, 400.0, 300.5, 409.0]);
+    let faults = open_frame(&open).1;
+    assert_eq!(faults, ["the right side is open 400.00..409.00"]);
+
+    // The top line of a part has a gap.
+    let mut open = page.clone();
+    open[6] = [20.0, 303.0, 200.0, 304.5];
+    open.push([210.0, 303.0, 591.5, 304.5]);
+    assert_eq!(open_frame(&open).1.len(), 1);
+
+    // A box whose foot ends where its side starts, and whose side ends there.
+    let mut open = page;
+    open.extend([[100.0, 60.0, 100.5, 70.0], [60.0, 70.0, 100.0, 70.5]]);
+    assert_eq!(open_corners(&open), ["the corner at 100.25,70.25 is open"]);
 }

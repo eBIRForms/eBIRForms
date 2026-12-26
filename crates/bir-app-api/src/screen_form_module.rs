@@ -23,6 +23,7 @@
 //! runs compute, validation and the field map off the main thread without
 //! touching the database (it is thread-local and not `Send`).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -84,6 +85,14 @@ export interface ScreenFormIndexEntry {
     /** What New return asks first: the return's date, the month or quarter it names itself, or (`form`) nothing, since the form asks for its period. Absent or null: one of the year's periods. */
     asks?: { what: "date" | "month" | "quarter" | "form"; label: string } | null;
 }
+/** A BIR confirmation whose file name two or more Submitted returns share: the filer says which one it is for. */
+export interface ReceiptQuestion {
+    receipt_id: number;
+    /** When the BIR received the file, as its mail says. */
+    received: string;
+    /** The returns it fits, this one first, each by what tells it from the others: the buyer or seller, the amount to pay, when it was sent. */
+    returns: { draft_id: number; party: string | null; amount: number | null; submitted_at: string | null }[];
+}
 export interface ScreenFormError {
     field: string;
     message: string;
@@ -91,6 +100,8 @@ export interface ScreenFormError {
     /** A notice the filer may mark checked without changing anything: the token `screen_form_check_notice` takes, and its button's label. */
     dismiss?: string;
     dismiss_label?: string;
+    /** The stored return the message is about (`screen_form_open`'s year, period and key), and its button's label. */
+    open?: { year: number; period: number; key: number; label: string };
 }
 export type ScreenFormStatus = "Draft" | "Queued" | "Submitted" | "Confirmed" | "Paid";
 export interface ScreenFormProfilePrerequisite {
@@ -153,6 +164,8 @@ export interface ScreenFormOpened {
     send: SendState | null;
     /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
     account_confirmation?: AccountConfirmationRow | null;
+    /** A Submitted return: a BIR confirmation that fits it and another return alike (`screen_form_receipt_answer`); null when there is none. */
+    receipt_question?: ReceiptQuestion | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -163,6 +176,10 @@ export interface ScreenFormOpened {
     pools: Record<string, string>;
     /** The lettered pages this Draft's added rows print on ("Page 2-A"), and the box where the filer counts attachments; null when there are none. For the line under that box only. */
     extra_pages?: ScreenFormExtraPages | null;
+    /** Rows the return holds past a table's last row on the page: the table's first box -> what the page says under it. Empty when every row shows. */
+    held_rows?: Record<string, string>;
+    /** Open boxes the form put an amount in and the filer may type over: what the page says under each (2000's Schedule 1 tax due). */
+    tips?: Record<string, string>;
     /** A stored Draft whose profile boxes the filer did not edit followed a later tax-profile change (saved): what changed ("RDO 050 → 043"). Empty when nothing moved. */
     profile_updates?: string[];
     /** A Draft saved before it recorded its profile baseline (or reverted to Draft): its unedited profile boxes that differ from the profile now ("RDO 039 (profile 043)"), not changed; `screen_form_use_profile` applies them. */
@@ -184,7 +201,7 @@ export interface ScreenFormOpened {
     asks?: ScreenFormAsk[];
     /** The filled profile boxes Edit may open, and the boxes that answer a fact with a writable box of its own (Q1 P1b), that "Save to profile" can write back, with the field, a note for the row, and `profile`: the value the profile makes for the box (the page asks only when the answer differs). */
     profile_save?: Record<string, { field: "name" | "rdo_code" | "registered_address" | "zip_code" | "phone" | "email" | "line_of_business" | ScreenFormFact; label: string; note: string; profile?: string }>;
-    /** The profile field ids (`profile_save`'s `field`) whose "Save to profile?" answer is already remembered for this return's taxpayer and tax year (Q1·a): the page does not ask them again. */
+    /** The profile field ids (`profile_save`'s `field`) answered "Only this return" for this return's taxpayer and tax year (Q1·a): the page does not ask them again. A saved field is asked about again once its box differs from the profile. */
     profile_asked?: string[];
     /** The host could not read remembered profile asks; the page does not ask again in this session. */
     profile_ask_unknown?: boolean;
@@ -220,8 +237,8 @@ export interface ScreenFormExisting {
     status: ScreenFormStatus;
     updated_at: string;
     total_payable: number | null;
-    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `keep`. */
-    actions: ("load" | "view" | "amend" | "keep")[];
+    /** What the page may offer: `load` (a draft), `view` (read-only), `amend` (reached BIR, and the form has an amended-return answer), `another` (one more return for the same day: 1606 and 1706), `keep`. */
+    actions: ("load" | "view" | "amend" | "another" | "keep")[];
     submitted_at: string | null;
     /** The send `submitted_at` names was only simulated (a dry run): nothing reached BIR. */
     submitted_dry_run: boolean;
@@ -267,6 +284,8 @@ export interface ScreenFormFilled {
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
     relocks?: Record<string, string | null>;
     relock_notes?: Record<string, string | null>;
+    /** The lines under the open boxes the filer may type over, as this fill leaves them (see `ScreenFormOpened.tips`). */
+    tips?: Record<string, string>;
     /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
     moved_rows?: Record<string, string>;
     /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */
@@ -286,6 +305,10 @@ export interface ScreenFormValidated {
     blank?: string[] | null;
     /** The lettered pages the added rows print on (see `ScreenFormOpened.extra_pages`). */
     extra_pages?: ScreenFormExtraPages | null;
+    /** Rows held past what a table shows (see `ScreenFormOpened.held_rows`). */
+    held_rows?: Record<string, string>;
+    /** The blank boxes' reasons that move with an answer (see `ScreenFormOpened.waits`): a rate its row's ATC has none of. */
+    waits?: Record<string, string>;
     /** A Draft's tax facts that are not set and change what it files (see `ScreenFormOpened.fact_errors`). */
     fact_errors?: ScreenFormError[];
 }
@@ -323,7 +346,8 @@ export function screen_form_sample(tin: string, form_code: string, started?: boo
 export function screen_form_amend(tin: string, form_code: string, year: number, period: number, key?: number | null): Promise<ScreenFormOpened>;
 /** An amended return's filed version from its history, read-only. */
 export function screen_form_filed_original(form_code: string, snapshot_id: number): Promise<ScreenFormOpened>;
-export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number>, started?: boolean): Promise<ScreenFormSamplePeriod>;
+/** `parts.another: true`: one more return for a day that has one, where `existing` offers `another`. */
+export function screen_form_sample_period(tin: string, form_code: string, parts: Record<string, string | number | boolean>, started?: boolean): Promise<ScreenFormSamplePeriod>;
 /** `unlocked`: profile boxes the page has open (opened with Edit, or left blank by the profile); their edits stay on this return and never reach the profile. `forget`: choice boxes whose answer is dropped before the edits apply, so the form asks again (the agent's fill left them unanswered). */
 export function screen_form_fill(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[], forget?: string[]): ScreenFormFilled;
 /** Remove one schedule row from the draft and compact the backing row list. `row_keys` are the visible keys of the row the page deletes. This is the row operation itself, not a side-effect clear: it never raises `removes`; the page offers Undo from the draft it already holds. */
@@ -341,9 +365,9 @@ export function screen_form_print_sample(form_code: string, draft: object, edits
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
 export function screen_form_queue_check(form_code: string, draft: object): { blocks: ScreenFormError[]; warns: string[] };
-/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile.") and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
+/** "Save to profile too": the boxes `keys` (`ScreenFormOpened.profile_save`) of a saved Draft go to the tax profile through the function owning each field; the profile boxes equal the profile again and the return is saved. A fact box's answer goes as the profile takes it; one with no profile meaning is refused ("That answer cannot be saved to the tax profile."), an empty box too ("Email is empty on this return, so the tax profile keeps what it has."), and nothing is written. `saved`: the fields' labels; `notes`: a branch that followed the head office now has its own value. */
 export function screen_form_save_to_profile(form_code: string, year: number, period: number, draft: object, keys: string[]): { draft: object; values: Record<string, string>; pools: Record<string, string>; saved: string[]; notes: string[] };
-/** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks each field once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
+/** Remember the "Save to profile?" answer for a taxpayer, tax year and profile field (`ProfileField::id()`, e.g. "line_of_business", "birth_date", "rdo_code"): `profile_ask:<tin>:<year>:<field>` in the host settings, so the page asks a field that was kept on the return only once (Q1·a). `answer` is "save" or "only"; the return itself is not changed and a later tax year asks again. */
 export function screen_form_profile_asked(tin: string, year: number, field: string, answer: "save" | "only"): null;
 /** Queue a saved draft; 1601C and 2551Q use queue_form_draft instead. */
 export function screen_form_queue(form_code: string, draft: object): number;
@@ -353,6 +377,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** The filer's answer to `ScreenFormOpened.receipt_question`: the confirmation is for the stored return draft_id. False when it no longer fits (nothing confirmed). */
+export function screen_form_receipt_answer(form_code: string, draft: object, receipt_id: number, draft_id: number): boolean;
 /** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
 export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 "#;
@@ -381,6 +407,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("screen_form_cancel_queue", screen_form_cancel_queue)
         .function("screen_form_notes_seen", screen_form_notes_seen)
         .function("screen_form_check_notice", screen_form_check_notice)
+        .function("screen_form_receipt_answer", screen_form_receipt_answer)
         .function(
             "screen_form_forget_inline_clearances",
             screen_form_forget_inline_clearances,
@@ -452,6 +479,60 @@ fn screen_form_check_notice(arguments: &HostArguments) -> HostResult {
     let token = arguments.string(2)?.to_owned();
     with_database(|db| rows_1604::check_notice(db, kind, &draft, &token).map_err(host_error))?;
     Ok(HostValue::Null)
+}
+
+/// The BIR mail that fits this Submitted return and another one alike, this
+/// return first; null without one.
+fn receipt_question(db: &Database, kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
+    let Some(question) = agent::receipt_questions(kind, db, draft)?
+        .into_iter()
+        .next()
+    else {
+        return Ok(Value::Null);
+    };
+    let mut returns = question.returns;
+    returns.sort_by_key(|one| draft["id"].as_i64() != Some(one.draft_id));
+    let returns: Vec<Value> = returns
+        .into_iter()
+        .map(|one| {
+            let party = one.party.filter(|(_, name)| !name.trim().is_empty());
+            json!({
+                "draft_id": one.draft_id,
+                "party": party.map(|(side, name)| {
+                    let side = if side == "buyer" { "Buyer" } else { "Seller" };
+                    format!("{side}: {}", name.trim())
+                }),
+                "amount": one.amount,
+                "submitted_at": one.submitted_at,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "receipt_id": question.receipt_id,
+        "received": question.received,
+        "returns": returns,
+    }))
+}
+
+/// The filer's answer to [`receipt_question`], for one of the returns that
+/// question names.
+fn screen_form_receipt_answer(arguments: &HostArguments) -> HostResult {
+    let kind = kind_of(arguments.string(0)?)?;
+    let draft = draft_argument(arguments, 1)?;
+    let (receipt, chosen) = (arguments.integer(2)?, arguments.integer(3)?);
+    let confirmed = with_database(|db| {
+        let named = agent::receipt_questions(kind, db, &draft)
+            .map_err(host_error)?
+            .iter()
+            .any(|question| {
+                question.receipt_id == receipt
+                    && question.returns.iter().any(|one| one.draft_id == chosen)
+            });
+        Ok(named
+            && agent::confirm_return_the_filer_named(kind, db, receipt, chosen)
+                .map_err(host_error)?)
+    })?;
+    Ok(HostValue::Bool(confirmed))
 }
 
 fn screen_form_forget_inline_clearances(arguments: &HostArguments) -> HostResult {
@@ -529,6 +610,24 @@ impl FormSchema {
     }
 }
 
+/// `forms/schema-overrides.json` in this system's words. Its captions and
+/// notes give the BIR's own program its name; Android's say what it is, as
+/// Settings does there (`nsh/lib/oldProgram.ts`).
+fn override_texts(is_android: bool) -> Cow<'static, str> {
+    let named = include_str!("../../../forms/schema-overrides.json");
+    if !is_android {
+        return Cow::Borrowed(named);
+    }
+    let words = [
+        ("The BIR's own eBIRForms program", "The BIR's own program"),
+        ("(the eBIRForms page", "(the BIR's page"),
+        ("\"eBIRForms keeps", "\"The BIR's own program keeps"),
+    ];
+    Cow::Owned(words.iter().fold(named.to_owned(), |texts, (name, said)| {
+        texts.replace(name, said)
+    }))
+}
+
 /// The on-screen form schema as its files hold it: one entry per form of
 /// `forms/forms-schema.json`, each with its reviewed corrections from
 /// `forms/schema-overrides.json`, none built yet.
@@ -545,9 +644,8 @@ fn parse_form_schemas() -> Vec<FormSchema> {
     for form in forms.iter_mut().filter(|form| form["c"] == "1700") {
         *form = form_1700.clone();
     }
-    let mut overrides: Value =
-        serde_json::from_str(include_str!("../../../forms/schema-overrides.json"))
-            .expect("forms/schema-overrides.json is a JSON object");
+    let mut overrides: Value = serde_json::from_str(&override_texts(cfg!(target_os = "android")))
+        .expect("forms/schema-overrides.json is a JSON object");
     forms
         .into_iter()
         .map(|form| {
@@ -599,6 +697,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     hide_repeated_occurrences(form);
     added_rows::number_rows(form, code);
     retype_by_binding(form, code);
+    lift_profile_limits(form, code);
     official_entry::mark_official_entries(form, code);
     if code == "2551Q" {
         inject_2551q_not_applicable(form);
@@ -606,6 +705,7 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     mark_radio_groups(form, code);
     rows_dst_pt_vat::mark_calendar_tables(form, code);
     rows_annual_corporate::mark_whole_pesos(form, code);
+    rows_annual_corporate::mark_shown_pesos(form, code);
     rows_as_needed::mark_calendar_tables(form, code);
     rows_donor_estate::mark_schema(form, code);
     // PR 3: period pairs and from-to ranges join their boxes on one item
@@ -867,6 +967,35 @@ fn mark_radio_groups(form: &mut Value, code: &str) {
     }
 }
 
+/// The name, address, line of business, phone and email boxes the tax profile
+/// fills have no length on the page. BIR's page keeps its own box for each of
+/// them closed and writes the profile's text into it whole, so the
+/// `maxlength` it carries never limits a filer there; here the box opens for
+/// typing, and what is typed is kept whole too. ZIP and RDO codes keep theirs.
+fn lift_profile_limits(form: &mut Value, code: &str) {
+    let Some(kind) = AgentFormKind::from_code(code) else {
+        return;
+    };
+    let def = kind.definition();
+    let items = form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten());
+    for field in items.flat_map(|item| item["f"].as_array_mut().into_iter().flatten()) {
+        let holds_a_profile_text = field["k"].as_str().is_some_and(|key| {
+            def.bindings.get(key).is_some_and(|bound| {
+                bound.lock == Some(agent::Lock::Profile)
+                    && matches!(&bound.binding, Binding::Text { path, .. }
+                        if !path.ends_with("zip_code") && !path.ends_with("rdo_code"))
+            })
+        });
+        if holds_a_profile_text && let Some(field) = field.as_object_mut() {
+            field.remove("m");
+        }
+    }
+}
+
 /// Apply [`page_type`] to every field, and to every schedule column whose
 /// bound cells all agree: the page draws a box as its draft field reads (a
 /// count as a whole number, a rate as a percent, an amount as money, whole
@@ -1019,10 +1148,12 @@ fn hide_repeated_occurrences(form: &mut Value) {
 }
 
 /// Apply one form's corrections. Keys are a field key `k` (label, kind,
-/// options or computed flag of that field, or of a schedule column when `k`
-/// is a table cell)
+/// length, options or computed flag of that field, or of a schedule column
+/// when `k` is a table cell)
 /// or `item:<part>:<index>` (that item's printed label). `kind: "hidden"`
 /// keeps the field for validation placement but the page does not draw it;
+/// `m` is the length of a box the official page gives none, so the page draws
+/// a whole TIN as one;
 /// `why` is what a printed box the filer cannot fill says while blank.
 /// The `evidence` text is provenance only.
 fn apply_overrides(form: &mut Value, fixes: &serde_json::Map<String, Value>) {
@@ -1032,6 +1163,9 @@ fn apply_overrides(form: &mut Value, fixes: &serde_json::Map<String, Value>) {
         }
         if let Some(kind) = fix.get("kind") {
             target[kind_key] = kind.clone();
+        }
+        if let Some(length) = fix.get("m") {
+            target["m"] = length.clone();
         }
         if let Some(options) = fix.get("options") {
             target["o"] = options.clone();
@@ -1846,14 +1980,16 @@ fn screen_forms_index() -> HostResult {
 fn kind_of(form_code: &str) -> Result<AgentFormKind, HostError> {
     AgentFormKind::from_code(form_code).ok_or_else(|| {
         host_error(format!(
-            "unknown form `{form_code}`; use one of the 43 BIR form codes, e.g. 1601C"
+            "unknown form `{form_code}`; use one of the {} BIR form codes, e.g. 1601C",
+            AgentFormKind::all().len()
         ))
     })
 }
 
 /// The period a form's page opens for: month 1-12, quarter 1-4, `0` for an
-/// annual return, the open-ended key (at least 1) otherwise.
-fn page_period(code: &str, period: i64) -> Result<u8, String> {
+/// annual return, the open-ended key (at least 1) otherwise. An assistant's
+/// call and a filing sent to this device open a return by the same rule.
+pub(crate) fn page_period(code: &str, period: i64) -> Result<u8, String> {
     let frequency = bir_core::forms::find_form(code)
         .map(|form| form.frequency.clone())
         .unwrap_or(FilingFrequency::Annual);
@@ -3138,6 +3274,8 @@ fn message_keys(kind: AgentFormKind, field: &str, on_screen: &BTreeSet<String>) 
     }
     // A 2550M schedule row has no draft binding of its own.
     keys.extend(rows_2550m::error_keys(kind, field));
+    // A 2000 Schedule 1 tax due is the host's to write.
+    keys.extend(rows_dst_pt_vat::error_keys(kind, field));
     // 1800/1801 boxes the host writes (PR 10, rows_donor_estate.rs).
     keys.extend(rows_donor_estate::error_keys(kind, field));
     // A penalty item's message names the model's field.
@@ -3163,11 +3301,15 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
                     keys = rows_annual_corporate::popup_row_keys(kind, field, message, on_screen);
                 }
                 // The printed item numbers where BIR's message names its
-                // program's own (decision D6; PR 9's, PR 10's and PR 11's forms).
+                // program's own (decision D6; PR 9's, PR 10's and PR 11's forms, and the monthly ones).
+                // An email's reason and a long text's length stand after that message.
+                let (message, reason) = bir_core::validation::sentence_and_reason(message);
                 let message = rows_as_needed::printed_message(kind, message)
                     .or_else(|| rows_donor_estate::printed_message(kind, message))
                     .or_else(|| rows_excise::printed_message(kind, message))
+                    .or_else(|| rows_monthly::printed_message(kind, message))
                     .unwrap_or(message);
+                let message = &format!("{message}{reason}");
                 // The annual individual returns draw a message under the
                 // item it cites (PR 7, rows_annual_individual.rs).
                 rows_annual_individual::cited_keys(kind, message, &mut keys);
@@ -3183,6 +3325,8 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
+    // 2000's DS106 number of days shows blank until it is typed.
+    rows_dst_pt_vat::values(kind, &mut map);
     added_rows::values(kind, draft, &mut map);
     // A box the form fixes shows the value it files (1600WP item 11: No); the field map, XML and print are unchanged.
     for (form, key, shown) in rows_withholding::FIXED_BY_FORM {
@@ -3239,6 +3383,18 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
             && !text.trim().is_empty()
         {
             map.insert(entry.key.clone(), text.trim().to_string());
+        }
+    }
+    // An address the file cuts over two boxes is one box here where the page
+    // has no second: it shows the whole address.
+    for entry in &def.boxes {
+        let second = format!("{}2", entry.key);
+        if entry.key.ends_with("Address")
+            && !def.boxes.iter().any(|other| other.key == second)
+            && let Some(rest) = map.get(&second).filter(|rest| !rest.is_empty()).cloned()
+            && let Some(first) = map.get_mut(&entry.key)
+        {
+            first.push_str(&rest);
         }
     }
     // A box the official runtime stores escape()d (1601EQ's line of
@@ -3528,6 +3684,14 @@ struct SampleMark {
     blank: Vec<String>,
     /// Rebuilt for a complete period: Save makes it that period's return.
     set: bool,
+    /// Started beside the return already saved for its day ([`many_a_day`]).
+    another: bool,
+}
+
+/// The forms a filer may have two of for one day: BIR's program names their
+/// files by the title number too.
+fn many_a_day(code: &str) -> bool {
+    matches!(code, "1606" | "1706")
 }
 
 impl SampleMark {
@@ -3556,6 +3720,7 @@ fn take_sample_mark(draft: &mut Value) -> Option<SampleMark> {
                 .filter_map(|key| key.as_str().map(str::to_string))
                 .collect(),
             set: mark["set"] == true,
+            another: mark["another"] == true,
         }),
     }
 }
@@ -3564,7 +3729,7 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
     if let (Some(mark), Value::Object(object)) = (mark, draft) {
         object.insert(
             SAMPLE_MARK.into(),
-            json!({ "blank": mark.blank, "set": mark.set }),
+            json!({ "blank": mark.blank, "set": mark.set, "another": mark.another }),
         );
     }
 }
@@ -3949,7 +4114,10 @@ fn open_screen_form(
                 if started {
                     carry_into_started(db, kind, &tin, year, period, &mut other);
                 }
-                Some(SampleBuild { other: Some(other) })
+                Some(SampleBuild {
+                    other: Some(other),
+                    another: false,
+                })
             } else {
                 None
             };
@@ -3980,13 +4148,19 @@ fn open_screen_form(
                 consumed,
             ))
         })?;
-    let known = Known {
-        checked,
-        open_item_1: if sample {
-            Vec::new()
-        } else {
-            with_database(|db| Ok(start_date::open_item_1(db, kind, &draft)))?
-        },
+    let known = if sample {
+        Known {
+            checked,
+            ..Known::default()
+        }
+    } else {
+        with_database(|db| {
+            Ok(Known {
+                checked,
+                open_item_1: start_date::open_item_1(db, kind, &draft),
+                reads_mail: db.letter_comes_here(&tin, true),
+            })
+        })?
     };
     // The tax facts this return reads that are not set (decision 3), and
     // the "Save to profile?" answers already remembered for its taxpayer
@@ -4043,6 +4217,19 @@ fn open_screen_form(
         }),
         _ => Value::Null,
     };
+    let receipt_question = if sample {
+        Value::Null
+    } else {
+        with_database(|db| receipt_question(db, kind, &draft).map_err(host_error)).unwrap_or_else(
+            |error| {
+                tracing::warn!(
+                    "{code}: reading the BIR mails that fit two returns failed: {}",
+                    error.message()
+                );
+                Value::Null
+            },
+        )
+    };
     Ok(async move {
         let mut opened = on_large_stack(move || {
             opened_json(kind, year, period, draft, from_profile, build, known)
@@ -4058,6 +4245,7 @@ fn open_screen_form(
         opened["notes"] = json!(notes);
         opened["send"] = send;
         opened["account_confirmation"] = account_confirmation;
+        opened["receipt_question"] = receipt_question;
         for (field, value) in carried {
             opened[field] = value;
         }
@@ -4120,6 +4308,8 @@ fn open_screen_form(
 /// complete period).
 struct SampleBuild {
     other: Option<Value>,
+    /// [`SampleMark::another`].
+    another: bool,
 }
 
 /// Under a locked box the page shows blank (`lock_notes`), why it is shut,
@@ -4237,6 +4427,10 @@ fn lock_note(reason: &str) -> &'static str {
     {
         return spec.lock;
     }
+    // 2550M Schedule 4's reason is already the filer's words.
+    if reason == bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK {
+        return bir_core::forms::agent::draft_locks::schedule4_2550m::LOCK;
+    }
     if reason.starts_with("computed") {
         NOTE_COMPUTED
     } else if reason == Lock::Profile.reason() || reason.contains("from the tax profile") {
@@ -4296,6 +4490,15 @@ fn notes_always(kind: AgentFormKind, draft: &Value) -> Vec<String> {
     {
         keys.push(spec.key.to_string());
     }
+    // The input taxes of 2550Q's Schedule 2 and of 2550M's Schedules 4 and 5
+    // read 0.00 while shut, so their note is drawn too.
+    keys.extend(
+        bir_core::forms::agent::gated_rows::SalesInputTax::boxes_of(kind.form_code())
+            .filter(|key| {
+                bir_core::forms::agent::gated_rows::lock_reason(kind, draft, key).is_some()
+            })
+            .map(str::to_string),
+    );
     keys
 }
 
@@ -4306,6 +4509,8 @@ struct Known {
     checked: BTreeSet<String>,
     /// Item 1's boxes, where its date is typed ([`start_date::open_item_1`]).
     open_item_1: Vec<String>,
+    /// The TIN's letters come to this account, whoever owns the TIN.
+    reads_mail: bool,
 }
 
 /// What `screen_form_open`, `screen_form_sample` and a rebuilt sample answer.
@@ -4322,6 +4527,7 @@ fn opened_json(
     let Known {
         checked,
         open_item_1,
+        reads_mail,
     } = known;
     if agent::identity(kind, &draft)?.status == FilingStatus::Draft && !has_profile_baseline(&draft)
     {
@@ -4481,8 +4687,11 @@ fn opened_json(
     let mark = sample.as_ref().map(|build| SampleMark {
         blank: blank.clone(),
         set: build.other.is_none(),
+        another: build.another,
     });
     let extra_pages = extra_pages::answer(kind, &status, &draft, mark.as_ref());
+    let held_rows = rows_dst_pt_vat::held_rows(kind, &draft);
+    let tips = rows_dst_pt_vat::tips(kind, &draft);
     put_sample_mark(&mut draft, mark.as_ref());
     let period_parts: Vec<Value> = parts
         .iter()
@@ -4498,7 +4707,7 @@ fn opened_json(
     // nothing for a form it does not own).
     let mut waits = rows_withholding::waits(kind);
     waits.extend(rows_monthly::waits(kind));
-    waits.extend(rows_dst_pt_vat::waits(kind));
+    waits.extend(rows_dst_pt_vat::waits(kind, &draft));
     waits.extend(rows_annual_corporate::waits(kind));
     waits.extend(rows_annual_individual::waits(kind));
     waits.extend(rows_as_needed::waits(kind, &draft));
@@ -4533,6 +4742,8 @@ fn opened_json(
         "penalties": penalty_groups,
         "pools": pool_texts,
         "extra_pages": extra_pages,
+        "held_rows": held_rows,
+        "tips": tips,
         "period_parts": period_parts,
         "period_set": sample.as_ref().is_some_and(|build| build.other.is_none()),
         "profile_differs": differs,
@@ -4543,7 +4754,8 @@ fn opened_json(
         "submitted_dry_run": lifecycle_flag(&draft, "submitted_dry_run"),
         // ...and it went to the mock relay, as the worker recorded it then (not how this run sends).
         "submitted_via_relay": lifecycle_flag(&draft, "submitted_via_relay"),
-        "confirmation_owner_only": lifecycle_flag(&draft, "confirmation_owner_only"),
+        "confirmation_owner_only":
+            lifecycle_flag(&draft, "confirmation_owner_only") && !reads_mail,
         "confirmed_at": lifecycle_text(&draft, "confirmed_at"),
         "errors": errors,
         "quiet": quiet,
@@ -4583,6 +4795,8 @@ fn carry_into_started(
 /// or `sample`, a fresh sample built from the profile for exactly that
 /// period, with nothing held and no trace of the placeholder period. Both
 /// carry `opens`, the year and period `screen_form_open` takes for it.
+/// `another: true` among the parts starts one more return for a day that has
+/// one, on the forms whose `existing` offers `another`.
 fn screen_form_sample_period(
     arguments: &HostArguments,
 ) -> Result<impl Future<Output = HostResult> + Send + use<>, HostError> {
@@ -4593,12 +4807,13 @@ fn screen_form_sample_period(
         .collect();
     let kind = kind_of(arguments.string(1)?)?;
     let code = kind.form_code();
-    let typed: Map<String, Value> = match to_json(arguments.value(2)?) {
+    let mut typed: Map<String, Value> = match to_json(arguments.value(2)?) {
         Value::Object(map) => map,
         _ => return Err(host_error("parts must be an object of key -> value")),
     };
     let parts = sample_period_parts(kind);
     let started = started_argument(arguments, 3);
+    let another = typed.remove("another") == Some(Value::Bool(true)) && many_a_day(code);
     let asked_a_date = typed.contains_key("date");
     let typed = start_date::period_parts(code, &parts, &typed).unwrap_or(typed);
     let raw_parts = typed.clone();
@@ -4641,7 +4856,7 @@ fn screen_form_sample_period(
             // the period is data the certificates share, never which one
             // the filer means. Each typed period starts a fresh sample;
             // the library lists the year's certificates by their entries.
-            let stored = if bir_core::forms::never_filed(code) {
+            let stored = if bir_core::forms::never_filed(code) || another {
                 None
             } else if numbered {
                 stored_for_date(db, kind, &draft).map_err(host_error)?
@@ -4720,7 +4935,10 @@ fn screen_form_sample_period(
                 "opens": opens,
             }),
             Answer::Fresh(draft, year, period, opens, carried) => {
-                let build = SampleBuild { other: None };
+                let build = SampleBuild {
+                    other: None,
+                    another,
+                };
                 let from_profile = draft.clone();
                 let mut sample = on_large_stack(move || {
                     opened_json(
@@ -5411,6 +5629,9 @@ fn existing_return(db: &Database, kind: AgentFormKind, stored: &Value) -> Result
     if amend {
         actions.push("amend");
     }
+    if many_a_day(kind.form_code()) {
+        actions.push("another");
+    }
     actions.push("keep");
     let stamp = |name: &str| lifecycle_text(stored, name).map(str::to_string);
     Ok(json!({
@@ -5740,8 +5961,12 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     agent::prepare_for_writes(kind, &mut base).map_err(host_error)?;
     added_rows::before_writes(kind, &mut base, row_keys.iter());
     // A row with a live-locked cell is not removable: deleting it would
-    // bypass the same lock that refuses a write to that cell.
+    // bypass the same lock that refuses a write to that cell. The tax due of
+    // a 2000 Schedule 1 row is only what the row comes to, and goes with it.
     for key in &row_keys {
+        if agent::draft_locks::dst_pt_vat::dst_tax_due_row(kind, key).is_some() {
+            continue;
+        }
         if let Some(reason) = agent::draft_locks::draft_lock(kind, &base, key, None) {
             return Err(host_error(reason));
         }
@@ -5749,25 +5974,29 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
     // Probe first: a custom row editor owns the visible slot -> backing row mapping, and a
     // static binding can describe the paper slot rather than that mapping. Binding paths are
     // the fallback for a row whose visible cells are already blank but whose hidden values exist.
+    // Where rows stay as typed the binding is the row, and a probe cannot tell: emptying the last
+    // row takes the blank rows above it along.
+    let bound = || {
+        row_keys
+            .iter()
+            .find_map(|key| row_location_from_binding(kind, key))
+    };
     let mut location = None;
-    let mut probe = base.clone();
-    let unlocked = BTreeSet::new();
-    for key in &row_keys {
-        let before_step = probe.clone();
-        let mut single = Map::new();
-        single.insert(key.clone(), Value::String(String::new()));
-        let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
-        if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
-            location = Some(found);
-            break;
+    if !row_moves::rows_stay(kind.form_code()) {
+        let mut probe = base.clone();
+        let unlocked = BTreeSet::new();
+        for key in &row_keys {
+            let before_step = probe.clone();
+            let mut single = Map::new();
+            single.insert(key.clone(), Value::String(String::new()));
+            let _ = apply_screen_edits(kind, &mut probe, &single, true, &unlocked)?;
+            if let Some(found) = locate_row_mutation(kind, &before_step, &probe) {
+                location = Some(found);
+                break;
+            }
         }
     }
-    if location.is_none() {
-        location = row_keys
-            .iter()
-            .find_map(|key| row_location_from_binding(kind, key));
-    }
-    let Some((path, index)) = location else {
+    let Some((path, index)) = location.or_else(bound) else {
         // A row can be only tentative input: the page opened its drawer and the host refused
         // every cell, so no backing object exists to remove. Clearing those visible cells is
         // safe here because there is no row below them that could be shifted under the writes.
@@ -5817,6 +6046,13 @@ fn screen_form_remove_row(arguments: &HostArguments) -> HostResult {
         HostValue::Object(Vec::new()),
     ]);
     with_row_removed(screen_form_fill(&fill_arguments), true)
+}
+
+/// The value the open page takes for box `key` as `draft` stands, where its
+/// list has values of its own (`catalogs::listed_choice`).
+#[cfg(feature = "agent")]
+pub(crate) fn listed_choice(kind: AgentFormKind, key: &str, draft: &Value) -> Option<String> {
+    catalogs::listed_choice(kind, key, draft)
 }
 
 /// What the page's own fill makes of `edits` on `draft`.
@@ -6087,6 +6323,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         "removes": removes,
         "relocks": relocks,
         "relock_notes": relock_notes,
+        "tips": rows_dst_pt_vat::tips(kind, &draft),
         // The row this fill wrote, when the return re-sorted its rows: its
         // boxes, to the boxes it shows in now, so its drawer follows it; or,
         // when no row is certain, that the rows changed order.
@@ -6147,6 +6384,14 @@ pub(crate) fn page_gate_refusal(
     {
         return None;
     }
+    // Item 12 of 1701MS is one question with the options of both columns:
+    // column B's wait for a joint return, column A's are every filer's.
+    if code == "1701MS"
+        && key == "frm1701MS:txtTaxpayerNo12"
+        && agent::chosen_option(kind, key, value).is_some_and(|option| !option.ends_with('1'))
+    {
+        return None;
+    }
     if kind == AgentFormKind::Form2551Q
         && key == bir_core::forms::agent::draft_locks::item16_2551q::KEY
         && let Some(reason) = bir_core::forms::agent::draft_locks::item16_2551q::lock_reason(draft)
@@ -6169,6 +6414,16 @@ pub(crate) fn page_gate_refusal(
         && let Some(reason) =
             bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft)
     {
+        return Some(reason.to_string());
+    }
+    if kind.form_code() == "2550M"
+        && bir_core::forms::agent::draft_locks::schedule4_2550m::KEYS.contains(&key)
+        && let Some(reason) =
+            bir_core::forms::agent::draft_locks::schedule4_2550m::lock_reason(draft)
+    {
+        return Some(reason.to_string());
+    }
+    if let Some(reason) = rows_annual_corporate::item_49_refusal(kind, draft, key, value) {
         return Some(reason.to_string());
     }
     if kind.form_code() == "1601FQ"
@@ -6381,7 +6636,7 @@ fn apply_screen_edits_here(
                     | Some(bir_core::forms::agent::Binding::Text { date: Some(_), .. })
             ) || (!recompute_gated.contains(key.as_str())
                 && (matches!(step, ChoiceStep::Set(_) | ChoiceStep::Untick) || sent_date));
-            usize::from(!opening_answer)
+            usize::from(!opening_answer || catalogs::answered_late(kind, key))
         });
     }
     // The draft paths this batch's picks write — a member's pick, a group
@@ -7411,18 +7666,36 @@ fn screen_form_validate(
     let sample = take_sample_mark(&mut draft);
     let amendment = take_amendment_mark(&mut draft);
     // Read here, on the host's thread: the evaluation runs on its own.
-    let (rows_checked, facts) = with_database(|db| {
+    let (rows_checked, facts, same_sale) = with_database(|db| {
         let facts = if sample.is_some() {
             None
         } else {
             fact_asks::context_of(db, kind, &draft)
         };
-        Ok((rows_1604::checked_rows(db, kind, &draft), facts))
+        // A new return's entry is given at its first save: until then it is
+        // beside every stored one.
+        let mut entered = draft.clone();
+        if sample.is_some() && NUMBERED_FORMS.contains(&kind.form_code()) {
+            next_free_entry(db, kind, &mut entered).map_err(host_error)?;
+        }
+        let same_sale = agent::same_sale(kind, db, &entered)
+            .map_err(host_error)?
+            .filter(|same| same.certain);
+        Ok((rows_1604::checked_rows(db, kind, &draft), facts, same_sale))
     })?;
     Ok(async move {
         let checked = on_large_stack(move || -> Result<Value, String> {
             let mut draft = draft;
             let (mut values, mut errors, status) = evaluate_here(kind, &mut draft, &rows_checked)?;
+            if let (FilingStatus::Draft, Value::Array(errors), Some(same)) =
+                (&status, &mut errors, same_sale)
+            {
+                let told = [(same.field.to_string(), same.message)];
+                let mut error = errors_json(kind, &told)[0].take();
+                let (year, entry) = same.at;
+                error["open"] = json!({"year": year, "period": entry, "key": entry, "label": "Open that return"});
+                errors.push(error);
+            }
             if let Some(mark) = &sample {
                 blank_sample(&mark.blank, &mut values, &mut errors);
             }
@@ -7448,6 +7721,8 @@ fn screen_form_validate(
             let penalty_groups = penalties::json(kind, &draft);
             let pool_texts = combs::pool_texts(kind, &draft);
             let extra_pages = extra_pages::answer(kind, &status, &draft, sample.as_ref());
+            let held_rows = rows_dst_pt_vat::held_rows(kind, &draft);
+            let waits = rows_dst_pt_vat::waits(kind, &draft);
             put_sample_mark(&mut draft, sample.as_ref());
             put_amendment_mark(&mut draft, amendment);
             Ok(json!({
@@ -7456,6 +7731,8 @@ fn screen_form_validate(
                 "options": options,
                 "errors": errors,
                 "extra_pages": extra_pages,
+                "held_rows": held_rows,
+                "waits": waits,
                 "fact_errors": fact_errors,
                 "off": off,
                 "penalties": penalty_groups,
@@ -7554,6 +7831,46 @@ pub(crate) fn mark_inline_clearances_seen(
     }
 }
 
+/// The page's save of a return that is not an amendment.
+fn save_as_the_page(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &mut Value,
+    inline_clearances: &BTreeSet<String>,
+) -> Result<i64, String> {
+    settle_as_the_page(db, kind, draft)?;
+    refuse_replacing_a_stored_return(db, kind, draft)?;
+    let before_notices = pending_notices_before_save(db, draft);
+    let incoming = draft.clone();
+    let id = agent::save_draft_with_clearance_context(
+        kind,
+        db,
+        draft,
+        incoming,
+        inline_clearances.clone(),
+    )?;
+    mark_inline_clearances_seen(db, id, before_notices, inline_clearances);
+    clear_inline_clearances(id);
+    Ok(id)
+}
+
+/// What the page's save works out again before it stores a return, with
+/// nothing typed: the trigger date's flag and the penalties.
+pub(crate) fn settle_as_the_page(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &mut Value,
+) -> Result<(), String> {
+    settle_trigger_flag(db, kind, draft)?;
+    reapply_penalty_context(db, kind, draft)
+}
+
+/// The window's save of a return as it holds it.
+#[cfg(all(test, feature = "agent"))]
+pub(crate) fn saved_by_the_page(db: &Database, kind: AgentFormKind, draft: &Value) {
+    save_as_the_page(db, kind, &mut draft.clone(), &BTreeSet::new()).unwrap();
+}
+
 fn screen_form_save(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
@@ -7610,26 +7927,7 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
                 }
                 saved
             }
-            None => {
-                settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
-                reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
-                refuse_replacing_a_stored_return(db, kind, &draft).map_err(host_error)?;
-                let before_notices = pending_notices_before_save(db, &draft);
-                let incoming = draft.clone();
-                let saved = agent::save_draft_with_clearance_context(
-                    kind,
-                    db,
-                    &mut draft,
-                    incoming,
-                    inline_clearances.clone(),
-                )
-                .map_err(host_error);
-                if let Ok(id) = saved {
-                    mark_inline_clearances_seen(db, id, before_notices, &inline_clearances);
-                    clear_inline_clearances(id);
-                }
-                saved
-            }
+            None => save_as_the_page(db, kind, &mut draft, &inline_clearances).map_err(host_error),
         }
     })?;
     let status = agent::identity(kind, &draft).map_err(host_error)?.status;
@@ -7667,7 +7965,7 @@ fn save_sample(kind: AgentFormKind, mut draft: Value, mark: &SampleMark) -> Host
         // A certificate (2307) never matches by its period: every
         // certificate of a quarter shares it, so a second certificate for
         // the same quarter is a new entry, never the first one again.
-        let stored = if bir_core::forms::never_filed(code) {
+        let stored = if bir_core::forms::never_filed(code) || mark.another {
             None
         } else if numbered {
             stored_for_date(db, kind, &draft).map_err(host_error)?
@@ -8174,7 +8472,7 @@ fn screen_form_filed_original(
 ) -> Result<impl Future<Output = HostResult> + Send + use<>, HostError> {
     let kind = kind_of(arguments.string(0)?)?;
     let id = arguments.integer(1)?;
-    let (draft, snapshot) = with_database(|db| {
+    let (draft, snapshot, reads_mail, confirmation) = with_database(|db| {
         let snapshot = db
             .get_amendment_snapshot(id)
             .map_err(|error| host_error(error.to_string()))?
@@ -8182,7 +8480,10 @@ fn screen_form_filed_original(
             .ok_or_else(|| host_error(format!("no filed {} original #{id}", kind.form_code())))?;
         let draft: Value = serde_json::from_str(&snapshot.draft_json)
             .map_err(|error| host_error(error.to_string()))?;
-        Ok((draft, snapshot))
+        let reads_mail = db.letter_comes_here(&snapshot.tin, true);
+        let confirmation =
+            crate::account_confirmations_module::confirmation_json_for_original(db, &snapshot)?;
+        Ok((draft, snapshot, reads_mail, confirmation))
     })?;
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     let year = identity.taxable_year;
@@ -8198,13 +8499,17 @@ fn screen_form_filed_original(
                 draft,
                 from_profile,
                 None,
-                Known::default(),
+                Known {
+                    reads_mail,
+                    ..Known::default()
+                },
             )
         })
         .and_then(|result| result)
         .map_err(host_error)?;
         // Never a draft: what was filed, kept as it was.
         opened["editable"] = Value::Bool(false);
+        opened["account_confirmation"] = confirmation;
         opened["filed_original_view"] = json!({
             "status": snapshot.status_at_revert,
             "filed_on": snapshot.confirmed_at.or(snapshot.submitted_at),
@@ -8591,13 +8896,21 @@ struct PrintMapOutput {
     zero_default_keys: BTreeSet<String>,
 }
 
+/// The receipt a draft names: its number, with the file and the time that show
+/// the receipt under that number to be the draft's own.
+struct NamedReceipt {
+    id: Option<i64>,
+    filename: Option<String>,
+    confirmed_at: Option<String>,
+    /// The address BIR's receipt went to.
+    mailbox: String,
+}
+
 /// What a draft prints in its own boxes, and what its receipt page is looked
 /// up by. It reads the draft alone, never the database.
 struct PrintFields {
     fields: BTreeMap<String, String>,
-    receipt_id: Option<i64>,
-    /// The address BIR's receipt went to.
-    mailbox: String,
+    receipt: NamedReceipt,
     test_send: bool,
     #[cfg(feature = "print-oracle")]
     zero_default_keys: BTreeSet<String>,
@@ -8610,7 +8923,13 @@ fn print_map_detailed(
 ) -> Result<PrintMapOutput, HostError> {
     let printed = print_fields(kind, draft)?;
     Ok(PrintMapOutput {
-        receipt: crate::bir_module::receipt_page(db, printed.receipt_id, &printed.mailbox),
+        receipt: crate::bir_module::receipt_page(
+            db,
+            printed.receipt.id,
+            printed.receipt.filename.as_deref(),
+            printed.receipt.confirmed_at.as_deref(),
+            &printed.receipt.mailbox,
+        ),
         fields: printed.fields,
         test_send: printed.test_send,
         #[cfg(feature = "print-oracle")]
@@ -8624,14 +8943,18 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
     }
     use bir_core::forms::dry_run::is_dry_run;
     let draft = &flattened_lifecycle_for_print(draft);
-    type Printed = (BTreeMap<String, String>, Option<i64>, String, bool);
+    type Printed = (BTreeMap<String, String>, NamedReceipt, bool);
     let res: Result<Printed, HostError> = match kind {
         AgentFormKind::Form1601C => out_of_line(|| {
             let d: bir_core::forms::Form1601CDraft = typed(draft)?;
             Ok((
                 d.to_print_field_map(),
-                d.receipt_id,
-                d.email_address.clone(),
+                NamedReceipt {
+                    id: d.receipt_id,
+                    filename: d.submission_filename.clone(),
+                    confirmed_at: d.confirmed_at.clone(),
+                    mailbox: d.email_address.clone(),
+                },
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
@@ -8639,8 +8962,12 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
             let d: bir_core::forms::Form2551QDraft = typed(draft)?;
             Ok((
                 d.to_print_field_map(),
-                d.receipt_id,
-                d.email.clone(),
+                NamedReceipt {
+                    id: d.receipt_id,
+                    filename: d.submission_filename.clone(),
+                    confirmed_at: d.confirmed_at.clone(),
+                    mailbox: d.email.clone(),
+                },
                 is_dry_run(&d.status, d.submitted_dry_run),
             ))
         }),
@@ -8650,14 +8977,18 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
                 let lifecycle = d.lifecycle();
                 Ok((
                     d.print_field_map(),
-                    lifecycle.receipt_id,
-                    d.submission_email().to_string(),
+                    NamedReceipt {
+                        id: lifecycle.receipt_id,
+                        filename: lifecycle.submission_filename.clone(),
+                        confirmed_at: lifecycle.confirmed_at.clone(),
+                        mailbox: d.submission_email().to_string(),
+                    },
                     is_dry_run(&lifecycle.status, lifecycle.submitted_dry_run),
                 ))
             }))
         }
     };
-    let (mut fields, receipt_id, mailbox, test_send) = res?;
+    let (mut fields, receipt, test_send) = res?;
     #[cfg(feature = "print-oracle")]
     let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
@@ -8682,8 +9013,7 @@ fn print_fields(kind: AgentFormKind, draft: &Value) -> Result<PrintFields, HostE
     zero_default_keys.retain(|key| fields.get(key).is_some_and(|value| !value.is_empty()));
     Ok(PrintFields {
         fields,
-        receipt_id,
-        mailbox,
+        receipt,
         test_send,
         #[cfg(feature = "print-oracle")]
         zero_default_keys,
@@ -8951,15 +9281,23 @@ fn screen_form_queue_check(arguments: &HostArguments) -> HostResult {
         return Ok(json(json!({ "blocks": [], "warns": [] })));
     }
     take_amendment_mark(&mut draft);
-    let checks = with_database(|db| {
+    let (checks, same_sale) = with_database(|db| {
         settle_trigger_flag(db, kind, &mut draft).map_err(host_error)?;
         reapply_penalty_context(db, kind, &mut draft).map_err(host_error)?;
-        fact_queue_checks(db, kind, &draft).map_err(host_error)
+        let checks = fact_queue_checks(db, kind, &draft).map_err(host_error)?;
+        Ok((
+            checks,
+            agent::same_sale(kind, db, &draft).map_err(host_error)?,
+        ))
     })?;
+    // A sale that may be another return's is the filer's to answer; a certain
+    // one is Check's error.
+    let asked = same_sale.as_ref().filter(|same| !same.certain);
     let warns: Vec<&str> = checks
         .iter()
         .filter(|check| !check.blocks)
         .map(|check| check.message.as_str())
+        .chain(asked.map(|same| same.message.as_str()))
         .collect();
     Ok(json(json!({
         "blocks": fact_asks::block_errors(&checks),
@@ -8969,7 +9307,7 @@ fn screen_form_queue_check(arguments: &HostArguments) -> HostResult {
 
 /// Remember the "Save to profile?" answer for a taxpayer, year and field
 /// (Q1·a): `profile_ask:<tin>:<year>:<field>` in the host settings, so the
-/// page asks each field once. The return itself is not changed; a field
+/// page asks about a field kept on the return only once. The return itself is not changed; a field
 /// of a later tax year asks again.
 fn screen_form_profile_asked(arguments: &HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
@@ -9008,9 +9346,10 @@ fn screen_form_profile_asked(arguments: &HostArguments) -> HostResult {
 /// shows a fact (B9) goes the same way: the birth date through
 /// `update_taxpayer`; the start date, the EOPT tier, the income type, the
 /// withholding category and the usual ATC through `set_year_facts`, each as
-/// the profile takes the box's answer ([`fact_asks::answer`]). A box with
-/// no safe write path, or an answer with no profile meaning, is refused,
-/// and nothing is written.
+/// the profile takes the box's answer ([`fact_asks::answer`]). What is
+/// written is what the box itself shows ([`combs::box_text`]). A box with
+/// no safe write path, an empty one, or an answer with no profile meaning is
+/// refused, and nothing is written.
 fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
     use bir_core::tax_profile::{BranchUpdate, FieldSetting, TaxpayerUpdate, YearFactsPatch};
     use fact_asks::ProfileField;
@@ -9057,29 +9396,20 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
             fields.push((key.clone(), field));
         }
     }
-    let text = |path: &str| {
-        draft
-            .pointer(path)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_string()
-    };
-    let address = ProfileField::Branch(bir_core::tax_profile::BranchField::RegisteredAddress);
-    let writes: Vec<(ProfileField, String)> = fields
-        .iter()
-        .filter(|(_, field)| !matches!(field, ProfileField::Fact(_)))
-        .map(|(_, field)| {
-            let first = text(field.path());
-            let second = text("/registered_address_2");
-            let value = if *field == address && !second.is_empty() {
-                format!("{first} {second}").trim().to_string()
-            } else {
-                first
-            };
-            (*field, value)
-        })
-        .collect();
+    let mut writes: Vec<(ProfileField, String)> = Vec::new();
+    for (key, field) in &fields {
+        if matches!(field, ProfileField::Fact(_)) {
+            continue;
+        }
+        let value = combs::box_text(kind, key, &draft);
+        if value.is_empty() {
+            return Err(host_error(format!(
+                "{} is empty on this return, so the tax profile keeps what it has.",
+                field.label()
+            )));
+        }
+        writes.push((*field, value));
+    }
     let tin = identity.tin.clone();
     let saved = with_database(|db| {
         let mut branch = BTreeMap::new();
@@ -9218,7 +9548,7 @@ fn screen_form_save_to_profile(arguments: &HostArguments) -> HostResult {
         let mut paths: BTreeSet<&str> = fields
             .iter()
             .filter(|(_, field)| !matches!(field, ProfileField::Fact(_)))
-            .map(|(_, field)| field.path())
+            .flat_map(|(key, _)| bound_paths(def, key))
             .collect();
         if paths.contains("/registered_address") {
             paths.insert("/registered_address_2");
@@ -9386,6 +9716,8 @@ mod tests {
     mod income_q;
     // 1602Q Item 20: the official form leaves it enabled in every amended state.
     mod item20_1602q;
+    // 1601EQ item 31: the filer says what happens to an over-remittance.
+    mod item31_1601eq;
     // PR 6: 1604C, 1604F and 1604E against their printed sheets.
     mod annual_1604;
     // PR 8: 1702RT, 1702MX, 1702EX and 1707A against their printed sheets.
@@ -9406,6 +9738,10 @@ mod tests {
     mod start_date;
     // The amended-return previous-payment gates.
     mod previous_payment;
+    // Boxes the official pages let the filer type and that count in the tax.
+    mod typed_boxes;
+    // An amount shown in two boxes is typed in the one the official page opens.
+    mod shared_amounts;
     // PR 15: the shared effective-lock table pinned core-side (P4-19).
     mod agent_locks;
     // The carry rule's page-side inputs, pinned core-side.
@@ -9433,6 +9769,10 @@ mod tests {
     // on every form (bug B17).
     mod sel_lists;
     mod unfillable;
+    // Every box the check asks for takes typing, whatever is chosen.
+    mod asked_boxes;
+    // What a new return copies is the last return's answer, on every form.
+    mod copied_answers;
     // Every form's RDO box offers the RDO catalog, never 1601C's leftover
     // "000" option script; "000" is no RDO.
     mod rdo_lists;
@@ -9458,19 +9798,33 @@ mod tests {
     mod added_rows_on_paper;
     // Every TIN and branch is the same in the draft, on paper and in the upload.
     mod tins_on_paper;
+    // Every tick and every choice of the page has its own X on the paper, on every form.
+    mod ticks_on_paper;
+    // What a changed answer takes off the filed return is off the paper too, on every form.
+    mod emptied_boxes_on_paper;
+    // The longest text each box takes is whole on the paper, on every form.
+    mod whole_texts_on_paper;
+    // What is typed over a text of the tax profile is whole everywhere, on every form.
+    mod profile_boxes;
+    // The name and address of the tax profile are filed as BIR's page files them, on every form.
+    mod filed_profile_texts;
 
     const TIN: &str = "12345678800000";
     const YEAR: i64 = 2026;
 
     /// A fictional corporation that withholds and is VAT-registered.
     fn install_profile() {
+        install_profile_of("Example Trading Corp", "1 Example Street, Quezon City");
+    }
+
+    fn install_profile_of(name: &str, address: &str) {
         let profile: TaxpayerProfile = serde_json::from_value(json!({
             "id": null,
-            "full_name": "Example Trading Corp",
+            "full_name": name,
             "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
             "rdo_code": "039",
             "line_of_business": "Wholesale trading",
-            "registered_address": "1 Example Street, Quezon City",
+            "registered_address": address,
             "zip_code": "1100",
             "phone": "0281234567",
             "email": "books@example.com",
@@ -11077,6 +11431,49 @@ mod tests {
         }
     }
 
+    #[test]
+    fn android_forms_say_what_the_old_program_is_and_the_others_name_it() {
+        /// Every text of a form file but `evidence`, which no page shows.
+        fn shown(value: &Value, texts: &mut Vec<String>) {
+            match value {
+                Value::Object(fields) => fields
+                    .iter()
+                    .filter(|(key, _)| *key != "evidence")
+                    .for_each(|(_, value)| shown(value, texts)),
+                Value::Array(values) => values.iter().for_each(|value| shown(value, texts)),
+                Value::String(text) => texts.push(text.clone()),
+                _ => {}
+            }
+        }
+        let naming = |file: &str| {
+            let mut texts = Vec::new();
+            shown(&serde_json::from_str(file).unwrap(), &mut texts);
+            texts.retain(|text| {
+                let text = text.to_lowercase();
+                text.contains("ebirforms") || text.contains("electronic bir")
+            });
+            texts
+        };
+        let none = Vec::<String>::new();
+        assert_eq!(naming(&override_texts(true)), none);
+        assert_ne!(naming(&override_texts(false)), none);
+        // "The official program" does not say whose: a text names the BIR.
+        for is_android in [true, false] {
+            let mut texts = Vec::new();
+            let overrides = serde_json::from_str(&override_texts(is_android)).unwrap();
+            shown(&overrides, &mut texts);
+            texts.retain(|text| text.to_lowercase().contains("the official "));
+            assert_eq!(texts, none);
+        }
+        for file in [
+            include_str!("../../../forms/forms-schema.json"),
+            include_str!("../../../forms/screen-1700-v2018.json"),
+            include_str!("../../../forms/print-box-notes.json"),
+        ] {
+            assert_eq!(naming(file), none);
+        }
+    }
+
     /// Queue and Cancel queue wake the submission worker, through both the
     /// page verbs and the period verbs, so a queued return is sent now
     /// rather than on the worker's next tick. A refused queue wakes nothing.
@@ -11380,7 +11777,9 @@ mod tests {
     #[test]
     fn catalog_locations_filter_cascade_and_roundtrip_all_excise_forms() {
         setup();
-        for code in ["2200A", "2200AN", "2200C", "2200M", "2200P", "2200S"] {
+        for code in [
+            "2200A", "2200AN", "2200C", "2200M", "2200P", "2200S", "2200T",
+        ] {
             let kind = kind_of(code).unwrap();
             let base = if code == "2200C" {
                 "/place"
@@ -11547,7 +11946,7 @@ mod tests {
 
     /// A row containing a live-locked cell cannot be deleted: deletion would
     /// bypass the lock a write to that cell would refuse. 1702EX Schedule 2
-    /// rows 2-3 are such rows (the attached schedule owns them).
+    /// rows 2-3 are such rows (they are entered in the (more...) rows).
     #[test]
     fn delete_row_refuses_a_live_locked_cell() {
         setup();
@@ -11569,7 +11968,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("BIR's program keeps this row shut"),
+                .contains("enter it in the Schedule 2 (more...) rows"),
             "{error}"
         );
     }
@@ -13093,6 +13492,58 @@ mod tests {
             json!({"frm1600WP:txtAtcCode1": ""}),
         );
         assert_eq!(cleared["draft"]["atc_rows"], json!([]));
+    }
+
+    /// 1600WP Part II: a row starts with its ATC, so an amount typed before it
+    /// is refused and leaves nothing behind. A row stored with an amount and no
+    /// ATC takes the ATC the filer chooses and keeps the amount, and Delete row
+    /// takes it away.
+    #[test]
+    fn rows_1600wp_an_amount_waits_for_its_atc() {
+        setup();
+        let [atc, base, withheld] = [
+            "frm1600WP:txtAtcCode1",
+            "frm1600WP:txtTaxBase1",
+            "frm1600WP:txtTaxbeWithHeld1",
+        ];
+        let answers = json!({
+            "frm1600WP:AnyTaxHeld_1": "true",
+            "frm1600WP:CategoryAgent": "G",
+        });
+        let answered = fill("1600WP", &open("1600WP", 7)["draft"], answers);
+        assert_eq!(answered["rejected"], json!({}));
+        let early = fill("1600WP", &answered["draft"], json!({ base: "10000" }));
+        assert_eq!(
+            early["rejected"],
+            json!({ base: "Choose this row's ATC first." })
+        );
+        assert_eq!(early["draft"]["atc_rows"], json!([]));
+
+        let chosen = fill("1600WP", &early["draft"], json!({ atc: "WB191" }));
+        let typed = fill("1600WP", &chosen["draft"], json!({ base: "10000" }));
+        assert_eq!(typed["rejected"], json!({}));
+        assert_eq!(amount(&typed["values"], withheld), 400.0);
+
+        let mut stored = typed["draft"].clone();
+        stored["atc_rows"][0]["atc_code"] = json!("");
+        let deleted = remove_row("1600WP", &stored, &[atc, base]);
+        assert_eq!(deleted["draft"]["atc_rows"], json!([]));
+        let named = fill("1600WP", &stored, json!({ atc: "WB191" }));
+        assert_eq!(named["rejected"], json!({}));
+        assert_eq!(named["draft"]["atc_rows"].as_array().unwrap().len(), 1);
+        assert_eq!(named["values"][atc], "WB191");
+        assert_eq!(amount(&named["values"], base), 10000.0);
+        assert_eq!(amount(&named["values"], withheld), 400.0);
+        let checked = validated("1600WP", &named["draft"]);
+        let about_rows = |error: &&Value| error["field"].as_str().unwrap().starts_with("atc_rows");
+        assert_eq!(
+            checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(about_rows),
+            None
+        );
     }
 
     /// N04: 1701A Items 42 and 51 "(add more...)" rows save; two rows fold
@@ -14713,7 +15164,7 @@ mod tests {
         assert_eq!(no["draft"]["schedule"], json!([]));
         assert_eq!(
             no["removes"]["message"],
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "Changing item 4 to No removes the 1 Part II ATC row you typed and clears items 20 to 23 and the penalties. Continue?"
         );
         let government = fill(
             "1601EQ",
@@ -14724,8 +15175,45 @@ mod tests {
         assert_eq!(government["draft"]["category"], "government");
         assert_eq!(
             government["removes"]["message"],
-            "Changing item 11 removes the 1 Part II ATC row you typed. Continue?"
+            "Changing item 11 removes the 1 Part II ATC row you typed and clears items 20 to 23 and the penalties. Continue?"
         );
+        // Items 20 to 23 go with the rows, whatever the amount; an amount
+        // sent along with the answer is the filer's next one.
+        let paid = fill(
+            "1601EQ",
+            &eq["draft"],
+            json!({"frm1601EQ:txtTax20": "1000", "frm1601EQ:ifRefund": "true"}),
+        );
+        assert_eq!(paid["values"]["frm1601EQ:ifRefund"], "true");
+        for answer in ["frm1601EQ:optWithheld:N", "frm1601EQ:optCategory:G"] {
+            let cleared = fill("1601EQ", &paid["draft"], json!({ answer: "true" }));
+            for item in ["frm1601EQ:txtTax20", "frm1601EQ:txtTax30"] {
+                assert_eq!(cleared["values"][item], "0.00", "{answer}");
+            }
+            assert_eq!(cleared["values"]["frm1601EQ:ifRefund"], "false");
+            let along = fill(
+                "1601EQ",
+                &paid["draft"],
+                json!({"frm1601EQ:txtTax20": "500", answer: "true"}),
+            );
+            assert_eq!(along["values"]["frm1601EQ:txtTax20"], "500.00", "{answer}");
+        }
+        // A return typed before its period is set comes in one fill.
+        let whole = fill(
+            "1601EQ",
+            &open("1601EQ", 3)["draft"],
+            json!({
+                "frm1601EQ:ifRefund": "true",
+                "frm1601EQ:txtTax22": "1000",
+                "frm1601EQ:txtTaxBase1": "250.5",
+                "frm1601EQ:txtAtcCd1": "WI010",
+                "frm1601EQ:optCategory:P": "true",
+                "frm1601EQ:optWithheld:Y": "true",
+                "frm1601EQ:optAmend:Y": "true",
+            }),
+        );
+        assert_eq!(whole["rejected"], json!({}));
+        assert_eq!(whole["values"]["frm1601EQ:ifRefund"], "true");
         // A cleared ATC in the same batch as an answer that closes the
         // section: the answer's question.
         let batch = fill(
@@ -15140,9 +15628,9 @@ mod tests {
     /// II ATC rows and Schedule 1's ten lists, 2550M's 36 Schedule 1 ATCs,
     /// 1601EQ's 30 Part II ATC rows, 1801's seven, 1600WP's two, 2551Q's
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
-    /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
+    /// rows (PR 3), and 2000's 14 Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 14 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {
@@ -15220,12 +15708,13 @@ mod tests {
         // 2200C, 2200M and 2200P (PR 11: their second RDO select,
         // rdoPg1Pt1I6RDO, repeats the item's RDO box and is not drawn), and
         // plus 2 for 0605's Items 6 and 8 (form-fields PR 1, B2: the ATC and
-        // tax type picks from the official lists):
-        // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2.
+        // tax type picks from the official lists), and plus 6 for 2200T's
+        // region, province and city of Items 10 and 11:
+        // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2 + 6.
         // Table cells are counted apart: the 36 2550M Schedule 1 ATC lists
         // (N03), 1601EQ's 30 and 1601FQ's 41 Part II ATC rows, 1601FQ
         // Schedule 1's ten lists, 2551Q's six, and the other forms' tables.
-        assert_eq!(supplied, 72);
+        assert_eq!(supplied, 78);
         assert_eq!(cells, CATALOG_TABLE_CELLS);
         let atc = catalogs::options(AgentFormKind::Form2551Q, &Value::Null);
         for row in 1..=6 {
@@ -15273,6 +15762,57 @@ mod tests {
             );
         }
         assert!(rows.iter().any(|row| row["c"] == "0619E"));
+    }
+
+    /// A form filed by quarter is listed for the quarters its own page has a
+    /// button for: four, or the first three of the year.
+    #[test]
+    fn a_quarterly_form_is_listed_for_the_quarters_it_has_buttons_for() {
+        use bir_core::calendar_rules::DeadlineResolver;
+        /// The quarter a button's key ends in (`rbQuarter_1`, `qtr_1`).
+        fn quarter(key: &str) -> Option<u8> {
+            let key = key.to_lowercase();
+            let (_, end) = key
+                .rsplit_once("quarter")
+                .or_else(|| key.rsplit_once("qtr"))?;
+            end.trim_start_matches(['_', ':']).parse().ok()
+        }
+        let mut forms = 0;
+        for form in form_schemas() {
+            if form.index["freq"] != "Quarterly" {
+                continue;
+            }
+            let code = form.index["c"].as_str().unwrap();
+            let buttons: BTreeSet<u8> = schema_keys(code)
+                .iter()
+                .filter_map(|key| quarter(key))
+                .collect();
+            let listed: BTreeSet<u8> = DeadlineResolver::filter_deadlines_for_listing(
+                DeadlineResolver::deadlines_for_forms(&[code.to_string()], 2025, &[]),
+                None,
+                &[],
+            )
+            .iter()
+            .filter_map(|deadline| deadline.period.quarter())
+            .collect();
+            assert_eq!(listed, buttons, "{code}");
+            forms += 1;
+        }
+        assert_eq!(forms, 8, "the forms filed by quarter");
+    }
+
+    /// An unknown form code is refused with the number of forms the form
+    /// library lists.
+    #[test]
+    fn an_unknown_form_code_is_refused_with_the_number_of_forms() {
+        use_ephemeral_database();
+        let index = call("screen_forms_index", vec![]).expect("index");
+        let listed = index.as_array().expect("array").len();
+        let refused = kind_of("9999").expect_err("no such form");
+        assert_eq!(
+            refused.message(),
+            format!("unknown form `9999`; use one of the {listed} BIR form codes, e.g. 1601C")
+        );
     }
 
     /// The Form library's list is served without building a form: what it
@@ -17982,6 +18522,24 @@ mod tests {
                 true,
                 "{code}: the worker's file-grant fact reaches the page"
             );
+            let lent = |on: bool| {
+                with_database(|db| {
+                    if on {
+                        crate::mail_module::tests::lend_mail(db, "123-456-788", "00000");
+                    } else {
+                        crate::mail_module::tests::switch_mail_off(db);
+                    }
+                    Ok(())
+                })
+                .unwrap();
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"].clone()
+            };
+            assert_eq!(
+                lent(true),
+                false,
+                "{code}: the owner lets this account read"
+            );
+            assert_eq!(lent(false), true, "{code}");
         }
     }
 
@@ -18649,6 +19207,7 @@ mod tests {
         confirmed["status"] = json!("Confirmed");
         confirmed["receipt_id"] = json!(receipt_id);
         confirmed["submission_filename"] = json!(filename);
+        confirmed["confirmed_at"] = json!("2026-06-20T09:08:07+08:00");
         let (_, expected_receipt, expected_test_send) =
             with_database(|db| print_map(db, kind_of("1601C").unwrap(), &confirmed))
                 .expect("receipt print facts");
@@ -19157,6 +19716,55 @@ mod tests {
                 assert!(!print_has_strip(&state, bir_sheet::FlowStripKind::TestSend));
             }
         }
+    }
+
+    /// The BIR's confirmation of an original came after the return was amended:
+    /// the view of that original has it, and the amendment waits for its own.
+    #[test]
+    fn the_view_of_a_filed_original_has_the_confirmation_of_that_original() {
+        use crate::mail_module::tests::{ACCOUNT, SERVER, letter, sign_in};
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _folder = sign_in();
+        setup();
+        let opened = open_for(TIN, "1601C", 2024, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let name = format!("{TIN}-1601Cv2018-062024#filer@example.com#.xml");
+        raw_exec(
+            &format!(
+                "UPDATE form_drafts SET data_json = json_set(data_json,
+                     '$.relay_ticket_jti', 'jti-1', '$.submission_filename', ?1) WHERE id = {id}"
+            ),
+            &[&name],
+        );
+        let original = with_database(|db| {
+            let amended = db.revert_1601c_for_amendment(TIN, 2024, 6).unwrap();
+            let mut item = letter("the-original's", chrono::Utc::now().timestamp());
+            item.file_name = Some(name);
+            item.period = Some("062024".into());
+            item.ticket = Some("jti-1".into());
+            db.insert_account_confirmation(SERVER, ACCOUNT, &item)
+                .unwrap();
+            bir_core::confirmations::match_account_confirmations(db, SERVER, ACCOUNT).unwrap();
+            Ok(amended.snapshot_id.unwrap())
+        })
+        .unwrap();
+        let view = || {
+            let of = vec!["1601C".into(), original.into()];
+            call_async("screen_form_filed_original", of).unwrap()["account_confirmation"].clone()
+        };
+        assert_eq!(view()["id"], "the-original's");
+        assert_eq!(view()["match_state"], "matched");
+        let amendment = open_for(TIN, "1601C", 2024, 6);
+        assert_eq!(amendment["filed_original"]["id"], original);
+        assert_eq!(amendment["account_confirmation"], Value::Null);
+
+        raw_exec(
+            "UPDATE account_confirmations SET account_key = 'user-2'",
+            &[],
+        );
+        assert_eq!(view(), Value::Null, "another account's confirmation");
     }
 
     #[test]
@@ -20325,7 +20933,9 @@ mod tests {
                     && !note.contains('/')
                     && !note.contains("frm")
                     && !note.contains("field map")
-                    && Some(note) != locked(key)
+                    // The lock of 1702EX item 49 is the filer's words as it stands.
+                    && (Some(note) != locked(key)
+                        || note == rows_annual_corporate::EX_ITEM_49_WAITS)
             })
         };
         let mut out_push = |key: &str, entry: String| {
@@ -20754,7 +21364,7 @@ mod tests {
             ("1702RT", "frm1702RT:txtPg2Pt4I32AddOtherTaxable"),
             ("1702RT", "frm1702RT:txtPg2Pt4I42MinimumCorporate"),
             ("1702RT", "frm1702RT:txtPg2Pt5I57SpecialAllowable"),
-            ("1702RT", "frm1702RT:txtPg2Pt5I58AddSpecialTax"),
+            ("2000", "frm2000:numOfDays"),
         ];
         let (mut whole_boxes, mut centavo_boxes) = (0, 0);
         let mut wrong = Vec::new();
@@ -21209,15 +21819,14 @@ mod tests {
             "{refused} date boxes refused for another rule"
         );
         closed.sort();
-        let mut schedule_dates: Vec<String> = (0..3)
-            .flat_map(|row| {
-                [
-                    format!("frm2000:sched2:txtPaymentDate{row}"),
-                    format!("frm2000:sched3:txtPaymentDate{row}"),
-                    format!("frm2000:sched4:txtRemittanceDate{row}"),
-                ]
-            })
-            .collect();
+        let mut schedule_dates: Vec<String> = [
+            ("sched2:txtPaymentDate", 14),
+            ("sched3:txtPaymentDate", 12),
+            ("sched4:txtRemittanceDate", 12),
+        ]
+        .into_iter()
+        .flat_map(|(stem, rows)| (0..rows).map(move |row| format!("frm2000:{stem}{row}")))
+        .collect();
         schedule_dates.sort();
         assert_eq!(closed, schedule_dates);
         // Every 2552 Part V date box drawn, and only those, waits for item
@@ -22498,8 +23107,13 @@ mod tests {
             let slug = crate::bir_module::print_slug_for(code).unwrap();
             let opened = open(code, page_period_of(code));
             for key in *keys {
-                let length = field_length(code, key).map_or(90, |m| m as usize).min(150);
-                let text = if key.to_ascii_lowercase().contains("mail") {
+                let mail = key.to_ascii_lowercase().contains("mail");
+                // The app's own paper is tested with longer ones (`whole_texts_on_paper`).
+                let long = if mail { 60 } else { 90 };
+                let length = field_length(code, key)
+                    .map_or(long, |m| m as usize)
+                    .min(150);
+                let text = if mail {
                     format!("{}@example.com", "q".repeat(length.saturating_sub(12)))
                 } else {
                     address_of(length).replace("UNIT", "ZQXJ")
@@ -22588,12 +23202,11 @@ mod tests {
     /// print map onto its sheet. Within the boxes the lines fill them; past
     /// them the whole address prints as plain type across every line; too
     /// long for that, smaller type. Nothing is lost: the printed lines put
-    /// together are what the XML carries, and as much as the form keeps.
+    /// together are the address as typed, also where the XML keeps less.
     #[test]
     fn a_long_pooled_address_prints_whole_on_every_pooled_form() {
         setup();
         let mut forms = Vec::new();
-        let mut refusals = Vec::new();
         for kind in AgentFormKind::all() {
             let code = kind.form_code();
             let Some(slug) = crate::bir_module::print_slug_for(code) else {
@@ -22644,26 +23257,24 @@ mod tests {
                     // The return files the address: as typed, or, where the
                     // form's own field map cuts it (1600PT/VT, 2200C/M/P and
                     // 2552 keep 160 characters, as the official form does),
-                    // that much. 0619E and 0619F file nothing when BIR's own
-                    // cut at character 127 lands inside an escape: the
-                    // check refuses the return and says why.
-                    let refused = kept.is_empty() && {
-                        let errors = validated(code, draft)["errors"].to_string();
-                        assert!(
-                            ["0619E", "0619F"].contains(&code)
-                                && errors
-                                    .contains("BIR's program splits this address at character 127"),
-                            "{code} {len}: the XML files no address and nothing says why: {errors}"
-                        );
-                        refusals.push(format!("{code} {len}"));
-                        true
-                    };
-                    let expected = if !refused && kept.len() < squeezed(&typed).len() {
-                        kept.clone()
-                    } else {
-                        squeezed(&typed)
-                    };
-                    assert_eq!(squeezed(&text), expected, "{code} {len}: nothing is lost");
+                    // that much. 0619E and 0619F file it over two boxes,
+                    // whole also where the cut would land inside an escape:
+                    // it is made just before that character.
+                    let typed = squeezed(&typed);
+                    assert!(typed.starts_with(&kept), "{code} {len}: files {kept}");
+                    assert!(!kept.is_empty(), "{code} {len}: files no address");
+                    if ["0619E", "0619F"].contains(&code) {
+                        assert_eq!(kept, typed, "{code} {len}: both boxes hold it all");
+                        if len == 200 {
+                            for key in &pool.keys {
+                                let filed = xml_pool(kind, draft, std::slice::from_ref(key));
+                                assert!(!filed.is_empty(), "{code} {len}: {key} is filled");
+                            }
+                            let errors = validated(code, draft)["errors"].to_string();
+                            assert!(!errors.contains("ddress"), "{code} {len}: {errors}");
+                        }
+                    }
+                    assert_eq!(squeezed(&text), typed, "{code} {len}: nothing is lost");
                     let sizes: Vec<f64> = printed.iter().filter_map(|(_, size)| *size).collect();
                     if len < capacity {
                         assert!(sizes.is_empty(), "{code} {len}: in the boxes {printed:?}");
@@ -22696,12 +23307,6 @@ mod tests {
                 }
             }
         }
-        refusals.sort_unstable();
-        assert_eq!(
-            refusals,
-            ["0619E 200", "0619F 200"],
-            "refused where the cut lands in an escape"
-        );
         forms.sort_unstable();
         assert_eq!(
             forms,
@@ -23230,6 +23835,9 @@ mod tests {
                 // item 15D's four frequency boxes and its Others (specify)
                 // while 15D is not Yes.
                 ("1801", 7),
+                // The days of a DS106 debt instrument wait for the Yes to a
+                // term of less than a year.
+                ("2000", 1),
                 ("2000OT", 2),
                 // PR 11's host gates on the excise returns (rows_excise.rs):
                 // plus 1 for 2200A (item 15), plus 2 each for 2200AN,

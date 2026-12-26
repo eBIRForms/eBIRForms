@@ -1,11 +1,15 @@
 use bir_core::TaxpayerProfile;
 use bir_core::forms::form_1604c::Form1604cDraft;
 use bir_core::forms::form_1604e::Form1604eDraft;
+use bir_core::forms::form_1606::{Form1606Draft, Form1606PropertyClass, Form1606Transaction};
 use bir_core::forms::form_1701::{
     Form1701Atc, Form1701CivilStatus, Form1701Draft, Form1701EmployerRow,
     Form1701JointFilingStatus, Form1701Party,
 };
-use bir_core::forms::form_1702mx::{Form1702MXDraft, WholePeso};
+use bir_core::forms::form_1701ms::Form1701MsDraft;
+use bir_core::forms::form_1702mx::{Form1702MXDeductionMethod, Form1702MXDraft, WholePeso};
+use bir_core::forms::form_1702rt::Form1702RTDraft;
+use bir_core::forms::form_1706::{Form1706Draft, Form1706PropertyClass, Form1706TransactionType};
 use bir_core::forms::form_1707a::Form1707ADraft;
 use bir_core::forms::form_1800::{
     Form1800Donee, Form1800Draft, Form1800PersonalProperty, Form1800RealProperty,
@@ -17,11 +21,18 @@ use bir_core::forms::form_2200a::Form2200ADraft;
 use bir_core::forms::form_2200s::{
     Form2200SBeverageRow, Form2200SDraft, Form2200SManner, Form2200SOtherRow,
 };
+use bir_core::forms::form_2550m::{Form2550MAllocation, Form2550MDraft, Form2550MTaxRelief};
+use bir_core::forms::form_2550q::Form2550QDraft;
 use bir_core::forms::queueable::QueueableForm;
 mod support;
 
+use std::collections::BTreeMap;
+
+use bir_sheet::RuleData;
 use serde_json::json;
-use support::{fill_sheet as filled_document, input_value, printed_cell};
+use support::{
+    fill_sheet as filled_document, input_value, printed_cell, printed_slots, sheet_data,
+};
 
 /// The signed number an amount cell prints: commas dropped, `(123)` and
 /// `-123` both negative. Amounts compare as numbers so the sheet's own way of
@@ -432,6 +443,214 @@ fn form_1702mx_prints_part_ii_and_schedule_1_details() {
     assert_eq!(amount(&printed_cell(&doc, "p2c72").0), Some(345_678_901));
 }
 
+/// Item 13 of 1702-MX: the method of deduction the return holds has the X, in
+/// the box BIR's page shows beside its name, and the other box is empty.
+#[test]
+fn form_1702mx_ticks_the_method_of_deduction() {
+    let mut draft = Form1702MXDraft::new_from_profile(&demo_profile(), 2025);
+    for (method, ticked, empty) in [
+        (Form1702MXDeductionMethod::Itemized, "p1c162b", "p1c56"),
+        (
+            Form1702MXDeductionMethod::OptionalStandard,
+            "p1c56",
+            "p1c162b",
+        ),
+    ] {
+        draft.deduction_method = method;
+        let doc = filled_document("1702mx-2018c", &draft.to_print_field_map()).expect("1702mx");
+        assert_eq!(printed_cell(&doc, ticked).0, "X", "{method:?}");
+        assert_eq!(printed_cell(&doc, empty).0, "", "{method:?}");
+    }
+
+    // The page shows the first of them as a picture: its cell stands in the middle of it.
+    let page = &sheet_data("1702mx-2018c").papers[0].pages[0];
+    let cell = page.cells.iter().find(|cell| cell.id == "p1c162b");
+    let cell = cell.expect("the box of the itemized deduction");
+    let middle = |from: f64, length: f64| from + length / 2.0;
+    let around = page.rules.iter().any(|rule| {
+        let RuleData::Image(image) = rule else {
+            return false;
+        };
+        let [w, _, _, h, x, y] = image.matrix;
+        (middle(x, w) - middle(cell.x, cell.w)).abs() < 0.1
+            && (middle(y, h) - middle(cell.y, cell.h)).abs() < 0.5
+    });
+    assert!(around, "{} {}", cell.x, cell.y);
+}
+
+/// What a box prints, its lines joined.
+fn printed_text(doc: &bir_sheet::FilledSheet, id: &str) -> String {
+    printed_cell(doc, id).0.replace('\n', " ")
+}
+
+/// Asserts that each box prints the value the return files under its key, in
+/// capitals as all typed text.
+fn prints_as_filed<F: QueueableForm>(slug: &str, draft: &F, places: &[(&str, &str, &str)]) {
+    let filed = draft.field_map();
+    let doc = filled_document(slug, &draft.print_field_map()).expect(slug);
+    for (cell, key, value) in places {
+        assert_eq!(filed[*key], *value, "{slug}: filed {key}");
+        let printed = printed_text(&doc, cell);
+        assert_eq!(printed, value.to_ascii_uppercase(), "{slug}: printed {key}");
+    }
+}
+
+/// The blanks among a form's words and over its lines print what is filed.
+#[test]
+fn the_blanks_of_a_form_print_the_filed_values() {
+    let profile = demo_profile();
+
+    let mut draft = Form2550QDraft::new_from_profile(&profile, 2025, 2);
+    draft.part_iv.item_31a_vatable_sales = Some(100_000.0);
+    draft.part_iv.item_33a_exempt_sales = Some(8_888.0);
+    let schedule = &mut draft.schedule_2;
+    schedule.input_tax_directly_attributable_to_exempt_sales = Some(20_000.0);
+    schedule.input_tax_not_directly_attributable = Some(1_111.0);
+    draft.recompute();
+    prints_as_filed(
+        "2550q-2024",
+        &draft,
+        &[
+            ("p2c254b", "frm2550qv2024:sched2VatExemptSale", "8,888.00"),
+            ("p2c256b", "frm2550qv2024:sched2TotalSales", "108,888.00"),
+            ("p2c254c", "frm2550qv2024:sched2AmountInputTax", "1,111.00"),
+        ],
+    );
+
+    let mut draft = Form2550MDraft::new_from_profile(&profile, 2020, 7);
+    let shared = |not_direct_input_tax| Form2550MAllocation {
+        direct_input_tax: 0.0,
+        not_direct_input_tax,
+    };
+    draft.sales_to_government = 250_000.0;
+    draft.exempt_sales = 12_345.67;
+    draft.schedule_4 = Some(shared(1_200.0));
+    draft.schedule_5 = Some(shared(300.0));
+    draft.recompute();
+    prints_as_filed(
+        "2550m-2007",
+        &draft,
+        &[
+            ("p2c217b", "txtInputTaxnotDirectSched4", "1,200.00"),
+            ("p2c223b", "txtAmountInputnotDirectSched5", "300.00"),
+        ],
+    );
+
+    // Item 34 prints as it is typed, letters too.
+    for number in ["123-456-789-00000", "123 456 789 (PRC 0012345)"] {
+        let mut draft = Form1701MsDraft::new_from_profile(&profile, 2025);
+        draft.signatory_name = "Juana Santos".into();
+        draft.authorized_representative = number.into();
+        prints_as_filed(
+            "1701ms-2024",
+            &draft,
+            &[
+                ("p1c286", "frm1701MS:printedName", "Juana Santos"),
+                ("p1c286b", "frm1701MS:authorizeRepresentative", number),
+            ],
+        );
+    }
+}
+
+/// A box for the name of a code prints the name of the code that is filed,
+/// and nothing without one.
+#[test]
+fn the_names_of_filed_codes_print() {
+    let profile = demo_profile();
+    let names = |slug: &str, fields: BTreeMap<String, String>, cells: &[&str]| -> Vec<String> {
+        let doc = filled_document(slug, &fields).expect(slug);
+        cells.iter().map(|id| printed_text(&doc, id)).collect()
+    };
+
+    let mut draft = Form2550MDraft::new_from_profile(&profile, 2022, 7);
+    let cells = ["p1c23", "p2c153", "p2c0", "p2c4", "p2c8"];
+    draft.recompute();
+    let printed = names("2550m-2007", draft.to_print_field_map(), &cells);
+    assert_eq!(printed, ["", "", "", "", ""]);
+    draft.tax_relief = Form2550MTaxRelief::SpecialRate;
+    for code in ["VB010", "VC010", "VT010"] {
+        draft.add_sales_atc(code).unwrap();
+    }
+    draft.recompute();
+    let printed = names("2550m-2007", draft.to_print_field_map(), &cells);
+    assert_eq!(
+        printed,
+        [
+            "SPECIAL RATE",
+            "VAT-ON BUSINESS SERVICES-IN GENERAL",
+            "VAT -ON CONSTRUCTION",
+            "VAT -ON WHOLESALE AND RETAIL TRADE",
+            "",
+        ]
+    );
+
+    let mut draft = Form1702RTDraft::new_from_profile(&profile, 2025, 12);
+    draft.atc.other_code = "IC020".into();
+    for (selected, name) in [(false, ""), (true, "TAXABLE PARTNERSHIP - JAN 1, 2009")] {
+        draft.atc.other_selected = selected;
+        let printed = names("1702rt-2018c", draft.to_print_field_map(), &["p1c17"]);
+        assert_eq!(printed, [name]);
+    }
+
+    let mut draft = Form1702MXDraft::new_from_profile(&profile, 2025);
+    draft.atc.other_code = "IC030".into();
+    for (selected, name) in [(false, ""), (true, "PROPRIETARY EDUCATIONAL INSTITUTIONS")] {
+        draft.atc.other_selected = selected;
+        let printed = names("1702mx-2018c", draft.to_print_field_map(), &["p1c17"]);
+        assert_eq!(printed, [name]);
+    }
+}
+
+/// The class of the property prints in its rows of Schedule 1 on page 2: the
+/// form's own letters for a listed class, and for "Others (Specify)" the filed
+/// text, in the row of the land and in the row of the improvement. A return
+/// without a market value, as on a foreclosure sale, has it in the first row.
+#[test]
+fn the_class_of_a_property_prints_in_its_rows() {
+    let profile = demo_profile();
+    let words = [
+        "School site",
+        "Land of a cooperative, used as a school and a covered market",
+    ];
+    let rows = ["p2c41", "p2c48"];
+
+    let mut draft = Form1606Draft::new_from_profile(&profile, 2025, 7);
+    draft.property_class = Some(Form1606PropertyClass::Industrial);
+    draft.fmv_land_tax_declaration = Some(1_250_000.0);
+    let doc = filled_document("1606-2018", &draft.to_print_field_map()).expect("1606");
+    assert_eq!(rows.map(|cell| printed_text(&doc, cell)), ["I", ""]);
+    draft.property_class = Some(Form1606PropertyClass::Others);
+    draft.fmv_improvements_bir = Some(480_000.0);
+    for text in words {
+        draft.property_class_other = text.into();
+        let filed = draft.to_bir_field_map()["frm1606:j_id393_7"].to_uppercase();
+        let doc = filled_document("1606-2018", &draft.to_print_field_map()).expect("1606");
+        assert_eq!(rows.map(|cell| printed_text(&doc, cell)), [&*filed; 2]);
+    }
+    draft.set_transaction(Form1606Transaction::ForeclosureSale);
+    let doc = filled_document("1606-2018", &draft.to_print_field_map()).expect("1606");
+    let filed = draft.to_bir_field_map()["frm1606:j_id393_7"].to_uppercase();
+    assert_eq!(rows.map(|cell| printed_text(&doc, cell)), [&*filed, ""]);
+
+    let mut draft = Form1706Draft::new_from_profile(&profile, 2025, 7);
+    draft.property_class = Some(Form1706PropertyClass::Industrial);
+    draft.fmv_land_tax_declaration = Some(1_250_000.0);
+    let doc = filled_document("1706-2018", &draft.to_print_field_map()).expect("1706");
+    assert_eq!(rows.map(|cell| printed_text(&doc, cell)), ["I", ""]);
+    draft.property_class = Some(Form1706PropertyClass::Others);
+    draft.fmv_improvements_bir = Some(480_000.0);
+    for text in words {
+        draft.property_class_other = text.into();
+        let filed = draft.to_bir_field_map()["frm1706:j_id391:_7"].to_uppercase();
+        let doc = filled_document("1706-2018", &draft.to_print_field_map()).expect("1706");
+        assert_eq!(rows.map(|cell| printed_text(&doc, cell)), [&*filed; 2]);
+    }
+    draft.set_transaction_type(Form1706TransactionType::ForeclosureSale);
+    let doc = filled_document("1706-2018", &draft.to_print_field_map()).expect("1706");
+    let filed = draft.to_bir_field_map()["frm1706:j_id391:_7"].to_uppercase();
+    assert_eq!(rows.map(|cell| printed_text(&doc, cell)), [&*filed, ""]);
+}
+
 #[test]
 fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
     let profile = demo_profile();
@@ -471,13 +690,13 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
     );
     assert_eq!(
         printed_cell(&doc, "p1c111").0,
-        "TDM00101172026             ",
-        "12-digit amount must not be truncated to 11 digits"
+        "TDM00101172026             123,456,789,012.34",
+        "12-digit amount must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc, "p1c114").0,
-        "LBP  OTH00101182026             ",
-        "13-digit amount must not be truncated to 11 digits"
+        "LBP  OTH00101182026             1,234,567,890,123.45",
+        "13-digit amount must stand whole over its boxes"
     );
 
     // 5. Negative amount, 6. Bank 1 char over 5, 7. Number 1 char over 6
@@ -499,17 +718,40 @@ fn form_2200a_part_iv_never_truncates_or_drops_negative_sign() {
 
     assert_eq!(
         printed_cell(&doc2, "p1c108").0,
-        "BDO  12345601152026             ",
-        "negative amount must never print as positive"
+        "BDO  12345601152026             -500.00",
+        "negative amount must keep its sign"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c110").0,
-        "     65432101162026        25000",
-        "6-char bank must not be cut to 5 chars"
+        "     65432101162026        25000BDO-QC",
+        "6-char bank must stand whole over its boxes"
     );
     assert_eq!(
         printed_cell(&doc2, "p1c114").0,
-        "LBP        01182026        75000",
-        "7-char number must not be cut to 6 chars"
+        "LBP        01182026        750001234567",
+        "7-char number must stand whole over its boxes"
     );
+}
+
+/// Bank, number, date and amount of a payment share one row of boxes: each
+/// stays in the boxes of its column, whatever the others hold.
+#[test]
+fn a_payment_row_keeps_each_part_in_the_boxes_of_its_column() {
+    let mut draft = Form2200ADraft::new_from_profile(&demo_profile(), 2026, 1);
+    // Item 25: a date between texts too long for their boxes.
+    draft.payment.cash_bank = "LANDBANK".into();
+    draft.payment.cash_number = "CHK-0012345".into();
+    draft.payment.cash_date = "01/15/2026".into();
+    draft.payment.cash_amount = "123,456,789,012.00".into();
+    // Item 26: a date alone. Item 28: a number alone.
+    draft.payment.check_date = "01/16/2026".into();
+    draft.payment.others_number = "654321".into();
+    let doc = filled_document("2200a-2020", &draft.to_print_field_map()).expect("2200a-2020");
+    for (cell, boxes) in [
+        ("p1c108", format!("{:11}01152026{:13}", "", "")),
+        ("p1c110", format!("{:11}01162026{:13}", "", "")),
+        ("p1c114", format!("{:5}654321{:21}", "", "")),
+    ] {
+        assert_eq!(printed_slots(&doc, cell).concat(), boxes, "{cell}");
+    }
 }

@@ -29,6 +29,9 @@ use crate::profile::TaxpayerProfile;
 /// Rule-package id of the official layout.
 pub const FORM_2200S_FORM_ID: &str = "2200s-v2018";
 const PLACE_FORM: &str = "2200S";
+/// Where Region, Province and City start in the comb they share (Items 12 and 13):
+/// the boxes under each caption, up to the next one's.
+const PLACE_BOXES: super::excise_places::PlaceBoxes = ([0, 5, 23], 36);
 
 /// One fixed Schedule 1 beverage row (`getBeverages`, no `2200S` ATCs in
 /// `atcCodes.xml`, so the page's built-in list applies).
@@ -609,10 +612,12 @@ impl Form2200SDraft {
     ///   business, PSIC), one 36-slot comb under the three captions.
     /// - `derived:place_of_production` / `derived:place_of_removal`: Items
     ///   12-13 as region, province and city names on one comb each.
+    /// - An item of these three combs longer than its own boxes prints whole
+    ///   over them: `{key}@{first box}-{last box}`.
     /// - `derived:line:tax_relief_specify`: Item 14A, the relief named on a
     ///   Yes (the upload carries the `lstTaxTreaty` code).
     pub fn to_print_field_map(&self) -> BTreeMap<String, String> {
-        use super::excise_places::shared_comb_line;
+        use super::excise_places::{shared_comb, shared_place_comb};
         let mut fields = self.to_bir_field_map();
         // The upload copies the TIN and name into the page 2 header only
         // when Schedule 1 is opened; the printed header always carries them.
@@ -620,19 +625,22 @@ impl Form2200SDraft {
         let page2_name = self.taxpayer_name.trim().to_uppercase();
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = super::print_map::split_print_line(&address, 36);
-        let contact = shared_comb_line(
+        fields.extend(shared_comb(
+            "derived:contact_line",
             &[
                 (0, self.contact_number.as_str()),
                 (12, &self.line_of_business.trim().to_uppercase()),
-                (31, self.psic.as_str()),
+                (30, self.psic.as_str()),
             ],
             36,
-        );
-        let place = |place: &ExcisePlace| {
-            let [region, province, city] =
-                super::print_map::place_names(&place.region, &place.province, &place.city);
-            shared_comb_line(&[(1, &region), (5, &province), (23, &city)], 36)
-        };
+        ));
+        for (key, place) in [
+            ("derived:place_of_production", &self.place_of_production),
+            ("derived:place_of_removal", &self.place_of_removal),
+        ] {
+            let place = [&place.region, &place.province, &place.city].map(String::as_str);
+            fields.extend(shared_place_comb(key, place, PLACE_BOXES));
+        }
         let specify = match self.tax_relief {
             Form2200STaxRelief::SpecialLaw => "SPECIAL LAW",
             Form2200STaxRelief::InternationalTaxTreaty => "INTERNATIONAL TAX TREATY",
@@ -644,9 +652,6 @@ impl Form2200SDraft {
             ("page2_name", page2_name),
             ("address_line1", line1),
             ("line:address_line2", line2),
-            ("contact_line", contact),
-            ("place_of_production", place(&self.place_of_production)),
-            ("place_of_removal", place(&self.place_of_removal)),
             ("line:tax_relief_specify", specify),
         ] {
             fields.insert(format!("derived:{key}"), value);
@@ -1020,8 +1025,11 @@ impl FormValidator for Form2200SDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "Please enter Email Address on Item 11.");
-        } else if !email_matches_official_pattern(email) {
-            err("email", "Please enter a valid Email Address on Item 11.");
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid Email Address on Item 11.",
+        ) {
+            err("email", &why);
         }
         let place_ok = |place: &ExcisePlace| {
             is_official_place(PLACE_FORM, &place.region, &place.province, &place.city)
@@ -1191,29 +1199,6 @@ impl FormValidator for Form2200SDraft {
         // before the payload, so the official page has nothing to alert.
         errors
     }
-}
-
-/// `validateEmail`'s pattern:
-/// `\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b`, which the
-/// official check only needs to find somewhere in the address.
-fn email_matches_official_pattern(email: &str) -> bool {
-    let Some((local, domain)) = email.rsplit_once('@') else {
-        return false;
-    };
-    let local_ok = local
-        .chars()
-        .last()
-        .is_some_and(|c| c.is_ascii_alphanumeric() || "._%+-".contains(c));
-    let labels: Vec<&str> = domain.split('.').collect();
-    let tld = labels.last().copied().unwrap_or("");
-    let tld_ok = tld.len() >= 2 && tld.chars().take(4).all(|c| c.is_ascii_alphabetic());
-    local_ok
-        && labels.len() >= 2
-        && labels[..labels.len() - 1]
-            .iter()
-            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
-        && tld_ok
-        && !email.contains(char::is_whitespace)
 }
 
 impl Form2200SDraft {

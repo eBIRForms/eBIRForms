@@ -488,14 +488,6 @@ impl Form1707Draft {
         )
     }
 
-    /// The registered address as `loadBGData` splits it: 80 + 80 characters.
-    fn address_parts(&self) -> (String, String) {
-        let address: Vec<char> = self.registered_address.chars().collect();
-        let first: String = address.iter().take(80).collect();
-        let second: String = address.iter().skip(80).take(80).collect();
-        (first.to_uppercase(), second.to_uppercase())
-    }
-
     /// The print sheet's field map: the upload map plus `derived:` keys
     /// that only shape the print.
     ///
@@ -592,7 +584,8 @@ impl Form1707Draft {
         let name = self.taxpayer_name.to_uppercase();
         put("ProfileName", name.clone());
         put("txtPg2RegisteredName", name);
-        let (address1, address2) = self.address_parts();
+        let [address1, address2] =
+            super::profile_lines::address_boxes("1707", &self.registered_address.to_uppercase());
         put("ProfileAddress1", address1);
         put("ProfileAddress2", address2);
         put("ProfileZipCode", self.zip_code.clone());
@@ -996,15 +989,8 @@ impl Form1707Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if !email.contains('@')
-            || email.contains(char::is_whitespace)
-            || email.contains('#')
-            || email.chars().count() > 50
-        {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        } else if let Some(why) = crate::validation::email_without_number_sign(email, None) {
+            err("email", &why);
         }
 
         // checkPage1BuyerAndSeller, then validatePageOneTIN.
@@ -1519,6 +1505,26 @@ mod tests {
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1707:txtPg2P4Sch1I6ApplcRate"], "15");
         assert_eq!(fields["frm1707:txtPg1P2I13AppTaxRate"], "");
+    }
+
+    /// Item 16, the tax paid with the return an amended one replaces, comes
+    /// off the tax due; on an original return there is none.
+    #[test]
+    fn the_tax_already_paid_comes_off_an_amended_return() {
+        let mut draft = sample();
+        draft.set_amended(true);
+        draft.tax_paid_previous = 45_000.0;
+        draft.recompute();
+        assert_eq!(draft.tax_payable, 15_000.0);
+        assert_eq!(draft.total_amount_payable, 15_000.0);
+        assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+        let filed = draft.to_bir_field_map();
+        assert_eq!(filed["frm1707:txtPg1P2I15TaxPaidInPrevRtrn"], "45,000.00");
+        assert_eq!(filed["frm1707:txtPg1P2I16TaxPayable"], "15,000.00");
+        draft.set_amended(false);
+        draft.recompute();
+        assert_eq!(draft.tax_paid_previous, 0.0);
+        assert_eq!(draft.tax_payable, 60_000.0);
     }
 
     #[test]

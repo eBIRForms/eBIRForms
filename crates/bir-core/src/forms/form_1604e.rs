@@ -321,9 +321,10 @@ impl Form1604eDraft {
         put("txtBranchCode", branch.clone());
         put("txtRDOCode", self.rdo_code.trim().to_string());
         put("txtWthhldngAgntsNme", text(&self.taxpayer_name));
-        // Items 7's two boxes are written as one escaped value.
-        put("txtAddress", text(&self.registered_address));
-        put("txtAddress2", String::new());
+        let [address, address_2] =
+            super::profile_lines::address_boxes("1604E", &text(&self.registered_address));
+        put("txtAddress", address);
+        put("txtAddress2", address_2);
         put("txtZipCode", self.zip_code.trim().to_string());
         put(
             "WthldngAgntCtgry_1",
@@ -412,15 +413,9 @@ impl Form1604eDraft {
         } else {
             fields.insert("frm1604e:txtYear".to_string(), String::new());
         }
-        let address: Vec<char> = self.registered_address.trim().chars().collect();
-        fields.insert(
-            "derived:address1".to_string(),
-            address.iter().take(40).collect(),
-        );
-        fields.insert(
-            "derived:address2".to_string(),
-            address.iter().skip(40).take(31).collect(),
-        );
+        let (line1, line2) = super::print_map::split_print_line(self.registered_address.trim(), 40);
+        fields.insert("derived:address1".to_string(), line1);
+        fields.insert("derived:address2".to_string(), line2);
         let (a, b, c, d) = split_tin(&self.tin);
         fields.insert("derived:tin_digits".to_string(), format!("{a}{b}{c}{d}"));
         fields
@@ -576,11 +571,8 @@ impl FormValidator for Form1604eDraft {
         }
 
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("10")) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.

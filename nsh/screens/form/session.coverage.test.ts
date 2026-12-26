@@ -104,10 +104,11 @@ test("the owner's 1600WP boxes: item 11 leads to its locked No, and every Part I
   } finally {
     s.dispose();
   }
-  // Part II: items 12 to 16 with the WB191-WB194 lines, and the attachment's period, payor TIN and schedule rows.
+  // Part II: items 12 to 16 with the WB191-WB194 lines, and the attachment's period, payor TIN, schedule rows and total
+  // of tax withheld.
   const partII = new Set([32, 34, 37, 39, 42, 44, 47, 49, 51, 52, 53, 54, 55, 56, 57, 58, 62, 63, 64, 65, 66, 67, 68, 70, 72, 74].map((n) => `p1c${n}`));
   const result = await unguided("1600WP", 1, (cell, key) => partII.has(cell) || /dtSched:|^derived:sched_seq/.test(key));
-  expect(result.checked).toBe(26 + 48);
+  expect(result.checked).toBe(26 + 49);
   expect(result.none).toEqual([]);
 });
 

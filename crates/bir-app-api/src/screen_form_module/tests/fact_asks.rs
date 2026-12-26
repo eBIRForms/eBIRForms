@@ -5,6 +5,7 @@
 //! The taxpayer is the demo individual Juana Santos.
 
 use super::*;
+use crate::screen_form_module::fact_asks::{ProfileField, boxed_boxes, profile_field};
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, NewBranch, NewTaxpayer, TaxpayerUpdate,
     YearFactsPatch,
@@ -39,7 +40,7 @@ fn setup_juana() {
     .unwrap();
 }
 
-fn set_facts(tin: &str, patch: YearFactsPatch) {
+pub(super) fn set_facts(tin: &str, patch: YearFactsPatch) {
     with_database(|db| {
         db.set_year_facts(tin, 2026, &patch)
             .map(|_| ())
@@ -863,6 +864,259 @@ fn save_to_profile_too_writes_each_field_through_its_own_function() {
     assert!(refused.is_err());
 }
 
+/// "Save to profile too" for the box `key` of a saved `code` return.
+fn box_to_profile(code: &str, period: i64, draft: &Value, key: &str) -> Result<Value, String> {
+    call(
+        "screen_form_save_to_profile",
+        vec![
+            code.into(),
+            2026i64.into(),
+            period.into(),
+            json(draft.clone()),
+            json(json!([key])),
+        ],
+    )
+    .map_err(|error| error.message().to_string())
+}
+
+/// What the tax profile holds in the field a text box saves to.
+fn held_by_profile(field: ProfileField) -> String {
+    match field {
+        ProfileField::Name => with_database(|db| {
+            db.get_taxpayer(ROOT)
+                .map(|found| found.expect("Juana").taxpayer.name)
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap(),
+        ProfileField::Branch(field) => branch_value(JUANA, field).0,
+        ProfileField::LineOfBusiness => year_facts().line_of_business.unwrap_or_default(),
+        ProfileField::Fact(fact) => panic!("{fact:?} is no text"),
+    }
+}
+
+/// The user name of Juana's confirmation inbox: her email, she set no other.
+fn inbox_user() -> String {
+    with_database(|db| {
+        db.get_profile_for_year(JUANA, 2026)
+            .map(|profile| profile.expect("Juana").inbox_email().to_string())
+            .map_err(|error| HostError::new(error.to_string()))
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_1601c_email_saved_to_the_profile_is_the_one_in_its_box() {
+    setup_juana();
+    let email = key_for("/email_address");
+    let saved = edited_save(
+        JUANA,
+        json!({ email.clone(): "books@example.com" }),
+        &[&email],
+    );
+    let written = box_to_profile("1601C", 2, &saved["draft"], &email).unwrap();
+    assert_eq!(
+        branch_value(JUANA, BranchField::Email).0,
+        "books@example.com"
+    );
+    assert_eq!(
+        inbox_user(),
+        "books@example.com",
+        "the confirmation inbox signs in with it"
+    );
+    assert_eq!(written["saved"], json!(["Email"]));
+    assert_eq!(written["draft"]["email_address"], "books@example.com");
+    assert!(!profile_edits(&written["draft"]).contains(&email));
+    assert_eq!(
+        open_as(JUANA, "1601C", 3)["draft"]["email_address"],
+        "books@example.com",
+        "the next return has it"
+    );
+
+    // An emptied box is never written over the profile's email.
+    let saved = edited_save(JUANA, json!({ email.clone(): "" }), &[&email]);
+    assert_eq!(saved["draft"]["email_address"], "");
+    assert_eq!(
+        box_to_profile("1601C", 2, &saved["draft"], &email).unwrap_err(),
+        "Email is empty on this return, so the tax profile keeps what it has."
+    );
+    assert_eq!(
+        branch_value(JUANA, BranchField::Email).0,
+        "books@example.com"
+    );
+    assert_eq!(inbox_user(), "books@example.com");
+}
+
+/// On every form, each text box with a way to the tax profile: the profile
+/// then holds exactly what was typed in it, an address over two printed
+/// lines too, and an emptied box leaves the profile as it is.
+#[test]
+fn every_text_box_saves_to_the_profile_exactly_what_was_typed_in_it() {
+    let typed_in = |field: ProfileField| -> &[&str] {
+        match field {
+            ProfileField::Name => &["Juana Santos Cruz"],
+            ProfileField::Branch(BranchField::RdoCode) => &["043"],
+            ProfileField::Branch(BranchField::RegisteredAddress) => &[
+                "Unit 5, 12 Mabini Street",
+                "Unit 5, Sampaguita Building, 12 Mabini Street, Barangay 1, Quezon City",
+                "Sampaguita-Building-12-Mabini-Street-corner-Rizal-Avenue Quezon City",
+            ],
+            ProfileField::Branch(BranchField::ZipCode) => &["1200"],
+            ProfileField::Branch(BranchField::Phone) => &["0287654321"],
+            ProfileField::Branch(BranchField::Email) => &["books@example.com"],
+            ProfileField::LineOfBusiness => &["Tax preparation"],
+            ProfileField::Fact(_) => &[],
+        }
+    };
+    let mut wrong = Vec::new();
+    let mut seen: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let period = page_period_of(code);
+        setup_juana();
+        for key in kind.definition().bindings.keys() {
+            let Some(field) = profile_field(kind, key) else {
+                continue;
+            };
+            let typed_in = typed_in(field);
+            if typed_in.is_empty() {
+                continue;
+            }
+            let type_in = |typed: &str| {
+                let opened = open_as(JUANA, code, period);
+                let filled = fill_unlocked(code, &opened["draft"], json!({ key: typed }), &[key]);
+                match &filled["rejected"][key] {
+                    Value::Null => Ok(save(code, &filled["draft"])["draft"].clone()),
+                    refused => Err(refused.to_string()),
+                }
+            };
+            for typed in typed_in {
+                let saved =
+                    type_in(typed).and_then(|draft| box_to_profile(code, period, &draft, key));
+                let held = held_by_profile(field);
+                match saved {
+                    Err(refused) => wrong.push(format!("{code} {key}: {typed:?}: {refused}")),
+                    Ok(_) if held != *typed => {
+                        wrong.push(format!("{code} {key}: typed {typed:?}, saved {held:?}"));
+                    }
+                    Ok(_) => {
+                        seen.entry(field.id()).or_default().insert(code);
+                    }
+                }
+            }
+            let held = held_by_profile(field);
+            if let Ok(draft) = type_in("") {
+                let refused = box_to_profile(code, period, &draft, key);
+                if refused.is_ok() || held_by_profile(field) != held {
+                    wrong.push(format!("{code} {key}: an empty box was saved"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let seen: BTreeMap<&str, usize> = seen.iter().map(|(id, forms)| (*id, forms.len())).collect();
+    assert_eq!(
+        seen,
+        BTreeMap::from([
+            ("email", 42),
+            ("line_of_business", 28),
+            ("name", 35),
+            ("phone", 40),
+            ("rdo_code", 43),
+            ("registered_address", 38),
+            ("zip_code", 39),
+        ]),
+        "forms with each box"
+    );
+}
+
+/// On every form, each box that answers a tax fact: once saved to the
+/// profile, a return made from the profile shows it as it was answered.
+#[test]
+fn every_fact_box_saves_to_the_profile_what_it_shows() {
+    let mut wrong = Vec::new();
+    let mut seen: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let period = page_period_of(code);
+        let bindings = &kind.definition().bindings;
+        for (key, field) in boxed_boxes(kind) {
+            let ProfileField::Fact(fact) = field else {
+                continue;
+            };
+            // 1701's Item 6 is the filer's own answer on each return. The
+            // profile takes the income type it stands for, or refuses it.
+            if key.starts_with("frm1701:rdoPg1I6TaxpayerType") {
+                continue;
+            }
+            setup_juana();
+            // A date is typed in all its boxes, a choice in its own.
+            let typed: BTreeMap<&String, &str> = match bindings.get(&key).map(|b| &b.binding) {
+                Some(agent::Binding::Text { path: date, .. }) => bindings
+                    .iter()
+                    .filter_map(|(key, bound)| match &bound.binding {
+                        agent::Binding::Text { path, part, .. } if path == date => Some((
+                            key,
+                            match part {
+                                None => "05/06/1975",
+                                Some(agent::DatePart::Month) => "05",
+                                Some(agent::DatePart::Day) => "06",
+                                Some(agent::DatePart::Year) => "1975",
+                            },
+                        )),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => BTreeMap::from([(&key, "true")]),
+            };
+            let opened = open_as(JUANA, code, period);
+            let unlocked: Vec<&str> = typed.keys().map(|key| key.as_str()).collect();
+            let filled = fill_unlocked(code, &opened["draft"], json!(typed), &unlocked);
+            if filled["rejected"] != json!({}) {
+                wrong.push(format!("{code} {key}: {}", filled["rejected"]));
+                continue;
+            }
+            let saved = save(code, &filled["draft"]);
+            if let Err(refused) = box_to_profile(code, period, &saved["draft"], &key) {
+                wrong.push(format!("{code} {key}: {refused}"));
+                continue;
+            }
+            let made = with_database(|db| {
+                let profile = db
+                    .get_profile_for_year(JUANA, 2026)
+                    .map_err(|error| HostError::new(error.to_string()))?
+                    .expect("Juana");
+                let period = page_period(code, period).map_err(host_error)?;
+                let draft =
+                    load_draft(db, kind, &profile, 2026, period, true, None).map_err(host_error)?;
+                values_json(kind, &draft).map_err(host_error)
+            })
+            .unwrap();
+            for (key, typed) in &typed {
+                if made[key.as_str()] != *typed {
+                    wrong.push(format!(
+                        "{code} {key}: answered {typed:?}, a new return shows {}",
+                        made[key.as_str()]
+                    ));
+                }
+            }
+            seen.entry(fact.key()).or_default().insert(code);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let seen: BTreeMap<&str, usize> = seen.iter().map(|(id, forms)| (*id, forms.len())).collect();
+    assert_eq!(
+        seen,
+        BTreeMap::from([
+            ("atc_codes", 2),
+            ("birth_date", 4),
+            ("business_start_date", 1),
+            ("eopt_tier", 1),
+            ("is_government_withholding_entity", 2),
+        ]),
+        "forms with each box"
+    );
+}
+
 #[test]
 fn save_to_profile_too_on_a_branch_that_follows_the_head_office() {
     setup_juana();
@@ -1549,7 +1803,8 @@ fn a_blank_required_boxed_fact_says_it_once() {
 }
 
 /// Q1·a: the "Save to profile?" answer is remembered per taxpayer TIN, tax
-/// year and field in a host setting; `profile_asked` lists it on open.
+/// year and field in a host setting; `profile_asked` lists the fields kept
+/// on the return only.
 #[test]
 fn the_profile_ask_answer_is_remembered_per_tin_year_and_field() {
     setup_juana();
@@ -1574,8 +1829,15 @@ fn the_profile_ask_answer_is_remembered_per_tin_year_and_field() {
             JUANA.into(),
             2026i64.into(),
             "rdo_code".into(),
-            "save".into(),
+            "only".into(),
         ],
+    )
+    .unwrap();
+    // One that was saved is not in the list: the page asks about it again
+    // once its box differs from the profile.
+    call(
+        "screen_form_profile_asked",
+        vec![JUANA.into(), 2026i64.into(), "phone".into(), "save".into()],
     )
     .unwrap();
     let reopened = open_as(JUANA, "0605", 1);

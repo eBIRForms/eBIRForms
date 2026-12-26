@@ -257,7 +257,7 @@ export function Segmented(props: SegmentedProps) {
       accessibilityLabel={props.label}
       class={cx(
         "gap-0.5 self-start rounded-(--radius-row) bg-hover p-0.5",
-        props.stacked ? "w-full flex-col" : cx("shrink-0 flex-row", props.wrap && "flex-wrap"),
+        props.stacked ? "w-full flex-col" : cx("shrink-0 flex-row", props.wrap && "max-w-full flex-wrap"),
       )}
     >
       <Each of={props.options} key={(o) => o.value}>
@@ -343,8 +343,6 @@ export interface DropdownProps {
   label: string;
   /** The trigger's width in points; unset, its container's. */
   width?: number;
-  /** A search field over the rows. */
-  searchable?: boolean;
   disabled?: boolean;
   error?: boolean;
   testID?: string;
@@ -372,9 +370,6 @@ export function Dropdown(props: DropdownProps) {
         if (e.open) props.onOpen?.();
       }}
       disabled={props.disabled}
-      searchable={props.searchable}
-      searchPlaceholder="Search"
-      searchClass={cx("mb-1 rounded-(--radius-ctl) border border-border-strong bg-card px-2 text-body text-foreground placeholder:text-subtle-foreground", CTL)}
       placeholder={props.placeholder ?? "Choose"}
       accessibilityLabel={props.label}
       offset={4}

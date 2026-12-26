@@ -1,5 +1,5 @@
 //! A value written on a field's own line (a rule drawn inside the cell,
-//! clear of its edges) prints on one line, never as two lines over the rule.
+//! clear of its edges) stands over that line, with its last line where it takes more.
 
 use bir_sheet::{RuleData, embedded_sheet, fill_sheet};
 
@@ -19,61 +19,37 @@ fn dark(paint: &str) -> bool {
 }
 
 #[test]
-fn a_value_on_a_writing_line_prints_on_one_line() {
+fn a_value_on_a_writing_line_stands_over_it() {
     let mut on_lines = 0usize;
     let mut wrapped = Vec::new();
-    let mut verified_2200m_continuation = false;
     for sample in bir_sheet_test_fixtures::print_map_samples() {
         let sheet = embedded_sheet(sample.slug).expect("embedded sheet");
         let filled = fill_sheet(&sheet, &sample.fields).expect("filled sheet");
         for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
             for cell in page.cells.iter().filter(|cell| !cell.runs.is_empty()) {
                 let c = &cell.cell;
-                let on_line = page.rules.iter().any(|rule| match rule {
-                    RuleData::Rect(r) => {
-                        r.h > 0.0
-                            && r.h <= 1.0
-                            && dark(&r.fill)
-                            && r.y > c.y + 2.0
-                            && r.y + r.h < c.y + c.h - 1.5
-                            && (r.x + r.w).min(c.x + c.w) - r.x.max(c.x) >= 0.5 * c.w
-                    }
-                    _ => false,
+                let line = page.rules.iter().find_map(|rule| match rule {
+                    RuleData::Rect(r) => (r.h > 0.0
+                        && r.h <= 1.0
+                        && dark(&r.fill)
+                        && r.y > c.y + 2.0
+                        && r.y + r.h < c.y + c.h - 1.5
+                        && (r.x + r.w).min(c.x + c.w) - r.x.max(c.x) >= 0.5 * c.w)
+                        .then_some(r.y),
+                    _ => None,
                 });
-                if !on_line {
+                let Some(line) = line else {
                     continue;
-                }
+                };
                 on_lines += 1;
-                if cell.runs.iter().any(|run| run.text.text.contains('\n')) {
+                // A text of more lines stands over the line with its last one.
+                if cell.runs.iter().any(|run| {
+                    let text = &run.text;
+                    let lines = text.text.split('\n').count() as f64;
+                    let foot = text.y + (text.h + lines * text.line_height) / 2.0;
+                    lines > 1.0 && foot > line + 1.0
+                }) {
                     wrapped.push(format!("{} {}", sample.sample, c.id));
-                }
-                if sample.slug == "2200m-2018"
-                    && c.id == "p2c197"
-                    && cell.runs.iter().any(|run| run.text.text.ends_with("..."))
-                {
-                    let in_continuation = filled
-                        .papers
-                        .iter()
-                        .flat_map(|paper| &paper.strips)
-                        .filter(|strip| {
-                            strip.captions.iter().any(|caption| {
-                                caption.text.starts_with("Entries continued from the form")
-                            })
-                        })
-                        .any(|strip| {
-                            strip.cells.iter().any(|entry| {
-                                entry
-                                    .runs
-                                    .iter()
-                                    .any(|run| run.text.text.contains("SAND AND GRAVEL"))
-                            })
-                        });
-                    assert!(
-                        in_continuation,
-                        "{} p2c197 full text 'SAND AND GRAVEL' must appear in 'Entries continued from the form'",
-                        sample.sample
-                    );
-                    verified_2200m_continuation = true;
                 }
             }
         }
@@ -83,11 +59,7 @@ fn a_value_on_a_writing_line_prints_on_one_line() {
         "the samples fill some fields that sit on a writing line"
     );
     assert!(
-        verified_2200m_continuation,
-        "expected a 2200M sample with truncated p2c197 carrying 'SAND AND GRAVEL' in the continuation list"
-    );
-    assert!(
         wrapped.is_empty(),
-        "values printed as two lines over their writing line: {wrapped:?}"
+        "texts that run over their writing line: {wrapped:?}"
     );
 }

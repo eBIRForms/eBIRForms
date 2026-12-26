@@ -363,17 +363,6 @@ fn last_day_of_month(year: u16, month: u8) -> u8 {
         .unwrap_or(28)
 }
 
-/// `validateEmail`'s pattern, searched (not anchored) like `String.match`.
-fn email_matches_official_pattern(email: &str) -> bool {
-    static PATTERN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    PATTERN
-        .get_or_init(|| {
-            regex::Regex::new(r"\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b")
-                .expect("official email pattern")
-        })
-        .is_match(email)
-}
-
 impl Form2200MDraft {
     pub const FORM_CODE: &'static str = "2200M";
 
@@ -537,6 +526,11 @@ impl Form2200MDraft {
                 "frm2200M:txtPg1I1Year",
             ],
         );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2200M:txtPg1Pt1I7RegisteredAddress2",
+            &capitalize(&self.registered_address),
+        );
         super::print_map::match_upload_case("2200m-v2018", &mut fields, None);
         fields
     }
@@ -572,20 +566,14 @@ impl Form2200MDraft {
         let rdo = self.rdo_code.trim().to_string();
         put("txtPg1I5RDO", rdo.clone());
         put("rdoPg1Pt1I6RDO", rdo);
-        // loadBGData uppercases the profile name and address and splits the
-        // address at 80 characters into Item 7 and its second line.
+        // loadBGData uppercases the profile name and address.
         let name = capitalize(&self.taxpayer_name);
         put("txtPg1Pt1I6RegisteredName", name.clone());
         put("txtPg2RegisteredName", name);
-        let address: Vec<char> = capitalize(&self.registered_address).chars().collect();
-        let line = |range: std::ops::Range<usize>| -> String {
-            address
-                .get(range.start.min(address.len())..range.end.min(address.len()))
-                .map(|chars| chars.iter().collect())
-                .unwrap_or_default()
-        };
-        put("txtPg1Pt1I7RegisteredAddress", line(0..80));
-        put("txtPg1Pt1I7RegisteredAddress2", line(80..160));
+        let [address1, address2] =
+            super::profile_lines::address_boxes("2200M", &capitalize(&self.registered_address));
+        put("txtPg1Pt1I7RegisteredAddress", address1);
+        put("txtPg1Pt1I7RegisteredAddress2", address2);
         put("txPg1I7ZipCode", self.zip_code.trim().to_string());
         put(
             "txtPg1Pt1I8ContactNumber",
@@ -921,11 +909,11 @@ impl Form2200MDraft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 10 is required.");
-        } else if !email_matches_official_pattern(email) || email.chars().count() > 50 {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
         if let Some(message) =
             Self::place_errors(&self.place_of_production, "10", "Place of Production")

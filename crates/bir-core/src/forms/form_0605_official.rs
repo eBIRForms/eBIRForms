@@ -677,11 +677,12 @@ impl Form0605Draft {
             );
         }
         let name = self.taxpayer_name.trim();
-        if name.is_empty() || name.chars().count() > 75 {
-            err(
-                "taxpayer_name",
-                "Please enter a valid Taxpayer Name on Item 13.",
-            );
+        if let Some(why) = crate::validation::text_refusal(
+            name,
+            75,
+            "Please enter a valid Taxpayer Name on Item 13.",
+        ) {
+            err("taxpayer_name", &why);
         }
         if !digits_only(self.contact_number.trim()) {
             err(
@@ -828,11 +829,8 @@ impl Form0605Draft {
             }
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, None) {
+            err("email", &why);
         }
         if self.month == 0 {
             err("month", "Open-ended persistence slot must be at least 1");

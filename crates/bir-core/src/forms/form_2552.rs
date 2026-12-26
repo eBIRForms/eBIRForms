@@ -563,18 +563,6 @@ impl Form2552Draft {
         )
     }
 
-    /// Registered address split the way `loadBGData` fills Item 7.
-    fn address_lines(&self) -> (String, String) {
-        let address: Vec<char> = caps(&self.registered_address).chars().collect();
-        let first: String = address.iter().take(ADDRESS_LINE).collect();
-        let second: String = address
-            .iter()
-            .skip(ADDRESS_LINE)
-            .take(ADDRESS_LINE)
-            .collect();
-        (first, second)
-    }
-
     /// The official field values the upload (`saveEncryptedProfile`) reads, keyed by element id,
     /// popup rows included.
     pub fn to_bir_field_map(&self) -> BTreeMap<String, String> {
@@ -612,7 +600,8 @@ impl Form2552Draft {
         // loadBGData selects the profile RDO in the injected select.
         put("rdoPg1Pt1I5RDO", rdo);
         put("txtPg1Pt1I6Name", caps(&self.taxpayer_name));
-        let (address1, address2) = self.address_lines();
+        let [address1, address2] =
+            super::profile_lines::address_boxes("2552", &caps(&self.registered_address));
         put("txtPg1Pt1I7RegisteredAddress", address1);
         put("txtPg1Pt1I7RegisteredAddress2", address2);
         put("txPg1I7ZipCode", self.zip_code.trim().to_string());
@@ -804,6 +793,11 @@ impl Form2552Draft {
                 "frm2552:txtPg1I1Year",
             ],
         );
+        super::print_map::whole_address(
+            &mut fields,
+            "frm2552:txtPg1Pt1I7RegisteredAddress2",
+            &caps(&self.registered_address),
+        );
         fields
     }
 
@@ -928,11 +922,11 @@ impl Form2552Draft {
         let email = self.email.trim();
         if email.is_empty() {
             err("email", "E-mail address on page 1 item 9 is required.");
-        } else if email.chars().count() > 50 || !email_is_valid(email) {
-            err(
-                "email",
-                "Please enter a valid e-mail address on page 1 item 10",
-            );
+        } else if let Some(why) = crate::validation::email_refusal(
+            email,
+            "Please enter a valid e-mail address on page 1 item 10",
+        ) {
+            err("email", &why);
         }
 
         if self.tax_relief && self.tax_relief_specification.trim().is_empty() {
@@ -1178,28 +1172,6 @@ fn amount_limits(err: &mut impl FnMut(&str, &str), field: &str, value: f64) {
             "Enter a non-negative amount below 1,000,000,000,000 in pesos and centavos.",
         );
     }
-}
-
-/// `validateEmail`'s pattern: `\b[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,4}\b`,
-/// applied to the whole value.
-fn email_is_valid(email: &str) -> bool {
-    let Some((local, domain)) = email.split_once('@') else {
-        return false;
-    };
-    let local_ok = !local.is_empty()
-        && local
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '%' | '+' | '-'));
-    let labels: Vec<&str> = domain.split('.').collect();
-    let domain_ok = labels.len() >= 2
-        && labels[..labels.len() - 1].iter().all(|label| {
-            !label.is_empty() && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        })
-        && {
-            let tld = labels[labels.len() - 1];
-            tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic())
-        };
-    local_ok && domain_ok
 }
 
 impl FormValidator for Form2552Draft {

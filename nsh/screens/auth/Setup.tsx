@@ -5,7 +5,7 @@
 import { effect, platform, untracked, View } from "nsh";
 import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
 import { app, store } from "../../shell";
-import { AppButton, Code, PinCells, Text, TOUCH } from "../../ui";
+import { AppButton, Code, loginCopy, PinCells, Text, TOUCH } from "../../ui";
 import { NewTaxpayerPage } from "../taxpayer";
 import { Actions, AuthCard, ChoiceTile, deviceCopy, ErrorLine, Heading, Labelled, OpenPage } from "./parts";
 import { firstOwnerTaxpayer } from "./logic";
@@ -50,7 +50,7 @@ function Choose() {
         testID="setup-helpdesk"
         icon="users"
         title="I help other taxpayers"
-        line="An RDO help desk, an accountant or a bookkeeper. You get a separate admin account, and each taxpayer signs in as themselves."
+        line="An accountant or a bookkeeper. You get a separate admin account, and each taxpayer signs in as themselves."
         onPress={auth.chooseHelpdesk}
       />
     </AuthCard>
@@ -86,8 +86,8 @@ function RecoveryKey() {
       <View class="items-center py-2">
         <Code testID="setup-key">{auth.setupKey() ?? ""}</Code>
       </View>
-      <If when={!TOUCH}>
-        <Text variant="meta" tone="fg2" class="text-center">Lost both? Whoever can log in to this Mac can still reset the admin PIN.</Text>
+      <If when={!TOUCH && app.authState().mac_login_available}>
+        <Text variant="meta" tone="fg2" class="text-center">{loginCopy("Lost both? Whoever can log in to this Mac can still reset the admin PIN.")}</Text>
       </If>
       <Actions right={<AppButton testID="setup-key-done" label="I wrote it down" variant="primary" onPress={auth.finishHelpdeskSetup} />} />
     </AuthCard>

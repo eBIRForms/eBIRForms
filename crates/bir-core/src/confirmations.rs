@@ -5,6 +5,7 @@
 //! confirm, so an original and an amendment sharing one filename never confirm
 //! each other.
 
+use crate::db::receipts::receipt_file_base;
 use crate::db::{Database, DbError, ReceiptConfirmationOutcome, SubmittedRelayDraft};
 use crate::receipt::BirReceiptConfirmation;
 
@@ -19,6 +20,8 @@ pub fn feed_path_submission_filename(filename: &str) -> bool {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ConfirmationMatchReport {
     pub confirmed: usize,
+    /// For an original that was amended before its confirmation came.
+    pub amended_original: usize,
     pub missing_time: usize,
     pub unmatched: usize,
 }
@@ -36,6 +39,15 @@ fn rfc3339_at(unix: i64) -> Option<String> {
 
 fn digits(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// Whether the `File name:` line of the BIR's mail names the file sent as
+/// `filename`. The feed carries that line as the mail wrote it, and the BIR
+/// leaves the `#address#` part out. A line that does carry an address must be
+/// the whole name.
+fn bir_line_names_file(line: &str, filename: &str) -> bool {
+    line == filename
+        || (!line.contains('#') && receipt_file_base(line) == receipt_file_base(filename))
 }
 
 /// The feed item's metadata must describe the exact draft its ticket matched.
@@ -60,7 +72,10 @@ fn item_describes_draft(
         && item_tin[..9] == draft_tin[..9]
         && item.form_type.as_deref() == Some(parts.form.as_str())
         && item.period.as_deref() == Some(parts.period.as_str())
-        && item.file_name.as_deref() == Some(filename)
+        && item
+            .file_name
+            .as_deref()
+            .is_some_and(|line| bir_line_names_file(line, filename))
 }
 
 fn receipt_for_match(
@@ -128,6 +143,21 @@ pub fn match_account_confirmations(
             continue;
         }
 
+        db.note_mail_amended(server_url, account_key, &item.id, draft.is_amended)?;
+        let Some(draft_id) = draft.draft_id else {
+            // A kept original never changes: the item alone says that the BIR
+            // confirmed it, and the amendment waits for its own.
+            db.mark_account_confirmation(
+                server_url,
+                account_key,
+                &item.id,
+                "matched",
+                Some(&draft.return_key),
+                None,
+            )?;
+            report.amended_original += 1;
+            continue;
+        };
         if item.bir_received_at.is_none() {
             db.mark_account_confirmation(
                 server_url,
@@ -162,8 +192,7 @@ pub fn match_account_confirmations(
                 &receipt,
                 rfc3339_at(item.received_at).as_deref(),
             )?;
-            let outcome =
-                db.confirm_account_server_submission_from_receipt(&stored, draft.draft_id);
+            let outcome = db.confirm_account_server_submission_from_receipt(&stored, draft_id);
             let confirmed = matches!(&outcome, Ok(ReceiptConfirmationOutcome::Confirmed));
             if !confirmed && is_new_receipt {
                 if let Some(receipt_id) = stored.id {
@@ -207,15 +236,18 @@ pub fn match_account_confirmations(
 
 /// The readable parts of one raw confirmation email. The raw bytes stay in
 /// the device database unchanged; this structure is only their rendering.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AccountConfirmationEmailParts {
     pub subject: Option<String>,
     pub from: Option<String>,
+    /// The sender's bare address, without the display name `from` carries.
+    pub from_address: Option<String>,
     pub to: Option<String>,
     pub date: Option<String>,
     pub body_text: String,
     pub body_html: Option<String>,
 }
+impl_pii_format!(AccountConfirmationEmailParts, subject, from, from_address, to, body_text, body_html; date);
 
 fn one_address(address: &mail_parser::Addr<'_>) -> Option<String> {
     match (address.name.as_deref(), address.address.as_deref()) {
@@ -269,6 +301,10 @@ pub fn parse_account_confirmation_raw(raw: &[u8]) -> Result<AccountConfirmationE
     Ok(AccountConfirmationEmailParts {
         subject: parsed.subject().map(str::to_owned),
         from: address_line(parsed.from()),
+        from_address: parsed
+            .from()
+            .and_then(|from| from.first()?.address())
+            .map(|address| address.trim().to_owned()),
         to: address_line(parsed.to()),
         date: parsed.date().map(|date| date.to_rfc3339()),
         body_text,
@@ -302,6 +338,10 @@ mod tests {
             parts.from.as_deref(),
             Some("BIR <ebirforms-noreply@bir.gov.ph>")
         );
+        assert_eq!(
+            parts.from_address.as_deref(),
+            Some("ebirforms-noreply@bir.gov.ph")
+        );
         assert_eq!(parts.to.as_deref(), Some("filer@example.test"));
         let html = parts.body_html.expect("html body");
         assert!(html.contains("File name"), "{html}");
@@ -321,6 +361,7 @@ mod tests {
     }
     use crate::db::ReceiptConfirmationOutcome;
     use crate::forms::FilingStatus;
+    use crate::forms::form_1601c::Form1601CDraft;
     use crate::forms::queueable::QueueableForm;
 
     fn feed_item(
@@ -341,15 +382,22 @@ mod tests {
             size_bytes: 100,
             ticket: ticket.map(str::to_owned),
             sent_through_share: false,
+            access: bir_submit::MailAccess::Own,
+            test: false,
+            is_new: false,
         }
     }
 
-    fn submit_relay_1601c(db: &Database, jti: &str) -> crate::forms::form_1601c::Form1601CDraft {
+    fn submit_relay_1601c(db: &Database, jti: &str) -> Form1601CDraft {
+        submit_relay(db, crate::filing_queue::mandatory_lab_1601c_draft(), jti)
+    }
+
+    /// The return queued and claimed, as the worker has it while it sends.
+    fn claimed_1601c(db: &Database, mut queued: Form1601CDraft) -> (Form1601CDraft, String) {
         use crate::db::Claim1601CSubmissionResult;
 
         let profile = crate::filing_queue::mandatory_lab_1601c_profile();
         db.save_profile(profile).unwrap();
-        let mut queued = crate::filing_queue::mandatory_lab_1601c_draft();
         queued.transition_to_queued().unwrap();
         db.save_queued_1601c_draft(&queued).unwrap();
         let claim = db
@@ -362,13 +410,18 @@ mod tests {
                 0,
             )
             .unwrap();
-        let Claim1601CSubmissionResult::Claimed { mut draft, token } = claim else {
+        let Claim1601CSubmissionResult::Claimed { draft, token } = claim else {
             panic!("expected claim");
         };
-        draft.transition_to_submitted(queued.default_submission_filename(), false);
+        (draft, token)
+    }
+
+    fn submit_relay(db: &Database, queued: Form1601CDraft, jti: &str) -> Form1601CDraft {
+        let (mut draft, token) = claimed_1601c(db, queued);
+        draft.transition_to_submitted(draft.default_submission_filename(), false);
         draft.relay_ticket_jti = Some(jti.to_string());
         db.finish_claimed_1601c_submission(&draft, &token).unwrap();
-        db.get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+        db.get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
             .unwrap()
             .unwrap()
     }
@@ -426,6 +479,111 @@ mod tests {
 
         let second = match_account_confirmations(&db, "server", "account").unwrap();
         assert_eq!(second, ConfirmationMatchReport::default());
+    }
+
+    /// The app never saw the send end, and the person says that the BIR's email
+    /// came. The confirmation finds the return whether it came before that
+    /// answer or after it.
+    #[test]
+    fn a_return_that_a_person_marked_as_sent_is_confirmed_by_its_ticket() {
+        for came_before in [true, false] {
+            let db = Database::open_in_memory_for_tests().unwrap();
+            let (draft, token) =
+                claimed_1601c(&db, crate::filing_queue::mandatory_lab_1601c_draft());
+            let (tin, year, month) = (draft.tin.as_str(), draft.taxable_year, draft.month);
+            let note = serde_json::json!({
+                "server": "https://account.example",
+                "submission_id": "submission-1",
+                "jti": "jti-unanswered",
+                "xml_sha256": "",
+                "opening": true,
+                "noted_at": chrono::Utc::now(),
+            })
+            .to_string();
+            for pending in [Some(note.as_str()), None] {
+                assert!(
+                    db.note_claimed_1601c_relay_pending(tin, year, month, &token, pending)
+                        .unwrap()
+                );
+            }
+            let bir_time = chrono::Utc::now().timestamp();
+            let mut item = feed_item("confirmation-1", Some("jti-unanswered"), Some(bir_time));
+            item.file_name = Some(draft.default_submission_filename());
+            let arrives = || {
+                db.insert_account_confirmation("server", "account", &item)
+                    .unwrap();
+            };
+            if came_before {
+                arrives();
+                let report = match_account_confirmations(&db, "server", "account").unwrap();
+                assert_eq!((report.confirmed, report.unmatched), (0, 1));
+            }
+            db.mark_claimed_1601c_received(tin, year, month).unwrap();
+            if !came_before {
+                arrives();
+            }
+            let report = match_account_confirmations(&db, "server", "account").unwrap();
+            assert_eq!(report.confirmed, 1, "came before the answer: {came_before}");
+            let kept = db.get_1601c_draft(tin, year, month).unwrap().unwrap();
+            assert_eq!(kept.status, FilingStatus::Confirmed);
+        }
+    }
+
+    /// relay-protocol.md 12.1: "`file_name` is the BIR's `File name:` line as
+    /// it read". The BIR's own mail leaves out the `#address#` the return was
+    /// filed under.
+    #[test]
+    fn the_file_name_line_of_the_birs_live_mail_confirms_the_send() {
+        let line = crate::receipt::LIVE_1601C_RECEIPT_MAIL
+            .lines()
+            .find_map(|line| line.strip_prefix("File name:"))
+            .unwrap()
+            .trim();
+        assert_eq!(line, "00000000000000-1601Cv2018-102026.xml");
+
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let october = crate::filing_queue::mandatory_lab_1601c_october_2026_draft();
+        let submitted = submit_relay(&db, october, "jti-live-mail");
+        let filed_as = "00000000000000-1601Cv2018-102026#filer@example.com#.xml";
+        assert_eq!(submitted.submission_filename.as_deref(), Some(filed_as));
+        let unix = chrono::Utc::now().timestamp() + 120;
+        let mut item = feed_item("live-mail", Some("jti-live-mail"), Some(unix));
+        item.period = Some("102026".to_owned());
+        item.file_name = Some(line.to_owned());
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.confirmed, 1);
+        let confirmed = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(confirmed.status, FilingStatus::Confirmed);
+        assert_eq!(confirmed.submission_filename.as_deref(), Some(filed_as));
+    }
+
+    /// The server reads the BIR's line in any letter case, so the app does too.
+    /// A line that carries an address has to be the whole name.
+    #[test]
+    fn a_bir_line_names_a_file_in_any_letter_case_and_never_another_address() {
+        let filed_as = "12345678900000-1601Cv2018-102026#filer@example.com#.xml";
+        for line in [
+            "12345678900000-1601Cv2018-102026.xml",
+            "12345678900000-1601CV2018-102026.XML",
+            "12345678900000-1601Cv2018-102026",
+            filed_as,
+        ] {
+            assert!(bir_line_names_file(line, filed_as), "{line}");
+        }
+        for line in [
+            "12345678900001-1601Cv2018-102026.xml",
+            "12345678900000-1601Cv2018-092026.xml",
+            "12345678900000-1601Cv2018-102026#other@example.com#.xml",
+            "",
+        ] {
+            assert!(!bir_line_names_file(line, filed_as), "{line}");
+        }
     }
 
     #[test]
@@ -584,6 +742,7 @@ mod tests {
 
         let db = Database::open_in_memory_for_tests().unwrap();
         let filename = "12345678800000-TESTQv1-06152025#sample@example.com#.xml";
+        let bir_name = "12345678800000-TESTQv1-06152025.xml";
         let mut ids = Vec::new();
         for jti in ["original-jti", "amendment-jti"] {
             let mut form = TestForm::new(6, 10.0);
@@ -611,7 +770,7 @@ mod tests {
         ] {
             let mut item = feed_item(id, Some(ticket), Some(unix));
             item.tin = "123-456-788-00000".to_owned();
-            item.file_name = Some(filename.to_owned());
+            item.file_name = Some(bir_name.to_owned());
             item.form_type = Some("TESTQv1".to_owned());
             item.period = Some("06152025".to_owned());
             db.insert_account_confirmation("server", "account", &item)
@@ -644,9 +803,315 @@ mod tests {
         assert_eq!(account_receipt_rows(&db), 2);
     }
 
+    /// The three kinds of stored return.
+    #[derive(Debug, Clone, Copy)]
+    enum Kind {
+        Monthly1601C,
+        Quarterly2551Q,
+        Generic,
+    }
+
+    const KINDS: [Kind; 3] = [Kind::Monthly1601C, Kind::Quarterly2551Q, Kind::Generic];
+
+    fn new_2551q() -> crate::forms::form_2551q::Form2551QDraft {
+        use crate::forms::form_2551q::{Form2551QDraft, Item13Election};
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.business_start_date = chrono::NaiveDate::from_ymd_opt(2020, 1, 1);
+        let mut draft = Form2551QDraft::new_from_effective_profile(&profile, 2026, 1);
+        draft.item_13_election = Item13Election::Graduated;
+        draft
+    }
+
+    impl Kind {
+        /// Send this kind's return with a ticket: a new one the first time, and
+        /// the stored Draft after that. Its row and its file name.
+        fn send(self, db: &Database, ticket: &str) -> (i64, String) {
+            use crate::forms::queueable::test_support::TestForm;
+            let (id, filename, json) = match self {
+                Self::Monthly1601C => {
+                    let new = crate::filing_queue::mandatory_lab_1601c_draft();
+                    let stored = db.get_1601c_draft(&new.tin, new.taxable_year, new.month);
+                    let mut draft = stored.unwrap().unwrap_or(new);
+                    let id = db.save_1601c_draft(&draft).unwrap();
+                    draft.transition_to_queued().unwrap();
+                    let filename = draft.default_submission_filename();
+                    draft.transition_to_submitted(filename.clone(), false);
+                    draft.relay_ticket_jti = Some(ticket.to_owned());
+                    (id, filename, serde_json::to_string(&draft))
+                }
+                Self::Quarterly2551Q => {
+                    let new = new_2551q();
+                    let stored = db.get_2551q_draft(&new.tin, new.taxable_year, new.quarter);
+                    let mut draft = stored.unwrap().unwrap_or(new);
+                    let id = db.save_2551q_draft(&draft).unwrap();
+                    draft.transition_to_queued().unwrap();
+                    let filename = draft.default_submission_filename();
+                    draft.transition_to_submitted(filename.clone(), false);
+                    draft.relay_ticket_jti = Some(ticket.to_owned());
+                    (id, filename, serde_json::to_string(&draft))
+                }
+                Self::Generic => {
+                    let new = TestForm::new(6, 10.0);
+                    let stored = db.get_queueable_draft(&new.tin, new.taxable_year, 6);
+                    let mut form: TestForm = stored.unwrap().unwrap_or(new);
+                    let id = db.save_queueable_draft(&form).unwrap();
+                    form.queue(crate::filing_queue::QueueAuthSource::Gui)
+                        .unwrap();
+                    let filename = form.submission_filename();
+                    form.lifecycle
+                        .transition_to_submitted(filename.clone(), false);
+                    form.lifecycle.relay_ticket_jti = Some(ticket.to_owned());
+                    (id, filename, serde_json::to_string(&form))
+                }
+            };
+            db.conn
+                .execute(
+                    "UPDATE form_drafts SET status = 'Submitted', data_json = ?1 WHERE id = ?2",
+                    rusqlite::params![json.unwrap(), id],
+                )
+                .unwrap();
+            (id, filename)
+        }
+
+        /// The person amends it: the original as it is kept.
+        fn amend(self, db: &Database) -> crate::db::AmendmentSnapshot {
+            use crate::forms::queueable::test_support::TestForm;
+            let kept = match self {
+                Self::Monthly1601C => {
+                    let new = crate::filing_queue::mandatory_lab_1601c_draft();
+                    db.revert_1601c_for_amendment(&new.tin, new.taxable_year, new.month)
+                        .map(|reverted| reverted.snapshot_id)
+                }
+                Self::Quarterly2551Q => {
+                    let new = new_2551q();
+                    db.revert_2551q_for_amendment(&new.tin, new.taxable_year, new.quarter)
+                        .map(|reverted| reverted.snapshot_id)
+                }
+                Self::Generic => {
+                    let new = TestForm::new(6, 10.0);
+                    db.revert_queueable_for_amendment::<TestForm>(&new.tin, new.taxable_year, 6)
+                        .map(|reverted| reverted.snapshot_id)
+                }
+            };
+            let id = kept.unwrap().expect("the original is kept");
+            db.get_amendment_snapshot(id).unwrap().unwrap()
+        }
+    }
+
+    /// The feed's item for the return with this file name.
+    fn item_of(
+        filename: &str,
+        ticket: &str,
+        bir_received_at: Option<i64>,
+    ) -> bir_submit::BirConfirmation {
+        let name = bir_submit::client::FileName::parse(filename).unwrap();
+        bir_submit::BirConfirmation {
+            tin: name.tin,
+            file_name: Some(filename.to_owned()),
+            form_type: Some(name.form),
+            period: Some(name.period),
+            ..feed_item(&format!("item-{ticket}"), Some(ticket), bir_received_at)
+        }
+    }
+
+    fn row_of(db: &Database, id: i64) -> (String, String) {
+        db.conn
+            .query_row(
+                "SELECT status, data_json FROM form_drafts WHERE id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    fn kept_item(db: &Database, ticket: &str) -> crate::db::AccountConfirmation {
+        db.account_confirmation("server", "account", &format!("item-{ticket}"))
+            .unwrap()
+            .unwrap()
+    }
+
+    /// The return was amended before the BIR's confirmation of the original
+    /// came. That confirmation belongs to the kept original, with or without
+    /// the BIR's time: the amendment is still a Draft, and nothing else changes.
+    #[test]
+    fn an_original_amended_before_its_confirmation_keeps_that_confirmation() {
+        let now = chrono::Utc::now().timestamp();
+        for kind in KINDS {
+            for bir_time in [Some(now + 300), None] {
+                let db = Database::open_in_memory_for_tests().unwrap();
+                let (id, filename) = kind.send(&db, "original");
+                let kept = kind.amend(&db);
+                let amendment = row_of(&db, id);
+                assert_eq!(amendment.0, "Draft", "{kind:?}");
+                db.insert_account_confirmation(
+                    "server",
+                    "account",
+                    &item_of(&filename, "original", bir_time),
+                )
+                .unwrap();
+
+                let report = match_account_confirmations(&db, "server", "account").unwrap();
+                assert_eq!(
+                    (report.amended_original, report.confirmed, report.unmatched),
+                    (1, 0, 0),
+                    "{kind:?}"
+                );
+                let item = kept_item(&db, "original");
+                assert_eq!(item.match_state, "matched", "{kind:?}");
+                assert_eq!(
+                    item.matched_return_key,
+                    Some(format!("amendment_snapshot:{}", kept.id)),
+                    "{kind:?}"
+                );
+                assert_eq!(item.receipt_id, None, "{kind:?}");
+                assert_eq!(account_receipt_rows(&db), 0, "{kind:?}");
+                assert_eq!(row_of(&db, id), amendment, "{kind:?}: the amendment");
+                assert!(
+                    db.get_amendment_snapshot(kept.id).unwrap().as_ref() == Some(&kept),
+                    "{kind:?}: the kept original"
+                );
+                let none = db.list_unmatched_account_confirmations("server", "account");
+                assert!(none.unwrap().is_empty(), "{kind:?}");
+
+                let found = |account: &str| {
+                    db.account_confirmation_for_original("server", account, &kept)
+                        .unwrap()
+                        .map(|found| found.id)
+                };
+                assert_eq!(found("account"), Some(item.id), "{kind:?}");
+                assert_eq!(found("another account"), None, "{kind:?}");
+            }
+        }
+    }
+
+    /// Both returns have one file name. Each confirmation goes to its own by
+    /// the ticket, whichever comes first.
+    #[test]
+    fn an_original_and_its_amendment_each_get_their_own_confirmation() {
+        let now = chrono::Utc::now().timestamp();
+        for kind in KINDS {
+            for order in [["original", "amendment"], ["amendment", "original"]] {
+                let db = Database::open_in_memory_for_tests().unwrap();
+                let (id, filename) = kind.send(&db, "original");
+                let kept = kind.amend(&db);
+                let (again, same_name) = kind.send(&db, "amendment");
+                assert_eq!((again, &same_name), (id, &filename), "{kind:?}");
+
+                for ticket in order {
+                    let before = row_of(&db, id);
+                    let item = item_of(&filename, ticket, Some(now + 300));
+                    db.insert_account_confirmation("server", "account", &item)
+                        .unwrap();
+                    let report = match_account_confirmations(&db, "server", "account").unwrap();
+                    let its_own = ticket == "amendment";
+                    assert_eq!(
+                        (report.confirmed, report.amended_original),
+                        (usize::from(its_own), usize::from(!its_own)),
+                        "{kind:?} {order:?} {ticket}"
+                    );
+                    assert_eq!(
+                        row_of(&db, id) == before,
+                        !its_own,
+                        "{kind:?} {order:?}: only its own confirmation changes the return"
+                    );
+                }
+                assert_eq!(row_of(&db, id).0, "Confirmed", "{kind:?} {order:?}");
+                assert_eq!(
+                    kept_item(&db, "original").matched_return_key,
+                    Some(format!("amendment_snapshot:{}", kept.id))
+                );
+                assert_eq!(
+                    kept_item(&db, "amendment").matched_return_key,
+                    Some(format!("form_draft:{id}"))
+                );
+                assert_eq!(account_receipt_rows(&db), 1, "{kind:?} {order:?}");
+            }
+        }
+    }
+
+    /// The confirmation came before the return was amended: the original's
+    /// view finds it by its receipt.
+    #[test]
+    fn a_confirmed_original_keeps_its_confirmation_when_it_is_amended() {
+        for kind in KINDS {
+            let db = Database::open_in_memory_for_tests().unwrap();
+            let (_, filename) = kind.send(&db, "original");
+            let now = chrono::Utc::now().timestamp();
+            let item = item_of(&filename, "original", Some(now + 300));
+            db.insert_account_confirmation("server", "account", &item)
+                .unwrap();
+            let report = match_account_confirmations(&db, "server", "account").unwrap();
+            assert_eq!(report.confirmed, 1, "{kind:?}");
+
+            let kept = kind.amend(&db);
+            assert_eq!(kept.status_at_revert, "Confirmed", "{kind:?}");
+            let found = db
+                .account_confirmation_for_original("server", "account", &kept)
+                .unwrap();
+            assert_eq!(found, Some(kept_item(&db, "original")), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_kept_original_takes_no_confirmation_with_other_details() {
+        let now = chrono::Utc::now().timestamp();
+        for other in ["tin", "form", "period", "file_name", "ticket"] {
+            let db = Database::open_in_memory_for_tests().unwrap();
+            let (_, filename) = Kind::Monthly1601C.send(&db, "original");
+            let kept = Kind::Monthly1601C.amend(&db);
+            let mut item = item_of(&filename, "original", Some(now + 300));
+            match other {
+                "tin" => item.tin = "123-456-780-00000".to_owned(),
+                "form" => item.form_type = Some("1601EQv2018".to_owned()),
+                "period" => item.period = Some("082026".to_owned()),
+                "file_name" => {
+                    item.file_name = Some("00000000000000-1601Cv2018-082026.xml".to_owned());
+                }
+                _ => item.ticket = Some("another".to_owned()),
+            }
+            db.insert_account_confirmation("server", "account", &item)
+                .unwrap();
+            let report = match_account_confirmations(&db, "server", "account").unwrap();
+            assert_eq!(
+                (report.unmatched, report.amended_original),
+                (1, 0),
+                "{other}"
+            );
+            assert_eq!(
+                kept_item(&db, "original").match_state,
+                "unmatched",
+                "{other}"
+            );
+            let found = db.account_confirmation_for_original("server", "account", &kept);
+            assert_eq!(found.unwrap(), None, "{other}");
+        }
+    }
+
+    /// An original from before the ticket was written on its own.
+    #[test]
+    fn a_kept_original_with_only_a_receipt_is_found_by_the_receipts_ticket() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let (id, filename) = Kind::Monthly1601C.send(&db, "original");
+        let payload = data_encoding::BASE64URL_NOPAD.encode(br#"{"jti":"original"}"#);
+        db.conn
+            .execute(
+                "UPDATE form_drafts SET data_json = json_set(
+                     json_remove(data_json, '$.relay_ticket_jti'), '$.relay_receipt', ?1)
+                 WHERE id = ?2",
+                rusqlite::params![format!("header.{payload}.signature"), id],
+            )
+            .unwrap();
+        Kind::Monthly1601C.amend(&db);
+        let item = item_of(&filename, "original", Some(chrono::Utc::now().timestamp()));
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.amended_original, 1);
+    }
+
     #[test]
     fn an_item_whose_metadata_disagrees_with_the_ticketed_draft_stays_unmatched() {
-        for mutate in ["tin", "form", "period", "file_name"] {
+        for mutate in ["tin", "form", "period", "file_name", "file_address"] {
             let db = Database::open_in_memory_for_tests().unwrap();
             let submitted = submit_relay_1601c(&db, "metadata-jti");
             let unix = chrono::Utc::now().timestamp() + 120;
@@ -657,8 +1122,11 @@ mod tests {
                 "form" => item.form_type = Some("1601EQv2018".to_owned()),
                 "period" => item.period = Some("082026".to_owned()),
                 "file_name" => {
+                    item.file_name = Some("00000000000000-1601Cv2018-082026.xml".to_owned())
+                }
+                "file_address" => {
                     item.file_name =
-                        Some("12345678900000-1601Cv2018-092026#other@example.test#.xml".to_owned())
+                        Some("00000000000000-1601Cv2018-092026#other@example.test#.xml".to_owned())
                 }
                 _ => unreachable!(),
             }
@@ -686,14 +1154,16 @@ mod tests {
     fn another_ticket_or_a_dry_run_confirms_nothing() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let mut submitted = submit_relay_1601c(&db, "jti-real");
+        let named_item = |id, ticket, seconds| {
+            let unix = chrono::Utc::now().timestamp() + seconds;
+            let mut item = feed_item(id, Some(ticket), Some(unix));
+            item.file_name = Some("00000000000000-1601Cv2018-092026.xml".to_owned());
+            item
+        };
         db.insert_account_confirmation(
             "server",
             "account",
-            &feed_item(
-                "wrong-ticket",
-                Some("jti-other"),
-                Some(chrono::Utc::now().timestamp() + 120),
-            ),
+            &named_item("wrong-ticket", "jti-other", 120),
         )
         .unwrap();
         let report = match_account_confirmations(&db, "server", "account").unwrap();
@@ -710,11 +1180,7 @@ mod tests {
         db.insert_account_confirmation(
             "server",
             "account",
-            &feed_item(
-                "dry-run-ticket",
-                Some("jti-real"),
-                Some(chrono::Utc::now().timestamp() + 180),
-            ),
+            &named_item("dry-run-ticket", "jti-real", 180),
         )
         .unwrap();
         let report = match_account_confirmations(&db, "server", "account").unwrap();

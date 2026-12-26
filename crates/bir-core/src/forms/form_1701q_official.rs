@@ -178,7 +178,7 @@ impl Form1701QDraft {
         )
     }
 
-    fn spouse_active(&self) -> bool {
+    pub(super) fn spouse_active(&self) -> bool {
         self.has_spouse && self.spouse_allowed()
     }
 
@@ -637,11 +637,8 @@ impl Form1701QDraft {
             }
         }
         let email = self.email.trim();
-        if email.is_empty() || !email.contains('@') || email.contains(char::is_whitespace) {
-            err(
-                "email",
-                "Enter the email address BIR sends the filing confirmation to.",
-            );
+        if let Some(why) = crate::validation::email_asked(email, Some("12")) {
+            err("email", &why);
         }
 
         // Derived items must be what the official compute chain produces.
@@ -708,15 +705,13 @@ impl Form1701QDraft {
         }
         // capital() uppercases every text control except txtEmail.
         put("txtTaxpayerName", capital(&self.taxpayer_name));
-        // txtAddress and txtAddress2 are written as one value.
-        put(
-            "txtAddress",
-            capital(&format!(
-                "{}{}",
-                self.registered_address, self.registered_address_2
-            )),
-        );
-        put("txtAddress2", String::new());
+        let address = capital(&format!(
+            "{}{}",
+            self.registered_address, self.registered_address_2
+        ));
+        let [address, address_2] = super::profile_lines::address_boxes("1701Q", &address);
+        put("txtAddress", address);
+        put("txtAddress2", address_2);
         put("txtZipCode", self.zip_code.trim().to_string());
         let (month, day, year) = split_birth_date(&self.date_of_birth);
         put("txtBirthMonth", month);
@@ -850,7 +845,7 @@ impl Form1701QDraft {
         // loadBGData: page 2 shows the name up to its first comma.
         put(
             "txtPg2TaxpayerName",
-            capital(self.taxpayer_name.split(',').next().unwrap_or("")),
+            capital(super::profile_lines::later_page_name(&self.taxpayer_name)),
         );
         put("txtLOB", capital(&self.line_of_business));
         put("txtTelno", capital(&self.contact_number));
@@ -1303,6 +1298,60 @@ mod tests {
             &|d| d.set_amount(36, Form1701QParty::Taxpayer, Some(5.0)),
             "Totals are out of date. Recompute the return.",
         );
+    }
+
+    /// An estate or a trust reports no spouse. The draft keeps Part II for a
+    /// filer who changes back; the paper has none of it, as the filed return.
+    #[test]
+    fn the_spouse_of_an_estate_or_trust_is_not_on_the_paper() {
+        let part_ii = |draft: &Form1701QDraft| -> BTreeMap<String, String> {
+            (draft.to_print_field_map().into_iter())
+                .filter(|(key, value)| key.contains("Spouse") && value != "" && value != "false")
+                .collect()
+        };
+        let mut joint = sample();
+        joint.has_spouse = true;
+        joint.spouse_tin = "987-654-321-00001".into();
+        joint.spouse_rdo_code = "040".into();
+        joint.spouse_type = Some(Form1701QSpouseType::Professional);
+        joint.spouse_atc = Some(Form1701QAtc::Ii014);
+        joint.spouse_name = "Dummy, Sample Spouse".into();
+        joint.spouse_citizenship = "Filipino".into();
+        joint.spouse_foreign_tax_number = "FT-1".into();
+        joint.spouse_claims_foreign_tax_credits = Some(true);
+        joint.spouse_deduction_method = Some(Form1701QDeductionMethod::Itemized);
+        joint.recompute();
+        let whole: BTreeMap<String, String> = [
+            ("txtSpouseTIN1", "987"),
+            ("txtSpouseTIN2", "654"),
+            ("txtSpouseTIN3", "321"),
+            ("txtSpouseBranchCode", "00001"),
+            ("txtSpouseRDOCode", "040"),
+            ("optSpouseType_2", "true"),
+            ("optSpouseATC_2", "true"),
+            ("txtSpouseName", "DUMMY, SAMPLE SPOUSE"),
+            ("txtSpouseCitizenship", "FILIPINO"),
+            ("txtSpouseForeignTaxNum", "FT-1"),
+            ("optSpouseForeignTaxCred_1", "true"),
+            ("optSpouseTaxRate_1", "true"),
+            ("optSpouseMethod:_1", "true"),
+        ]
+        .map(|(key, value)| (format!("{P}{key}"), value.to_owned()))
+        .into();
+        assert_eq!(part_ii(&joint), whole);
+
+        for filer in [Form1701QFilerType::Estate, Form1701QFilerType::Trust] {
+            let mut draft = joint.clone();
+            draft.filer_type = Some(filer);
+            draft.recompute();
+            assert_eq!(part_ii(&draft), BTreeMap::new(), "{filer:?}");
+            assert!(messages(&draft).is_empty(), "{:?}", messages(&draft));
+
+            draft.filer_type = joint.filer_type;
+            draft.atc = joint.atc;
+            draft.recompute();
+            assert_eq!(part_ii(&draft), whole, "{filer:?}, and back");
+        }
     }
 
     #[test]

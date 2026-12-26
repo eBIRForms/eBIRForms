@@ -10,8 +10,8 @@
     eBIRForms program (Settings > Import, crates/bir-app-api/src/legacy_import_module.rs source_files), 3B52.1.
   Also copied to Contents/Resources of the Mac App Store app by `just app`. For that Mac copy only the collected-data
   half applies; the required-reason API list above describes the iOS binary (the import reason 3B52.1 holds on both).
-  Collected data must say the same as the App Privacy answers in App Store Connect (listing folder, review-notes.README,
-  PRIVACY LABEL). Everything is linked to the person, none of it is used for tracking, and all of it is for app
+  Collected data must say the same as the App Privacy answers in App Store Connect (docs/stores/apple/
+  privacy-answers.md). Everything is linked to the person, none of it is used for tracking, and all of it is for app
   functionality. Apple's current manifest has no separate fraud-prevention/security purpose: that work is part of
   NSPrivacyCollectedDataTypePurposeAppFunctionality ("prevent fraud, implement security measures").
   - Email address and user id of the Buwiz account (sign-in, crates/bir-core/src/cloud_account.rs).
@@ -20,14 +20,17 @@
     (PRIVACY_POLICY.md section 3: up to about 70 minutes if never sent, plus up to 6 hours in the database provider's
     history), which is longer than Apple's real-time exception allows.
   - Other financial info: the return itself while it passes through, and the send record Buwiz keeps for each return
-    sent while the account exists (TIN, form, period, outcome, receipt).
-  - Device id: the app-made device id and public key registered at sign-in and used to sign relay requests.
+    sent while the account exists (TIN, form, period, outcome, receipt). Payment info: a bank account number in a return.
+  - Device id: the install id sent at sign-in, and the app-made public key registered at the first send to sign relay requests.
   - Other diagnostic data: the reachability record of each relay send (times, outcome, failure classes, app version).
     Declared as linked: its account code is an HMAC under a daily key the server holds, so it is pseudonymous within
     the day, not de-identified when collected.
   - Photos or videos: the verification photos the person chooses to take or send (TIN ID, government ID, Form 2303,
     selfie).
   - Other user content: the ID documents and other verification papers themselves.
+  - Emails or text messages: the BIR's confirmation letters at a TIN's Buwiz address, which Buwiz keeps for the person and
+    Mail shows (PRIVACY_POLICY.md section 4). The BIR sends them to the server; the app only downloads them.
+  - Product interaction: only which of those letters the person opened.
 -->
 <plist version="1.0">
 <dict>
@@ -160,6 +163,42 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherDataTypes</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePaymentInfo</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeEmailsOrTextMessages</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeProductInteraction</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
