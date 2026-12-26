@@ -1,12 +1,12 @@
 # Microsoft Store privacy/data answers
 
-> **When to apply these answers.** Only with the 1.0.3 store build, which contains account sync, verification, sharing, the Buwiz confirmation address and Mail, and only once the live policy at `https://ebirforms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
+> **When to apply these answers.** Only with the 1.0.3 store build, which contains account sync, verification, sharing, the Buwiz confirmation address and Mail, and only once the live policy at `https://forms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
 
 Microsoft's exact Partner Center questions are account-specific. Answer them consistently with this sheet and `PRIVACY_POLICY.md`; do not invent answers in the store UI.
 
 | Topic | Answer |
 |---|---|
-| Privacy policy URL | `https://ebirforms.buwiz.com/privacy` |
+| Privacy policy URL | `https://forms.buwiz.com/privacy` |
 | Personal data collected | Yes: account email and account/user id; device install id/public key/platform/name; taxpayer name, TIN, address, phone, email and return contents when entered or filed; tax-profile registration details synced to the account, line of business included; optional birth date on forms/profiles that carry it; the BIR's confirmation letters that came to a TIN's Buwiz address, with a mark for each one the person opened, and the optional confirmation-copy address; the papers sent to verify a TIN (photos or PDF files of a TIN ID, Form 2303, government ID, National ID or proof that the person can act for a business, and a selfie), optional for the app and required to verify a TIN |
 | Diagnostics | Other diagnostic data is collected for app functionality, linked pseudonymously, and not used for tracking: the relay reachability/outcome record (times, outcome, failure class, app/version and daily rotating pseudonyms). The app has no analytics, advertising, crash reporting or remote logging; local diagnostic logs stay on the device unless the user copies them out. |
 | Data shared for advertising | No |
@@ -14,7 +14,7 @@ Microsoft's exact Partner Center questions are account-specific. Answer them con
 | Tracking/profiling | No |
 | Data sale | No |
 | Encryption in transit | **Yes** for a question about the app's connections to Buwiz. For a question about all data that leaves the device: **No** while the filing service may ask the BIR's server over plain HTTP where to upload, because that first request holds nine digits of the TIN (`PRIVACY_POLICY.md` section 3, step 4). **Yes** from the day the service asks only over HTTPS; this row and step 4 of the policy change on that day |
-| User deletion path | `https://ebirforms.buwiz.com/delete-account` explains the steps and needs no sign-in. The app opens the deletion page from Settings, Account, "Open deletion page"; the person confirms there with a code sent by email |
+| User deletion path | `https://forms.buwiz.com/delete-account` explains the steps and needs no sign-in. The app opens the deletion page from Settings, Account, "Open deletion page"; the person confirms there with a code sent by email |
 | Capabilities relevant to privacy | `internetClient`; `runFullTrust` because the MSIX is a full-trust desktop application (`assets/windows/AppxManifest.xml:46-49`). The TIN verification papers need no new capability: on Windows the person picks a file through the system file dialog, which a full-trust app opens without one, or sends a photo from a phone through the hand-off link. The desktop app offers no camera (`pressTile` in `nsh/screens/taxpayer/VerificationSection.tsx` takes the camera path only on iOS and Android; the desktop dialog offers the hand-off and Choose files), so no `webcam` capability is declared |
 
 ## Data types for Microsoft's collection questions

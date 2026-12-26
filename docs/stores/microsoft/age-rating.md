@@ -25,8 +25,8 @@ Microsoft says the rating is about the suitability of the app's content, not the
 
 ## Related answers
 
-Privacy policy URL: `https://ebirforms.buwiz.com/privacy`.
+Privacy policy URL: `https://forms.buwiz.com/privacy`.
 
-Account deletion path: `https://ebirforms.buwiz.com/delete-account`.
+Account deletion path: `https://forms.buwiz.com/delete-account`.
 
 Do not paste this file wholesale into Partner Center. Use it to answer the exact live questions, then save the page, reload it, and read the answers back as issue #560 requires.

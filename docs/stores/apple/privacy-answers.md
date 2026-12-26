@@ -1,10 +1,10 @@
 # App Privacy answer sheet
 
-> **When to apply these answers.** Only with the 1.0.3 store build, which contains account sync, verification, sharing, the Buwiz confirmation address and Mail, and only once the live policy at `https://ebirforms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
+> **When to apply these answers.** Only with the 1.0.3 store build, which contains account sync, verification, sharing, the Buwiz confirmation address and Mail, and only once the live policy at `https://forms.buwiz.com/privacy` describes those features. Publishing that page is the owner's step. Until both are true, keep the answers of the build that is live.
 
 One answer set for iPhone, iPad and Mac. Every answer below is backed by `assets/ios/PrivacyInfo.xcprivacy` at main. Re-check the file at the release cut before publishing.
 
-Privacy policy URL: `https://ebirforms.buwiz.com/privacy`
+Privacy policy URL: `https://forms.buwiz.com/privacy`
 
 ## Tracking
 
@@ -52,7 +52,7 @@ For every type below: collected **Yes**, purpose **App Functionality**, linked t
 
 ## Owner-only App Store Connect steps
 
-1. Check the gate at the top: the build is the 1.0.3 build with account sync, verification, sharing, the Buwiz confirmation address and Mail, and the live policy at `https://ebirforms.buwiz.com/privacy` describes those features. If either is not true yet, stop here.
-2. Set the privacy policy URL to `https://ebirforms.buwiz.com/privacy` for the iOS and macOS listings.
+1. Check the gate at the top: the build is the 1.0.3 build with account sync, verification, sharing, the Buwiz confirmation address and Mail, and the live policy at `https://forms.buwiz.com/privacy` describes those features. If either is not true yet, stop here.
+2. Set the privacy policy URL to `https://forms.buwiz.com/privacy` for the iOS and macOS listings.
 3. Enter and publish the answers above in App Store Connect.
 4. Re-check `assets/ios/PrivacyInfo.xcprivacy` on the exact tag of the build being published.
