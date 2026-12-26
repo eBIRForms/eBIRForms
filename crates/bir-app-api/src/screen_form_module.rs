@@ -23185,7 +23185,6 @@ mod tests {
     fn a_long_pooled_address_prints_whole_on_every_pooled_form() {
         setup();
         let mut forms = Vec::new();
-        let mut refusals = Vec::new();
         for kind in AgentFormKind::all() {
             let code = kind.form_code();
             let Some(slug) = crate::bir_module::print_slug_for(code) else {
@@ -23236,20 +23235,22 @@ mod tests {
                     // The return files the address: as typed, or, where the
                     // form's own field map cuts it (1600PT/VT, 2200C/M/P and
                     // 2552 keep 160 characters, as the official form does),
-                    // that much. 0619E and 0619F file nothing when BIR's own
-                    // cut at character 127 lands inside an escape: the
-                    // check refuses the return and says why.
+                    // that much. 0619E and 0619F file it over two boxes,
+                    // whole also where the cut would land inside an escape:
+                    // it is made just before that character.
                     let typed = squeezed(&typed);
                     assert!(typed.starts_with(&kept), "{code} {len}: files {kept}");
-                    if kept.is_empty() {
-                        let errors = validated(code, draft)["errors"].to_string();
-                        assert!(
-                            ["0619E", "0619F"].contains(&code)
-                                && errors
-                                    .contains("BIR's program splits this address at character 127"),
-                            "{code} {len}: the XML files no address and nothing says why: {errors}"
-                        );
-                        refusals.push(format!("{code} {len}"));
+                    assert!(!kept.is_empty(), "{code} {len}: files no address");
+                    if ["0619E", "0619F"].contains(&code) {
+                        assert_eq!(kept, typed, "{code} {len}: both boxes hold it all");
+                        if len == 200 {
+                            for key in &pool.keys {
+                                let filed = xml_pool(kind, draft, std::slice::from_ref(key));
+                                assert!(!filed.is_empty(), "{code} {len}: {key} is filled");
+                            }
+                            let errors = validated(code, draft)["errors"].to_string();
+                            assert!(!errors.contains("ddress"), "{code} {len}: {errors}");
+                        }
                     }
                     assert_eq!(squeezed(&text), typed, "{code} {len}: nothing is lost");
                     let sizes: Vec<f64> = printed.iter().filter_map(|(_, size)| *size).collect();
@@ -23284,12 +23285,6 @@ mod tests {
                 }
             }
         }
-        refusals.sort_unstable();
-        assert_eq!(
-            refusals,
-            ["0619E 200", "0619F 200"],
-            "refused where the cut lands in an escape"
-        );
         forms.sort_unstable();
         assert_eq!(
             forms,
