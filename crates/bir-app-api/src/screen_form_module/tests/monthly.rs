@@ -43,30 +43,6 @@ fn joins(slug: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let html = std::fs::read_to_string(format!("{}/html-frozen/{slug}/index.html", root()))
-        .expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// One box the page draws.
 #[derive(Debug, Clone)]
 struct Drawn {

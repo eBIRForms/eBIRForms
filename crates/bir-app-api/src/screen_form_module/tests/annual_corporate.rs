@@ -23,30 +23,6 @@ fn root() -> String {
     format!("{}/../..", env!("CARGO_MANIFEST_DIR"))
 }
 
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let path = format!("{}/html-frozen/{slug}/index.html", root());
-    let html = std::fs::read_to_string(&path).expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// The official runtime's control inventory: id -> disabled at load.
 fn disabled_at_load(package: &str) -> BTreeMap<String, bool> {
     let path = format!(
@@ -320,7 +296,7 @@ fn a(stem: &str) -> String {
 
 /// 1707A R3.0, R3.1, R3.2, R3.5, R5.2, manual-0, manual-2: each printed
 /// item holds only its own boxes, in the sheet's order (hand list from
-/// html-frozen/1707a-2021/index.html: items 1-5, Part I 6-12A, Part II
+/// sheets/1707a-2021.json: items 1-5, Part I 6-12A, Part II
 /// 13-21); the TIN item is a TIN comb; the penalties are 20A-20C.
 #[test]
 fn pr8_form_1707a_items_hold_their_printed_boxes() {
@@ -700,7 +676,7 @@ fn pr8_form_1707a_row_4_and_column_e_say_what_fills_them() {
 }
 
 /// 1707A R3.3, R3.4: item 9's caption is printed whole and item 12's
-/// options are "Yes" and "No" (html-frozen/1707a-2021/index.html).
+/// options are "Yes" and "No" (sheets/1707a-2021.json).
 #[test]
 fn pr8_form_1707a_labels_read_as_printed() {
     let nine = placed("1707A", &a("txtI9RegisteredAddress"));
@@ -1076,7 +1052,7 @@ fn ex(stem: &str) -> String {
 }
 
 /// 1702EX R3.0-R3.3, R3.5, R2.0, manual-1: each printed item holds only
-/// its own boxes (hand list from html-frozen/1702ex-2018/index.html); the
+/// its own boxes (hand list from sheets/1702ex-2018.json); the
 /// overpayment choice sits under item 22, where the sheet prints it; the
 /// line of business, which the sheet does not print, is the only box off
 /// the printed sheet; every profile box is in its Part I item and offers

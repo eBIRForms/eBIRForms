@@ -128,7 +128,7 @@ fn spouse_keys() -> Vec<String> {
         .filter(|key| typed(key))
         .collect();
     // Item 17's TIN boxes print by name, not by a writer-cells join
-    // (html-frozen/1701q-2018/index.html name="frm1701q:txtSpouseTIN1").
+    // (sheets/1701q-2018.json name="frm1701q:txtSpouseTIN1").
     keys.extend(
         ["TIN1", "TIN2", "TIN3"]
             .iter()
@@ -262,7 +262,7 @@ fn form_1701q_items_follow_the_printed_sheet() {
             };
             // The writer caption of item 15's two boxes reads "13/14
             // Claiming Foreign Tax Credits?"; the sheet prints the question
-            // as item 15 (html-frozen/1701q-2018/index.html: "15 (if
+            // as item 15 (sheets/1701q-2018.json: "15 (if
             // applicable) Yes No").
             if key.starts_with("frm1701q:optForeignTaxCredits_") {
                 assert_eq!(no, "15", "{key}");
@@ -1221,7 +1221,7 @@ fn form_1702q_items_follow_the_printed_sheet() {
                 continue;
             };
             // The writer caption reads "13 If yes, specify"; the sheet
-            // prints that box as 13A (html-frozen/1702q-2018/index.html:
+            // prints that box as 13A (sheets/1702q-2018.json:
             // "If yes, ... 13 13A ... specify").
             if key == "frm1702q:txtTxRlfSpcfy" {
                 assert_eq!(no, "13A");

@@ -56,29 +56,6 @@ fn not_joined(slug: &str, key: &str) -> Option<String> {
         .map(|entry| entry["reason"].as_str().unwrap().to_string())
 }
 
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let html = repo_file(&format!("html-frozen/{slug}/index.html"));
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// Whether the official program has `key` disabled at load.
 fn disabled_at_load(form_id: &str, key: &str) -> bool {
     let inventory: Value = serde_json::from_str(&repo_file(&format!(
