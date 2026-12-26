@@ -1186,16 +1186,25 @@ ios-appstore:
     echo "✅ $IPA ({{VERSION}}, build $BUILD)"
     echo "   $PROVENANCE"
 
-# Uploads the iOS package `just ios-appstore` made, with the App Store Connect key in .env (as testflight-upload does).
+# Uploads the iOS package `just ios-appstore` made to TestFlight and stops there, with the App Store Connect key in .env
+# (as testflight-upload does). The App Store version page is `just ios-appstore-version`.
 [macos]
-ios-appstore-upload:
+ios-appstore-upload: (_ios-publish "--testflight-only")
+
+# Uploads the same package and also prepares its App Store version page (the version, its texts from nsh.json's store
+# settings); it never submits for review.
+[macos]
+ios-appstore-version: (_ios-publish "")
+
+[macos]
+_ios-publish only:
     #!/usr/bin/env bash
     set -euo pipefail
     set -a && source .env && set +a
     IPA="{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-iOS-{{VERSION}}.ipa"
     [ -f "$IPA" ] || { echo "❌ No $IPA: run just ios-appstore first." >&2; exit 1; }
     {{PYTHON}} scripts/agent_upload_guard.py check ios "$IPA" --provenance "${IPA%.ipa}.provenance.txt"
-    "${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin/nsh" publish ios "$IPA" --app-id 6767850225 \
+    "${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin/nsh" publish ios "$IPA" {{only}} --app-id 6767850225 \
         --issuer-id "$APP_STORE_ISSUER_ID" --key-id "$APP_STORE_KEY_ID" --private-key "$APP_STORE_P8_PATH"
 
 [unix]
