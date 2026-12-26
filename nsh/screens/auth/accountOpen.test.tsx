@@ -1116,7 +1116,10 @@ test("desktop: the client sign-in page offers no owner proof path", async () => 
   expect(app.shows("id:frame")).toBe(false);
 
   await app.press("id:auth-method");
-  await app.clear("id:auth-tin");
+  // The boxes keep the caret at their end, so they are emptied digit by digit, as a person does.
+  await app.press("id:auth-tin");
+  for (let digit = 0; digit < 9; digit++) await app.keyboard.press("backspace");
+  expect(app.value("id:auth-tin") ?? "").toBe("");
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "4321");
   await app.waitFor("id:frame", { timeout: 5000 });

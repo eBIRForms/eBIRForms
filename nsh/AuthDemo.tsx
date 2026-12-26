@@ -910,7 +910,8 @@ function Demo() {
       <If when={p.readout}>
         <Readout />
       </If>
-      <View class="absolute bottom-0 right-0 flex-row gap-1">
+      {/* The sign-out button stays clear of a phone's tab bar, so a test can press both. */}
+      <View class={`absolute right-0 flex-row gap-1 ${p.signOut === true ? "bottom-24" : "bottom-0"}`}>
         <If when={p.hold === true}>
           <AppButton testID="demo-email-release" label="Test: release email answer" size="sm" onPress={() => releaseEmailStart()} />
         </If>

@@ -47,7 +47,8 @@ function focusAfterChange(input: InputRef): void {
 
 /**
  * The boxes take the focus, so the code is typed with no tap first: when the code page opens (the email field's letter keyboard
- * gives way to the number pad), and when "Send a new code" opens boxes that were spent (a page that opened spent, back from
+ * gives way to the number pad), when a check that did not sign in opens them again (they are locked while it runs, and a locked
+ * box keeps no focus), and when "Send a new code" opens boxes that were spent (a page that opened spent, back from
  * Change email, gave them no focus to keep). After the mount, once the boxes are there to take it; not while they are locked
  * (a check running, too many wrong tries), and not once the page has gone.
  */
@@ -177,7 +178,7 @@ export function CodePage(props: { prefix: string }) {
           large={{ width: codeBoxWidth(column(), page().request.length) }}
           value={signInFlow.codeText()}
           onChange={signInFlow.typeCode}
-          onComplete={(digits) => void signInFlow.checkCode(digits)}
+          onComplete={(digits) => void signInFlow.checkCode(digits).then(() => focusWhenOpen(focusBoxes))}
           error={said()?.danger === true}
           disabled={page().checking || page().tooMany}
           focusRef={takeFocus}
