@@ -74,18 +74,14 @@ The What's New text names no account feature: no sync, verification, sharing, Ma
 | After the practice refusal the return is a draft again, and the page shows the server's sentence without its code “(account_practice)” | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. `split_reason` in `crates/bir-app-api/src/send_state.rs` takes the code off. | TRUE for the app side |
 | Queue starts the real filing path but practice is refused before sealing/sending | `crates/bir-core/src/background_cron.rs` and `crates/bir-core/src/relay.rs` | TRUE for the app side; PROTOCOL for production enforcement |
 | Nothing from the practice account reaches the BIR | The refusal happens before seal/upload. | TRUE for the app side; PROTOCOL for production enforcement |
-| “Mail” shows the BIR's confirmation letters of a person's verified TINs, as the last button at the bottom of the screen | `nsh/screens/mail/`; `PRIVACY_POLICY.md` section 4 | TRUE for the app side; PROTOCOL for the account server |
-| In the review account Mail holds three test letters, each marked “Test letter, not from the BIR” | The account server makes them for practice accounts; the page marks them (`letterWords` in `nsh/screens/mail/model.ts`). | PROTOCOL; look at them on the final build before the notes are pasted |
-| Nobody can write, answer, send or delete in Mail | The page has no such button; the app's calls read letters and mark them as opened (`crates/bir-submit/src/confirmations.rs`). | TRUE |
-| Only the review account has Mail until this version is in the store | The account server says for each account whether Mail is on; without that the app shows no Mail. | PROTOCOL; OWNER for the day it is turned on for everybody |
 | Fixed review email/code | Play Console/server provisioning. | OWNER |
 
 ## Data safety and content-rating consistency
 
-- `docs/stores/google/data-safety.md` covers account/contact/profile data, the verification photos/documents, the BIR's letters in Mail and which of them the person opened. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
+- `docs/stores/google/data-safety.md` covers account/contact/profile data and the verification photos/documents. It answers No to emails and app interactions while Mail is off for every account. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
 - The encryption answer in `data-safety.md` follows step 4 of the policy's section 3: No while that step names plain HTTP, Yes on the day it no longer does. `test_store_texts.py` holds the two together.
 - `docs/stores/google/app-content.md` answers the other declarations. Government apps and financial features are the owner's statements.
-- `docs/stores/google/content-rating.md` answers No to posting or sending content and Yes to showing one person's details to another: a live share shows the TIN and registered name and lets the other account read the profile details synced for the TIN, and the TIN's letters once the owner allows that, and a request shows an email address.
+- `docs/stores/google/content-rating.md` answers No to posting or sending content and Yes to showing one person's details to another: a live share shows the TIN and registered name and lets the other account read the profile details synced for the TIN, and a request shows an email address.
 - `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Mail with the letters at the Buwiz confirmation address (what they hold, who reads them, for how long) and the optional copy. Publishing the website policy page is an owner step.
 
 ## Remaining owner-only steps
