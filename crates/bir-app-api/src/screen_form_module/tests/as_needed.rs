@@ -1,6 +1,6 @@
 //! PR 9: the as-needed transfers and payments (0605, 1606, 1706, 1707,
 //! 2000OT, 2552) against their printed sheets. The oracles are the frozen
-//! sheets' own files (html-frozen/<slug>/writer-cells.json captions and
+//! sheets' own files (sheets/<slug>.json captions and
 //! joins, index.html's printed text), the official keys and the typed
 //! drafts' own fields, and hand lists from the sheets; never this module's
 //! own refusal.
@@ -17,15 +17,6 @@ const FORMS: &[(&str, &str)] = &[
     ("2552", "2552-2018"),
     ("1707", "1707-2021"),
 ];
-
-fn writer_cells(slug: &str) -> Value {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/writer-cells.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    serde_json::from_str(&std::fs::read_to_string(&path).expect("writer-cells"))
-        .expect("writer-cells json")
-}
 
 /// The frozen sheet's printed words, one space between text runs.
 fn sheet_text(slug: &str) -> String {
@@ -54,7 +45,7 @@ fn sheet_text(slug: &str) -> String {
         .join(" ")
 }
 
-/// The printed caption writer-cells.json gives `key` (any join list).
+/// The printed caption writer_cells gives `key` (any join list).
 fn printed_caption(slug: &str, key: &str) -> Option<String> {
     let cells = writer_cells(slug);
     ["joins", "money_joins", "xbox_joins", "date_joins"]
@@ -184,7 +175,7 @@ fn pick(keys: &[&str], picked: &str) -> Value {
 
 /// R3 on every PR 9 form: each box the sheet prints under an item number
 /// is drawn under that number, and no drawn box sits in an unnumbered
-/// "Additional details" group. The oracle is writer-cells.json's printed
+/// "Additional details" group. The oracle is writer_cells' printed
 /// captions.
 #[test]
 fn pr9_boxes_sit_under_their_printed_item_numbers() {
@@ -206,7 +197,7 @@ fn pr9_boxes_sit_under_their_printed_item_numbers() {
             // A table row carries its row's number, a caption its item's
             // (6A of item 6's table).
             let item_number = number.trim_end_matches(|c: char| c.is_ascii_uppercase());
-            // A sub-item the sheet letters but writer-cells.json does not
+            // A sub-item the sheet letters but writer_cells does not
             // (2000OT's "11 Name" is printed as 11A) is under its number too.
             let at_item = at.no.trim_end_matches(|c: char| c.is_ascii_uppercase());
             assert!(
@@ -241,7 +232,7 @@ const QUARTERS_0605: [&str; 4] = [
 ];
 
 /// 0605 R3.1, R3.2, R3.3, manual-0, manual-1: headings and options read as
-/// printed (html-frozen/0605-1999/index.html and writer-cells.json's
+/// printed (html-frozen/0605-1999/index.html and writer_cells'
 /// xbox captions), none repeating its question or its own number.
 #[test]
 fn pr9_0605_labels_read_as_printed() {
@@ -296,7 +287,7 @@ fn pr9_0605_labels_read_as_printed() {
 }
 
 /// 0605 R2.0, R3.0, manual-2: the email and the approval pair, which the
-/// 1999 sheet does not print (writer-cells.json not_joined), are the only
+/// 1999 sheet does not print (writer_cells not_joined), are the only
 /// boxes drawn under "Not on the printed sheet", each in its own labelled
 /// item; the email is a profile box with Edit there.
 #[test]
@@ -433,7 +424,7 @@ const ATCS_2000OT: [&str; 3] = ["frm2000OT:ATC_1", "frm2000OT:ATC_2", "frm2000OT
 
 /// 2000OT R3.2, manual-0: item 3's options are the printed codes, item
 /// 12's the printed natures, item 6 reads in full, and no heading keeps
-/// the sheet's "●" amount bullet. Oracle: writer-cells.json's xbox
+/// the sheet's "●" amount bullet. Oracle: writer_cells' xbox
 /// captions and the sheet's printed text.
 #[test]
 fn pr9_2000ot_labels_read_as_printed() {
@@ -579,7 +570,7 @@ fn pr9_2000ot_item_1_shows_the_date_the_return_started_for() {
 
 // ------------------------------------------------------------ 1606, 1706
 
-/// Every key writer-cells.json lists as not printed (`not_joined`).
+/// Every key writer_cells lists as not printed (`not_joined`).
 fn not_joined(slug: &str) -> BTreeSet<String> {
     writer_cells(slug)["not_joined"]
         .as_array()
@@ -626,12 +617,12 @@ fn items_numbered(code: &str, no: &str) -> Vec<Value> {
 /// and TIN sit under the sheet's row A of its item, the TIN one comb of
 /// its four boxes. The party the filer is not (1606's seller,
 /// 1706's buyer) is typed box by box into the one draft TIN, which prints
-/// whole in the sheet's TIN cell (writer-cells.json derived joins).
+/// whole in the sheet's TIN cell (writer_cells derived joins).
 #[test]
 fn pr9_1606_1706_party_tins_are_one_comb_and_typed_box_by_box() {
     setup();
     // The sheet's rows A-C are parties; the return's one party is row A:
-    // its name, address and TIN (writer-cells.json "7A Buyer's Name",
+    // its name, address and TIN (writer_cells "7A Buyer's Name",
     // "7A Buyer's Registered Address", "7A Buyer's TIN").
     for (code, rows) in [("1606", ["7A", "8A"]), ("1706", ["6A", "7A"])] {
         for no in rows {
@@ -702,7 +693,7 @@ fn pr9_1606_1706_party_tins_are_one_comb_and_typed_box_by_box() {
 }
 
 /// 1606 manual-1, 1706 R3.0: options read as printed, without their
-/// question (writer-cells.json xbox captions end with the option).
+/// question (writer_cells xbox captions end with the option).
 #[test]
 fn pr9_1606_1706_options_read_as_printed() {
     assert_eq!(labels_of("1606", "3"), ["Yes", "No"]);
@@ -740,7 +731,7 @@ fn pr9_1606_1706_options_read_as_printed() {
 }
 
 /// 1606 R3.1, 1706 R3.1: what is drawn under Not on the printed sheet is
-/// what writer-cells.json lists as not printed; the FMV-basis tick boxes
+/// what writer_cells lists as not printed; the FMV-basis tick boxes
 /// there say what ticks them (form_1606.rs/form_1706.rs field maps tick
 /// them from Schedule 1's amounts).
 #[test]
@@ -1946,7 +1937,7 @@ fn pr9_2552_item_11_counts_every_typed_row_and_row_5_dates_like_rows_1_to_4() {
 /// 1707 R2.2, preview.0, manual-2: item 5, the seller's RDO, is drawn in
 /// its printed item, filled from the profile and locked with Edit like the
 /// other profile boxes, and what it shows is what prints at "5 RDO Code of
-/// the Seller" (writer-cells.json).
+/// the Seller" (writer_cells).
 #[test]
 fn pr9_1707_item_5_rdo_is_drawn_and_prints() {
     setup();
@@ -2086,7 +2077,7 @@ fn pr9_1707_items_read_as_printed() {
 }
 
 /// 1707 manual-3: items 13 and Schedule 1 item 6 show the preprinted 15%
-/// (writer-cells.json: "item 13 rate is preprinted (15%)"), with no box;
+/// (writer_cells: "item 13 rate is preprinted (15%)"), with no box;
 /// R3.6 and manual-4: the tax agent's boxes and Part III items 20-23 show a
 /// note (the official program keeps them disabled at load).
 #[test]
@@ -2194,7 +2185,7 @@ fn pr9_1707_item_8_no_asks_before_it_clears_8a() {
 }
 
 /// 1707 R3.2, manual-4: Schedules 2 and 3 show rows A-D open, as printed.
-/// Row A's No. of Shares (no fields.json box; writer-cells.json "Schedule 2
+/// Row A's No. of Shares (no fields.json box; writer_cells "Schedule 2
 /// row A No. of Shares") and row D (once the add-more rows hold row D
 /// onward it reads OTHERS and says where to edit) are typed and print.
 #[test]
@@ -2276,7 +2267,7 @@ fn pr9_1707_profile_address_shows_the_whole_address() {
 
 /// 1707 R4.0: Schedule 1 item 8 is one date box (shown "Dec 10, 2020",
 /// with its calendar) that keeps a typed MM/DD/YYYY date on an installment
-/// sale and prints it (writer-cells.json date_joins); item 9 is an amount.
+/// sale and prints it (writer_cells date_joins); item 9 is an amount.
 #[test]
 fn pr9_1707_schedule_1_date_is_a_date() {
     setup();

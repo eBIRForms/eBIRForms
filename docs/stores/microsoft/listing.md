@@ -24,6 +24,14 @@ Buwiz Forms has no analytics, advertising, crash reporting or usage tracking. Ph
 
 Privacy policy: https://forms.buwiz.com/privacy
 
+## Category and addresses
+
+| Field | Value |
+|---|---|
+| Category | Business, subcategory Accounting and finance |
+| Website | https://forms.buwiz.com |
+| Support | https://forms.buwiz.com/support |
+
 ## Search keywords (exact)
 
 BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q

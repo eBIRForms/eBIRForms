@@ -266,14 +266,15 @@ class StoreTextTests(unittest.TestCase):
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
     def test_mail_is_in_the_notes_the_answers_and_the_policy_and_not_yet_in_the_listings(self):
-        """Apple's and Microsoft's notes name Mail. Google's texts do not while it is off for every account. No listing does."""
+        """Apple's and Microsoft's notes name Mail only as a page that is turned off. No listing names it."""
+        turned_off = ("The build also contains a page named Mail, which shows the emails in which the BIR confirms a return. "
+                      "Our server has it turned off for every account, this one included, so you will not see it in this review.")
+        for path in ("apple/review-notes.md", "apple/review-notes-plain.txt", "microsoft/review-notes.md"):
+            notes = text(f"docs/stores/{path}")
+            self.assertEqual(notes.count(turned_off), 1, path)
+            self.assertNotRegex(notes.replace(turned_off, ""), r"(?i)\bMail\b|test letter", path)
+        self.assertNotRegex(text("docs/stores/google/review-notes.md"), r"(?i)\bMail\b|test letter")
         for store in ("apple", "google", "microsoft"):
-            notes = text(f"docs/stores/{store}/review-notes.md")
-            if store == "google":
-                self.assertNotRegex(notes, r"(?i)\bMail\b|test letters")
-            else:
-                self.assertIn('"Mail"', notes, store)
-                self.assertRegex(notes, "(three|3) test letters", store)
             for name in ("listing", "whats-new"):
                 self.assertNotRegex(text(f"docs/stores/{store}/{name}.md"), r"\bMail\b", f"{store}: {name}")
         self.assertNotIn("Can read mail", text("docs/stores/google/data-safety.md") + text("docs/stores/google/content-rating.md"))

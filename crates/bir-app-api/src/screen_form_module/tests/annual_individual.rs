@@ -16,7 +16,7 @@ fn repo_json(path: &str) -> Value {
 
 /// Writer key -> printed caption, from a frozen sheet's writer cells.
 fn captions(slug: &str) -> BTreeMap<String, String> {
-    let cells = repo_json(&format!("html-frozen/{slug}/writer-cells.json"));
+    let cells = writer_cells(slug);
     let mut out = BTreeMap::new();
     for list in [
         "joins",
@@ -71,7 +71,7 @@ fn printed(code: &str, draft: &Value) -> BTreeMap<String, String> {
 }
 
 fn html_cell(slug: &str, writer_key: &str) -> String {
-    let cells = repo_json(&format!("html-frozen/{slug}/writer-cells.json"));
+    let cells = writer_cells(slug);
     for list in [
         "joins",
         "money_joins",
@@ -906,7 +906,10 @@ fn form_1701ms_item_34_is_the_tin_of_the_representative() {
     assert_eq!(item_of("frm1701MS:printedName")["no"], "33");
     assert!(sheet_text("1701ms-2024").contains(&normal(caption)));
     let assistant = kind_of("1701MS").unwrap().definition();
-    assert_eq!(assistant.box_def(key).unwrap().label, caption);
+    assert_eq!(
+        assistant.box_def(key).unwrap().label,
+        format!("34 {caption}")
+    );
 
     let mut page = opened("1701MS");
     for text in ["TO FOLLOW", "123-456-789-000", "12345678900000"] {
@@ -2245,7 +2248,7 @@ fn a_1701_draft_stored_before_pr7_saves_back_byte_for_byte() {
 
 /// Maintainer decision D6 (2026-10-18): a message names the printed item
 /// number. The oracle is the frozen sheet's own captions
-/// (html-frozen/<slug>/writer-cells.json, read by the rule 6 tag check's
+/// (sheets/<slug>.json, read by the rule 6 tag check's
 /// `printed_items`), not the page schema: for each item an official message
 /// cites (on a fresh return and a joint one, where most of their checks
 /// speak), one of the boxes the message sits on prints under that item, and

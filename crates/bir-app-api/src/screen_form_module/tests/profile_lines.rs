@@ -777,14 +777,7 @@ fn page_one_prints_every_name_and_address_whole_on_every_form() {
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let slug = crate::bir_module::print_slug_for(code).expect("a sheet");
-        let joins: Value = serde_json::from_str(
-            &std::fs::read_to_string(format!(
-                "{}/../../html-frozen/{slug}/writer-cells.json",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-            .unwrap(),
-        )
-        .unwrap();
+        let joins = writer_cells(slug);
         let opened = open(code, page_period_of(code));
         let pools = combs::pools(code);
         let mut whole = 0;

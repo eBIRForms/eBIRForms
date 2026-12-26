@@ -1,6 +1,6 @@
 //! PR 3: the monthly withholding forms (0619E, 0619F, 1600PT, 1600VT,
 //! 1600WP, 1601C). The oracles are the printed sheets
-//! (html-frozen/<slug>/writer-cells.json captions and index.html text), the
+//! (sheets/<slug>.json captions and index.html text), the
 //! official runtime inventory and fields.json under rules/forms (read
 //! only), the typed drafts' own setters, and hand lists.
 
@@ -26,10 +26,6 @@ fn read_json(path: &str) -> Value {
             .unwrap_or_else(|e| panic!("{path}: {e}")),
     )
     .unwrap_or_else(|e| panic!("{path}: {e}"))
-}
-
-fn writer_cells(slug: &str) -> Value {
-    read_json(&format!("html-frozen/{slug}/writer-cells.json"))
 }
 
 /// Every join of a sheet: `(writer key, printed caption)`.
@@ -175,7 +171,7 @@ fn print_of(code: &str, draft: &Value) -> BTreeMap<String, String> {
 
 /// R3: every box the sheet prints under an item number sits under that
 /// number on the page (a table row under its own), and every printed
-/// option reads as printed. The oracle is writer-cells.json's captions.
+/// option reads as printed. The oracle is writer_cells' captions.
 #[test]
 fn monthly_boxes_sit_under_their_printed_item_numbers() {
     for (code, slug) in MONTHLY {

@@ -15,14 +15,7 @@ fn on_paper(code: &str, slug: &str, draft: &Value, writer_key: &str) -> String {
         .unwrap()
         .0;
     let html = bir_print::frozen_html::filled_document(slug, &map).unwrap();
-    let cells: Value = serde_json::from_str(
-        &std::fs::read_to_string(format!(
-            "{}/../../html-frozen/{slug}/writer-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        ))
-        .unwrap(),
-    )
-    .unwrap();
+    let cells = writer_cells(slug);
     let join = ["joins", "money_joins"]
         .iter()
         .flat_map(|list| cells[*list].as_array().into_iter().flatten())
