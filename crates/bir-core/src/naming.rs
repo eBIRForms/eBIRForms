@@ -31,6 +31,24 @@ impl Tin {
         )
     }
 
+    /// The other lengths that name the same branch as a compact TIN: branch `000` is `0000` and `00000`.
+    /// Profiles saved before the BIR moved to 5-digit branch codes keep the short one.
+    pub fn same_branch_spellings(compact: &str) -> Vec<String> {
+        let Some((root, branch)) = compact
+            .split_at_checked(9)
+            .filter(|(_, branch)| (3..=5).contains(&branch.len()))
+        else {
+            return Vec::new();
+        };
+        let significant = branch.trim_start_matches('0');
+        (3..=5)
+            .rev()
+            .filter(|width| *width >= significant.len())
+            .map(|width| format!("{root}{significant:0>width$}"))
+            .filter(|spelling| spelling != compact)
+            .collect()
+    }
+
     /// Formatted TIN with dashes (e.g., "010-558-054-00000")
     pub fn formatted(&self) -> String {
         format!(
@@ -101,6 +119,22 @@ mod tests {
         assert_eq!(tin.full(), "01055805400000");
         assert_eq!(tin.formatted(), "010-558-054-00000");
         assert_eq!(tin.full().len(), 14);
+    }
+
+    #[test]
+    fn a_branch_has_the_same_name_in_every_length() {
+        let spellings = Tin::same_branch_spellings;
+        assert_eq!(
+            spellings("010558054000"),
+            ["01055805400000", "0105580540000"]
+        );
+        assert_eq!(
+            spellings("01055805400012"),
+            ["0105580540012", "010558054012"]
+        );
+        assert_eq!(spellings("01055805401234"), ["0105580541234"]);
+        assert!(spellings("01055805412345").is_empty());
+        assert!(spellings("bad").is_empty());
     }
 
     #[test]

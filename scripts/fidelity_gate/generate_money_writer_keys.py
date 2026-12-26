@@ -20,14 +20,6 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def form_key_map():
-    result = {}
-    for path in sorted((ROOT / "html-frozen" / "keys").glob("*.json")):
-        data = read_json(path)
-        result[data["html_slug"]] = data["form_id"]
-    return result
-
-
 def decimal_amount_keys(form_id):
     path = ROOT / "rules" / "forms" / form_id / "fields.json"
     if not path.exists():
@@ -67,20 +59,17 @@ def sheet_cells(sheet):
             yield from page.get("cells", [])
 
 
-def writer_amount_keys(slug):
-    path = ROOT / "html-frozen" / slug / "writer-cells.json"
-    if not path.exists():
-        return set(), {}
-    data = read_json(path)
+def writer_amount_keys(data):
     keys = set()
     decimal_html_ids = {}
     for join in data.get("money_joins", []):
-        decimal_html_id = join.get("decimal_html_id")
-        if decimal_html_id:
-            keys.add(join["writer_key"])
-            decimal_html_ids[join["writer_key"]] = decimal_html_id
+        for cell in join["cells"]:
+            # One comb for pesos and centavos has no centavo cell of its own.
+            if cell["cent_html_id"] is None:
+                keys.add(join["writer_key"])
+                decimal_html_ids[join["writer_key"]] = cell["peso_html_id"]
     for join in data.get("joins", []):
-        reason = join.get("reason", "").lower()
+        reason = (join.get("reason") or "").lower()
         if "do not enter centavos" in reason:
             continue
         if "centavo" in reason or "grey dot slot" in reason or "amount text cell" in reason:
@@ -89,15 +78,14 @@ def writer_amount_keys(slug):
 
 
 def generate():
-    key_map = form_key_map()
     result = {}
     for sheet_path in sorted((ROOT / "sheets").glob("*.json")):
         sheet = read_json(sheet_path)
         slug = sheet["slug"]
         cells = list(sheet_cells(sheet))
         cells_by_id = {cell.get("id"): cell for cell in cells}
-        logical_keys = decimal_amount_keys(key_map.get(slug, ""))
-        writer_keys, decimal_html_ids = writer_amount_keys(slug)
+        logical_keys = decimal_amount_keys(sheet["form_id"])
+        writer_keys, decimal_html_ids = writer_amount_keys(sheet["writer_cells"])
         candidates = logical_keys | writer_keys
         values = {}
         for cell in cells:

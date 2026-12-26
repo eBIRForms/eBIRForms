@@ -70,6 +70,8 @@ mod rows_excise;
 mod rows_income_q;
 mod rows_monthly;
 mod rows_withholding;
+#[cfg(test)]
+mod sheet_joins;
 mod start_date;
 
 /// TypeScript appended to the `bir` module's declarations.
@@ -9707,6 +9709,7 @@ mod tests {
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
+    use super::sheet_joins::writer_cells;
     use super::*;
     use crate::bir_module::{module, use_ephemeral_database};
 
@@ -13986,15 +13989,6 @@ mod tests {
         ("1603Q", "1603q-2018"),
     ];
 
-    fn q3_writer_cells(slug: &str) -> Value {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/writer-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("writer-cells"))
-            .expect("writer-cells json")
-    }
-
     /// The frozen sheet's printed words, one space between text runs.
     fn q3_sheet_text(slug: &str) -> String {
         let path = format!(
@@ -14061,7 +14055,7 @@ mod tests {
 
     /// R3: every box the sheet prints with an item number sits under that
     /// item on the page, and each quarter option reads as printed. The
-    /// oracle is html-frozen/<slug>/writer-cells.json's printed captions.
+    /// oracle is sheets/<slug>.json's printed captions.
     #[test]
     fn q3_withholding_boxes_sit_under_their_printed_item_numbers() {
         // writer-cells prints item 12 for 1603Q's Item 13 radios, whose
@@ -14071,7 +14065,7 @@ mod tests {
         let number = regex_lite_number;
         for (code, slug) in Q3_FORMS {
             let drawn = q3_drawn(code);
-            let cells = q3_writer_cells(slug);
+            let cells = writer_cells(slug);
             let mut checked = 0;
             for join in ["joins", "money_joins", "xbox_joins"]
                 .iter()
@@ -14184,7 +14178,7 @@ mod tests {
                 .unwrap()
                 .0;
             let slug = Q3_FORMS.iter().find(|(c, _)| *c == code).unwrap().1;
-            let cells = q3_writer_cells(slug);
+            let cells = writer_cells(slug);
             for join in cells["joins"].as_array().unwrap() {
                 let key = join["writer_key"].as_str().unwrap();
                 let printed = join["printed"].as_str().unwrap();
@@ -14242,7 +14236,7 @@ mod tests {
                 .unwrap()
                 .starts_with("Other Payments Made (please attach proof of payments")
         );
-        let rule = q3_writer_cells("1601eq-2019")["rule"]
+        let rule = writer_cells("1601eq-2019")["rule"]
             .as_str()
             .unwrap()
             .to_string();
@@ -14259,7 +14253,7 @@ mod tests {
             ("1601FQ", "1601-fq-2020", "frm1601FQ:txtLineBus"),
             ("1603Q", "1603q-2018", "frm1603Q:txtLineBus"),
         ] {
-            let cells = q3_writer_cells(slug);
+            let cells = writer_cells(slug);
             let joined = ["joins", "money_joins", "xbox_joins"]
                 .iter()
                 .flat_map(|list| cells[*list].as_array().unwrap())
@@ -14341,7 +14335,7 @@ mod tests {
         }
         // 1602Q item 28's options are the printed ones (writer-cells
         // xbox_joins "If over-remittance: <option>").
-        let cells = q3_writer_cells("1602q-2019");
+        let cells = writer_cells("1602q-2019");
         for join in cells["xbox_joins"].as_array().unwrap() {
             let printed = join["printed"].as_str().unwrap();
             if let Some(option) = printed.strip_prefix("If over-remittance: ") {
@@ -15343,7 +15337,7 @@ mod tests {
                 "{key}"
             );
         }
-        let cells = q3_writer_cells("1603q-2018");
+        let cells = writer_cells("1603q-2018");
         let preprinted = cells["not_joined"]
             .as_array()
             .unwrap()
@@ -22238,13 +22232,9 @@ mod tests {
     }
 
     /// The print cell (first `html_id`) of each writer key, read from the
-    /// sheet's writer-cells.json.
+    /// sheet's writer_cells.
     fn print_cells_of(slug: &str, keys: &[String]) -> Vec<String> {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/writer-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let cells: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let cells = writer_cells(slug);
         keys.iter()
             .map(|key| {
                 cells["joins"]
@@ -22365,24 +22355,14 @@ mod tests {
         fields: &BTreeMap<String, String>,
         document: &str,
     ) -> Vec<String> {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/writer-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let cells: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let cells = writer_cells(slug);
         let slots = comb_slots(slug);
         let stacked = bir_print::frozen_html::stacked_lines(slug).unwrap();
         let mut key_of: BTreeMap<String, String> = BTreeMap::new();
         let mut cut = Vec::new();
         for join in cells["joins"].as_array().unwrap() {
             let key = join["writer_key"].as_str().unwrap();
-            let ids = join["html_id"].as_str().into_iter().chain(
-                join["html_ids"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str),
-            );
+            let ids = (join["html_ids"].as_array().into_iter().flatten()).filter_map(Value::as_str);
             for id in ids {
                 key_of.insert(id.to_string(), key.to_string());
             }
@@ -25412,13 +25392,9 @@ mod tests {
 
     /// Each box the print sheet joins at a numbered caption, with that
     /// printed number (`31A VATable Sales` -> `31A`), from the sheet's
-    /// writer-cells.json: an oracle written from the printed page.
+    /// writer_cells: an oracle written from the printed page.
     fn printed_numbers(slug: &str) -> Vec<(String, String)> {
-        let path = format!(
-            "{}/../../html-frozen/{slug}/writer-cells.json",
-            env!("CARGO_MANIFEST_DIR")
-        );
-        let cells: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let cells = writer_cells(slug);
         let mut out = Vec::new();
         for list in ["joins", "money_joins", "xbox_joins", "date_joins"] {
             for cell in cells[list].as_array().into_iter().flatten() {

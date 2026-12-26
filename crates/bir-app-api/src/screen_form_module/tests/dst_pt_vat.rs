@@ -1,6 +1,6 @@
 //! PR 4: the monthly DST, percentage tax and VAT returns (2000, 2553,
 //! 2550M) against their printed sheets. The oracles are the frozen sheets'
-//! own files (html-frozen/<slug>/writer-cells.json captions and joins,
+//! own files (sheets/<slug>.json captions and joins,
 //! index.html's printed text), the official keys, and hand lists from the
 //! sheets; never this module's own refusal.
 
@@ -12,15 +12,6 @@ const FORMS: [(&str, &str); 3] = [
     ("2553", "2553-1999"),
     ("2550M", "2550m-2007"),
 ];
-
-fn writer_cells(slug: &str) -> Value {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/writer-cells.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    serde_json::from_str(&std::fs::read_to_string(&path).expect("writer-cells"))
-        .expect("writer-cells json")
-}
 
 /// The frozen sheet's printed words, one space between text runs.
 fn sheet_text(slug: &str) -> String {
@@ -180,7 +171,7 @@ const MODE: [&str; 3] = [
 
 /// R3 (2000 R3.0, R3.1, manual-0, manual-2; 2553 R3.1, manual-0, manual-2;
 /// 2550M manual-0): every box the sheet prints under an item number is
-/// drawn under that number. The oracle is writer-cells.json's printed
+/// drawn under that number. The oracle is writer_cells' printed
 /// captions; 2553's rows 14-18 are table rows numbered from 14.
 #[test]
 fn pr4_boxes_sit_under_their_printed_item_numbers() {
@@ -428,7 +419,7 @@ fn pr4_only_named_boxes_are_drawn_off_the_printed_sheet() {
 /// 2000 R2.2, preview.0, manual-0: Item 5 RDO Code is drawn, filled from
 /// the profile and locked with Edit like the other profile boxes; the edit
 /// stays on this return and prints in the sheet's item 5 cell
-/// (writer-cells.json joins txtRDOCode at "5 RDO Code").
+/// (writer_cells joins txtRDOCode at "5 RDO Code").
 #[test]
 fn pr4_form_2000_item_5_rdo_comes_from_the_profile_and_prints() {
     setup();
@@ -487,7 +478,7 @@ fn pr4_form_2000_item_5_rdo_comes_from_the_profile_and_prints() {
 /// 2000 R2.0: every box the profile fills is in its printed item (Part I)
 /// or under Not on the printed sheet, offers Edit, and the page 2 header
 /// copies of items 4 and 6 are not drawn while the print still writes the
-/// header (writer-cells.json: "prints inside derived:page_header").
+/// header (writer_cells: "prints inside derived:page_header").
 #[test]
 fn pr4_form_2000_profile_boxes_are_in_their_items_and_open_with_edit() {
     setup();
@@ -662,7 +653,7 @@ fn pr4_form_2000_schedules_are_tables_of_their_printed_columns() {
 /// 2000 preview.1, R4.0: Schedule 3 (eDST System's advance payments) is
 /// typed on the page and fills item 15C; each of the nine schedule dates
 /// takes a typed MM/DD/YYYY date once item 13 opens its schedule, and the
-/// print shows the typed values in the sheet's cells (writer-cells.json
+/// print shows the typed values in the sheet's cells (writer_cells
 /// date_joins and money_joins). Closed, a schedule box says what opens it.
 #[test]
 fn pr4_form_2000_schedule_dates_take_typed_dates_once_item_13_opens_them() {
@@ -1814,7 +1805,7 @@ fn pr4_form_2550m_row_4_atc_is_the_drafts() {
 
 /// 2550M manual-3: page 1 prints the TIN and branch in item 4's combs
 /// (bir-print's Rust-side SHEET_JOINS; the frozen writer-cells.json leaves
-/// them out) and items 5 and 10 one digit per box (their writer-cells.json
+/// them out) and items 5 and 10 one digit per box (their writer_cells
 /// joins); the print fill's own test is bir-print's
 /// filled_document_2550m_prints_the_tin_and_one_character_per_box).
 #[test]
@@ -1871,7 +1862,7 @@ fn pr4_form_2550m_print_carries_the_tin_rdo_and_zip_of_the_draft() {
 }
 
 /// Labels (2553 R3.0, R3.1; 2550M manual-0, manual-1; 2000 R3.3): options
-/// read as printed (writer-cells.json xbox captions), no heading ends with
+/// read as printed (writer_cells xbox captions), no heading ends with
 /// its own item number, no two Part II items of 2550M share a caption,
 /// and each schedule total sits under its own schedule.
 #[test]

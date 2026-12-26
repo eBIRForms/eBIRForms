@@ -15,11 +15,12 @@
 
 use crate::db::Database;
 use crate::forms::FormValidator;
-use crate::integration::mapper::{FormDraftOutput, MapperError, resolve_mappers};
+use crate::integration::mapper::{FormDraftOutput, Mapper2551Q, MapperError, resolve_mappers};
 use crate::integration::models::UniversalTaxPayload;
 use crate::integration::validation::{
     PayloadValidationError, validate_form_applicability, validate_payload,
 };
+use crate::naming::Tin;
 use chrono::Datelike;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -98,10 +99,18 @@ pub fn process_sync(
     }
 
     // ── Step 2: Look up the profile of the payload's tax year ─────────
-    let profile = db
-        .get_profile_for_year(&payload.tin, payload.period_start.year() as u16)
-        .map_err(|e| SyncError::DatabaseError(e.to_string()))?
-        .ok_or_else(|| SyncError::ProfileNotFound(payload.tin.clone()))?;
+    let year = payload.period_start.year() as u16;
+    let mut profile = None;
+    for tin in std::iter::once(payload.tin.clone()).chain(Tin::same_branch_spellings(&payload.tin))
+    {
+        profile = db
+            .get_profile_for_year(&tin, year)
+            .map_err(|e| SyncError::DatabaseError(e.to_string()))?;
+        if profile.is_some() {
+            break;
+        }
+    }
+    let profile = profile.ok_or_else(|| SyncError::ProfileNotFound(payload.tin.clone()))?;
 
     if profile.is_archived {
         return Err(SyncError::ProfileArchived(payload.tin.clone()));
@@ -121,6 +130,18 @@ pub fn process_sync(
         return Err(SyncError::NoMapper);
     }
 
+    if payload.target_form.is_none() {
+        for mapper in &mappers {
+            if let Some(err) = validate_form_applicability(
+                mapper.target_form_code(),
+                &profile,
+                payload.period_start.year() as u16,
+            ) {
+                return Err(SyncError::FormNotApplicable(err.message));
+            }
+        }
+    }
+
     // ── Step 5: Run each mapper ──────────────────────────────────────
     let mut results = Vec::new();
     let mut warnings = Vec::new();
@@ -136,6 +157,15 @@ pub fn process_sync(
                     // Non-blocking: report as warnings but still save
                     for (field, msg) in &validation_errors {
                         warnings.push(format!("2551Q validation: {} — {}", field, msg));
+                    }
+                }
+
+                for (index, source) in payload.income_sources.iter().enumerate() {
+                    if Mapper2551Q::is_outside_2551q(source) {
+                        warnings.push(format!(
+                            "2551Q does not include income_sources[{index}] ({:?}, {:.2}): it has no 2551Q ATC",
+                            source.category, source.gross_amount
+                        ));
                     }
                 }
 
@@ -219,7 +249,7 @@ pub fn import_payload_directory(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::naming::Tin;
+    use crate::integration::models::{IncomeCategory, IncomeSource};
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::tempdir;
 
@@ -348,6 +378,62 @@ mod tests {
         let draft = draft.unwrap();
         assert_eq!(draft.taxpayer_name, "JUAN DELA CRUZ");
         assert_eq!(draft.total_tax_due, 15_000.0);
+    }
+
+    #[test]
+    fn a_tin_finds_its_profile_in_every_branch_length() {
+        let Some(db) = setup_db_with_profile() else {
+            return;
+        };
+        for tin in ["010558054000", "0105580540000", "01055805400000"] {
+            let json = test_payload_json().replace("010558054000", tin);
+            assert!(process_sync_json(&db, &json).unwrap().success, "{tin}");
+        }
+        let other = test_payload_json().replace("010558054000", "01055805400001");
+        assert!(matches!(
+            process_sync_json(&db, &other),
+            Err(SyncError::ProfileNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn income_left_out_of_the_return_is_named_in_a_warning() {
+        let Some(db) = setup_db_with_profile() else {
+            return;
+        };
+        let mut payload: UniversalTaxPayload = serde_json::from_str(&test_payload_json()).unwrap();
+        payload.income_sources.push(IncomeSource {
+            category: IncomeCategory::PassiveIncome,
+            gross_amount: 50.0,
+            is_vat_exempt: false,
+            atc_code_override: None,
+            tax_rate_override: None,
+        });
+
+        let response = process_sync(&db, &payload).unwrap();
+        assert_eq!(response.results[0].schedule_row_count, 1);
+        assert!(
+            response
+                .warnings
+                .iter()
+                .any(|w| w.contains("income_sources[1] (PassiveIncome, 50.00)"))
+        );
+    }
+
+    #[test]
+    fn a_form_chosen_from_the_income_must_be_on_the_forms_list() {
+        let Some(db) = setup_db_with_profile() else {
+            return;
+        };
+        db.set_yearly_forms("010558054000", 2026, &["1701Q"])
+            .unwrap();
+        let mut payload: UniversalTaxPayload = serde_json::from_str(&test_payload_json()).unwrap();
+        payload.target_form = None;
+
+        assert!(matches!(
+            process_sync(&db, &payload),
+            Err(SyncError::FormNotApplicable(_))
+        ));
     }
 
     #[test]

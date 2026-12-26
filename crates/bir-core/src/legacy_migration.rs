@@ -795,7 +795,11 @@ fn values_from_return(legacy_return: &LegacyReturn) -> ProfileValues {
         full_name,
         rdo_code: get("txtRDOCode"),
         line_of_business: get("txtLineBus"),
-        registered_address: get("txtAddress"),
+        registered_address: crate::forms::profile_lines::address_in_file(
+            &legacy_return.form_identity,
+            &legacy_return.fields,
+        )
+        .unwrap_or_default(),
         zip_code: get("txtZipCode"),
         phone: get("txtTelNum"),
         email: get("txtEmail"),
@@ -1076,6 +1080,25 @@ mod tests {
             encrypted: true,
             fields,
         }
+    }
+
+    /// A return that gives the profile its address gives all of it, from both
+    /// boxes BIR's page cut it over.
+    #[test]
+    fn a_profile_made_from_a_return_has_the_address_of_both_boxes() {
+        let mut filed = synthetic_return("062025", "Test", "a");
+        let first = "9 UNIT 1204 SAMPLE TOWER, 88 SAMPLE AVENUE CORNER EXAMPLE STREET, BARANGAY";
+        let second = " SAN EXAMPLE, QUEZON CITY";
+        filed
+            .fields
+            .insert("frm1601c:txtAddress".into(), first.into());
+        filed
+            .fields
+            .insert("frm1601c:txtAddress2".into(), second.into());
+        assert_eq!(
+            values_from_return(&filed).registered_address,
+            format!("{first}{second}")
+        );
     }
 
     #[test]
