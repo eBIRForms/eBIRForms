@@ -787,35 +787,20 @@ impl ProfileValues {
 }
 
 fn values_from_return(legacy_return: &LegacyReturn) -> ProfileValues {
-    let get = |suffix| field_suffix(&legacy_return.fields, suffix).unwrap_or_default();
-    let full_name = field_suffix(&legacy_return.fields, "txtTaxpayerName")
-        .or_else(|| field_suffix(&legacy_return.fields, "taxpayerName"))
-        .unwrap_or_default();
+    let filer = crate::forms::filed_profile::filed_profile(
+        &legacy_return.form_identity,
+        &legacy_return.fields,
+    );
     ProfileValues {
-        full_name,
-        rdo_code: get("txtRDOCode"),
-        line_of_business: get("txtLineBus"),
-        registered_address: crate::forms::profile_lines::address_in_file(
-            &legacy_return.form_identity,
-            &legacy_return.fields,
-        )
-        .unwrap_or_default(),
-        zip_code: get("txtZipCode"),
-        phone: get("txtTelNum"),
-        email: get("txtEmail"),
+        full_name: filer.name,
+        rdo_code: filer.rdo_code,
+        line_of_business: filer.line_of_business,
+        registered_address: filer.address,
+        zip_code: filer.zip_code,
+        phone: filer.phone,
+        email: filer.email,
         default_form_type: legacy_return.form_identity.clone(),
     }
-}
-
-fn field_suffix(fields: &BTreeMap<String, String>, suffix: &str) -> Option<String> {
-    fields
-        .iter()
-        .find(|(key, _)| {
-            key.rsplit(':')
-                .next()
-                .is_some_and(|field| field.eq_ignore_ascii_case(suffix))
-        })
-        .map(|(_, value)| value.clone())
 }
 
 fn profile_key(tin: &str, branch: &str) -> Result<ProfileKey, LegacyMigrationError> {
