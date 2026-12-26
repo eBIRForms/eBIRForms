@@ -654,19 +654,6 @@ impl Form1702RTDraft {
         ) {
             err("email", &why);
         }
-        for (field, lines, max) in [
-            ("registered_name_lines", &self.registered_name_lines, 100),
-            (
-                "registered_address_lines",
-                &self.registered_address_lines,
-                100,
-            ),
-        ] {
-            let filed = super::profile_lines::filed(lines.each_ref().map(|line| &**line));
-            if filed.iter().any(|line| line.chars().count() > max) {
-                err(field, "Each line holds at most 100 characters.");
-            }
-        }
         if self.deduction_method == Form1702RTDeductionMethod::Unresolved {
             err(
                 "deduction_method",

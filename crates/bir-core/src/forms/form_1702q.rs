@@ -1342,20 +1342,18 @@ impl Form1702qDraft {
             err("rdo_code", "Please enter a valid RDO Code on Item 7.");
         }
         let name = self.taxpayer_name.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            name,
-            100,
-            "Please enter a valid Taxpayer Name on Item 8.",
-        ) {
-            err("taxpayer_name", &why);
+        if name.is_empty() {
+            err(
+                "taxpayer_name",
+                "Please enter a valid Taxpayer Name on Item 8.",
+            );
         }
         let address = self.registered_address.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            address,
-            130,
-            "Please enter Taxpayer's Registered Address on Item 9.",
-        ) {
-            err("registered_address", &why);
+        if address.is_empty() {
+            err(
+                "registered_address",
+                "Please enter Taxpayer's Registered Address on Item 9.",
+            );
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || zip.len() > 12 || !zip.bytes().all(|b| b.is_ascii_digit()) {
@@ -1404,12 +1402,6 @@ impl Form1702qDraft {
         let email = self.email.trim();
         if let Some(why) = crate::validation::email_asked(email, Some("11")) {
             err("email", &why);
-        }
-        if self.line_of_business.trim().chars().count() > 50 {
-            err(
-                "line_of_business",
-                "Line of business holds at most 50 characters.",
-            );
         }
         if self.tax_relief_specify.chars().count() > 100 {
             err(

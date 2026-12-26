@@ -429,14 +429,6 @@ fn one_list(def: &AgentFormDef, pool: &Pool) -> bool {
     lists.is_some_and(|lists| lists.windows(2).all(|pair| pair[0] == pair[1]))
 }
 
-/// The official lengths of 1601C's two address fields (form_1601c.rs
-/// validate: "Address exceeds the official 100-character field", "Address
-/// (line 2) exceeds the official 50-character field").
-pub(super) const TWO_FIELD_MAX: [usize; 2] = [100, 50];
-
-/// What the page refuses past what the two fields can file.
-pub(super) const TWO_FIELD_TOO_LONG: &str = "This address is longer than the two official address fields take (100 characters on line 1, 50 on line 2); shorten it.";
-
 /// Each pool's address, by its first line (what the page shows).
 pub(super) fn pool_texts(kind: AgentFormKind, draft: &Value) -> Value {
     Value::Object(
@@ -527,9 +519,6 @@ pub(super) fn write_pool(
         }
         Ok(())
     };
-    if two_fields(def, pool) && text.chars().count() > TWO_FIELD_MAX.iter().sum() {
-        return Err(TWO_FIELD_TOO_LONG.to_string());
-    }
     let Some(head) = pool.write.first() else {
         return Ok(());
     };

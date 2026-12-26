@@ -840,8 +840,6 @@ impl FormValidator for Form1600VtDraft {
         let name = self.agent_name.trim();
         if name.is_empty() {
             err("agent_name", "Name field on Page 1 Item 7 is required.");
-        } else if name.chars().count() > 60 {
-            err("agent_name", "Item 7 holds at most 60 characters.");
         }
         let address = self.registered_address.trim();
         if address.is_empty() {

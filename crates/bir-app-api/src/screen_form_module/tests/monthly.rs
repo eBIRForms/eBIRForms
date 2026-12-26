@@ -1576,31 +1576,17 @@ fn form_1601c_address_lines_are_one_pool() {
     assert_eq!(lines(&filled), (over.clone(), String::new()));
     assert!(address_errors(&filled["draft"]).is_empty());
     assert_eq!(filled["pools"][head], over.as_str());
-    // Past what the two fields file: refused on the address box.
-    for text in [
-        "X".repeat(150),
-        format!("{} {}", "A".repeat(90), "B".repeat(59)),
-    ] {
-        let filled = typed_in(&opened["draft"], &text);
-        assert_eq!(filled["rejected"], json!({}));
-        assert_eq!(lines(&filled), (text.clone(), String::new()));
-        assert!(address_errors(&filled["draft"]).is_empty());
-    }
-    for text in [
-        "X".repeat(151),
-        format!("{} {}", "A".repeat(90), "B".repeat(60)),
-    ] {
-        let refused = typed_in(&opened["draft"], &text);
-        assert_eq!(
-            refused["rejected"][head],
-            combs::TWO_FIELD_TOO_LONG,
-            "{}",
-            text.len()
-        );
-        assert_eq!(
-            refused["draft"]["registered_address"],
-            opened["draft"]["registered_address"]
-        );
+    // As long as the filer's address is: whole in the draft too.
+    for n in [150, 151, 300] {
+        for text in [
+            "X".repeat(n),
+            format!("{} {}", "A".repeat(90), "B".repeat(n - 91)),
+        ] {
+            let filled = typed_in(&opened["draft"], &text);
+            assert_eq!(filled["rejected"], json!({}), "{n}");
+            assert_eq!(lines(&filled), (text.clone(), String::new()), "{n}");
+            assert!(address_errors(&filled["draft"]).is_empty(), "{n}");
+        }
     }
 }
 

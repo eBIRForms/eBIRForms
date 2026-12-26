@@ -1,5 +1,5 @@
-"""What BIR's own pages file for a tax profile with a long or a comma name and a
-long address: plays each form's sample steps in runtime.js, lets the page load a
+"""What BIR's own pages file for a tax profile with a long or a comma name, a
+long address or a long line of business: plays each form's sample steps in runtime.js, lets the page load a
 made-up profile (loadBGXML) and prints the boxes that differ from a short one.
 jsdom, not mshta: never evidence for tests/mshta-oracle.
 
@@ -31,8 +31,9 @@ C={"base":("SAMPLE DUMMY TAXPAYER",short),
  "a140clean127":("SAMPLE DUMMY TAXPAYER",pick(127,False)),"a140inside127":("SAMPLE DUMMY TAXPAYER",pick(127,True)),
  "n120":(NAME[:119]+"X",short),"long":(NAME[:229]+"X",BASE[:299]+"X"),
  "comma":("DELA CRUZ, JUAN SANTOS, JR.",short),"nocomma":("JUAN SANTOS DELA CRUZ",short),
- "n61":(NAME[:60]+"X",short),"a200":("SAMPLE DUMMY TAXPAYER",BASE[:199]+"X"),
+ "n61":(NAME[:60]+"X",short),"lob200":("SAMPLE DUMMY TAXPAYER",short),"a200":("SAMPLE DUMMY TAXPAYER",BASE[:199]+"X"),
  "latin":("PEÑA & NIÑO SAMPLE'S CO.",("PEÑAFRANCIA & NIÑO STREET #5, "+BASE)[:140])}
+LOB={"lob200":NAME[:199]+"X"}
 MANY="0619e 0619f 1600pt 1600vt 1601c 1601eq 1601fq 1603q 1604e 1700 1701 1701a 1701q 1702ex 1702rt 1707 1800 2000 2000ot 2200c 2200m 2200p 2552".split()
 words=BASE.split(" ")
 for i,n in enumerate(range(40,201,8)):
@@ -49,7 +50,7 @@ def one(f,case):
     ft=h if h in t else (t[0] if t else h)
     st=sorted(x for x in os.listdir(S) if x.lower().startswith(code.lower()+"-") and x.endswith(".steps.json"))
     name,addr=C[case]; prof=O+"/profile/%s.%s.xml"%(fid,case)
-    kv=[("fn",esc(name)),("tin1","123"),("tin2","456"),("tin3","788"),("tin4","00000"),("rdo","039"),("lob","SAMPLE%20CONSULTING%20SERVICES"),("regAddr",esc(addr)),("zip","1100"),("telNo","09170000000"),("email","sample@example.com"),("formType",ft)]
+    kv=[("fn",esc(name)),("tin1","123"),("tin2","456"),("tin3","788"),("tin4","00000"),("rdo","039"),("lob",esc(LOB.get(case,"SAMPLE CONSULTING SERVICES"))),("regAddr",esc(addr)),("zip","1100"),("telNo","09170000000"),("email","sample@example.com"),("formType",ft)]
     open(prof,"w").write("<?xml version='1.0'?>\n"+"".join("<div>%s=%s%s=</div>\n"%(k,v,k) for k,v in kv))
     pre=[] if code=="1702RT" or code=="1702rt" else json.load(open(S+st[0]))
     if code.lower()=="1702ex":
@@ -90,5 +91,5 @@ def main():
                 if i>=len(base) or base[i]!=(k,v): d[k]=v
             o[case]=d
         out[fid]=o
-    print(json.dumps({"cases":{k:{"name":v[0],"address":v[1]} for k,v in C.items()},"forms":out},ensure_ascii=False,indent=0))
+    print(json.dumps({"cases":{k:{"name":v[0],"address":v[1],"line_of_business":LOB.get(k,"SAMPLE CONSULTING SERVICES")} for k,v in C.items()},"forms":out},ensure_ascii=False,indent=0))
 main()

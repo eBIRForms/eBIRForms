@@ -1043,9 +1043,9 @@ fn every_text_of_the_tax_profile_is_whole_on_the_paper() {
         return;
     }
     let texts = [
-        ("full_name", words(1001, 150)),
-        ("registered_address", words(1002, 200)),
-        ("line_of_business", words(1003, 100)),
+        ("full_name", words(1001, 230)),
+        ("registered_address", words(1002, 300)),
+        ("line_of_business", words(1003, 200)),
         ("phone", digits(1004, 20)),
         ("email", email(1005, 60)),
     ];

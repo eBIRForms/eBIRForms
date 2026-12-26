@@ -1190,30 +1190,12 @@ impl FormValidator for Form1601CDraft {
 
         if self.taxpayer_name.trim().is_empty() {
             errors.push(("taxpayer_name".to_string(), "Name is required".to_string()));
-        } else if !fits_official_maxlength(&self.taxpayer_name, 50) {
-            errors.push((
-                "taxpayer_name".to_string(),
-                "Name exceeds the official 50-character field".to_string(),
-            ));
         }
 
-        let [line_1, line_2] =
-            super::profile_lines::filed([&self.registered_address, &self.registered_address_2]);
         if self.registered_address.trim().is_empty() {
             errors.push((
                 "registered_address".to_string(),
                 "Address is required".to_string(),
-            ));
-        } else if !fits_official_maxlength(&line_1, 100) {
-            errors.push((
-                "registered_address".to_string(),
-                "Address exceeds the official 100-character field".to_string(),
-            ));
-        }
-        if !fits_official_maxlength(&line_2, 50) {
-            errors.push((
-                "registered_address_2".to_string(),
-                "Address (line 2) exceeds the official 50-character field".to_string(),
             ));
         }
 
@@ -1233,13 +1215,6 @@ impl FormValidator for Form1601CDraft {
             errors.push((
                 "contact_number".to_string(),
                 "Telephone number exceeds the official 20-character field".to_string(),
-            ));
-        }
-
-        if !fits_official_maxlength(&self.line_of_business, 60) {
-            errors.push((
-                "line_of_business".to_string(),
-                "Line of business exceeds the official 60-character field".to_string(),
             ));
         }
 
@@ -2427,23 +2402,26 @@ mod tests {
     }
 
     #[test]
-    fn official_parity_enforces_field_length_caps() {
+    fn long_profile_texts_pass_and_a_long_phone_number_does_not() {
         let mut draft = Form1601CDraft::new_from_profile(&test_profile(), 2026, 6);
         draft.any_taxes_withheld = false;
-        draft.taxpayer_name = "N".repeat(51);
-        draft.registered_address = "A".repeat(101);
-        draft.registered_address_2 = "B".repeat(51);
-        let errors = draft.validate();
-        for field in [
-            "taxpayer_name",
-            "registered_address",
-            "registered_address_2",
-        ] {
+        draft.taxpayer_name = "N".repeat(230);
+        draft.registered_address = "A".repeat(300);
+        draft.line_of_business = "B".repeat(200);
+        let before = draft.validate();
+        for field in ["taxpayer_name", "registered_address", "line_of_business"] {
             assert!(
-                errors.iter().any(|(error_field, _)| error_field == field),
-                "expected an error for {field}"
+                before.iter().all(|(error_field, _)| error_field != field),
+                "{field}: {before:?}"
             );
         }
+        draft.contact_number = "09171234567 0917123456".to_string();
+        assert!(
+            draft
+                .validate()
+                .iter()
+                .any(|(field, _)| field == "contact_number")
+        );
     }
 
     #[test]

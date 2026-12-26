@@ -832,20 +832,10 @@ impl Form1707ADraft {
         if rdo.is_empty() || rdo == "000" || !crate::validation::rdo_code_is_official_option(rdo) {
             err("rdo_code", "Please provide a valid RDO Code on Item 7.");
         }
-        let name_limit = if self.atc == Some(Form1707AAtc::Corporation) {
-            50
-        } else {
-            90
-        };
         if self.taxpayer_name.trim().is_empty() {
             err(
                 "taxpayer_name",
                 "Please provide a valid Line of Business/Occupation on Item 8.",
-            );
-        } else if self.taxpayer_name.trim().chars().count() > name_limit {
-            err(
-                "taxpayer_name",
-                &format!("Item 8 holds at most {name_limit} characters."),
             );
         }
         if self.registered_address.trim().is_empty() {
@@ -853,8 +843,6 @@ impl Form1707ADraft {
                 "registered_address",
                 "Please provide a valid Registered Address on Item 9.",
             );
-        } else if self.registered_address.trim().chars().count() > 60 {
-            err("registered_address", "Item 9 holds at most 60 characters.");
         }
         // The page only warns here; a submission needs the zip code.
         if self.zip_code.trim().is_empty() {

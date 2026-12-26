@@ -346,20 +346,14 @@ fn check_names_the_length_of_a_name_or_address_too_long_on_every_form() {
             forms.insert(code);
             let said = new(refused);
             eprintln!("{code}\t{field}\t{taken}\t{said:?}");
-            // 1601C files an address in two boxes and names the length of the one that overflows.
-            let length = if (code, field.as_str()) == ("1601C", "registered_address") {
-                50
-            } else {
-                taken
-            };
             let added = format!(
                 "{}has {refused} characters; this box takes at most {taken}.)",
                 bir_core::validation::LENGTH_REASON
             );
             // The forms with words of their own for a long text name the length in one of two ways.
             let own = [
-                format!("at most {length} characters"),
-                format!("{length}-character"),
+                format!("at most {taken} characters"),
+                format!("{taken}-character"),
             ];
             let right = |one: &String| {
                 let (sentence, reason) = bir_core::validation::sentence_and_reason(one);
@@ -377,10 +371,13 @@ fn check_names_the_length_of_a_name_or_address_too_long_on_every_form() {
                 faults.push(format!("{code} {field} empty: {empty:?}"));
             }
             // The length stands after the sentence of the empty box, with the same item number.
-            // 2200C says of an empty box that it is required, so it has words of its own.
+            // 1707 and 2200C say of an empty box that it is required, so they have words of their own.
             for one in &said {
                 let (sentence, length) = bir_core::validation::sentence_and_reason(one);
-                if !length.is_empty() && code != "2200C" && !empty.iter().any(|e| e == sentence) {
+                if !length.is_empty()
+                    && !["1707", "2200C"].contains(&code)
+                    && !empty.iter().any(|e| e == sentence)
+                {
                     faults.push(format!("{code} {field}: {one:?}, empty: {empty:?}"));
                 }
             }
@@ -392,5 +389,11 @@ fn check_names_the_length_of_a_name_or_address_too_long_on_every_form() {
         faults.len(),
         faults.join("\n")
     );
-    assert!(forms.len() >= 27, "{forms:?}");
+    // The texts of the tax profile have a limit on the seven forms whose file holds 160 letters of
+    // an address; the other limits are on texts the filer types.
+    let limited = [
+        "1600PT", "1600VT", "1606", "1701Q", "1706", "1707", "2000OT", "2200C", "2200M", "2200P",
+        "2552",
+    ];
+    assert_eq!(forms, BTreeSet::from(limited));
 }

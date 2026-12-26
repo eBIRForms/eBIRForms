@@ -1481,18 +1481,18 @@ impl Form1702ExDraft {
             );
         }
         let name = self.registered_name.trim();
-        if let Some(why) =
-            crate::validation::text_refusal(name, 180, "Please enter a valid name on Page 1 Item 8")
-        {
-            err("registered_name", &why);
+        if name.is_empty() {
+            err(
+                "registered_name",
+                "Please enter a valid name on Page 1 Item 8",
+            );
         }
         let address = self.registered_address.trim();
-        if let Some(why) = crate::validation::text_refusal(
-            address,
-            240,
-            "Please enter a valid Registered Address on Page 1 Item 9.",
-        ) {
-            err("registered_address", &why);
+        if address.is_empty() {
+            err(
+                "registered_address",
+                "Please enter a valid Registered Address on Page 1 Item 9.",
+            );
         }
         let zip = self.zip_code.trim();
         if zip.is_empty() || !zip.bytes().all(|b| b.is_ascii_digit()) {
@@ -1813,7 +1813,6 @@ impl Form1702ExDraft {
             ("legal_basis", &self.legal_basis, 31),
             ("promotion_agency", &self.promotion_agency, 47),
             ("registered_activity", &self.registered_activity, 30),
-            ("line_of_business", &self.line_of_business, 100),
         ] {
             if text.chars().count() > limit {
                 err(field, &format!("At most {limit} characters."));

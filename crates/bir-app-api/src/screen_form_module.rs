@@ -9821,12 +9821,16 @@ mod tests {
     }
 
     fn install_profile_of(name: &str, address: &str) {
+        install_profile_with(name, address, "Wholesale trading");
+    }
+
+    fn install_profile_with(name: &str, address: &str, business: &str) {
         let profile: TaxpayerProfile = serde_json::from_value(json!({
             "id": null,
             "full_name": name,
             "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
             "rdo_code": "039",
-            "line_of_business": "Wholesale trading",
+            "line_of_business": business,
             "registered_address": address,
             "zip_code": "1100",
             "phone": "0281234567",
@@ -22105,34 +22109,6 @@ mod tests {
                 // again changes nothing (no space is ever inserted).
                 let filled =
                     fill_unlocked(code, &opened["draft"], json!({ &head: long }), &unlocked);
-                // 1601C's two fields file 100 + 50 characters at most: the
-                // 158 are refused on the box (tests::monthly::
-                // form_1601c_address_lines_are_one_pool covers its pool).
-                if code == "1601C" {
-                    assert_eq!(
-                        filled["rejected"][&head],
-                        combs::TWO_FIELD_TOO_LONG,
-                        "{code}"
-                    );
-                    // An address the two fields file: the XML carries it.
-                    let fits = &long[..90];
-                    let typed =
-                        fill_unlocked(code, &opened["draft"], json!({ &head: fits }), &unlocked);
-                    assert_eq!(typed["rejected"], json!({}), "{code}");
-                    assert_eq!(
-                        squeezed(&xml_pool(kind, &typed["draft"], &keys)),
-                        squeezed(fits),
-                        "{code}: the XML carries it"
-                    );
-                    found.insert(
-                        code,
-                        (
-                            keys,
-                            pool.slots.iter().map(|n| *n as u64).collect::<Vec<_>>(),
-                        ),
-                    );
-                    continue;
-                }
                 assert_eq!(filled["rejected"], json!({}), "{code}");
                 assert_eq!(
                     filled["pools"][&head], long,
