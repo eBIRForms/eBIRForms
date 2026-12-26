@@ -7,3 +7,7 @@ crates/bir-core/tests/fixtures/sqlcipher-4/*.sqlcipher* binary
 
 # Windows command scripts keep CRLF (cmd.exe misreads labels in LF files).
 *.cmd text eol=crlf
+
+# GitHub's language statistics: the frozen pages are a test reference, the proofs are documentation.
+html-frozen/** linguist-vendored
+docs/proof/** linguist-documentation
