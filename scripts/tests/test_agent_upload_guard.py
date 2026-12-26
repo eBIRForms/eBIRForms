@@ -145,8 +145,15 @@ class RecipeTests(unittest.TestCase):
         self.assertIn("unset CARGO", build)
         self.assertLess(build.index("unset CARGO"), build.index("nsh package"))
         self.assertLess(build.index('agent_upload_guard.py check ios "$APP"'), build.rindex("codesign --force"))
-        upload = recipe("ios-appstore-upload")
+        upload = recipe("_ios-publish")
         self.assertLess(upload.index('agent_upload_guard.py check ios "$IPA"'), upload.index("publish ios"))
+
+    def test_the_ios_upload_stops_after_testflight_and_the_store_page_has_its_own_recipe(self):
+        self.assertIn('ios-appstore-upload: (_ios-publish "--testflight-only")', recipe("ios-appstore-upload"))
+        self.assertIn('ios-appstore-version: (_ios-publish "")', recipe("ios-appstore-version"))
+        body = recipe("_ios-publish")
+        self.assertIn('publish ios "$IPA" {{only}} --app-id', body)
+        self.assertNotIn("--submit", body)
 
 
 if __name__ == "__main__":

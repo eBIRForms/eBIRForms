@@ -1,6 +1,6 @@
 //! PR 7: 1700, 1701, 1701A and 1701MS against their printed sheets. Each
 //! check reads an oracle the host does not compute: the frozen sheets'
-//! printed captions and text (`html-frozen/<slug>/`), the forms' own field
+//! printed captions and text (`sheets/<slug>.json`), the forms' own field
 //! and print maps, the rules corpus, and hand lists.
 
 use super::*;
@@ -16,7 +16,7 @@ fn repo_json(path: &str) -> Value {
 
 /// Writer key -> printed caption, from a frozen sheet's writer cells.
 fn captions(slug: &str) -> BTreeMap<String, String> {
-    let cells = repo_json(&format!("html-frozen/{slug}/writer-cells.json"));
+    let cells = writer_cells(slug);
     let mut out = BTreeMap::new();
     for list in [
         "joins",
@@ -36,24 +36,9 @@ fn captions(slug: &str) -> BTreeMap<String, String> {
     out
 }
 
-/// The sheet's text: every text run of its index.html, whitespace collapsed
-/// and the typographic dashes and quotes read as plain ones.
-fn sheet_text(slug: &str) -> String {
-    let html = repo_file(&format!("html-frozen/{slug}/index.html"));
-    let mut text = String::new();
-    let mut in_tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                in_tag = true;
-                text.push(' ');
-            }
-            '>' => in_tag = false,
-            c if !in_tag => text.push(c),
-            _ => {}
-        }
-    }
-    normal(&text.replace("&amp;", "&"))
+/// The sheet's printed words, lower case, with plain dashes and quotes.
+fn normal_sheet_text(slug: &str) -> String {
+    normal(&sheet_text(slug))
 }
 
 fn normal(text: &str) -> String {
@@ -71,7 +56,7 @@ fn printed(code: &str, draft: &Value) -> BTreeMap<String, String> {
 }
 
 fn html_cell(slug: &str, writer_key: &str) -> String {
-    let cells = repo_json(&format!("html-frozen/{slug}/writer-cells.json"));
+    let cells = writer_cells(slug);
     for list in [
         "joins",
         "money_joins",
@@ -457,7 +442,7 @@ fn annual_forms_read_the_printed_captions() {
         ("1701A", "1701a-2018"),
         ("1701MS", "1701ms-2024"),
     ] {
-        let text = sheet_text(slug);
+        let text = normal_sheet_text(slug);
         for (part, item) in items(code) {
             let no = item["no"].as_str().unwrap_or_default();
             let label = item["l"].as_str().unwrap_or_default();
@@ -575,7 +560,7 @@ fn annual_forms_read_the_printed_captions() {
         let label = normal(item["l"].as_str().unwrap());
         // 1701A sets the "th" of "4th Quarter" as a raised run of its own,
         // so the sheet's text reads "4 Quarter" there.
-        let text = sheet_text(slug);
+        let text = normal_sheet_text(slug);
         assert!(
             text.contains(&label) || text.contains(&label.replace(" 4th ", " 4 ")),
             "{code}: {label:?}"
@@ -904,9 +889,12 @@ fn form_1701ms_item_34_is_the_tin_of_the_representative() {
     assert_eq!(fields[0]["t"], "text");
     assert_eq!(fields[0]["m"], 14);
     assert_eq!(item_of("frm1701MS:printedName")["no"], "33");
-    assert!(sheet_text("1701ms-2024").contains(&normal(caption)));
+    assert!(normal_sheet_text("1701ms-2024").contains(&normal(caption)));
     let assistant = kind_of("1701MS").unwrap().definition();
-    assert_eq!(assistant.box_def(key).unwrap().label, caption);
+    assert_eq!(
+        assistant.box_def(key).unwrap().label,
+        format!("34 {caption}")
+    );
 
     let mut page = opened("1701MS");
     for text in ["TO FOLLOW", "123-456-789-000", "12345678900000"] {
@@ -1846,7 +1834,7 @@ fn annual_forms_have_no_additional_details_groups() {
         ("1701A", "1701a-2018"),
         ("1701MS", "1701ms-2024"),
     ] {
-        let text = sheet_text(slug);
+        let text = normal_sheet_text(slug);
         for (part, item) in items(code) {
             let boxes = item["f"]
                 .as_array()
@@ -2245,7 +2233,7 @@ fn a_1701_draft_stored_before_pr7_saves_back_byte_for_byte() {
 
 /// Maintainer decision D6 (2026-10-18): a message names the printed item
 /// number. The oracle is the frozen sheet's own captions
-/// (html-frozen/<slug>/writer-cells.json, read by the rule 6 tag check's
+/// (sheets/<slug>.json, read by the rule 6 tag check's
 /// `printed_items`), not the page schema: for each item an official message
 /// cites (on a fresh return and a joint one, where most of their checks
 /// speak), one of the boxes the message sits on prints under that item, and
@@ -2384,7 +2372,7 @@ fn cited(message: &str) -> Vec<(Option<String>, String)> {
 // ------------------------------------------------------- PR 7 review
 
 /// 1701MS item 18's II012 is "Business Income-Graduated IT Rates"
-/// (html-frozen/1701ms-2024/guide.html): in either column it puts the
+/// (BIR's 1701ms-2024 guide): in either column it puts the
 /// column on graduated rates, and the business tax files at those rates.
 /// Oracle: the 2023-onwards graduated table (guide.html Table 2) on
 /// P600,000 sales with the 40% OSD: P360,000 taxable, 15% of the P110,000

@@ -1,7 +1,7 @@
 //! PR 11: the excise returns (2200A, 2200AN, 2200C, 2200M, 2200P, 2200S,
 //! 2200T) against their printed sheets, and maintainer decision D8 (their
 //! penalties run from the date the filer types). The oracles are the frozen
-//! sheets' own files (html-frozen/<slug>/writer-cells.json captions and
+//! sheets' own files (sheets/<slug>.json captions and
 //! joins, index.html's printed text), the official program's control
 //! inventory (rules/forms/<id>/fixtures/runtime-control-inventory-v796.json),
 //! the typed drafts' own constants and fields, hand lists from the sheets,
@@ -26,10 +26,6 @@ fn repo_file(path: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-fn writer_cells(slug: &str) -> Value {
-    serde_json::from_str(&repo_file(&format!("html-frozen/{slug}/writer-cells.json"))).unwrap()
-}
-
 /// Every `writer_key -> printed caption` of a sheet's join lists.
 fn printed_captions(slug: &str) -> BTreeMap<String, String> {
     let cells = writer_cells(slug);
@@ -45,7 +41,7 @@ fn printed_captions(slug: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The reason writer-cells.json's `not_joined` gives a key, if any.
+/// The reason writer_cells' `not_joined` gives a key, if any.
 fn not_joined(slug: &str, key: &str) -> Option<String> {
     writer_cells(slug)["not_joined"]
         .as_array()
@@ -58,29 +54,6 @@ fn not_joined(slug: &str, key: &str) -> Option<String> {
                     .is_some_and(|keys| keys.iter().any(|k| k == key))
         })
         .map(|entry| entry["reason"].as_str().unwrap().to_string())
-}
-
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let html = repo_file(&format!("html-frozen/{slug}/index.html"));
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// Whether the official program has `key` disabled at load.
@@ -196,7 +169,7 @@ fn cents(value: f64) -> f64 {
 
 /// R3 on every PR 11 form: each box the sheet prints under an item number
 /// is drawn under that number, and no drawn box sits in an unnumbered
-/// "Additional details" group. The oracle is writer-cells.json's printed
+/// "Additional details" group. The oracle is writer_cells' printed
 /// captions.
 #[test]
 fn pr11_boxes_sit_under_their_printed_item_numbers() {
@@ -469,7 +442,7 @@ fn pr11_2200a_and_2200t_part_iv_rows_take_and_file_their_details() {
                 );
             }
         }
-        // 2200T's printed captions agree (writer-cells.json joins them).
+        // 2200T's printed captions agree (writer_cells joins them).
         if code == "2200T" {
             let captions = printed_captions("2200t-2020");
             assert_eq!(
@@ -571,7 +544,7 @@ fn fixed_rows(code: &str) -> Vec<(String, String, String, String, String)> {
 
 /// 2200A R3.4, preview.0, manual-0: Part V Schedule 1 is its own part, one
 /// table per ATC as printed, every one of the sixty fixed rows drawn once
-/// with its printed period and rate beside it (writer-cells.json's captions
+/// with its printed period and rate beside it (writer_cells' captions
 /// name the same period), then the Others rows under 4) Others (specify).
 #[test]
 fn pr11_2200a_schedule_1_is_by_atc_with_every_fixed_row_once() {
@@ -837,7 +810,7 @@ fn form_2200a_others_due_is_editable_and_reproduces_official_sample() {
 }
 
 /// 2200T R3.3, preview.0, manual-0, manual-1: Schedule 1 is Part V with
-/// every fixed row the January 2020 sheet prints (the ones writer-cells.json
+/// every fixed row the January 2020 sheet prints (the ones writer_cells
 /// joins), by ATC, including the 2020-2023 rate rows, the item 6 vapor
 /// brackets, the Tobacco Inspection Fees and the Others rows at its end. No
 /// part is named Page 3.
@@ -975,7 +948,7 @@ fn pr11_2200m_and_2200p_show_the_preprinted_rates_never_as_boxes() {
 
 /// 2200C manual-0 and manual-2: item 3 is the ATC the sheet prints (XC010),
 /// never a box; Part V Schedule 1 is one table of its printed columns A-J,
-/// rows 1-10 (writer-cells.json names each cell's row and column).
+/// rows 1-10 (writer_cells names each cell's row and column).
 #[test]
 fn pr11_2200c_item_3_and_schedule_1_read_as_printed() {
     let atc = &items("2200C", "3")[0];
@@ -1101,7 +1074,7 @@ fn pr11_newly_bound_boxes_take_and_file_what_is_typed() {
 }
 
 /// 2200S manual-0 (25B's tick box): 25B's Pay Penalties flag is the page's
-/// own (writer-cells.json not_joined: the paper has no box for it), so it is
+/// own (writer_cells not_joined: the paper has no box for it), so it is
 /// not drawn; the field map still ticks it whenever 25B is not zero.
 #[test]
 fn pr11_2200s_25b_has_no_tick_box_the_sheet_does_not_print() {
@@ -1215,7 +1188,7 @@ fn pr11_header_copies_and_duplicate_rdo_boxes_are_not_drawn_but_print() {
 /// 2200AN manual-2, 2200S manual-4, 2200C manual-4, 2200M manual-4, 2200P
 /// manual-4 (and 2200A and 2200T, so items 14 and 15 are drawn as printed):
 /// Part II is one tick box per printed item, the number on the
-/// item and the printed caption on the box (writer-cells.json's tick-box
+/// item and the printed caption on the box (writer_cells' tick-box
 /// captions), so neither repeats; the specify box sits with its tick box.
 #[test]
 fn pr11_part_ii_is_one_tick_box_per_printed_item() {
@@ -1540,7 +1513,7 @@ fn pr11_2200s_leaving_prepayment_asks_before_it_removes_entered_penalties() {
 
 /// Decision D6: every rewrite in rows_excise::PRINTED_MESSAGES is BIR's own
 /// message (verbatim in the form's bir-core source), and its rewrite names
-/// the item number the sheet prints for that box (writer-cells.json);
+/// the item number the sheet prints for that box (writer_cells);
 /// errors_json shows the rewrite and keeps the field.
 #[test]
 fn pr11_messages_name_the_printed_item_numbers() {

@@ -5,7 +5,7 @@
 1. Re-check every line of this folder against the exact 1.0.3 tag after the version cut.
 2. Publish the updated privacy policy page at `https://forms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
 3. Enter the app name `Buwiz Forms`, listing text, reviewer notes, privacy-policy URL, age-rating answers and App Privacy answers in App Store Connect.
-4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN, its registered name and the profile details synced for it, and the TIN's letters once the owner allows that.
+4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN, its registered name and the profile details synced for it. The reviewer notes name Mail only as a page that is turned off for every account; they and the sharing answers change before it is turned on.
 5. Submit the apps for review. This job never opens App Store Connect and never presses Submit.
 
 ## Files

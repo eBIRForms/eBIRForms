@@ -103,19 +103,52 @@ pub(crate) fn address_boxes<const N: usize>(form_code: &str, address: &str) -> [
     })
 }
 
-/// The one address the two boxes of a filed return hold: end to end where the
-/// page cut it, else with a space between them.
-pub(crate) fn one_address(form_code: &str, first: &str, second: &str) -> String {
-    if second.trim().is_empty() {
-        return first.to_string();
+/// The one address the boxes of a filed return hold: end to end where the page
+/// cut it, else with a space between them. An escape the page cut in two
+/// (`...,%` and `20BARANGAY`) is its character again.
+pub(crate) fn one_address(form_code: &str, first: &str, later: &[&str]) -> String {
+    let cut = ADDRESS_BOXES
+        .iter()
+        .find(|boxes| boxes.forms.contains(&form_code))
+        .map_or(Cut::Letters(LINE), |boxes| boxes.cut);
+    from_boxes(cut, first, later)
+}
+
+/// The same for the registered name: 1702EX's page cuts it after 60 letters,
+/// 1702RT's after 100, and every other page has it whole in one box.
+pub(crate) fn one_name(form_code: &str, first: &str, later: &[&str]) -> String {
+    let most = if form_code == "1702EX" { 60 } else { LINE };
+    from_boxes(Cut::Letters(most), first, later)
+}
+
+fn from_boxes(cut: Cut, first: &str, later: &[&str]) -> String {
+    let mut text = first.to_string();
+    let mut last = first;
+    for line in later.iter().filter(|line| !line.trim().is_empty()) {
+        let whole = format!("{last}{line}");
+        if let Some((kept, rest)) = mended(last, &whole, cut) {
+            text.truncate(text.len() - last.len() + kept);
+            text.push_str(&rest);
+        } else {
+            let of_page = cut_at(&whole, cut).0 == last;
+            if !of_page && !text.is_empty() && !text.ends_with(char::is_whitespace) {
+                text.push(' ');
+            }
+            text.push_str(line);
+        }
+        last = line;
     }
-    let whole = format!("{first}{second}");
-    let [cut, _] = address_boxes(form_code, &whole);
-    if cut == first || first.ends_with(char::is_whitespace) {
-        whole
-    } else {
-        format!("{first} {second}")
-    }
+    text
+}
+
+/// Where the page cut `whole` after `first` and inside an escape: how much of
+/// `first` is text, and what follows it with that escape as its character.
+fn mended(first: &str, whole: &str, cut: Cut) -> Option<(usize, String)> {
+    let kept = first.rfind('%').filter(|at| first.len() - at < 3)?;
+    let escape = whole.get(kept..kept + 3)?;
+    let rest = crate::official_xml::js_unescape(escape)? + &whole[kept + 3..];
+    let text = format!("{}{rest}", &first[..kept]);
+    (matches!(cut, Cut::Escaped(_)) && cut_at(&text, cut).0.len() == kept).then_some((kept, rest))
 }
 
 /// The name the later pages show (`loadBGData`, `split(',')[0]`): the part
@@ -358,17 +391,17 @@ mod tests {
             let [one, two] = address_boxes("2000", &address);
             assert_eq!(format!("{one}{two}"), address);
             assert_eq!(one.len(), cut, "{before} letters before the space");
-            assert_eq!(one_address("2000", &one, &two), address);
+            assert_eq!(one_address("2000", &one, &[&two]), address);
             let (mut first, mut second) = (one, two);
             keep_one(&mut first, false, [&mut second]);
             assert_eq!(first, address);
         }
         // Two lines nobody's page cut are two words.
         assert_eq!(
-            one_address("1701Q", "12 MABINI ST", "MAKATI"),
+            one_address("1701Q", "12 MABINI ST", &["MAKATI"]),
             "12 MABINI ST MAKATI"
         );
-        assert_eq!(one_address("1701Q", "12 MABINI ST", ""), "12 MABINI ST");
+        assert_eq!(one_address("1701Q", "12 MABINI ST", &[""]), "12 MABINI ST");
         // Two boxes of 80 letters hold 160.
         let [one, two] = address_boxes("2552", &"B".repeat(170));
         assert_eq!([one.len(), two.len()], [80, 80]);

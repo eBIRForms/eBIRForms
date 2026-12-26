@@ -1,6 +1,6 @@
 //! PR 5: 1701Q and 1702Q against their printed sheets. Each check reads an
 //! oracle the host does not compute: the frozen sheets' printed captions
-//! (`html-frozen/<slug>/writer-cells.json`), the rules corpus
+//! (`sheets/<slug>.json`), the rules corpus
 //! (`rules/forms/<package>/fields.json`), the print map, and hand lists.
 
 use super::*;
@@ -21,7 +21,7 @@ fn repo_json(path: &str) -> Value {
 
 /// Writer key -> printed caption, from a frozen sheet's writer cells.
 fn captions(slug: &str) -> BTreeMap<String, String> {
-    let cells = repo_json(&format!("html-frozen/{slug}/writer-cells.json"));
+    let cells = writer_cells(slug);
     let mut out = BTreeMap::new();
     for list in [
         "joins",
@@ -128,7 +128,7 @@ fn spouse_keys() -> Vec<String> {
         .filter(|key| typed(key))
         .collect();
     // Item 17's TIN boxes print by name, not by a writer-cells join
-    // (html-frozen/1701q-2018/index.html name="frm1701q:txtSpouseTIN1").
+    // (sheets/1701q-2018.json name="frm1701q:txtSpouseTIN1").
     keys.extend(
         ["TIN1", "TIN2", "TIN3"]
             .iter()
@@ -262,7 +262,7 @@ fn form_1701q_items_follow_the_printed_sheet() {
             };
             // The writer caption of item 15's two boxes reads "13/14
             // Claiming Foreign Tax Credits?"; the sheet prints the question
-            // as item 15 (html-frozen/1701q-2018/index.html: "15 (if
+            // as item 15 (sheets/1701q-2018.json: "15 (if
             // applicable) Yes No").
             if key.starts_with("frm1701q:optForeignTaxCredits_") {
                 assert_eq!(no, "15", "{key}");
@@ -340,7 +340,7 @@ fn form_1701q_items_follow_the_printed_sheet() {
         assert_eq!(item["no"], "", "{key}");
     }
     // The contact number is not on this sheet (writer-cells not_joined).
-    let cells = repo_json("html-frozen/1701q-2018/writer-cells.json");
+    let cells = writer_cells("1701q-2018");
     assert!(cells["not_joined"].as_array().unwrap().iter().any(|entry| {
         entry["writer_key"] == "frm1701q:txtTelno"
             && entry["reason"]
@@ -1221,7 +1221,7 @@ fn form_1702q_items_follow_the_printed_sheet() {
                 continue;
             };
             // The writer caption reads "13 If yes, specify"; the sheet
-            // prints that box as 13A (html-frozen/1702q-2018/index.html:
+            // prints that box as 13A (sheets/1702q-2018.json:
             // "If yes, ... 13 13A ... specify").
             if key == "frm1702q:txtTxRlfSpcfy" {
                 assert_eq!(no, "13A");

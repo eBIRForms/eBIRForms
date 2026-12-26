@@ -139,7 +139,7 @@ const C1701MS_SHARE_A: &str =
 const C1701MS_SHARE_B: &str = "A joint return (Items 4 and 5) and Item 19 column B, Income Tax Due at the Special/Preferential Rate, is more than zero.";
 
 const GATED: &[GatedBox] = &[
-    // 1700 items 16-25 (html-frozen/1700-2018/writer-cells.json "16 If
+    // 1700 items 16-25 (sheets/1700-2018.json "16 If
     // married, spouse has income?", "17 Filing Status", 18-25 Part II).
     (
         "1700",
@@ -2057,7 +2057,7 @@ pub(super) fn values(kind: AgentFormKind, draft: &Value, map: &mut BTreeMap<Stri
 /// forms/print-cells.json (from writer-cells joins of field keys) cannot
 /// see: `(form, first line, later line, slots of each line's comb)`. 1701A
 /// item 9 (R5.2): the print shapes the address over the 40- and 31-slot
-/// combs (html-frozen/1701a-2018/writer-cells.json derived:address_line1
+/// combs (sheets/1701a-2018.json derived:address_line1
 /// p1c34 and derived:address_line2 p1c35; form_1701a.rs
 /// `to_print_field_map`), while the draft keeps one `registered_address`
 /// that the field map writes over txtAddress (and txtAddress2 past 100

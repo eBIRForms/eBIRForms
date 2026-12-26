@@ -1,6 +1,6 @@
 //! PR 3: the monthly withholding forms (0619E, 0619F, 1600PT, 1600VT,
 //! 1600WP, 1601C). The oracles are the printed sheets
-//! (html-frozen/<slug>/writer-cells.json captions and index.html text), the
+//! (sheets/<slug>.json captions and index.html text), the
 //! official runtime inventory and fields.json under rules/forms (read
 //! only), the typed drafts' own setters, and hand lists.
 
@@ -28,10 +28,6 @@ fn read_json(path: &str) -> Value {
     .unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-fn writer_cells(slug: &str) -> Value {
-    read_json(&format!("html-frozen/{slug}/writer-cells.json"))
-}
-
 /// Every join of a sheet: `(writer key, printed caption)`.
 fn joins(slug: &str) -> Vec<(String, String)> {
     let cells = writer_cells(slug);
@@ -45,30 +41,6 @@ fn joins(slug: &str) -> Vec<(String, String)> {
             )
         })
         .collect()
-}
-
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let html = std::fs::read_to_string(format!("{}/html-frozen/{slug}/index.html", root()))
-        .expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// One box the page draws.
@@ -175,7 +147,7 @@ fn print_of(code: &str, draft: &Value) -> BTreeMap<String, String> {
 
 /// R3: every box the sheet prints under an item number sits under that
 /// number on the page (a table row under its own), and every printed
-/// option reads as printed. The oracle is writer-cells.json's captions.
+/// option reads as printed. The oracle is writer_cells' captions.
 #[test]
 fn monthly_boxes_sit_under_their_printed_item_numbers() {
     for (code, slug) in MONTHLY {

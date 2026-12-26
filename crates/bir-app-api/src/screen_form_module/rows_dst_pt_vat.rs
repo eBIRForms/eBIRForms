@@ -10,7 +10,7 @@
 //!   use, so a write there before Item 13 opens it is refused with what to
 //!   answer, never taken and silently cleared.
 //! - 2553 rows 14 to 17: the July 1999 sheet preprints each row's
-//!   classification, ATC and rate (html-frozen/2553-1999/index.html: Pagcor
+//!   classification, ATC and rate (sheets/2553-1999.json: Pagcor
 //!   OT010 5%, Clark Development Corporations OT011 5%, Special/Regular
 //!   Economic/Free Port Zone Enterprises OT011 5%, Others OT012), and the
 //!   print fills only their amounts (writer-cells.json rule: "rows 14-17

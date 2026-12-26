@@ -3,8 +3,8 @@
 
 Reads the host export (tmp/form-findings/screen.json, from the ignored test
 `write_form_findings_export`), the runtime audit (tmp/screen-form-audit/
-runtime.json), rules/forms/<form>/fields.json, html-frozen/<slug>/
-writer-cells.json + index.html, and writes docs/form-findings/<CODE>/
+runtime.json), rules/forms/<form>/fields.json, sheets/<slug>.json,
+html-frozen/<slug>/index.html, and writes docs/form-findings/<CODE>/
 findings.json with one section per rule. Automatic only: each form is then
 reviewed by hand (screenshots), which may correct, drop or add findings and
 sets `reviewed`. A re-run keeps a reviewed file's manual fields
@@ -60,20 +60,19 @@ def load_fields(code):
 
 
 def load_writer(slug):
-    p = ROOT / "html-frozen" / slug / "writer-cells.json"
+    p = ROOT / "sheets" / f"{slug}.json"
     if not p.exists():
         return {}, {}
-    w = json.loads(p.read_text())
+    w = json.loads(p.read_text())["writer_cells"]
     joins = {}
     for lst in ("joins", "money_joins", "peso_joins", "date_joins"):
         for e in w.get(lst) or []:
             if e.get("writer_key") and e.get("printed"):
-                joins.setdefault(e["writer_key"], (e["printed"], e.get("html_id"), lst))
+                joins.setdefault(e["writer_key"], (e["printed"], (e.get("html_ids") or [None])[0], lst))
     nj = {}
     for e in w.get("not_joined") or []:
-        for k in e.get("writer_keys") or [e.get("writer_key")]:
-            if k:
-                nj[k] = e.get("reason", "")
+        for k in e["writer_keys"]:
+            nj[k] = e.get("reason", "")
     return joins, nj
 
 
@@ -210,7 +209,7 @@ def analyse(form, runtime):
         r3f.append(finding(
             f"{len(mism)} box(es) sit under a different item number than the paper prints for them, e.g. "
             + "; ".join(f"{short(k)} under {no} but printed '{pr[:40]}'" for k, no, pr in mism[:4]) + ".",
-            f"html-frozen/{slug}/writer-cells.json joins vs screen item numbers", [m[0] for m in mism], loc(mism[0][0]),
+            f"sheets/{slug}.json joins vs screen item numbers", [m[0] for m in mism], loc(mism[0][0]),
             "Move each box under its printed item."))
     for pi, p in enumerate(parts):
         seq = [(num(it["no"]), it["no"]) for it in p["items"] if num(it["no"]) is not None]

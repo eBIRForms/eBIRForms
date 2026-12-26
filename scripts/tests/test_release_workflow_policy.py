@@ -606,6 +606,8 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             "testflight-upload",
             "ios-appstore",
             "ios-appstore-upload",
+            "ios-appstore-version",
+            "_ios-publish",
             "play-bundle",
             "play-sign",
         ):
@@ -628,7 +630,7 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         match = re.search(r"(?ms)^_package-mac-appstore\s.*?(?=^[a-z_\[]|\Z)", self.justfile)
         body = match.group(0) if match else ""
         self.assertIn("export NSH_MAS_AGENT=0", body)
-        for upload in ("testflight-upload", "ios-appstore-upload"):
+        for upload in ("testflight-upload", "_ios-publish"):
             match = re.search(rf"(?ms)^{upload}.*?(?=^[a-z_\[]|\Z)", self.justfile)
             body = match.group(0) if match else ""
             with self.subTest(recipe=upload):

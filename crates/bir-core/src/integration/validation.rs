@@ -112,10 +112,10 @@ pub fn validate_payload(payload: &UniversalTaxPayload) -> Vec<PayloadValidationE
 
     // TIN format
     let tin_len = payload.tin.len();
-    if tin_len != 12 && tin_len != 13 {
+    if !(12..=14).contains(&tin_len) {
         errors.push(PayloadValidationError::new(
             "tin",
-            format!("TIN must be 12 or 13 digits, got {tin_len}"),
+            format!("TIN must be 12 to 14 digits, got {tin_len}"),
         ));
     }
     if !payload.tin.chars().all(|c| c.is_ascii_digit()) {

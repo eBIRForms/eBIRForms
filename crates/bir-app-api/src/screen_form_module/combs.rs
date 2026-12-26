@@ -559,7 +559,7 @@ mod tests {
     /// The metadata the page consumed before this migration: the committed
     /// `forms/print-cells.json` copy plus the four Rust-side 2550M TIN joins
     /// that `bir-print` merged at runtime. This test oracle is deliberately
-    /// static: it does not read `html-frozen` or `bir-print`.
+    /// static: it reads neither the sheets nor `bir-print`.
     fn legacy_print_cells() -> Value {
         let mut cells: Value =
             serde_json::from_str(include_str!("../../../../forms/print-cells.json"))

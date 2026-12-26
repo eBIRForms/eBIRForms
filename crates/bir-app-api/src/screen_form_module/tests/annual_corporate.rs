@@ -1,6 +1,6 @@
 //! PR 8: the annual corporate income tax returns (1702RT, 1702MX, 1702EX)
 //! and 1707A against their printed sheets. The oracles are the frozen
-//! sheets' own files (html-frozen/<slug>/writer-cells.json captions and
+//! sheets' own files (sheets/<slug>.json captions and
 //! joins, index.html's printed text), the official runtime-control
 //! inventories, the official keys, and hand lists from the sheets; never
 //! this module's own refusal.
@@ -21,36 +21,6 @@ fn slug_of(code: &str) -> &'static str {
 
 fn root() -> String {
     format!("{}/../..", env!("CARGO_MANIFEST_DIR"))
-}
-
-fn writer_cells(slug: &str) -> Value {
-    let path = format!("{}/html-frozen/{slug}/writer-cells.json", root());
-    serde_json::from_str(&std::fs::read_to_string(&path).expect("writer-cells"))
-        .expect("writer-cells json")
-}
-
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let path = format!("{}/html-frozen/{slug}/index.html", root());
-    let html = std::fs::read_to_string(&path).expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .replace('\u{2019}', "'")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The official runtime's control inventory: id -> disabled at load.
@@ -151,7 +121,7 @@ fn printed_number(printed: &str) -> Option<String> {
         .then(|| head.to_string())
 }
 
-/// writer-cells.json `(writer key, printed caption)` of every join; a
+/// writer_cells `(writer key, printed caption)` of every join; a
 /// `derived:amount:<control>` join (1702EX) is that control's box.
 fn printed_captions(code: &str, slug: &str) -> Vec<(String, String)> {
     let cells = writer_cells(slug);
@@ -241,7 +211,7 @@ fn pick(keys: &[&str], picked: &str) -> Value {
 }
 
 /// R3 (every form): each box the sheet prints under an item number is
-/// drawn under that number. The oracle is writer-cells.json's printed
+/// drawn under that number. The oracle is writer_cells' printed
 /// captions (a caption starting with its item number).
 #[test]
 fn pr8_boxes_sit_under_their_printed_item_numbers() {
@@ -326,7 +296,7 @@ fn a(stem: &str) -> String {
 
 /// 1707A R3.0, R3.1, R3.2, R3.5, R5.2, manual-0, manual-2: each printed
 /// item holds only its own boxes, in the sheet's order (hand list from
-/// html-frozen/1707a-2021/index.html: items 1-5, Part I 6-12A, Part II
+/// sheets/1707a-2021.json: items 1-5, Part I 6-12A, Part II
 /// 13-21); the TIN item is a TIN comb; the penalties are 20A-20C.
 #[test]
 fn pr8_form_1707a_items_hold_their_printed_boxes() {
@@ -417,7 +387,7 @@ fn pr8_form_1707a_items_hold_their_printed_boxes() {
 
 /// Item 7 RDO Code on every form (1702RT preview.0; 1702MX preview.0;
 /// 1702EX R2.2, preview.0, manual-1; 1707A R2.2, preview.0, manual-0): the
-/// box drawn at item 7 is the one writer-cells.json joins at "7 RDO Code",
+/// box drawn at item 7 is the one writer_cells joins at "7 RDO Code",
 /// filled from the profile and locked with Edit, with the RDO list; the
 /// edit stays on this return, prints in that cell, and never reaches the
 /// profile. The duplicate the extracted schema drew instead is not drawn.
@@ -706,7 +676,7 @@ fn pr8_form_1707a_row_4_and_column_e_say_what_fills_them() {
 }
 
 /// 1707A R3.3, R3.4: item 9's caption is printed whole and item 12's
-/// options are "Yes" and "No" (html-frozen/1707a-2021/index.html).
+/// options are "Yes" and "No" (sheets/1707a-2021.json).
 #[test]
 fn pr8_form_1707a_labels_read_as_printed() {
     let nine = placed("1707A", &a("txtI9RegisteredAddress"));
@@ -751,7 +721,7 @@ fn field_label(code: &str, key: &str) -> String {
         .unwrap_or_else(|| panic!("{code} {key} is a field"))
 }
 
-/// The printed caption writer-cells.json gives a key.
+/// The printed caption writer_cells gives a key.
 fn caption_of(code: &str, key: &str) -> String {
     printed_captions(code, slug_of(code))
         .into_iter()
@@ -1082,7 +1052,7 @@ fn ex(stem: &str) -> String {
 }
 
 /// 1702EX R3.0-R3.3, R3.5, R2.0, manual-1: each printed item holds only
-/// its own boxes (hand list from html-frozen/1702ex-2018/index.html); the
+/// its own boxes (hand list from sheets/1702ex-2018.json); the
 /// overpayment choice sits under item 22, where the sheet prints it; the
 /// line of business, which the sheet does not print, is the only box off
 /// the printed sheet; every profile box is in its Part I item and offers

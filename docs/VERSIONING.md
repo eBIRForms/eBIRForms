@@ -82,7 +82,8 @@ Windows upload would then have to skip a number, and the downloads' updater woul
    the Store job, so a Store failure holds the direct downloads too. After 1.0.0 that may be loosened so a Store-only
    failure no longer holds them.
 4. `just app` builds the Mac App Store package and `just ios-appstore` the iPhone and iPad one, each with the next
-   build number; `just testflight-upload` and `just ios-appstore-upload` send them.
+   build number; `just testflight-upload` and `just ios-appstore-upload` send them to TestFlight.
+   `just ios-appstore-version` also prepares the iPhone and iPad version page in App Store Connect.
 5. Upload the `.msix` from the tag run's `windows-store` artifact in Partner Center. Check it against
    `SHA256SUMS-windows-store-x64.txt` in the same artifact.
 6. Press Submit in each store.

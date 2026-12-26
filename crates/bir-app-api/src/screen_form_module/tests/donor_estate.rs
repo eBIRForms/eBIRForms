@@ -1,6 +1,6 @@
 //! PR 10: the donor's and estate tax returns (1800, 1801) against their
 //! printed sheets. The oracles are the frozen sheets' own files
-//! (html-frozen/<slug>/writer-cells.json captions and joins, index.html's
+//! (sheets/<slug>.json captions and joins, index.html's
 //! printed text), the tracked rules corpus (rules/forms fields.json and
 //! fixtures), the official keys and the typed drafts' own fields, and hand
 //! lists from the sheets; never this module's own refusal.
@@ -11,15 +11,6 @@ use crate::screen_form_module::rows_donor_estate;
 /// `(code, frozen sheet slug)`.
 const FORMS: &[(&str, &str)] = &[("1800", "1800-2018"), ("1801", "1801-2018")];
 
-fn writer_cells(slug: &str) -> Value {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/writer-cells.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    serde_json::from_str(&std::fs::read_to_string(&path).expect("writer-cells"))
-        .expect("writer-cells json")
-}
-
 fn joins(slug: &str) -> Vec<Value> {
     let cells = writer_cells(slug);
     ["joins", "money_joins", "xbox_joins", "date_joins"]
@@ -28,39 +19,13 @@ fn joins(slug: &str) -> Vec<Value> {
         .collect()
 }
 
-/// The printed caption writer-cells.json gives `key` (any join list).
+/// The printed caption writer_cells gives `key` (any join list).
 fn printed_caption(slug: &str, key: &str) -> String {
     joins(slug)
         .into_iter()
         .find(|join| join["writer_key"] == key)
         .and_then(|join| join["printed"].as_str().map(str::to_string))
         .unwrap_or_else(|| panic!("{slug}: {key} is joined"))
-}
-
-/// The frozen sheet's printed words, one space between text runs.
-fn sheet_text(slug: &str) -> String {
-    let path = format!(
-        "{}/../../html-frozen/{slug}/index.html",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let html = std::fs::read_to_string(&path).expect("frozen sheet");
-    let mut text = String::new();
-    let mut tag = false;
-    for c in html.chars() {
-        match c {
-            '<' => {
-                tag = true;
-                text.push(' ');
-            }
-            '>' => tag = false,
-            _ if !tag => text.push(c),
-            _ => {}
-        }
-    }
-    text.replace("&amp;", "&")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn rules_file(package: &str, file: &str) -> Value {
@@ -210,7 +175,7 @@ fn rejected(filled: &Value, key: &str) -> Option<String> {
 
 /// R3 on both forms: each box the sheet prints under an item number is
 /// drawn under that number, and no drawn box sits in an unnumbered
-/// "Additional details" group. The oracle is writer-cells.json's printed
+/// "Additional details" group. The oracle is writer_cells' printed
 /// captions.
 #[test]
 fn pr10_boxes_sit_under_their_printed_item_numbers() {
@@ -243,8 +208,8 @@ fn pr10_boxes_sit_under_their_printed_item_numbers() {
             );
         }
     }
-    // The boxes writer-cells.json joins without a number, under the item the
-    // sheet prints them in (hand list from html-frozen/<slug>/index.html).
+    // The boxes writer_cells joins without a number, under the item the
+    // sheet prints them in (hand list from sheets/<slug>.json).
     for (code, key, no) in [
         ("1800", "frm1800v2018:txtDoneeNameA", "12"),
         ("1800", "frm1800v2018:txtDoneeTINE", "12"),
@@ -274,7 +239,7 @@ fn pr10_boxes_sit_under_their_printed_item_numbers() {
 }
 
 /// 1800 R3.4 and manual-3; 1801 R3.3, R3.4, manual-1 and manual-4: the
-/// headings and options read as printed. The oracles are writer-cells.json
+/// headings and options read as printed. The oracles are writer_cells
 /// xbox captions (each ends with its option) and the sheet's text.
 #[test]
 fn pr10_labels_read_as_printed() {
@@ -442,7 +407,7 @@ fn pr10_part_v_is_its_own_part_and_the_header_copy_is_not_drawn() {
 }
 
 /// 1800 R2.0 and R3.2: the line of business, which the profile fills and
-/// the January 2018 sheet does not print (writer-cells.json not_joined),
+/// the January 2018 sheet does not print (writer_cells not_joined),
 /// is in "Not on the printed sheet" with Edit; the page 2 header copy of
 /// the name is not drawn (above).
 #[test]
@@ -508,7 +473,7 @@ fn pr10_1800_printed_constants_and_disabled_parts_are_notes() {
         .collect();
     assert_eq!(part_iii, ["21", "22", "23", "24"]);
     assert!(notes.iter().any(|(_, _, n)| n.contains("tax agent")));
-    // Every Part III and tax agent box writer-cells.json joins: none is
+    // Every Part III and tax agent box writer_cells joins: none is
     // drawn, and the official program has each disabled at load.
     let shut: Vec<String> = joins("1800-2018")
         .into_iter()
@@ -691,7 +656,7 @@ fn pr10_1800_email_shows_as_typed() {
 
 /// Decision D6: a message names the printed item number. Each official
 /// 1800 message that names another number is rewritten to the sheet's
-/// (writer-cells.json captions: "5 Donor TIN", "6 RDO Code", "7 Donor's
+/// (writer_cells captions: "5 Donor TIN", "6 RDO Code", "7 Donor's
 /// Name"; index.html "13A"); every message either form gives here names
 /// only numbers the sheet prints.
 #[test]
