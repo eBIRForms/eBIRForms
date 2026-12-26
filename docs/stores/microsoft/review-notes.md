@@ -7,4 +7,4 @@ Filing practice: on Home open the reserved test TIN 111-111-114, marked "Test TI
 
 Please skip "Verify this TIN"; it is optional. On Windows it uses no camera: it offers "Choose files" or a phone link ("Use my phone"). On this account Buwiz refuses papers and sharing: "This is a practice account: Buwiz never reviews its papers."
 
-"Mail" in the menu on the left shows the BIR's confirmation letters. Here it has three test letters ("Test letter, not from the BIR"). Nobody can write or send there. For everybody else it is planned after this release.
+The build also contains a page named Mail, which shows the emails in which the BIR confirms a return. Our server has it turned off for every account, this one included, so you will not see it in this review.
