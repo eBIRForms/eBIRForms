@@ -204,7 +204,7 @@ export async function exportProfile(pin: string | null): Promise<void> {
     if (r.kind === "exported") {
       const path = r.path;
       const fileName = path?.split(/[\\/]/).pop();
-      const action = path && platform.desktop && !path.startsWith("Downloads/Buwiz Forms/")
+      const action = path && (false as boolean) && !path.startsWith("Downloads/Buwiz Forms/")
         ? {
             label: "Open folder",
             onPress: () => {

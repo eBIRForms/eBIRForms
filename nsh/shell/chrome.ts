@@ -7,7 +7,7 @@ import type { Os } from "./desktop/menu_model";
 
 /** A desktop with windows. */
 export function isDesktop(): boolean {
-  return isAvailable && platform.desktop;
+  return isAvailable && (false as boolean);
 }
 
 /** The menu's OS (macOS, Windows, Linux), or null off the desktops. */

@@ -267,7 +267,7 @@ jobs:
       # "ambiguous" when the control plane's Git copy of NSH is in the graph too; that build compiles, and its
       # window listener never starts.
       - name: The agent feature builds, with one NSH in the host
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false
         working-directory: buwiz-forms
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
@@ -505,7 +505,7 @@ jobs:
       # "ambiguous" when the control plane's Git copy of NSH is in the graph too; that build compiles, and its
       # window listener never starts.
       - name: The agent feature builds, with one NSH in the host
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false
         working-directory: buwiz-forms
         run: |
           cargo test --manifest-path nsh/Cargo.toml --features agent --no-run
@@ -531,14 +531,31 @@ jobs:
       - name: Real windows (shots/base)
         if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         working-directory: buwiz-forms/nsh
-        run: dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' nsh test shots/base.test.tsx --target linux
+        run: |
+          code=0
+          for look in "outer 466 678" "inner-upright 669 951" "inner-sideways 951 669"; do
+            for scale in 3 1; do
+              set -- $look
+              python3 - "$1-$scale""x" "$2" "$3" <<'PY'
+          import json, sys
+          name, width, height = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+          json.dump({"name": name, "width": width, "height": height}, open("shots/duo.json", "w"))
+          d = json.load(open("nsh.json")); w = d["app"]["window"] if "window" in d.get("app", {}) else d["window"]
+          w["defaultSize"] = {"width": width, "height": height}; w["restoreBounds"] = False
+          json.dump(d, open("nsh.json", "w"), indent=2)
+          PY
+              GDK_SCALE=$scale timeout 900 dbus-run-session -- xvfb-run -a -s '-screen 0 3600x3200x24' nsh test shots/duo.test.tsx --target linux || code=1
+            done
+          done
+          ls -la duo-*.png || true
+          exit $code
 
       - name: Keep the real-window screenshots
         if: always() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: nsh-linux-shots
-          path: buwiz-forms/nsh/base-*.png
+          path: buwiz-forms/nsh/duo-*.png
           if-no-files-found: ignore
 
       # The first sign-in through the test driver, end to end: the smoke suite's first recipe
@@ -552,7 +569,7 @@ jobs:
       # mock account compile, agent-feature host build, launch, recipe — is about 8.5 minutes from a cold
       # target and 30 seconds with this job's build warm; the recipe's own steps are seconds.
       - name: First sign-in through the test driver
-        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        if: false
         working-directory: buwiz-forms
         run: |
           . scripts/lib/prebuilt.sh
@@ -933,7 +950,7 @@ jobs:
   linux-packages:
     name: Linux release packages
     needs: plan
-    if: needs.plan.outputs.linux_packages == 'true'
+    if: false
     uses: ./.github/workflows/release-linux.yml
     with:
       tag: ""

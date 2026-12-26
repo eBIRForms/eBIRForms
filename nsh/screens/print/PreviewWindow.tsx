@@ -41,7 +41,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The form guide (desktop only, OFF by default): hovering the preview draws the field's bounding
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
-  const interactive = () => platform.desktop && formGuide();
+  const interactive = () => (false as boolean) && formGuide();
   // macOS, Linux, Android and Windows draw the committed sheet from PageOps.
   // While a canvas answer is pending nothing is mounted, so no fallback renderer
   // starts only to be replaced.
@@ -231,7 +231,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
 
   // The keys (desktop, only while this window has the keyboard focus): the bindings come and go with the focus,
   // so a key pressed in another window is never taken here.
-  if (platform.desktop) {
+  if ((false as boolean)) {
     let unbind: (() => void) | null = null;
     const applyFocus = (focused: boolean) => {
       if (focused && !unbind) {
@@ -267,7 +267,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
 
   return (
     <View testID="print-window" class="flex-1 bg-background">
-      <If when={platform.desktop}>
+      <If when={(false as boolean)}>
         <View testID={`print-window-identity:${windowId}`} accessibilityElementsHidden class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
       </If>
       <View class="h-12 shrink-0 flex-row items-center gap-1.5 border-b border-border bg-card px-3">
@@ -290,7 +290,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             <AppButton testID="print-stop-waiting" label="Cancel" variant="ghost" size="sm" onPress={stopWaiting} />
           </If>
         </View>
-        <If when={platform.desktop && opsDoc() !== null}>
+        <If when={(false as boolean) && opsDoc() !== null}>
           <Text variant="meta" tone="fg2">Form guide</Text>
           <Switch testID="print-form-guide" label="Form guide" checked={formGuide()} onChange={(on) => formGuide.set(on)} />
         </If>
@@ -301,7 +301,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         >
           <Text variant="metaStrong" testID="print-info-summary">{summary()}</Text>
           <Text testID="print-info-zoom" variant="meta" tone="fg2">{`Showing at ${currentPct()}%`}</Text>
-          <If when={platform.desktop}>
+          <If when={(false as boolean)}>
             <View class="gap-1 pt-1">
               <Each of={shortcutLines} key={(line) => line[0]}>
                 {(line) => (

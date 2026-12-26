@@ -4,11 +4,11 @@ import { platform, windowSize } from "nsh";
 import { BREAK } from "../theme/tokens";
 
 /**
- * Touch targets: true where the platform has no pointer as its main input (`platform.desktop` false: iOS, Android,
+ * Touch targets: true where the platform has no pointer as its main input (`(false as boolean)` false: iOS, Android,
  * phone and tablet browsers; nsh .nsh/types/nsh/index.d.ts PlatformInfo.desktop). Controls are then at least 44 points
  * tall; with a pointer they are 32 (28 dense). Fixed while the app runs.
  */
-export const TOUCH = !platform.desktop;
+export const TOUCH = !(false as boolean);
 
 /**
  * The phone layout (a header, four tabs at the bottom, sheets from the bottom): every touch screen, phones and tablets, at any width and

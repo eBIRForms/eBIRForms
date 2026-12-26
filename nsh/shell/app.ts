@@ -975,7 +975,7 @@ export const quitSteps = {
    * Whether this platform ends the run when asked: the desktops. Elsewhere NSH's `Application.quit()` and `restart()` do nothing
    * (a phone, where only the agent's quit gets here), and an app whose door was shut would go on running with every call refused.
    */
-  ends: (): boolean => isAvailable && platform.desktop,
+  ends: (): boolean => isAvailable && (false as boolean),
   /** The door's quit path: the submission worker stops and the database is checkpointed (safe to call twice). */
   shutdown: (): void => shutdown(),
   /** The application ends. */

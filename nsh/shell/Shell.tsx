@@ -356,7 +356,7 @@ export function Shell(props: ShellProps) {
   cleanup(app.onSessionChange(ownScreenRule.drop));
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
-  if (desktopAvailable && platform.desktop) {
+  if (desktopAvailable && (false as boolean)) {
     // A memo: the title bar is set again only when its height changes (two rows and one), not at every resize.
     const titleBarHeight = computed(() => chromeNow().titleBarHeight);
     effect(() => {

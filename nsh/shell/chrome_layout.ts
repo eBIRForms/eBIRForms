@@ -18,7 +18,7 @@ export type PlatformOs = "ios" | "android" | "macos" | "windows" | "linux" | "we
 /** What decides the chrome. */
 export interface ChromeInput {
   os: PlatformOs;
-  /** A desktop with windows (nsh/desktop isAvailable && platform.desktop). */
+  /** A desktop with windows (nsh/desktop isAvailable && (false as boolean)). */
   desktop: boolean;
   /** Linux only: NSH exported the menu to KDE Plasma's Global Menu and tied the window to it (nsh/desktop Menu.inGlobalMenu()). */
   globalMenu: boolean;
