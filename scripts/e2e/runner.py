@@ -5096,8 +5096,31 @@ def mock_room_id(user_id):
     return hashlib.sha256(material).hexdigest()[:32]
 
 
-def seed_mock_room_store(folder, user_id, email):
-    """The device.db row of the runner's planted mock room, matching rooms.rs's fixed schema (device schema v1)."""
+def seed_mock_room_store(folder, user_id, email, run=run_child):
+    """The device.db row of the runner's planted mock room, matching rooms.rs's fixed schema (device schema v1).
+    An Android emulator-side run folder gets the file built in a host staging folder and written through
+    `adb shell run-as`, exactly as the room's database is."""
+    if is_android_device_path(folder):
+        adb = android_adb(os.environ)
+        if not adb:
+            raise SuiteError("the android room store needs adb: set ANDROID_HOME")
+        serial = os.environ.get("ANDROID_SERIAL") or android_serial(adb)
+        if not serial:
+            raise SuiteError("the android room store: no Android emulator is online (adb devices)")
+        with tempfile.TemporaryDirectory(prefix="e2e-room-store-") as staging:
+            seed_mock_room_store(staging, user_id, email)
+            encoded = base64.b64encode((Path(staging) / "device.db").read_bytes()).decode()
+        target = str(PurePosixPath(str(folder)) / "device.db")
+        push = [adb, "-s", serial, "shell",
+                f"run-as {ANDROID_HOST} sh -c 'umask 077 && base64 -d > {target}'"]
+        try:
+            pushed = run(push, input=encoded, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            raise SuiteError("the android room store push did not finish within 60 s") from None
+        if pushed.returncode:
+            raise SuiteError("the android room store push failed: " +
+                             ((pushed.stderr or pushed.stdout).strip() or "no error text"))
+        return
     path = Path(folder) / "device.db"
     if path.exists():
         return

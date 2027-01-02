@@ -3500,6 +3500,42 @@ class AccountsMockTests(unittest.TestCase):
         import base64
         self.assertEqual(base64.b64decode((payload or "").encode()), b"fixture-bytes")
 
+    def test_the_mock_room_store_on_android_is_pushed_to_the_device(self):
+        """The room's device.db row reaches an emulator-side run folder through adb run-as, as a whole database."""
+        import base64
+        import sqlite3
+        calls = []
+
+        def run(command, input=None, **kwargs):
+            calls.append((list(map(str, command)), input))
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        def refused(command, **kwargs):
+            return subprocess.CompletedProcess(command, 1, "", "no space left")
+
+        folder = f"/data/data/{E2E.ANDROID_HOST}/files/test-data/e2e-android-x"
+        with mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"), \
+                mock.patch.dict(E2E.os.environ):
+            E2E.os.environ.pop("ANDROID_SERIAL", None)
+            E2E.seed_mock_room_store(folder, "practice-user-x", "someone@example.test", run=run)
+            with self.assertRaisesRegex(E2E.SuiteError, "no space left"):
+                E2E.seed_mock_room_store(folder, "practice-user-x", "someone@example.test", run=refused)
+        self.assertEqual(len(calls), 1)
+        command, payload = calls[0]
+        self.assertEqual(command[:4], ["adb", "-s", "emulator-5554", "shell"])
+        self.assertIn(f"run-as {E2E.ANDROID_HOST} ", command[4])
+        self.assertIn(f"> {folder}/device.db", command[4])
+        with tempfile.TemporaryDirectory() as host:
+            store = Path(host) / "device.db"
+            store.write_bytes(base64.b64decode(payload))
+            connection = sqlite3.connect(store)
+            try:
+                rows = connection.execute("SELECT room_id, user_id, email FROM rooms").fetchall()
+            finally:
+                connection.close()
+        self.assertEqual(rows, [(E2E.mock_room_id("practice-user-x"), "practice-user-x", "someone@example.test")])
+
     def test_planting_the_legacy_fixture_uses_only_the_run_database_path(self):
         self.assertTrue(E2E.just_has_recipe("e2e"))
         self.assertTrue(E2E.just_has_recipe("legacy-fixture"), "the merged checkout has the app-side seam")

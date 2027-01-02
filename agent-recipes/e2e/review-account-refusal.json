@@ -21,7 +21,7 @@
    "phone": "review-account-refusal-phone.json",
    "linux": "review-account-refusal-desktop.json",
    "windows": "review-account-refusal-desktop.json",
-   "android": "review-account-refusal-desktop.json",
+   "android": "review-account-refusal-android.json",
    "resolve": {
     "draft_card": {
      "id_regex": "^due-111111114\\d+-0619E-\\d{4}-\\d+$",
